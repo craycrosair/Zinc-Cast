@@ -1,17 +1,26 @@
 [package]
 name = "zinc-core"
-version = "0.1.0"
-edition = "2021"
-authors = ["Zinc Cast Authors"]
-description = "Pure, platform-agnostic shared core library for Zinc Cast"
+version = "0.3.0"
+description = "Platform-independent shared core for Zinc Cast (protocols, network policy, cast sessions)"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
 
 [dependencies]
-tv-rs-dlna = "0.8.0"
-tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-thiserror = "2.0"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros"] }
+tokio-util = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
 url = "2.5"
-log = "0.4"
 quick-xml = "0.41"
-reqwest = { version = "0.12", default-features = false }
+# HTTP: rustls with an explicitly chosen crypto provider (ring) and OS trust via rustls-platform-verifier.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7.1"
+socket2 = "0.6"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }

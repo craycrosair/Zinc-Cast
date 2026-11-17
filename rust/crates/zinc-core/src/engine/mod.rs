@@ -1,0 +1,572 @@
+//! The engine: explicit lifecycle, one owned Tokio runtime, discovery task, session actor and
+//! events.
+//!
+//! ## Runtime and task model
+//! * Each [`Engine`] creates and owns exactly **one** multi-threaded Tokio runtime. No other
+//!   runtime exists. The bridge must not enable UniFFI's `tokio` async-runtime option, which
+//!   starts a separate global runtime through `async-compat`.
+//! * Every async operation is **spawned onto the engine runtime** and the caller awaits the
+//!   `JoinHandle` through [`AbortOnDrop`]. The returned future is therefore runtime-agnostic
+//!   (UniFFI polls it from Kotlin/Swift threads), and **dropping it aborts the task**. A
+//!   cancelled Kotlin coroutine or Swift `Task` thus cancels the Rust work and its in-flight
+//!   network I/O.
+//! * A root `CancellationToken` is cancelled by [`Engine::shutdown`]. Every spawned task
+//!   selects on it, and the runtime is then shut down with a bounded timeout.
+//! * Locks: `std::sync::Mutex` only, and never held across an `.await`.
+
+pub mod events;
+mod session;
+
+pub use events::{EngineEvent, EventSubscription, Operation, PlaybackStatus};
+
+use crate::cast::{CastBackend, MediaRequest, RendererChange, RendererInfo, ScanRequest};
+use crate::dlna::{DlnaBackend, DlnaConfig};
+use crate::error::{CoreError, Result};
+use crate::media::ValidatedMediaUrl;
+use session::{ActorConfig, Command, Reply, Request, SessionHandle};
+use std::future::Future;
+use std::net::Ipv4Addr;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
+use std::time::Duration;
+use tokio::runtime::{Handle, Runtime};
+use tokio::sync::{broadcast, oneshot, watch, Notify};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+/// Engine configuration.
+#[derive(Debug, Clone)]
+pub struct EngineConfig {
+    pub dlna: DlnaConfig,
+    pub worker_threads: usize,
+    /// Interval between renderer status polls while media is loading, playing or paused.
+    pub status_poll_interval: Duration,
+    /// How long a renderer may stay loading/transitioning before `PlaybackStalled` is emitted.
+    pub stall_threshold: Duration,
+    pub event_capacity: usize,
+    /// Bound on graceful runtime shutdown.
+    pub shutdown_timeout: Duration,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self {
+            dlna: DlnaConfig::default(),
+            worker_threads: 2,
+            status_poll_interval: Duration::from_secs(1),
+            stall_threshold: Duration::from_secs(20),
+            event_capacity: 256,
+            shutdown_timeout: Duration::from_secs(2),
+        }
+    }
+}
+
+/// Options for continuous discovery.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveryOptions {
+    /// Listening window per scan round.
+    pub scan_duration: Duration,
+    /// Pause between rounds.
+    pub interval: Duration,
+}
+
+impl Default for DiscoveryOptions {
+    fn default() -> Self {
+        Self {
+            scan_duration: Duration::from_secs(3),
+            interval: Duration::from_secs(30),
+        }
+    }
+}
+
+struct DiscoveryTask {
+    cancel: CancellationToken,
+    task: JoinHandle<()>,
+}
+
+struct Inner {
+    config: EngineConfig,
+    backends: Vec<Arc<dyn CastBackend>>,
+    events: broadcast::Sender<EngineEvent>,
+    status: Arc<watch::Sender<PlaybackStatus>>,
+    shutdown: CancellationToken,
+    session: Mutex<Option<SessionHandle>>,
+    discovery: Mutex<Option<DiscoveryTask>>,
+    interface: Mutex<Option<Ipv4Addr>>,
+    network_changed: Notify,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Guarded values are plain Options replaced atomically, so poisoning cannot leave them
+    // half-updated.
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The Zinc Cast engine. Create one per process (or per test), and call
+/// [`Engine::shutdown`] when done. Dropping the engine also shuts it down.
+pub struct Engine {
+    runtime: Mutex<Option<Runtime>>,
+    handle: Handle,
+    inner: Arc<Inner>,
+}
+
+impl Engine {
+    /// Creates an engine with the DLNA backend.
+    ///
+    /// # Errors
+    /// [`CoreError::Internal`] if the runtime, TLS or HTTP client cannot be initialised.
+    pub fn new(config: EngineConfig) -> Result<Self> {
+        let dlna: Arc<dyn CastBackend> = Arc::new(DlnaBackend::new(config.dlna.clone())?);
+        Self::with_backends(config, vec![dlna])
+    }
+
+    /// Creates an engine with explicit backends (used by tests with mock backends).
+    ///
+    /// # Errors
+    /// [`CoreError::Internal`] if the runtime cannot be created.
+    pub fn with_backends(config: EngineConfig, backends: Vec<Arc<dyn CastBackend>>) -> Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(config.worker_threads.max(1))
+            .thread_name("zinc-core")
+            .enable_all()
+            .build()
+            .map_err(|e| CoreError::internal(format!("Tokio runtime: {e}")))?;
+        let (events, _) = broadcast::channel(config.event_capacity.max(16));
+        let (status, _) = watch::channel(PlaybackStatus::default());
+        Ok(Self {
+            handle: runtime.handle().clone(),
+            runtime: Mutex::new(Some(runtime)),
+            inner: Arc::new(Inner {
+                config,
+                backends,
+                events,
+                status: Arc::new(status),
+                shutdown: CancellationToken::new(),
+                session: Mutex::new(None),
+                discovery: Mutex::new(None),
+                interface: Mutex::new(None),
+                network_changed: Notify::new(),
+            }),
+        })
+    }
+
+    // ---------------------------------------------------------------- events
+
+    /// Subscribes to events (see [`events`] for the delivery contract).
+    #[must_use]
+    pub fn subscribe(&self) -> EventSubscription {
+        EventSubscription::new(self.inner.events.subscribe(), self.inner.shutdown.clone())
+    }
+
+    /// Number of live event subscriptions (diagnostics).
+    #[must_use]
+    pub fn subscriber_count(&self) -> usize {
+        self.inner.events.receiver_count()
+    }
+
+    // ---------------------------------------------------------------- discovery
+
+    /// Runs one discovery round across all backends and returns the known renderers.
+    /// Changes are also published as events.
+    ///
+    /// # Errors
+    /// [`CoreError::NetworkUnavailable`], [`CoreError::OperationCancelled`],
+    /// [`CoreError::ShutDown`].
+    pub async fn scan(&self, duration: Duration) -> Result<Vec<RendererInfo>> {
+        let inner = self.inner.clone();
+        let res = self
+            .run(async move {
+                let req = ScanRequest {
+                    duration,
+                    interface: *lock(&inner.interface),
+                };
+                let cancel = inner.shutdown.child_token();
+                inner.scan_all(&req, &cancel).await?;
+                Ok(inner.renderers())
+            })
+            .await;
+        self.inner.emit(EngineEvent::OperationCompleted {
+            operation: Operation::Scan,
+            error: res.as_ref().err().cloned(),
+        });
+        res
+    }
+
+    /// Starts continuous discovery. Rounds repeat every `interval`, and immediately after a
+    /// network change. A running discovery is replaced.
+    ///
+    /// # Errors
+    /// [`CoreError::ShutDown`].
+    pub fn start_discovery(&self, options: DiscoveryOptions) -> Result<()> {
+        self.ensure_running()?;
+        self.stop_discovery_inner();
+        let inner = self.inner.clone();
+        let cancel = self.inner.shutdown.child_token();
+        let token = cancel.clone();
+        let task = self.handle.spawn(async move {
+            inner.emit(EngineEvent::DiscoveryStateChanged { active: true });
+            loop {
+                let req = ScanRequest {
+                    duration: options.scan_duration,
+                    interface: *lock(&inner.interface),
+                };
+                match inner.scan_all(&req, &token).await {
+                    Err(CoreError::OperationCancelled) => break,
+                    Err(e) => {
+                        log::warn!("[discovery] round failed: {e}");
+                        inner.emit(EngineEvent::OperationCompleted {
+                            operation: Operation::Scan,
+                            error: Some(e),
+                        });
+                    }
+                    Ok(()) => inner.emit(EngineEvent::OperationCompleted {
+                        operation: Operation::Scan,
+                        error: None,
+                    }),
+                }
+                tokio::select! {
+                    biased;
+                    () = token.cancelled() => break,
+                    () = inner.network_changed.notified() => {}
+                    () = tokio::time::sleep(options.interval) => {}
+                }
+            }
+            inner.emit(EngineEvent::DiscoveryStateChanged { active: false });
+        });
+        *lock(&self.inner.discovery) = Some(DiscoveryTask { cancel, task });
+        Ok(())
+    }
+
+    /// Stops continuous discovery (idempotent). The task exits at its next await point.
+    pub fn stop_discovery(&self) {
+        self.stop_discovery_inner();
+    }
+
+    /// Whether continuous discovery is running.
+    #[must_use]
+    pub fn is_discovering(&self) -> bool {
+        lock(&self.inner.discovery)
+            .as_ref()
+            .is_some_and(|d| !d.task.is_finished())
+    }
+
+    fn stop_discovery_inner(&self) {
+        if let Some(d) = lock(&self.inner.discovery).take() {
+            d.cancel.cancel();
+        }
+    }
+
+    /// Adds a renderer by explicit address (DLNA: device description URL). This is the
+    /// manual-pairing path for networks or platforms without multicast.
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidEndpoint`], [`CoreError::InvalidDevice`], network errors.
+    pub async fn add_renderer(&self, address: String) -> Result<RendererInfo> {
+        let inner = self.inner.clone();
+        self.run(async move {
+            let mut last_err = None;
+            for b in &inner.backends {
+                match b.add_by_address(&address).await {
+                    Ok((info, change)) => {
+                        let conflict = match &change {
+                            Some(RendererChange::Conflict { trusted_address, .. }) => Some(*trusted_address),
+                            _ => None,
+                        };
+                        inner.publish_changes(change.into_iter().collect());
+                        if let Some(trusted) = conflict {
+                            return Err(CoreError::InvalidDevice {
+                                detail: format!(
+                                    "{} is already known at {trusted}; a second address is refused while it is live",
+                                    info.id
+                                ),
+                            });
+                        }
+                        return Ok(info);
+                    }
+                    Err(e) => last_err = Some(e),
+                }
+            }
+            Err(last_err.unwrap_or_else(|| CoreError::device("no backend accepted the address")))
+        })
+        .await
+    }
+
+    /// Currently known renderers across backends.
+    #[must_use]
+    pub fn renderers(&self) -> Vec<RendererInfo> {
+        self.inner.renderers()
+    }
+
+    // ---------------------------------------------------------------- session
+
+    /// Selects a renderer and starts its session actor, replacing any previous session.
+    ///
+    /// # Errors
+    /// [`CoreError::RendererNotFound`], [`CoreError::ShutDown`].
+    pub async fn select_renderer(&self, id: String) -> Result<RendererInfo> {
+        let inner = self.inner.clone();
+        let handle = self.handle.clone();
+        self.run(async move {
+            let backend = inner
+                .backends
+                .iter()
+                .find(|b| b.renderers().iter().any(|r| r.id == id))
+                .ok_or_else(|| CoreError::RendererNotFound { id: id.clone() })?;
+            let session = backend.open_session(&id)?;
+            let new = session::spawn(
+                &handle,
+                session,
+                inner.status.clone(),
+                inner.events.clone(),
+                ActorConfig {
+                    poll_interval: inner.config.status_poll_interval,
+                    stall_threshold: inner.config.stall_threshold,
+                },
+                inner.shutdown.child_token(),
+            );
+            let info = new.info.clone();
+            if let Some(old) = lock(&inner.session).replace(new) {
+                old.cancel.cancel();
+            }
+            inner.emit(EngineEvent::RendererSelected(info.clone()));
+            Ok(info)
+        })
+        .await
+    }
+
+    /// The selected renderer, if any.
+    #[must_use]
+    pub fn selected_renderer(&self) -> Option<RendererInfo> {
+        lock(&self.inner.session).as_ref().map(|s| s.info.clone())
+    }
+
+    /// Casts a direct media URL to the selected renderer.
+    ///
+    /// # Errors
+    /// [`CoreError::UnsupportedMedia`], [`CoreError::NoRendererSelected`], renderer errors.
+    pub async fn cast(&self, url: String, title: Option<String>) -> Result<()> {
+        let url = ValidatedMediaUrl::parse(&url)?;
+        let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        self.command(Command::Load(MediaRequest { url, title })).await.map(drop)
+    }
+
+    /// # Errors
+    /// See [`Engine::cast`].
+    pub async fn play(&self) -> Result<()> {
+        self.command(Command::Play).await.map(drop)
+    }
+
+    /// # Errors
+    /// See [`Engine::cast`].
+    pub async fn pause(&self) -> Result<()> {
+        self.command(Command::Pause).await.map(drop)
+    }
+
+    /// # Errors
+    /// See [`Engine::cast`].
+    pub async fn stop(&self) -> Result<()> {
+        self.command(Command::Stop).await.map(drop)
+    }
+
+    /// Seeks (REL_TIME, whole seconds). Refused unless the renderer is playing or paused
+    /// (quirk Q05).
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidState`] and renderer errors.
+    pub async fn seek(&self, position: Duration) -> Result<()> {
+        self.command(Command::Seek(position)).await.map(drop)
+    }
+
+    /// # Errors
+    /// Renderer errors; [`CoreError::InvalidState`] without RenderingControl.
+    pub async fn set_volume(&self, volume: u8) -> Result<()> {
+        self.command(Command::SetVolume(volume.min(100))).await.map(drop)
+    }
+
+    /// # Errors
+    /// Renderer errors; [`CoreError::InvalidState`] without RenderingControl.
+    pub async fn volume(&self) -> Result<u8> {
+        match self.command(Command::GetVolume).await? {
+            Reply::Volume(v) => Ok(v),
+            other => Err(CoreError::internal(format!("unexpected reply {other:?}"))),
+        }
+    }
+
+    /// Queries the renderer now and returns the updated status.
+    ///
+    /// # Errors
+    /// Renderer errors.
+    pub async fn refresh_status(&self) -> Result<PlaybackStatus> {
+        match self.command(Command::Refresh).await? {
+            Reply::Status(s) => Ok(s),
+            other => Err(CoreError::internal(format!("unexpected reply {other:?}"))),
+        }
+    }
+
+    /// The latest known playback status (no network).
+    #[must_use]
+    pub fn playback_status(&self) -> PlaybackStatus {
+        self.inner.status.borrow().clone()
+    }
+
+    // ---------------------------------------------------------------- platform signals
+
+    /// Informs the engine of a network change. `interface` is the local IPv4 address to use
+    /// for discovery (e.g. Wi-Fi). Continuous discovery runs a new round immediately.
+    pub fn notify_network_changed(&self, available: bool, interface: Option<Ipv4Addr>) {
+        *lock(&self.inner.interface) = if available { interface } else { None };
+        self.inner.emit(EngineEvent::NetworkChanged { available, interface });
+        if available {
+            self.inner.network_changed.notify_waiters();
+        }
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    /// Whether [`Engine::shutdown`] has been called.
+    #[must_use]
+    pub fn is_shut_down(&self) -> bool {
+        self.inner.shutdown.is_cancelled()
+    }
+
+    /// Shuts the engine down: emits `EngineShutDown`, cancels all operations, stops
+    /// discovery and the session, then stops the runtime (bounded by
+    /// [`EngineConfig::shutdown_timeout`]). Idempotent. Every later call returns
+    /// [`CoreError::ShutDown`].
+    pub fn shutdown(&self) {
+        let Some(runtime) = lock(&self.runtime).take() else {
+            return;
+        };
+        self.inner.emit(EngineEvent::EngineShutDown);
+        self.inner.shutdown.cancel();
+        self.stop_discovery_inner();
+        if let Some(s) = lock(&self.inner.session).take() {
+            s.cancel.cancel();
+        }
+        if Handle::try_current().is_ok() {
+            // Called from inside an async context: a blocking shutdown would panic.
+            runtime.shutdown_background();
+        } else {
+            runtime.shutdown_timeout(self.inner.config.shutdown_timeout);
+        }
+    }
+
+    fn ensure_running(&self) -> Result<()> {
+        if self.inner.shutdown.is_cancelled() {
+            Err(CoreError::ShutDown)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Runs `op` on the engine runtime. The returned future is runtime-agnostic, and dropping
+    /// it aborts the task.
+    async fn run<T, F>(&self, op: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T>> + Send + 'static,
+    {
+        self.ensure_running()?;
+        let token = self.inner.shutdown.clone();
+        let task = self.handle.spawn(async move {
+            tokio::select! {
+                biased;
+                () = token.cancelled() => Err(CoreError::ShutDown),
+                r = op => r,
+            }
+        });
+        match AbortOnDrop(task).await {
+            Ok(r) => r,
+            Err(e) if e.is_panic() => Err(CoreError::internal("operation panicked")),
+            Err(_) => Err(if self.inner.shutdown.is_cancelled() {
+                CoreError::ShutDown
+            } else {
+                CoreError::OperationCancelled
+            }),
+        }
+    }
+
+    async fn command(&self, cmd: Command) -> Result<Reply> {
+        self.ensure_running()?;
+        let tx = lock(&self.inner.session)
+            .as_ref()
+            .map(|s| s.tx.clone())
+            .ok_or(CoreError::NoRendererSelected)?;
+        self.run(async move {
+            let (reply, rx) = oneshot::channel();
+            tx.send(Request { cmd, reply })
+                .await
+                .map_err(|_| CoreError::InvalidState {
+                    detail: "renderer session has ended; select the renderer again".into(),
+                })?;
+            rx.await.map_err(|_| CoreError::OperationCancelled)?
+        })
+        .await
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+impl Inner {
+    /// Publishes an event. Nothing is published after shutdown, so `EngineShutDown` (sent
+    /// just before the shutdown token is cancelled) is always the last event.
+    fn emit(&self, ev: EngineEvent) {
+        if !self.shutdown.is_cancelled() {
+            let _ = self.events.send(ev);
+        }
+    }
+
+    fn renderers(&self) -> Vec<RendererInfo> {
+        self.backends.iter().flat_map(|b| b.renderers()).collect()
+    }
+
+    async fn scan_all(&self, req: &ScanRequest, cancel: &CancellationToken) -> Result<()> {
+        for b in &self.backends {
+            let changes = b.scan(req, cancel).await?;
+            self.publish_changes(changes);
+        }
+        Ok(())
+    }
+
+    fn publish_changes(&self, changes: Vec<RendererChange>) {
+        for c in changes {
+            self.emit(match c {
+                RendererChange::Added(i) => EngineEvent::RendererDiscovered(i),
+                RendererChange::Updated(i) => EngineEvent::RendererUpdated(i),
+                RendererChange::Removed(i) => EngineEvent::RendererLost(i),
+                RendererChange::Conflict {
+                    id,
+                    trusted_address,
+                    rejected_address,
+                } => EngineEvent::RendererConflict {
+                    id,
+                    trusted_address,
+                    rejected_address,
+                },
+                RendererChange::Rejected { address, reason } => EngineEvent::RendererRejected { address, reason },
+            });
+        }
+    }
+}
+
+/// A `JoinHandle` that aborts its task when dropped.
+pub struct AbortOnDrop<T>(pub JoinHandle<T>);
+
+impl<T> Future for AbortOnDrop<T> {
+    type Output = std::result::Result<T, tokio::task::JoinError>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        Pin::new(&mut self.0).poll(cx)
+    }
+}
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}

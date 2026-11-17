@@ -2,5 +2,23 @@
 resolver = "2"
 members = [
     "crates/zinc-core",
-    "crates/zinc-android",
+    "crates/zinc-ffi",
 ]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.89"
+authors = ["Zinc Cast Authors"]
+publish = false
+
+[workspace.dependencies]
+tokio = { version = "1.54", default-features = false }
+tokio-util = { version = "0.7.20", default-features = false }
+thiserror = "2.0"
+log = "0.4"
+
+[profile.release]
+# Unwinding is required: UniFFI converts Rust panics into foreign exceptions via catch_unwind.
+panic = "unwind"
+lto = "thin"
+strip = "debuginfo"

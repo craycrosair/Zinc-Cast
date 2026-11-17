@@ -1,0 +1,246 @@
+//! AVTransport / RenderingControl / ConnectionManager action payloads and result mapping.
+
+use crate::cast::{PlaybackState, RemoteStatus};
+use crate::error::{CoreError, Result};
+use crate::media::escape_xml;
+use std::collections::HashMap;
+use std::time::Duration;
+
+pub const AV_TRANSPORT_URN: &str = "urn:schemas-upnp-org:service:AVTransport:1";
+pub const RENDERING_CONTROL_URN: &str = "urn:schemas-upnp-org:service:RenderingControl:1";
+pub const CONNECTION_MANAGER_URN: &str = "urn:schemas-upnp-org:service:ConnectionManager:1";
+
+/// `<u:Action xmlns:u="urn">args</u:Action>`. `args` must already be escaped.
+#[must_use]
+pub fn action_body(urn: &str, action: &str, args: &str) -> String {
+    format!("<u:{action} xmlns:u=\"{urn}\">{args}</u:{action}>")
+}
+
+#[must_use]
+pub fn set_av_transport_uri_args(uri: &str, didl: &str) -> String {
+    // DIDL-Lite is XML placed as *text* in CurrentURIMetaData, so it is escaped once more.
+    format!(
+        "<InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
+        escape_xml(uri),
+        escape_xml(didl)
+    )
+}
+
+pub const INSTANCE_ARGS: &str = "<InstanceID>0</InstanceID>";
+pub const PLAY_ARGS: &str = "<InstanceID>0</InstanceID><Speed>1</Speed>";
+
+#[must_use]
+pub fn seek_args(target: Duration) -> String {
+    format!(
+        "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>{}</Target>",
+        format_upnp_duration(target)
+    )
+}
+
+#[must_use]
+pub fn set_volume_args(volume: u8) -> String {
+    format!(
+        "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>{}</DesiredVolume>",
+        volume.min(100)
+    )
+}
+
+pub const GET_VOLUME_ARGS: &str = "<InstanceID>0</InstanceID><Channel>Master</Channel>";
+
+/// Maps a renderer transport state to [`PlaybackState`].
+///
+/// Phase 0 evidence (P0-14, quirk Q05) recorded the vendor state `LG_TRANSITIONING`. Any state
+/// containing `TRANSITIONING` is treated as loading. Unrecognised states map to `Unknown`
+/// instead of silently keeping the previous state, as the Phase 2 code did.
+#[must_use]
+pub fn map_transport_state(raw: &str) -> PlaybackState {
+    let s = raw.trim().to_ascii_uppercase();
+    match s.as_str() {
+        "PLAYING" => PlaybackState::Playing,
+        "PAUSED_PLAYBACK" | "PAUSED_RECORDING" => PlaybackState::Paused,
+        "STOPPED" => PlaybackState::Stopped,
+        "NO_MEDIA_PRESENT" => PlaybackState::Idle,
+        _ if s.contains("TRANSITIONING") => PlaybackState::Loading,
+        _ => PlaybackState::Unknown,
+    }
+}
+
+/// Quirk Q05: `Seek` is only dispatched from `PLAYING` or `PAUSED_PLAYBACK`, never while
+/// (LG_)TRANSITIONING.
+///
+/// # Errors
+/// [`CoreError::InvalidState`] for any other state.
+pub fn check_seek_allowed(raw_state: &str) -> Result<()> {
+    match map_transport_state(raw_state) {
+        PlaybackState::Playing | PlaybackState::Paused => Ok(()),
+        _ => Err(CoreError::InvalidState {
+            detail: format!("seek refused while renderer is in state '{raw_state}' (requires PLAYING or PAUSED_PLAYBACK)"),
+        }),
+    }
+}
+
+/// Builds a [`RemoteStatus`] from `GetTransportInfo` and `GetPositionInfo` results.
+#[must_use]
+pub fn remote_status(transport: &HashMap<String, String>, position: &HashMap<String, String>) -> RemoteStatus {
+    let raw_state = transport
+        .get("CurrentTransportState")
+        .cloned()
+        .unwrap_or_else(|| "UNKNOWN".into());
+    RemoteStatus {
+        state: map_transport_state(&raw_state),
+        raw_state,
+        position: position
+            .get("RelTime")
+            .and_then(|s| parse_upnp_duration(s))
+            .unwrap_or(Duration::ZERO),
+        duration: position.get("TrackDuration").and_then(|s| parse_upnp_duration(s)),
+        track_uri: position.get("TrackURI").filter(|s| !s.is_empty()).cloned(),
+    }
+}
+
+/// Parses `CurrentVolume`.
+///
+/// # Errors
+/// [`CoreError::ProtocolError`] if missing or out of range (no silent 0 as in Phase 2).
+pub fn parse_volume(values: &HashMap<String, String>) -> Result<u8> {
+    let raw = values
+        .get("CurrentVolume")
+        .ok_or_else(|| CoreError::protocol("GetVolume response lacks CurrentVolume"))?;
+    raw.trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|v| *v <= 100)
+        .and_then(|v| u8::try_from(v).ok())
+        .ok_or_else(|| CoreError::protocol(format!("invalid CurrentVolume '{raw}'")))
+}
+
+/// Parses `GetProtocolInfo` `Sink` into its entries.
+#[must_use]
+pub fn parse_sink_protocols(values: &HashMap<String, String>) -> Vec<String> {
+    values
+        .get("Sink")
+        .map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .take(512)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// True if any `http-get:*:<mime>:*` sink entry matches `mime` (case-insensitive).
+#[must_use]
+pub fn sink_advertises(sinks: &[String], mime: &str) -> bool {
+    sinks.iter().any(|entry| {
+        let mut parts = entry.splitn(4, ':');
+        let (Some(proto), Some(_net), Some(m)) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        proto.eq_ignore_ascii_case("http-get") && (m == "*" || m.eq_ignore_ascii_case(mime))
+    })
+}
+
+/// Parses `H+:MM:SS[.fff]` (also `H:MM:SS.F0/F1`). `NOT_IMPLEMENTED`, empty and zero map to
+/// `None`.
+#[must_use]
+pub fn parse_upnp_duration(s: &str) -> Option<Duration> {
+    let s = s.trim();
+    if s.is_empty() || s.eq_ignore_ascii_case("NOT_IMPLEMENTED") {
+        return None;
+    }
+    let mut it = s.split(':');
+    let h: u64 = it.next()?.trim_start_matches('+').parse().ok()?;
+    let m: u64 = it.next()?.parse().ok()?;
+    let sec_part = it.next()?;
+    if it.next().is_some() || m >= 60 {
+        return None;
+    }
+    let (sec, frac) = sec_part.split_once('.').unwrap_or((sec_part, ""));
+    let sec: u64 = sec.parse().ok()?;
+    if sec >= 60 {
+        return None;
+    }
+    let millis: u64 = if frac.is_empty() || frac.contains('/') {
+        0
+    } else {
+        let digits: String = frac.chars().take(3).collect();
+        format!("{digits:0<3}").parse().ok()?
+    };
+    let total = h.checked_mul(3_600_000)?.checked_add(m * 60_000 + sec * 1000 + millis)?;
+    (total > 0).then(|| Duration::from_millis(total))
+}
+
+/// Formats as `HH:MM:SS` (UPnP REL_TIME; sub-second precision is dropped).
+#[must_use]
+pub fn format_upnp_duration(d: Duration) -> String {
+    let t = d.as_secs();
+    format!("{:02}:{:02}:{:02}", t / 3600, (t % 3600) / 60, t % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
+    }
+
+    #[test]
+    fn transport_state_mapping_including_vendor_transitioning() {
+        assert_eq!(map_transport_state("PLAYING"), PlaybackState::Playing);
+        assert_eq!(map_transport_state("PAUSED_PLAYBACK"), PlaybackState::Paused);
+        assert_eq!(map_transport_state("TRANSITIONING"), PlaybackState::Loading);
+        assert_eq!(map_transport_state("LG_TRANSITIONING"), PlaybackState::Loading);
+        assert_eq!(map_transport_state("NO_MEDIA_PRESENT"), PlaybackState::Idle);
+        assert_eq!(map_transport_state("VENDOR_WEIRD"), PlaybackState::Unknown);
+    }
+
+    #[test]
+    fn seek_guard_follows_q05() {
+        assert!(check_seek_allowed("PLAYING").is_ok());
+        assert!(check_seek_allowed("PAUSED_PLAYBACK").is_ok());
+        for s in ["TRANSITIONING", "LG_TRANSITIONING", "STOPPED", "NO_MEDIA_PRESENT", "X"] {
+            assert!(matches!(check_seek_allowed(s), Err(CoreError::InvalidState { .. })), "{s}");
+        }
+    }
+
+    #[test]
+    fn durations() {
+        assert_eq!(parse_upnp_duration("01:23:45"), Some(Duration::from_secs(5025)));
+        assert_eq!(parse_upnp_duration("0:00:15.5"), Some(Duration::from_millis(15500)));
+        assert_eq!(parse_upnp_duration("00:00:00"), None);
+        assert_eq!(parse_upnp_duration("NOT_IMPLEMENTED"), None);
+        assert_eq!(parse_upnp_duration("00:99:00"), None);
+        assert_eq!(parse_upnp_duration("1:2"), None);
+        assert_eq!(format_upnp_duration(Duration::from_millis(3_665_900)), "01:01:05");
+    }
+
+    #[test]
+    fn volume_parsing_is_strict() {
+        assert_eq!(parse_volume(&map(&[("CurrentVolume", "42")])).unwrap(), 42);
+        assert!(parse_volume(&map(&[("CurrentVolume", "x")])).is_err());
+        assert!(parse_volume(&map(&[("CurrentVolume", "250")])).is_err());
+        assert!(parse_volume(&HashMap::new()).is_err());
+    }
+
+    #[test]
+    fn sink_matching() {
+        let sinks = parse_sink_protocols(&map(&[(
+            "Sink",
+            "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_BL_CIF15_AAC_520,http-get:*:audio/mpeg:*",
+        )]));
+        assert!(sink_advertises(&sinks, "video/mp4"));
+        assert!(!sink_advertises(&sinks, "application/vnd.apple.mpegurl"));
+    }
+
+    #[test]
+    fn payload_escaping() {
+        let a = set_av_transport_uri_args("http://e.com/m.mp4?a=1&b=2", "<DIDL-Lite/>");
+        assert!(a.contains("http://e.com/m.mp4?a=1&amp;b=2"));
+        assert!(a.contains("&lt;DIDL-Lite/&gt;"));
+        assert!(seek_args(Duration::from_secs(90)).contains("<Target>00:01:30</Target>"));
+        assert!(set_volume_args(200).contains("<DesiredVolume>100</DesiredVolume>"));
+    }
+}
