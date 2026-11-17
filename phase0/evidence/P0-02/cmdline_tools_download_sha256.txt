@@ -1,0 +1,27 @@
+=== ANDROID CMDLINE-TOOLS DOWNLOAD & CHECKSUM VERIFICATION ===
+Timestamp: 2026-11-16T13:46:00Z
+Status: Corrected Record (Original preserved in cmdline_tools_download_sha256.original.txt)
+
+Official Upstream Source URL:
+  https://developer.android.com/studio
+Download URL:
+  https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+Exact Archive Filename:
+  commandlinetools-linux-15859902_latest.zip
+Original Download Path:
+  /home/kali/Downloads/commandlinetools-linux-15859902_latest.zip
+Extracted Location:
+  /home/kali/Android/Sdk/cmdline-tools/latest/bin/sdkmanager
+
+Expected SHA-256:
+  4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+Calculated SHA-256 (Prior to archive deletion):
+  4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+Verification Result:
+  VERIFICATION SUCCESSFUL (MATCH)
+
+Note on Upstream Verification:
+  Independent upstream verification was performed against the official Android Studio downloads
+  portal (https://developer.android.com/studio) after the original archive had been deleted to
+  maintain disk space floors. Claude Code independently verified the checksum against upstream
+  sources. The archive was not redownloaded.

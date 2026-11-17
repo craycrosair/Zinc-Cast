@@ -1,0 +1,18 @@
+# Build outputs and caches
+/rust/target/
+/.gradle/
+/.android/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+# Native libraries are build artefacts (produced by build.sh)
+/android/app/src/main/jniLibs/
+# Phase 0 large binaries and tool caches (preserved in ~/zc-backups baseline tarball)
+/phase0/spikes/**/build/
+/phase0/spikes/**/.dart_tool/
+/phase0/harness/bin/
+/phase0/harness/lib/
+/phase0/media/
+/phase0/harness/*.bin
+/phase0/evidence/**/*.pcapng

@@ -1,0 +1,132 @@
+================================================================
+Zinc Cast P0-06: SSDP Discovery Benchmark & Harness Execution
+Date: 2026-11-16T14:57:48.718651Z
+Target IP: 192.168.1.45 (LG 43NANO79TND)
+================================================================
+
+--- Part 1: 10 Searches for MediaRenderer:1 (TV ON) ---
+
+[Run 1/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 1: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 529.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 2/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 2: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 258.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 3/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 3: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 1035.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 4/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 4: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 549.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 5/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 5: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 1014.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 6/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 6: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 19.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 7/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 7: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 5.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 8/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 8: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 280.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 9/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 9: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 1068.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+[Run 10/10] Sending 3 M-SEARCH attempts (MediaRenderer:1)...
+Run 10: Received 6 total SSDP responses, 6 from LG TV
+  First TV Response Latency: 58.0 ms
+  LOCATION: http://192.168.1.45:1073/
+  ST: urn:schemas-upnp-org:device:MediaRenderer:1
+  USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+  SERVER: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+  CACHE-CONTROL: max-age=1800
+
+--- Part 2: Comprehensive ssdp:all Search ---
+ssdp:all: Received 108 total responses, 108 from LG TV
+
+Distinct Endpoints Discovered on LG TV:
+  - http://192.168.1.45:1073/
+  - http://192.168.1.45:1121/
+  - http://192.168.1.45:1910/
+  - http://192.168.1.45:1456/
+
+Distinct Services / Device Types Advertised:
+  - upnp:rootdevice
+  - uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+  - uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+  - urn:schemas-upnp-org:device:MediaRenderer:1
+  - urn:schemas-upnp-org:service:AVTransport:1
+  - urn:schemas-upnp-org:service:ConnectionManager:1
+  - urn:schemas-upnp-org:service:RenderingControl:1
+  - urn:dial-multiscreen-org:service:dial:1
+  - uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+  - urn:schemas-upnp-org:device:Basic:1
+  - urn:lge-com:service:webos-second-screen:1
+  - uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+  - urn:lge:device:tv:1
+  - urn:lge:service:virtualSvc:1
+
+================================================================
+P0-06 Discovery Metrics Summary:
+MediaRenderer:1 Searches: 10 attempted, 10 successful
+Success Rate: 100.0%
+Latency to first response (ms): min=5.0, avg=481.50, max=1068.0
+Distinct UUIDs observed: [cfed7b5e-5241-edc7-e121-947b9be7e6ca]
+UUID Stability: STABLE (1 unique UUID across all runs)
+Proposed Acceptance Threshold (>= 9/10): PASSED
+================================================================

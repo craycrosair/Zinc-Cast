@@ -1,0 +1,50 @@
+[
+  {
+    "config_id": "CFG_1",
+    "name": "DLNA Headers ON, HEAD Allowed (200)",
+    "dlna_headers": true,
+    "head_allowed": true,
+    "plays": true,
+    "seek_mid_ok": true,
+    "seek_end_ok": true,
+    "mid_rel_time": "00:00:06",
+    "end_rel_time": "00:00:09",
+    "verdict": "PASS"
+  },
+  {
+    "config_id": "CFG_2",
+    "name": "DLNA Headers ON, HEAD Rejected (405)",
+    "dlna_headers": true,
+    "head_allowed": false,
+    "plays": false,
+    "seek_mid_ok": false,
+    "seek_end_ok": false,
+    "mid_rel_time": "",
+    "end_rel_time": "",
+    "verdict": "FAIL"
+  },
+  {
+    "config_id": "CFG_3",
+    "name": "DLNA Headers OFF, HEAD Allowed (200)",
+    "dlna_headers": false,
+    "head_allowed": true,
+    "plays": true,
+    "seek_mid_ok": true,
+    "seek_end_ok": true,
+    "mid_rel_time": "00:00:06",
+    "end_rel_time": "00:00:09",
+    "verdict": "PASS"
+  },
+  {
+    "config_id": "CFG_4",
+    "name": "DLNA Headers OFF, HEAD Rejected (405)",
+    "dlna_headers": false,
+    "head_allowed": false,
+    "plays": false,
+    "seek_mid_ok": false,
+    "seek_end_ok": false,
+    "mid_rel_time": "",
+    "end_rel_time": "",
+    "verdict": "FAIL"
+  }
+]

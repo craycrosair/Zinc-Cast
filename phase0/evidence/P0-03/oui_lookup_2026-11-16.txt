@@ -1,0 +1,14 @@
+=== Additive record: local Wireshark OUI database lookup (read-only) ===
+Recorded: 2026-11-16 22:34:00 IST during the final documentation correction pass.
+Purpose: back the vendor column of the P0-03 MAC reconciliation table with saved output.
+This is a lookup in the locally installed Wireshark manufacturer database; no network traffic is generated.
+
+--- Command: tshark -G manuf | grep -i -E "^(08:00:27|F8:B9:5A|B4:3D:08|4C:57:F3|00:DB:B0)\b" ---
+08:00:27         	PCSSystemtec	PCS Systemtechnik GmbH
+B4:3D:08         	GXInternatio	GX International BV
+F8:B9:5A         	LGInnotek   	LG Innotek
+
+--- Result notes ---
+Three of the five prefixes return an entry (above). 4C:57:F3 and 00:DB:B0 return NO entry in this database.
+d6:47:9a and 9e:1f:1d were not looked up: both have the locally-administered bit set (0xd6 & 0x02 = 2, 0x9e & 0x02 = 2).
+00:db:b0 does NOT have the locally-administered bit set (0x00 & 0x02 = 0); 4c:57:f3 does not either (0x4c & 0x02 = 0).

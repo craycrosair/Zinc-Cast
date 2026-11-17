@@ -1,0 +1,185 @@
+{
+  "pub": {
+    "flutter_inappwebview": {
+      "latest_stable": "6.1.5",
+      "published": "2024-10-08T22:11:28.023785Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/pichillilorenzo/flutter_inappwebview",
+      "flutter_env": ">=3.24.0",
+      "sdk_env": "^3.5.0",
+      "all_versions_count": 123
+    },
+    "webview_flutter": {
+      "latest_stable": "4.14.1",
+      "published": "2026-07-07T17:29:37.749395Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/flutter/packages/tree/main/packages/webview_flutter/webview_flutter",
+      "flutter_env": ">=3.38.0",
+      "sdk_env": "^3.10.0",
+      "all_versions_count": 132
+    },
+    "drift": {
+      "latest_stable": "2.35.4",
+      "published": "2026-11-08T22:17:47.896934Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/simolus3/drift",
+      "flutter_env": "any",
+      "sdk_env": ">=3.10.0 <4.0.0",
+      "all_versions_count": 81
+    },
+    "sqlite3": {
+      "latest_stable": "3.9.1",
+      "published": "2026-11-08T12:47:37.103177Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/simolus3/sqlite3.dart/tree/main/sqlite3",
+      "flutter_env": "any",
+      "sdk_env": ">=3.10.0 <4.0.0",
+      "all_versions_count": 107
+    },
+    "media_kit": {
+      "latest_stable": "1.2.6",
+      "published": "2025-12-13T07:24:47.218771Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/media-kit/media-kit",
+      "flutter_env": "any",
+      "sdk_env": ">=3.1.0 <4.0.0",
+      "all_versions_count": 48
+    },
+    "media_kit_video": {
+      "latest_stable": "2.0.1",
+      "published": "2025-12-02T13:15:41.014639Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/media-kit/media-kit",
+      "flutter_env": ">=3.7.0",
+      "sdk_env": ">=2.17.0 <4.0.0",
+      "all_versions_count": 35
+    },
+    "media_kit_libs_video": {
+      "latest_stable": "1.0.7",
+      "published": "2025-10-05T02:05:05.925252Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/media-kit/media-kit.git",
+      "flutter_env": ">=3.7.0",
+      "sdk_env": ">=2.17.0 <4.0.0",
+      "all_versions_count": 8
+    },
+    "video_player": {
+      "latest_stable": "2.14.1",
+      "published": "2026-10-02T21:58:29.522962Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/flutter/packages/tree/main/packages/video_player/video_player",
+      "flutter_env": ">=3.44.0",
+      "sdk_env": "^3.12.0",
+      "all_versions_count": 163
+    },
+    "background_downloader": {
+      "latest_stable": "9.6.6",
+      "published": "2026-11-05T06:48:10.177258Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/781flyingdutchman/background_downloader",
+      "flutter_env": ">=3.47.0",
+      "sdk_env": "^3.13.0",
+      "all_versions_count": 141
+    },
+    "permission_handler": {
+      "latest_stable": "13.0.2",
+      "published": "2026-09-04T09:59:07.411412Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/baseflow/flutter-permission-handler",
+      "flutter_env": ">=3.24.0",
+      "sdk_env": "^3.6.0",
+      "all_versions_count": 109
+    },
+    "xml": {
+      "latest_stable": "7.1.0",
+      "published": "2026-09-27T14:39:32.170674Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/renggli/dart-xml",
+      "flutter_env": "any",
+      "sdk_env": "^3.13.0",
+      "all_versions_count": 91
+    },
+    "flutter_secure_storage": {
+      "latest_stable": "11.2.0",
+      "published": "2026-09-16T11:48:19.409417Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/mogol/flutter_secure_storage/tree/develop/flutter_secure_storage",
+      "flutter_env": ">=3.19.0",
+      "sdk_env": ">=3.8.0 <4.0.0",
+      "all_versions_count": 66
+    },
+    "pigeon": {
+      "latest_stable": "30.0.2",
+      "published": "2026-11-11T05:30:35.803382Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/flutter/packages/tree/main/packages/pigeon",
+      "flutter_env": "any",
+      "sdk_env": "^3.11.0",
+      "all_versions_count": 283
+    },
+    "flutter_riverpod": {
+      "latest_stable": "3.5.0",
+      "published": "2026-11-06T12:45:27.235173Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/rrousselGit/riverpod",
+      "flutter_env": ">=3.0.0",
+      "sdk_env": "^3.12.0",
+      "all_versions_count": 131
+    },
+    "flutter_bloc": {
+      "latest_stable": "9.1.1",
+      "published": "2025-05-02T04:01:45.969428Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/felangel/bloc/tree/master/packages/flutter_bloc",
+      "flutter_env": "any",
+      "sdk_env": ">=2.14.0 <4.0.0",
+      "all_versions_count": 121
+    },
+    "flutter_rust_bridge": {
+      "latest_stable": "2.13.0",
+      "published": "2026-08-23T07:45:13.440929Z",
+      "license": "See pub.dev / repo",
+      "repository": "https://github.com/fzyzcjy/flutter_rust_bridge",
+      "flutter_env": "any",
+      "sdk_env": ">=3.9.2 <4.0.0",
+      "all_versions_count": 203
+    }
+  },
+  "crates": {
+    "flutter_rust_bridge": {
+      "max_version": "2.14.0-beta.2",
+      "max_stable": "2.13.0",
+      "updated_at": "2026-09-12T01:28:22.065029Z",
+      "repository": "https://github.com/fzyzcjy/flutter_rust_bridge",
+      "description": "Flutter/Dart <-> Rust binding generator, feature-rich, but seamless and simple"
+    },
+    "rupnp": {
+      "max_version": "3.0.0",
+      "max_stable": "3.0.0",
+      "updated_at": "2025-04-25T20:19:57.185784Z",
+      "repository": "https://github.com/jakobhellermann/rupnp",
+      "description": "An asynchronous library for finding UPnP control points, performing actions on them and reading thei"
+    },
+    "ssdp-client": {
+      "max_version": "2.1.0",
+      "max_stable": "2.1.0",
+      "updated_at": "2025-04-25T19:25:32.380793Z",
+      "repository": "https://github.com/jakobhellermann/ssdp-client",
+      "description": "An asynchronous library for discovering, notifying and subscribing to devices and services on a netw"
+    },
+    "axum": {
+      "max_version": "0.8.9",
+      "max_stable": "0.8.9",
+      "updated_at": "2026-04-14T07:55:20.258398Z",
+      "repository": "https://github.com/tokio-rs/axum",
+      "description": "HTTP routing and request handling library that focuses on ergonomics and modularity"
+    },
+    "hyper": {
+      "max_version": "1.12.0",
+      "max_stable": "1.12.0",
+      "updated_at": "2026-10-06T15:57:18.927904Z",
+      "repository": "https://github.com/hyperium/hyper",
+      "description": "A protective and efficient HTTP library for all."
+    }
+  }
+}

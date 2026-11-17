@@ -1,0 +1,49 @@
+================================================================
+Zinc Cast P0-09: SetAVTransportURI and Play Acceptance Test
+Target TV: 192.168.1.45 (LG 43NANO79TND)
+Media URL: http://192.168.1.42:8080/M1_1080p_h264_aac.mp4
+Date: 2026-11-16T15:01:52.330541Z
+================================================================
+
+--- TEST CASE (a): SetAVTransportURI with EMPTY METADATA ---
+SetAVTransportURI (Empty Metadata) Status: HTTP 500
+  UPnP Error: 714 (Illegal MIME-type)
+
+Calling Play for Case (a)...
+Play (Empty Metadata) Status: HTTP 500
+State after Empty Metadata Play: NO_MEDIA_PRESENT (Status: OK)
+Stopping playback for Case (a)...
+
+--- TEST CASE (b): SetAVTransportURI with FULL DIDL-LITE METADATA ---
+SetAVTransportURI (Full DIDL-Lite) Status: HTTP 200
+Calling Play for Case (b)...
+Play (Full DIDL-Lite) Status: HTTP 200
+
+--- Polling GetTransportInfo & GetPositionInfo every second (up to 60s) ---
+T+1s: State=PLAYING, Status=OK, RelTime=00:00:00, Duration=00:00:10
+T+2s: State=PLAYING, Status=OK, RelTime=00:00:01, Duration=00:00:10
+T+3s: State=PLAYING, Status=OK, RelTime=00:00:02, Duration=00:00:10
+T+4s: State=PLAYING, Status=OK, RelTime=00:00:03, Duration=00:00:10
+T+5s: State=PLAYING, Status=OK, RelTime=00:00:04, Duration=00:00:10
+T+6s: State=PLAYING, Status=OK, RelTime=00:00:05, Duration=00:00:10
+T+7s: State=PLAYING, Status=OK, RelTime=00:00:06, Duration=00:00:10
+T+8s: State=PLAYING, Status=OK, RelTime=00:00:07, Duration=00:00:10
+T+9s: State=PLAYING, Status=OK, RelTime=00:00:08, Duration=00:00:10
+T+10s: State=STOPPED, Status=OK, RelTime=00:00:00, Duration=00:00:10
+T+11s: State=STOPPED, Status=OK, RelTime=00:00:00, Duration=00:00:10
+T+12s: State=STOPPED, Status=OK, RelTime=00:00:00, Duration=00:00:10
+T+13s: State=STOPPED, Status=OK, RelTime=00:00:00, Duration=00:00:10
+Playback ended naturally (asset duration 10s reached).
+
+Stopping playback...
+Stop Status: HTTP 200
+
+================================================================
+P0-09 Acceptance Summary:
+Case (a) Empty Metadata: SetAVTransportURI HTTP 500, Play HTTP 500, State: NO_MEDIA_PRESENT
+Case (b) Full Metadata: SetAVTransportURI HTTP 200, Play HTTP 200
+Reached PLAYING State: true
+Position Advanced: true (Max observed RelTime: 00:00:08)
+Visual Observation: PENDING physical human observation (never inferred from SOAP)
+Phase 0 LG Acceptance Status: SOAP VERIFIED PASS (Visual Observation Pending)
+================================================================

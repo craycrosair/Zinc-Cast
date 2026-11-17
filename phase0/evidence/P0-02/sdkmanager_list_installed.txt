@@ -1,0 +1,12 @@
+=== ANDROID SDK INSTALLED PACKAGES (REFRESHED) ===
+Timestamp: 2026-11-16T13:45:36Z
+Command: sdkmanager --sdk_root=/home/kali/Android/Sdk --list_installed
+
+Installed packages:
+  Path                 | Version       | Description                      | Location            
+  -------              | -------       | -------                          | -------             
+  build-tools;36.0.0   | 36.0.0        | Android SDK Build-Tools 36       | build-tools/36.0.0  
+  ndk;28.2.13676358    | 28.2.13676358 | NDK (Side by side) 28.2.13676358 | ndk/28.2.13676358   
+  platform-tools       | 37.0.1        | Android SDK Platform-Tools       | platform-tools      
+  platforms;android-36 | 2             | Android SDK Platform 36          | platforms/android-36
+

@@ -1,0 +1,65 @@
+=== Command Execution Log: Client-to-Client Isolation & Cross-Reachability ===
+Timestamp (UTC): 2026-11-16T14:04:07Z
+Timestamp (Local): 2026-11-16 19:34:07 IST
+
+--- 1. Android to TV Reachability (adb shell ping -c 5 192.168.1.45) ---
+PING 192.168.1.45 (192.168.1.45) 56(84) bytes of data.
+64 bytes from 192.168.1.45: icmp_seq=1 ttl=64 time=1.44 ms
+64 bytes from 192.168.1.45: icmp_seq=2 ttl=64 time=2.25 ms
+64 bytes from 192.168.1.45: icmp_seq=3 ttl=64 time=7.00 ms
+64 bytes from 192.168.1.45: icmp_seq=4 ttl=64 time=5.12 ms
+64 bytes from 192.168.1.45: icmp_seq=5 ttl=64 time=2.14 ms
+
+--- 192.168.1.45 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 4004ms
+rtt min/avg/max/mdev = 1.443/3.595/7.004/2.122 ms
+
+--- 2. Android to Kali Reachability (adb shell ping -c 5 192.168.1.42) ---
+PING 192.168.1.42 (192.168.1.42) 56(84) bytes of data.
+64 bytes from 192.168.1.42: icmp_seq=1 ttl=64 time=0.232 ms
+64 bytes from 192.168.1.42: icmp_seq=2 ttl=64 time=0.293 ms
+64 bytes from 192.168.1.42: icmp_seq=3 ttl=64 time=0.534 ms
+64 bytes from 192.168.1.42: icmp_seq=4 ttl=64 time=0.842 ms
+64 bytes from 192.168.1.42: icmp_seq=5 ttl=64 time=0.301 ms
+
+--- 192.168.1.42 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 4042ms
+rtt min/avg/max/mdev = 0.232/0.440/0.842/0.226 ms
+
+--- 3. Kali to Android Reachability (ping -c 5 192.168.1.36) ---
+PING 192.168.1.36 (192.168.1.36) 56(84) bytes of data.
+64 bytes from 192.168.1.36: icmp_seq=1 ttl=64 time=0.310 ms
+64 bytes from 192.168.1.36: icmp_seq=2 ttl=64 time=0.483 ms
+64 bytes from 192.168.1.36: icmp_seq=3 ttl=64 time=0.577 ms
+64 bytes from 192.168.1.36: icmp_seq=4 ttl=64 time=0.448 ms
+64 bytes from 192.168.1.36: icmp_seq=5 ttl=64 time=0.465 ms
+
+--- 192.168.1.36 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 4063ms
+rtt min/avg/max/mdev = 0.310/0.456/0.577/0.085 ms
+
+--- 4. Kernel ARP Cache on Kali (ip neigh show) ---
+192.168.1.45 dev eth0 lladdr f8:b9:5a:fc:29:9a REACHABLE 
+192.168.1.33 dev eth0 FAILED 
+192.168.1.36 dev eth0 lladdr 4c:57:f3:d3:f4:3b REACHABLE 
+192.168.1.1 dev eth0 lladdr b4:3d:08:38:a5:f0 REACHABLE 
+fe80::1 dev eth0 lladdr b4:3d:08:38:a5:f0 router REACHABLE 
+
+--- 5. Kernel ARP Cache on Android (adb shell ip neigh show) ---
+192.168.1.45 dev wlan0 lladdr f8:b9:5a:fc:29:9a REACHABLE
+192.168.1.1 dev wlan0 lladdr b4:3d:08:38:a5:f0 STALE
+192.168.1.42 dev wlan0 lladdr 08:00:27:5a:87:bc REACHABLE
+192.168.1.41 dev wlan0 lladdr 4c:57:f3:d3:f4:3b STALE
+fe80::1 dev wlan0 lladdr b4:3d:08:38:a5:f0 router STALE
+
+--- 6. Isolation Analysis (Local Checks vs Router Confirmation) ---
+A. Local Verifiable State (PASS):
+   - Unicast reachability across all three nodes (Kali <-> Android <-> TV) is fully functional.
+   - ARP resolution succeeds across devices.
+   - No Layer 2/3 unicast isolation is active between these endpoints.
+B. Router-Exclusive State (BLOCKED / UNVERIFIED Pending Router Access):
+   - 'AP Isolation' / 'Station Isolation' / 'Client Isolation' feature flags in router firmware
+     cannot be inspected locally from host interfaces without HTTP/SSH router administrative credentials.
+   - Router Multicast / IGMP Snooping policy: Many consumer routers forward unicast ICMP/IP between
+     stations while actively filtering, dropping, or rate-limiting UDP multicast (239.255.255.250:1900).
+   - Router DHCP Lease Reservation: Inspection of static DHCP bindings requires router admin UI access.

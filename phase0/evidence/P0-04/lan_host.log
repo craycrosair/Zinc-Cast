@@ -1,0 +1,91 @@
+2026-11-16 20:24:35,154 [INFO] Starting Zinc Cast LAN File Host at http://192.168.1.42:8080/ serving /home/kali/zc/phase0/media
+2026-11-16 20:24:56,779 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,779 [INFO] 192.168.1.42:35956 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:24:56,786 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,787 [INFO] 192.168.1.42:35966 - "HEAD /M1_1080p_h264_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:24:56,789 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,790 [INFO] Header Range: bytes=0-0
+2026-11-16 20:24:56,790 [INFO] 192.168.1.42:35972 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:24:56,793 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,794 [INFO] Header Range: bytes=0-1023
+2026-11-16 20:24:56,794 [INFO] 192.168.1.42:35988 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:24:56,797 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,797 [INFO] Header Range: bytes=5000-9999
+2026-11-16 20:24:56,797 [INFO] 192.168.1.42:36004 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:24:56,800 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,800 [INFO] Header Range: bytes=1000000-
+2026-11-16 20:24:56,800 [INFO] 192.168.1.42:36010 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:24:56,805 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,806 [INFO] Header Range: bytes=-2048
+2026-11-16 20:24:56,806 [INFO] 192.168.1.42:36012 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:24:56,809 [INFO] Header User-Agent: Python-urllib/3.13
+2026-11-16 20:24:56,809 [INFO] Header Range: bytes=99999999-99999999
+2026-11-16 20:24:56,810 [INFO] 192.168.1.42:36016 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 416 -
+2026-11-16 20:24:56,812 [INFO] 192.168.1.42:36028 - code 404, message File Not Found
+2026-11-16 20:24:56,812 [INFO] 192.168.1.42:36028 - "GET /unknown_asset_token.mp4 HTTP/1.1" 404 -
+2026-11-16 20:24:56,814 [INFO] 192.168.1.42:36044 - code 404, message File Not Found
+2026-11-16 20:24:56,815 [INFO] 192.168.1.42:36044 - "GET /../../../../etc/passwd HTTP/1.1" 404 -
+2026-11-16 20:31:52,634 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:31:52,635 [INFO] 192.168.1.45:38742 - "HEAD /M1_1080p_h264_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:31:56,922 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:31:56,922 [INFO] 192.168.1.45:38744 - "HEAD /M1_1080p_h264_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:32:03,873 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:32:03,874 [INFO] Header Range: bytes=0-
+2026-11-16 20:32:03,874 [INFO] 192.168.1.45:38756 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:34:55,323 [INFO] Header User-Agent: curl/8.22.0
+2026-11-16 20:34:55,323 [INFO] Header Accept: */*
+2026-11-16 20:34:55,323 [INFO] 192.168.1.42:46422 - "HEAD /M1_1080p_h264_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:35:01,218 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:35:01,218 [INFO] 192.168.1.45:38952 - "HEAD /M2_4k_hevc_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:35:08,303 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:08,303 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:08,303 [INFO] 192.168.1.45:38954 - "GET /M2_4k_hevc_aac.mp4 HTTP/1.1" 206 -
+2026-11-16 20:35:17,324 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:35:17,324 [INFO] 192.168.1.45:38966 - "HEAD /M3_1080p_h264_aac.mkv HTTP/1.1" 200 -
+2026-11-16 20:35:18,444 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:18,445 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:18,445 [INFO] 192.168.1.45:38968 - "GET /M3_1080p_h264_aac.mkv HTTP/1.1" 206 -
+2026-11-16 20:35:29,034 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:35:29,035 [INFO] 192.168.1.45:39028 - "HEAD /M4_continuous_h264_aac.ts HTTP/1.1" 200 -
+2026-11-16 20:35:30,335 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:30,335 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:30,335 [INFO] 192.168.1.45:39030 - "GET /M4_continuous_h264_aac.ts HTTP/1.1" 206 -
+2026-11-16 20:35:39,303 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:35:39,303 [INFO] 192.168.1.45:39032 - "HEAD /M5_hls/media.m3u8 HTTP/1.1" 200 -
+2026-11-16 20:35:40,205 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:40,205 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:40,205 [INFO] 192.168.1.45:39034 - "GET /M5_hls/media.m3u8 HTTP/1.1" 206 -
+2026-11-16 20:35:40,299 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:40,299 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:40,299 [INFO] 192.168.1.45:39036 - "GET /M5_hls/segment_000.ts HTTP/1.1" 206 -
+2026-11-16 20:35:49,510 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:35:49,510 [INFO] 192.168.1.45:39050 - "HEAD /M6_hls_master/master.m3u8 HTTP/1.1" 200 -
+2026-11-16 20:35:50,356 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:50,356 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:50,356 [INFO] 192.168.1.45:39052 - "GET /M6_hls_master/master.m3u8 HTTP/1.1" 206 -
+2026-11-16 20:35:50,408 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:50,409 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:50,409 [INFO] 192.168.1.45:39054 - "GET /M6_hls_master/v_1080p.m3u8 HTTP/1.1" 206 -
+2026-11-16 20:35:50,433 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:35:50,434 [INFO] Header Range: bytes=0-
+2026-11-16 20:35:50,434 [INFO] 192.168.1.45:39056 - "GET /M6_hls_master/seg_1080p_000.ts HTTP/1.1" 206 -
+2026-11-16 20:36:00,508 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:36:00,508 [INFO] 192.168.1.45:39066 - "HEAD /M7_audio_sample.mp3 HTTP/1.1" 200 -
+2026-11-16 20:36:06,104 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:36:06,104 [INFO] Header Range: bytes=0-
+2026-11-16 20:36:06,104 [INFO] 192.168.1.45:39068 - "GET /M7_audio_sample.mp3 HTTP/1.1" 206 -
+2026-11-16 20:36:15,554 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:36:15,554 [INFO] 192.168.1.45:39070 - "HEAD /M7_audio_sample.m4a HTTP/1.1" 200 -
+2026-11-16 20:36:17,520 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:36:17,520 [INFO] Header Range: bytes=0-
+2026-11-16 20:36:17,520 [INFO] 192.168.1.45:39072 - "GET /M7_audio_sample.m4a HTTP/1.1" 206 -
+2026-11-16 20:36:25,704 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:36:25,704 [INFO] 192.168.1.45:39074 - "HEAD /M7_audio_sample.flac HTTP/1.1" 200 -
+2026-11-16 20:36:27,512 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:36:27,513 [INFO] Header Range: bytes=0-
+2026-11-16 20:36:27,513 [INFO] 192.168.1.45:39076 - "GET /M7_audio_sample.flac HTTP/1.1" 206 -
+2026-11-16 20:39:31,983 [INFO] Header User-Agent: Neptune/1.1.3
+2026-11-16 20:39:31,983 [INFO] 192.168.1.45:39116 - "HEAD /M1_1080p_h264_aac.mp4 HTTP/1.1" 200 -
+2026-11-16 20:39:38,729 [INFO] Header User-Agent: Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager
+2026-11-16 20:39:38,730 [INFO] Header Range: bytes=0-
+2026-11-16 20:39:38,730 [INFO] 192.168.1.45:39118 - "GET /M1_1080p_h264_aac.mp4 HTTP/1.1" 206 -

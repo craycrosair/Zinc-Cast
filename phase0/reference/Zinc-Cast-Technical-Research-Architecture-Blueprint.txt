@@ -1,0 +1,3568 @@
+--- PAGE 1 ---
+Zinc Cast — Technical Research & 
+Architecture Blueprint
+ Nov 16, 2026  ·  @INFNZ
+1. Executive summary
+Recommendation: a Flutter-first architecture (Option A) with thin native modules
+where the OS forces them, and Rust kept out of the MVP unless a benchmark or the
+reuse of an already-tested Rust DLNA core justifies it. Zinc Cast's hard problems are
+platform policy and device interoperability, not CPU-bound computation, so the language
+of the core matters less than where the platform boundaries sit.
+How to read this document: statements are labelled [Verified] (checked against a source
+on 2026-11-16), [Documented] (established by a specification or platform doc cited in §23
+but not re-fetched this session), [Inference] (engineering judgement), or [Unverified]
+(needs an experiment or device test). Nothing here is a benchmark result.
+The five findings that shape everything else
+1 . iOS discovery is gated by Apple, not by engineering. SSDP uses multicast, and
+sending multicast on iOS requires the restricted
+com.apple.developer.networking.multicast  entitlement, which Apple grants case
+by case. A July 2026 Apple Developer Forums thread records a UPnP/DLNA control-
+point developer being denied it, and Apple DTS confirming there is no supported way
+to do SSDP without it. [Verified] Apply for the entitlement before writing iOS code;
+design manual-IP pairing as a first-class path, not a fallback.
+2. Android local-network access becomes a runtime permission. Apps targeting API 37
+(Android 17) must hold ACCESS_LOCAL_NETWORK  for any LAN traffic, including SSDP,
+SOAP to the TV, and accepting the TV's inbound connections. Google Play currently
+requires target API 36, so this is not yet enforced for Zinc Cast, but the permission
+flow must be designed now. [Verified]
+3. A local HTTP server on the phone is required, not optional — but only for specific
+jobs: serving local files to the TV, receiving GENA callbacks, and relaying web streams
+that need headers or cookies the TV cannot send. It does not need Axum or Rust to
+exist; dart:io  can do it. Whether Dart's throughput is sufficient is a benchmark
+question (§5). [Inference]
+4. Web video discovery is asymmetric. Android WebView exposes sub-resource
+requests ( shouldInterceptRequest ); WKWebView has no supported API to observe
+or intercept http / https  sub-resource loads. On iOS, discovery must rely on injected
+JavaScript and will find fewer streams. [Verified]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 1 of 65
+
+--- PAGE 2 ---
+5. The browser plugin is the largest dependency risk. flutter_inappwebview  is the
+only Flutter WebView with the feature depth a browser needs, but its last stable
+release (6.1.5) is roughly two years old and current work lives in a 6.2.0 beta and third-
+party forks. [Verified, via package indexes] The browser must sit behind an adapter
+so it can be replaced by a small first-party platform-view plugin.
+Scope challenges to the brief
+"Reliable casting to any TV" is not achievable with DLNA alone. DLNA renderer
+behaviour differs by vendor, model year and firmware, and many current TVs ship with
+weak or disabled renderers. The product should promise "works with DLNA-capable
+renderers we have tested" and publish that list.
+HLS to DLNA renderers is the weakest link: many renderers do not accept .m3u8  at
+all. MVP should cast progressive files (MP4/MKV/TS) and pass HLS through only
+where the device is proven to accept it. Remuxing HLS on the phone is a post-MVP
+decision.
+On iOS, anything relayed through the phone stops when the app is suspended. Only
+direct-URL casting survives backgrounding. This is an OS restriction with no
+legitimate workaround.
+"Website video discovery" plus a "Downloads manager" is an App Store review risk
+(media-download rules) and a Play policy risk. Ship downloads for direct, non-DRM
+files only, and treat the feature as removable per platform.
+What to do first: a two-week Phase 0 of spikes on real hardware (§21) — SSDP on a
+physical iPhone and Android device, SetAVTransportURI against an LG and a Samsung TV,
+the WebView plugin on current Flutter stable, and a dart:io  range-server throughput
+test. Those four results decide Options A versus B and whether iOS ships with automatic
+discovery.
+2. Product and technical requirements
+Product: Zinc Cast, an Android and iOS app that unifies a mobile browser, media
+discovery, a local media library and DLNA/UPnP casting behind one adaptive home
+dashboard. No slogan.
+MVP casting scope (fixed): DLNA / UPnP MediaRenderers only. Chromecast, AirPlay and
+Fire TV are out of the MVP and are not designed for here beyond keeping the cast layer
+behind an interface.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 2 of 65
+
+--- PAGE 3 ---
+# Capability Technical requirement Hardest constraint
+1 Mobile browser System WebView per platform,
+tab model, navigation delegate,
+permission prompts, full-screen
+video
+iOS must use WebKit;
+plugin maturity
+2 Speed Dial,
+bookmarks
+Local persistence, favicon
+cache, reorderable grid
+None
+3 Tabs and navigation One WebView instance per live
+tab, tab state snapshot and
+restore, memory eviction
+WebView memory on low-
+RAM devices [Unverified]
+4 Website video
+discovery
+Observe media URLs loaded by
+a page; classify MP4 / HLS /
+DRM
+No request interception on
+WKWebView
+5 TV discovery SSDP M-SEARCH and NOTIFY
+listening, description fetch and
+parse
+iOS multicast entitlement;
+Android 17 permission
+6 TV connection and
+playback control
+SOAP control of AVTransport,
+RenderingControl,
+ConnectionManager; state
+polling or GENA
+Vendor divergence
+7 Local video and
+music library
+Platform media index access,
+metadata, thumbnails, local
+playback
+Scoped storage (Android),
+Photos/Files model (iOS)
+8 Downloads
+manager
+Background, resumable HTTP
+downloads with Range
+iOS background rules;
+store policy
+9 IPTV playlists M3U parsing, XMLTV EPG,
+refresh, favourites, search
+Stream formats the on-
+device player and the TV
+both accept
+10 History and privacy
+controls
+History store, private tabs with
+non-persistent data store, clear-
+data
+Cookie isolation differs per
+platform
+11 Backup and restore Versioned export file, optional
+passphrase encryption
+Secrets must not leak into
+backups
+12 Adaptive home
+dashboard
+Composable sections driven by
+local state
+Design, not engineering
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 3 of 65
+
+--- PAGE 4 ---
+Non-functional requirements
+Security first: the app renders untrusted web content, parses untrusted XML and
+playlists, and runs an HTTP listener on the LAN. Each is a named attack surface in §12.
+Small install size and fast start. Every native library (libmpv, a Rust core, SQLCipher)
+has a size cost that must be measured before adoption. [Inference]
+No telemetry by default; IPTV and browsing data stay on device.
+Every feature must degrade explicitly: if discovery is blocked, the UI says why and
+offers manual pairing.
+Assumptions (to confirm)
+Distribution through Google Play and the App Store. If iOS is sideload or TestFlight
+only, the entitlement and review risks change.
+Minimum OS versions are set in Phase 0 from the minimums of the chosen Flutter
+stable and plugins rather than guessed here.
+One developer on Windows 11 with access to a Mac build path (§14).
+3. Recommended application architecture
+Option A, Flutter-first with platform modules. One Dart codebase organised as feature
+packages over a small set of core services, with native code only where an OS API has no
+adequate Dart surface.
+Layers
+1 . Presentation (Flutter). Home dashboard, browser chrome, cast sheet and mini-player,
+library, IPTV, downloads, settings. State management with one library used
+consistently; the choice is not architecturally significant.
+2. Application services (Dart). CastService , BrowserService ,
+MediaDiscoveryService , LibraryService , DownloadService , IptvService ,
+BackupService . Each exposes streams of immutable state and accepts commands.
+No service touches widgets.
+3. Protocol and data core (Dart, isolate-hosted where blocking).
+upnp/ : SSDP, description parser, SOAP client, GENA subscriber, device registry,
+per-vendor quirk table.
+relay/ : the local HTTP server (file serving with Range, GENA callback endpoint,
+optional authenticated stream relay).
+media/ : URL classifier, HLS playlist parser, MIME and DLNA profile mapping.
+data/ : SQLite via drift, repositories, migrations.
+4. Platform modules (Kotlin, Swift) behind Pigeon-style typed channels.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 4 of 65
+
+--- PAGE 5 ---
+Network: Android MulticastLock , local-network permission state, connectivity
+changes; iOS Local Network permission trigger, multicast socket via
+Network.framework if the Dart socket path fails with the entitlement
+[Unverified].
+Background: Android foreground service for active cast or relay sessions; iOS
+background URLSession  for downloads.
+Media index: MediaStore queries (Android), Photos / document picker (iOS).
+Browser: whatever the WebView plugin does not expose.
+Structural rules
+Every external engine sits behind an interface owned by the app: BrowserEngine ,
+LocalPlayer , Downloader , CastTarget . This is what makes the WebView plugin, the
+player library and a future Chromecast target replaceable.
+CastTarget  is protocol-neutral (load, play, pause, seek, stop, volume, state stream,
+capabilities). DLNA is the only MVP implementation. This keeps the MVP honest
+without blocking later protocols.
+The UPnP core is pure Dart with no Flutter imports, so it runs under dart test
+against recorded device fixtures and a simulated renderer, on Windows, without a
+phone.
+The relay server binds to the Wi-Fi interface address only, on an ephemeral port,
+and only while a session needs it.
+A Rust core is an optional substitute for layer 3, swapped in behind the same Dart
+interfaces if §5's criteria are met. Nothing above layer 3 changes.
+Why not start with Rust: every component in layer 3 is I/O-bound request/response over
+UDP and HTTP with small XML payloads. The costs that Rust removes (GC pauses, single-
+threaded parsing) are not the costs this app has; the costs it adds (two toolchains, FFI
+boundary, iOS cross-compilation from a Windows machine that cannot build iOS at all) are
+certain. See §5 for the conditions that reverse this.
+4. Flutter vs alternatives
+All four options embed the same system WebView and face the same OS restrictions.
+None of them removes the iOS multicast entitlement, the Android local-network
+permission, or WKWebView's interception limits. The comparison is therefore about cost
+of ownership, not capability.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 5 of 65
+
+--- PAGE 6 ---
+Criterion Flutter React Native Kotlin
+Multiplatform
+Native (Kotlin +
+Swift)
+UI performance Own renderer;
+consistent
+across
+platforms. The
+dashboard's
+carousels and
+custom visual
+identity suit it.
+Native views;
+good, with
+more per-
+platform
+tuning for
+custom
+visuals.
+[Inference]
+Native UI per
+platform, or
+Compose
+Multiplatform.
+Best ceiling.
+WebView Platform view
+embedding.
+Composition of
+WebViews
+inside a Flutter
+tree has known
+cost and
+gesture edge
+cases.
+[Inference; test
+in Phase 0]
+Native view;
+react-
+native-
+webview  is the
+standard.
+Fully native. Fully native, full
+API access.
+Sockets / UDP /
+HTTP server
+dart:io
+includes UDP,
+multicast join,
+and
+HttpServer  in
+the SDK.
+[Documented]
+No UDP or
+HTTP server in
+the core
+runtime; needs
+native
+modules.
+[Documented]
+Ktor plus
+platform
+sockets.
+Full.
+DLNA
+implementation
+Pure Dart, one
+implementation.
+Native module
+per platform,
+or JS over a
+UDP bridge.
+One Kotlin
+implementation
+shared;
+realistic.
+Two
+implementations.
+Background
+work
+Via plugins and
+native code.
+Same. Native per
+platform.
+Native.
+Local media
+access
+Plugins plus
+native code.
+Same. Native per
+platform.
+Native.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 6 of 65
+
+--- PAGE 7 ---
+Recommendation: Flutter. The deciding factors for this product specifically:
+1 . dart:io  gives the three things a DLNA control point needs (UDP multicast, an HTTP
+client, an HTTP server) without a native dependency. React Native does not.
+2. The design brief asks for a distinct, consistent visual identity on both platforms; a
+single renderer delivers that with one implementation.
+3. A solo developer cannot sustain two native apps of this breadth.
+Where Flutter is the weaker choice, stated plainly: the browser. A browser is the one
+feature where being fully native is a real advantage, because every missing WebView API
+has to be bridged. Option C (§16) exists for that reason, and the BrowserEngine  interface
+is the hedge. Kotlin Multiplatform is the strongest runner-up and becomes the better
+choice if the browser grows into the product's centre of gravity and the team grows
+beyond one person.
+Version note: Flutter's 2026 stable schedule lists 3.41 (February), 3.44 (May), 3.47
+(August) and 3.50 (November). 3.47 shipped on 12 August 2026. [Verified] Whether 3.50
+is out as of today was not confirmed; pin the version in Phase 0.
+5. Rust integration decision
+Decision: do not put Rust in the MVP by default. Adopt it for a named component only
+when one of the three triggers below fires.
+What the workload actually is
+Criterion Flutter React Native Kotlin
+Multiplatform
+Native (Kotlin +
+Swift)
+Testing Unit, widget
+and integration
+tests in one
+toolchain.
+Jest plus
+native tests.
+Shared tests
+plus two UI test
+stacks.
+Two full stacks.
+Development
+complexity
+(solo
+developer)
+Lowest. Medium. Medium-high. Highest: two
+apps.
+Long-term
+maintenance
+One UI
+codebase;
+plugin churn is
+the cost.
+Similar. Shared logic,
+two UIs.
+Two of
+everything.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 7 of 65
+
+--- PAGE 8 ---
+Triggers that justify Rust
+1 . Reuse: an existing Rust DLNA engine from the earlier Android build is tested against
+real TVs and has a clean API. A proven protocol engine is worth more than a rewrite,
+and Option B then becomes the pragmatic choice for layer 3. Audit it against §7 first.
+2. Measured relay shortfall: the dart:io  relay cannot sustain the bitrate of target
+content (benchmark B2 below) on a mid-range phone.
+3. Remux in scope: HLS-to-TS remuxing is approved as a feature.
+flutter_rust_bridge v2: what is established and what is not
+It is a code generator producing Dart bindings from Rust signatures, and is listed as a
+Flutter Favorite. Latest crate version seen on docs.rs: 2.12.0. [Verified]
+It supports async Rust functions, streams from Rust to Dart, opaque Rust-owned
+types and Rust Result  mapped to Dart exceptions. [Documented]
+Responsibility Nature Benefits from Rust?
+SSDP send / receive A few UDP datagrams per
+search
+No
+Description and SOAP
+XML
+Kilobyte-scale documents, a
+few per second at most
+No
+GENA callbacks Small HTTP requests No
+State polling One SOAP call per second per
+session
+No
+M3U parsing Text, possibly tens of
+thousands of lines
+Marginal; a Dart isolate handles
+it [Inference]
+XMLTV parsing Can be tens to hundreds of MB Possibly. Streaming parse and
+memory control matter.
+Benchmark.
+Local file relay to the
+TV
+Sustained byte streaming with
+Range
+Possibly. Throughput and GC
+behaviour under load are
+unmeasured. Benchmark.
+HLS remux to a
+continuous stream
+Container manipulation Yes, if this feature is ever built
+(post-MVP).
+UI state, persistence,
+navigation
+App logic No; stays in Dart in every
+option.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 8 of 65
+
+--- PAGE 9 ---
+Data transfer is not free and not automatically zero-copy. Arguments and return
+values are encoded through a codec across the boundary; byte buffers are copied in
+at least one direction unless a specific zero-copy path applies. The exact copy
+behaviour for Vec<u8>  in each direction under the current default codec must be
+read from the current documentation and then measured. [Unverified]
+Cancellation is not automatic. Dropping a Dart Future  does not cancel the Rust task.
+Cancellation needs an explicit token or handle passed across the boundary.
+[Inference from the async model; confirm in docs]
+Memory ownership: opaque types are reference-counted on the Rust side and
+released by Dart finalizers or explicit dispose; long-lived handles (sockets, servers)
+should be disposed explicitly rather than left to the GC. [Documented in principle;
+verify details]
+The design rule that makes the copy cost irrelevant: media bytes never cross the FFI
+boundary. If Rust serves files or relays streams, it owns the socket end to end; Dart sends
+commands (start, stop, register a path, issue a token) and receives small events. Under
+that rule FFI cost is a few small messages per second in any architecture.
+Build and tooling cost (Option B)
+Android: Rust targets for each ABI, NDK linker configuration, 16 KB page-size
+compatible linking for native libraries. Google Play's page-size requirement for apps
+targeting recent API levels was reported by a secondary source and should be
+confirmed against Android documentation. [Unverified]
+iOS: aarch64-apple-ios  and simulator targets, built on macOS only.
+Two debuggers, two test runners, generated code to keep in sync, and a CI matrix that
+doubles.
+Benchmarks to run before deciding (Phase 0)
+ID Measurement Method Decision it informs
+B1 SSDP search to device
+list latency
+Dart implementation, 10 runs,
+real LAN
+Sanity only; expected to
+be bounded by the MX
+wait, not by code
+B2 Relay throughput and
+stability
+Serve a large local file from
+dart:io  in an isolate to a TV
+and to curl  with Range seeks;
+record sustained MB/s, CPU,
+dropped connections over 30
+minutes
+Trigger 2
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 9 of 65
+
+--- PAGE 10 ---
+Rust-heavy versus Flutter-first, summarised: Rust-heavy buys memory safety in parsers
+of untrusted input and headroom for future media processing; it costs build complexity, a
+second language for every protocol bug, and slower iteration. Flutter-first buys one
+language, one debugger and Windows-friendly testing; it costs an unproven relay ceiling.
+Dart is memory-safe too, so the parser-safety argument for Rust is weaker here than it
+would be against C or C++.
+6. Browser architecture
+Engine constraint. On iOS, apps that browse the web must use WebKit; an alternative-
+engine entitlement exists only for specific markets. [Verified via guideline excerpts] On
+Android the engine is the system WebView (Chromium). Zinc Cast is therefore a browser
+shell: tabs, navigation, storage, privacy and media discovery around two different engines.
+WebView options for Flutter
+ID Measurement Method Decision it informs
+B3 XMLTV parse time and
+peak memory
+Streaming parse of a large real
+guide file in a Dart isolate
+Whether EPG import
+needs Rust or just
+batching
+B4 FFI call overhead Only if B2 or B3 fail: round-trip
+of a small command and a 1 MB
+buffer through
+flutter_rust_bridge on a
+physical device
+Confirms the control-
+plane-only rule is
+sufficient
+Capability flutter_inappwebview webview_flutter (official)
+Maintainer Single primary maintainer;
+community forks exist
+Flutter team
+Release state Stable 6.1.5 is about two years old;
+6.2.0-beta.3 is the active line and
+requires a newer Flutter. Forks
+republish the beta under other
+names. [Verified via package
+indexes; pub.dev itself was not
+reachable from this session]
+Actively released as
+federated packages.
+[Documented]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 10 of 65
+
+--- PAGE 11 ---
+Recommendation: use flutter_inappwebview  behind a BrowserEngine  adapter, pinned
+to an exact version chosen by a Phase 0 spike (6.1.5 versus the 6.2.0 beta on the current
+Flutter stable). Do not adopt an unknown-publisher fork without reading its diff. Exit plan:
+a first-party plugin exposing only what Zinc Cast uses (roughly 25 methods and
+callbacks) over android.webkit.WebView  plus androidx.webkit , and WKWebView . That
+is Option C's browser module, and writing the adapter first makes the swap a contained
+job.
+Tab architecture
+One WebView per live tab; cap live tabs (start with 3 to 5 and tune by memory
+measurement). Evicted tabs keep URL, title, scroll offset, a thumbnail and, where the
+platform offers it, serialised session state (Android saveState ; WKWebView
+interactionState ). [Documented; plugin exposure Unverified]
+Capability flutter_inappwebview webview_flutter (official)
+JavaScript, user scripts
+at document start
+Yes [Documented] JavaScript channels and
+run-JS; document-start
+injection is platform-
+specific [Unverified]
+Navigation
+interception
+Yes Yes (navigation delegate)
+Sub-resource request
+observation (Android)
+shouldInterceptRequest
+exposed [Documented]
+Not exposed in the public
+API [Unverified; confirm]
+Fetch / XHR
+interception
+Via injected JavaScript
+[Documented]
+Do it yourself
+Cookie management Cookie manager API on both
+platforms
+Basic cookie manager
+Downloads Download-start callback Not in the common API
+[Unverified]
+File uploads,
+permission prompts
+Supported Permission requests
+supported; Android file
+chooser via platform
+package [Documented]
+Private (non-
+persistent) mode
+Incognito option Not in the common API
+[Unverified]
+Headless WebView Yes No
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 11 of 65
+
+--- PAGE 12 ---
+The browser page is kept alive when the user switches to Home or Library, so
+returning does not reload.
+Tab, history and bookmark state live in SQLite; the WebView is a view of that state, not
+the source of truth.
+Private browsing: a platform difference
+iOS: each private tab uses a non-persistent WKWebsiteDataStore , which isolates
+cookies and storage. [Documented]
+Android: CookieManager  and storage are process-global for the default profile. True
+isolation needs the androidx.webkit  multi-profile API on a recent WebView.
+[Documented; plugin support Unverified] Without it, private mode on Android can
+only mean "no history written, data cleared on exit", and normal and private tabs must
+not be live at the same time. The UI must not promise more than the platform delivers.
+Video discovery
+The goal is to find media a page already loads and offer it for casting. It is not to defeat
+protections.
+Classification pipeline
+1 . Candidate URL arrives with its page URL, frame origin and, where known, request
+headers.
+Signal Android iOS
+Sub-resource URLs and
+request headers
+shouldInterceptRequest
+(observe only, never modify)
+Not available: no
+supported interception of
+http / https  loads in
+WKWebView [Verified]
+<video>  / <source>
+src , currentSrc
+Injected script, all frames Injected script, all frames
+fetch  / XHR URLs
+matching media patterns
+Injected hooks Injected hooks (page
+scripts can evade them)
+MSE use ( blob:  source) Detect; the real manifest URL
+must come from network signals
+Detect; manifest often
+not recoverable
+EME use ( encrypted
+event, key-system
+request)
+Detect and mark DRM Detect and mark DRM
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 12 of 65
+
+--- PAGE 13 ---
+2. Cheap filter on path and query ( .mp4 , .m3u8 , .webm , .ts , .mpd ), then a confirming
+request made by the app with the captured User-Agent , Referer , Origin  and
+cookies, reading only headers or the first bytes.
+3. Classify: progressive file; HLS master playlist (variant list with bandwidth, resolution,
+codecs); HLS media playlist (segments); DASH (not castable over DLNA in MVP);
+DRM.
+4. Compute castability against the selected TV: does the URL need headers or cookies
+the TV cannot send (then relay or reject), is the container in the TV's protocol list, is it
+HLS (device-dependent).
+HLS specifics [Documented, RFC 8216]
+Relative URIs resolve against the playlist's final URL after redirects, not the page URL.
+A master playlist lists variants; choose one for the TV rather than passing the master
+to a renderer that may not handle adaptation.
+EXT-X-KEY  with METHOD=AES-128  and a fetchable key is transport encryption that
+standard players handle; SAMPLE-AES  with a DRM key format (FairPlay, Widevine,
+PlayReady) is DRM.
+Signed and expiring URLs. Treat discovered URLs as ephemeral session data. Never save
+them as bookmarks or history entries for replay; store the page URL and re-discover.
+DRM boundary (non-negotiable). If EME is detected, or a manifest declares a DRM key
+system, Zinc Cast shows "Protected content, cannot be cast" and stops. No key
+extraction, no licence-request replay, no screen capture path. This is a legal boundary and
+a store-policy boundary, and it also defines the supported set honestly: unprotected MP4
+and unprotected or AES-128 HLS only.
+7. DLNA / UPnP architecture
+Zinc Cast is a UPnP control point driving MediaRenderer devices. Protocol facts below
+are from the UPnP Device Architecture and the AVTransport, RenderingControl and
+ConnectionManager service specifications [Documented] unless marked otherwise.
+Vendor behaviour is from community reports and is labelled as such.
+7.1 From discovery to playback
+1 . Preconditions. Wi-Fi connected; local-network permission granted (iOS always,
+Android when targeting API 37+); on Android a WifiManager.MulticastLock  held
+while searching. [Documented]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 13 of 65
+
+--- PAGE 14 ---
+2. SSDP search. Send M-SEARCH * HTTP/1.1  over UDP to 239.255.255.250:1900  with
+MAN: "ssdp:discover" , an MX  of 2 to 3 seconds, and ST: urn:schemas-upnp-
+org:device:MediaRenderer:1 . Send it two or three times a few hundred milliseconds
+apart because UDP is lossy, and repeat with ST: ssdp:all  if nothing answers.
+Responses arrive unicast on the sending socket.
+3. Passive listening (optional). Join the multicast group on port 1900 to receive
+ssdp:alive  and ssdp:byebye . Binding 1900 can fail when another process holds it;
+treat this as an optimisation.
+4. Parse responses. Keep LOCATION  (description URL), USN  (identity, contains the
+device UUID), ST , CACHE-CONTROL: max-age  (expiry). De-duplicate by UUID.
+5. Fetch the device description from LOCATION  with a short timeout and a size cap.
+Parse friendlyName , manufacturer , modelName , UDN , and the serviceList . The
+renderer can be an embedded device inside a root device, so walk deviceList
+recursively. Resolve controlURL , eventSubURL  and SCPDURL  against URLBase  if
+present, otherwise against LOCATION .
+6. Require services. AVTransport and RenderingControl must be present;
+ConnectionManager should be.
+7. Capability query. ConnectionManager.GetProtocolInfo  returns the Sink  list of
+protocolInfo  strings (for example http-get:*:video/mp4:* ). Use it to decide
+castability and to build metadata. Optionally fetch the SCPD documents to learn
+which optional actions exist and the volume range.
+8. Set the media. AVTransport.SetAVTransportURI  with InstanceID=0 , CurrentURI ,
+and CurrentURIMetaData  containing an XML-escaped DIDL-Lite <item>  with
+dc:title , upnp:class  and a <res protocolInfo="...">  whose MIME type
+matches one in the sink list.
+9. Play. AVTransport.Play  with Speed=1 . Some renderers need a short wait or a
+TRANSITIONING  to STOPPED  settle after step 8. [Inference; tune per device]
+1 0. The TV pulls the media with HTTP GET, usually with Range . If the URL points at the
+phone's relay, that server must answer correctly (§8).
+1 1 . Track state. Poll GetTransportInfo  ( PLAYING , PAUSED_PLAYBACK , STOPPED ,
+TRANSITIONING , NO_MEDIA_PRESENT ) and GetPositionInfo  ( RelTime ,
+TrackDuration ) about once a second while the cast UI is visible, slower otherwise.
+1 2. Control. Pause , Stop , Seek  ( Unit=REL_TIME , Target=hh:mm:ss ),
+RenderingControl.SetVolume  / SetMute  with Channel=Master .
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 14 of 65
+
+--- PAGE 15 ---
+7.2 SOAP control
+HTTP POST to the service controlURL ; Content-Type: text/xml; charset="utf-
+8" ; header SOAPACTION: "<serviceType>#<Action>"  with the quotes; body is a
+SOAP 1.1 envelope.
+Failure is HTTP 500 with a UPnPError  element carrying errorCode . Codes the app
+must map to user messages include 701 (transition not available), 714 (illegal MIME
+type), 716 (resource not found), 718 (invalid instance), 402 (invalid arguments), 501
+(action failed).
+Use the exact service version string the device advertises ( AVTransport:1  versus
+:2 , and so on).
+7.3 Eventing (GENA)
+SUBSCRIBE  to eventSubURL  with CALLBACK: <http://phone-ip:port/token> , NT:
+upnp:event , TIMEOUT: Second-N . The device returns an SID  and then sends
+NOTIFY  requests to the callback. AVTransport and RenderingControl deliver changes
+inside an escaped LastChange  XML document. Renew before the timeout;
+UNSUBSCRIBE  on disconnect.
+Requirement: an HTTP listener on the phone reachable from the TV. This is the same
+local server as the relay.
+Recommendation: polling is the baseline and must be sufficient on its own; GENA is
+an optimisation that reduces latency and traffic when it works. Reasons: the callback
+dies when iOS suspends the app, event quality varies by renderer [Unverified per
+device], and on Android accepting the inbound connection is itself covered by the
+local-network permission. [Verified]
+7.4 Resilience
+Event Handling
+Device disappears ( byebye , max-age
+expiry, or 3 consecutive SOAP timeouts)
+Mark offline, keep it in the saved list, stop
+polling, show reconnect
+Network change (Wi-Fi off, SSID change,
+VPN up)
+Tear down sockets and the relay, re-read the
+local address, re-run discovery; never reuse a
+description URL across networks without re-
+fetching
+Device IP changed Match by UUID from USN , update the
+address
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 15 of 65
+
+--- PAGE 16 ---
+7.5 Vendor behaviour
+DLNA certification covers profiles, not behaviour under every input, and current TVs
+increasingly treat the renderer as a legacy feature. Nothing below is guaranteed across
+model years.
+Event Handling
+Reconnection to a known TV Fetch its saved LOCATION  by unicast first
+(fast path), then fall back to M-SEARCH
+App resumed from background Re-query transport state; do not assume the
+session survived
+Timeouts Description fetch 3 s; SOAP 5 s;
+SetAVTransportURI  up to 10 s because some
+renderers probe the URL before replying
+[Inference; tune]
+Another control point takes over State polling shows a different CurrentURI ;
+detach the session
+Unsupported format MIME not in the sink list: refuse before
+sending. Error 714 or 716, or STOPPED  within a
+few seconds of Play : report "TV rejected
+this format", with the codec if known
+Family What is reported Evidence
+LG webOS Rejects SetAVTransportURI
+with an illegal-MIME error when
+metadata is empty; works when
+DIDL-Lite with a matching
+protocolInfo  is supplied
+Community report (Stack
+Overflow)
+Samsung Tizen Error 716 on
+SetAVTransportURI  for
+streams other renderers accept;
+renderer endpoint seen on port
+9197 at path /dmr ; expects
+DLNA contentFeatures
+headers for seeking
+Community reports (Home
+Assistant, Emby forums)
+Sony Stricter about DLNA profile
+names in protocolInfo
+[Unverified]; needs a
+device
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 16 of 65
+
+--- PAGE 17 ---
+Design consequence: a data-driven quirk table keyed by manufacturer, model and
+observed behaviour (always send full DIDL-Lite; delay before Play ; needs DLNA headers;
+no HLS; no Seek  while transitioning). Default to the strictest behaviour: always send
+complete metadata, always answer with DLNA headers.
+7.6 Is an existing library enough?
+Rust: rupnp  3.0.0 covers discovery, description and actions; ssdp-client  covers
+SSDP. [Verified on docs.rs] GENA and maintenance cadence were not assessed.
+Dart: pub.dev was not reachable from this session, so Dart UPnP packages were not
+evaluated. [Unverified]
+Recommendation: implement SSDP, description parsing, SOAP and GENA directly in
+Dart. The surface is small, the quirks need first-party control, and the only
+dependency needed is an XML parser.
+8. Media streaming architecture
+8.1 Local playback
+LocalPlayer  is an app-owned interface (open, play, pause, seek, position stream, tracks,
+dispose).
+Family What is reported Evidence
+Android TV / Google TV No guaranteed system DLNA
+renderer; presence depends on
+the manufacturer's own app
+[Unverified]; check each
+device's SSDP output
+Software renderers (Kodi,
+VLC, gmrender-
+resurrect)
+Permissive; good for
+development, poor predictors of
+TV behaviour
+[Inference]
+Candidate Engine Strength Weakness
+video_player
+(official)
+ExoPlayer / Media3
+on Android,
+AVPlayer on iOS
+Maintained by the
+Flutter team, small
+footprint
+AVPlayer does not play
+MKV or raw MPEG-TS
+over HTTP, which IPTV
+commonly uses
+[Documented broadly;
+confirm per stream]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 17 of 65
+
+--- PAGE 18 ---
+Recommendation: media_kit  behind LocalPlayer , because IPTV and MKV on iOS need
+it. Measure the install-size delta in Phase 0 and review the licence of the exact native build
+before release. If size is unacceptable, use video_player  and declare MKV / raw TS
+unsupported for local playback on iOS.
+8.2 Library, metadata, thumbnails
+Android: query MediaStore  for video and audio with READ_MEDIA_VIDEO  /
+READ_MEDIA_AUDIO  (API 33+); thumbnails via ContentResolver.loadThumbnail  (API
+29+). [Documented] Content is addressed by content://  URI, not file path, which
+matters for the relay (§8.5).
+iOS: there is no filesystem to scan. Sources are the Photos library (PhotoKit, with
+limited-library permission), files the user imports through the document picker into
+the app container, and downloads the app made itself. Purchased or subscription
+music is not readable. [Documented]
+Consequence: LibraryService  has one interface and two different
+implementations. This is a forced platform split.
+Index into SQLite with a stable platform identifier, duration, dimensions, size and
+modified time; re-scan incrementally on app resume.
+8.3 Position tracking and Continue Watching
+One playback_state  row per media identity (local asset id, or page URL plus title for web
+media, or playlist id plus channel key). Write on pause, stop, every few seconds during
+playback, and from GetPositionInfo  during cast sessions. Continue Watching is a query:
+Candidate Engine Strength Weakness
+media_kit libmpv / FFmpeg Same format
+coverage on both
+platforms, subtitles,
+audio tracks
+Larger binaries; version
+1.2.6 with
+media_kit_video  2.0.1
+dated December 2025;
+one active maintainer and
+several hundred open
+issues per package
+indexes [Verified via
+secondary indexes];
+FFmpeg licence
+obligations depend on the
+bundled build
+[Unverified]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 18 of 65
+
+--- PAGE 19 ---
+position greater than a threshold and less than about 95 percent of duration, ordered by
+last played.
+8.4 Downloads
+Scope for MVP: direct, non-DRM files the user explicitly chooses. HLS download
+(segment fetch and assembly) is post-MVP.
+Engine: background_downloader , which uses URLSession  background sessions on
+iOS and WorkManager (or user-initiated data transfer jobs) on Android. Versions
+around 9.5 to 9.6 were seen on package mirrors. Its documentation notes that
+ordinary WorkManager tasks are time-limited to minutes unless configured for long
+transfers, and that force-quitting the app on iOS cancels background transfers.
+[Verified from package documentation]
+Resume requires the server to honour Range ; validate with ETag  or Last-Modified
+via If-Range , otherwise restart.
+Policy risk: App Store guideline 5.2.3 says apps should not include the ability to save
+or download media from third-party sources without authorisation, and developer
+reports show browser-plus-downloader apps rejected under it. [Verified] Keep
+downloads behind a build-time flag per platform and be ready to ship iOS without
+web-media downloads.
+8.5 Is a local HTTP proxy necessary?
+A local HTTP server is necessary. A general-purpose proxy is not. DLNA is a pull model:
+the TV fetches media by URL. Three jobs follow:
+Job Why it cannot be avoided MVP?
+Serve local files to the TV A file on the phone has no
+URL the TV can reach
+Yes
+Receive GENA callbacks The TV must POST events
+somewhere
+Optional (polling is the
+baseline)
+Relay a web stream that needs
+Referer , cookies or a specific
+User-Agent
+The TV sends none of these Phase 4, behind a flag
+Remux HLS to a continuous
+stream
+Only if target TVs reject HLS Not planned; decide
+after device tests
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 19 of 65
+
+--- PAGE 20 ---
+When a discovered URL is plain and public, pass it to the TV directly. That path uses no
+phone bandwidth, survives the phone sleeping, and is the only one that works on iOS in
+the background.
+Implementation: dart:io  HttpServer  in a dedicated isolate. Axum or any Rust server is
+justified only by benchmark B2.
+Lifecycle
+Start lazily when a session needs it; bind to the current Wi-Fi IPv4 address on an
+ephemeral port, never 0.0.0.0 .
+Android: run under a foreground service with a persistent notification while a relay
+session is active. The correct service type must be chosen and justified in the Play
+Console declaration. [Documented; type selection Unverified]
+iOS: the server stops when the app is suspended. Tell the user in the cast sheet that
+phone-hosted playback needs the app open.
+Stop on session end, network change, or after an idle timeout.
+Authentication. The TV cannot send credentials, so each registered resource gets an
+unguessable path token (at least 128 bits of randomness). Tokens are per session, expire
+with it, and are additionally bound to the renderer's IP address. Requests for anything else
+get 404.
+HTTP behaviour required for renderers
+GET  and HEAD ; Range: bytes=a-b  answered with 206  and Content-Range ; 416
+when unsatisfiable; Accept-Ranges: bytes ; accurate Content-Type  and Content-
+Length .
+When the request carries getcontentFeatures.dlna.org , answer with
+contentFeatures.dlna.org  (seek-by-byte flag set) and transferMode.dlna.org:
+Streaming . [Documented in DLNA guidelines; per-device necessity Unverified]
+Stream from the Android content://  descriptor or the iOS file URL without loading
+the file into memory.
+Relay mode and SSRF
+The relay is not an open proxy. A token maps to one upstream URL (plus fixed
+headers) registered by the app after the user chose to cast it. The request path can
+never name a destination.
+For relayed HLS, the server rewrites playlist URIs into new tokens it registers itself,
+each restricted to the origin set of the original manifest.
+Before every upstream connection, including each redirect hop: resolve DNS, reject
+loopback, link-local, private, multicast and metadata ranges, then connect to the
+address that was validated so a second DNS answer cannot swap it. Cap redirects and
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 20 of 65
+
+--- PAGE 21 ---
+response sizes for manifests.
+Never forward the TV's request headers upstream except Range .
+Security boundary. Anything on the LAN can attempt connections to the listener. The
+token, the IP binding, the single-interface bind and the short lifetime are the controls;
+assume a hostile device on the same Wi-Fi (§12).
+9. IPTV architecture
+Position: Zinc Cast is a player for playlists the user supplies. It ships no channels, no
+directory and no provider integrations, and it does not attempt to play DRM-protected
+streams. App Store reports show players that bundle or surface third-party stream
+catalogues being rejected under guideline 5.2.3 pending proof of rights. [Verified]
+Formats
+M3U / M3U8 playlists. The IPTV dialect is a de facto convention, not a standard:
+#EXTM3U  header (sometimes carrying an EPG URL attribute), then per channel an
+#EXTINF:-1  line with attributes such as tvg-id , tvg-name , tvg-logo , group-
+title , a display name after the comma, optional option lines ( #EXTVLCOPT:http-
+user-agent=... , #EXTVLCOPT:http-referrer=... , #EXTGRP: ), then the stream URL.
+[Inference from common practice; no normative spec]
+XMLTV for the guide: <channel id>  with display names and icons; <programme
+start stop channel>  with title, description, category; timestamps carry an offset.
+Files are often gzip-compressed and can be very large. [Documented by the XMLTV
+project]
+Parser requirements
+Streaming, line-oriented, tolerant: BOM, CRLF, unquoted or duplicated attributes,
+missing names, blank lines, unknown tags. Never fail the whole import for one bad
+entry; count and report skipped entries.
+Hard limits: maximum file size, line length, channel count and attribute length. A
+playlist is untrusted input (§12).
+Accept only http  and https  stream and logo URLs. Reject file: , content: ,
+javascript:  and custom schemes.
+Ignore licence-key directives ( #KODIPROP  and similar) and flag the channel as
+protected.
+Run in an isolate; insert in batched transactions.
+Data model: playlists, channels, groups, favourites, EPG sources, EPG channels,
+programmes (§18). Favourites and watch history key on a stable channel key ( tvg-id
+when present, otherwise a normalised name plus group), because stream URLs change
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 21 of 65
+
+--- PAGE 22 ---
+between refreshes.
+Refresh and caching
+Conditional GET with ETag  / If-Modified-Since ; user-set interval plus manual
+refresh; refresh only on unmetered networks by default.
+Import into staging rows, then swap inside one transaction so a failed download never
+empties a playlist.
+EPG: keep a rolling window (for example now minus 6 hours to plus 48 hours), prune
+on each import, index by channel and start time.
+Logos: disk cache with a size cap.
+Search: FTS5 over channel name and group, shared with the global search (§10).
+Playback and casting
+On device: LocalPlayer , with per-channel User-Agent  / Referer  from option lines.
+To the TV: direct URL only when the stream needs no custom headers and its
+container is in the TV's sink list. Raw MPEG-TS over HTTP is the likeliest to work; HLS is
+device-dependent. [Unverified per device] Otherwise say so rather than fail silently.
+Broken URLs: detect on play, surface a clear error, offer retry. Do not mass-probe a
+playlist in the background; it wastes data and looks like abuse to the provider.
+Privacy
+Playlist and EPG URLs frequently embed account credentials. Treat the entire URL as
+a secret: store it in the platform keystore, show it masked, redact it from logs and
+crash reports, and exclude it from unencrypted backups.
+Fetching logos and guide data reveals the user's IP address and viewing interests to
+third-party hosts. Offer "do not load remote logos" and never send cookies or
+identifiers with these requests.
+No analytics on channel names or viewing.
+10. Database architecture
+Engine: SQLite. One database file, owned by one layer. In Option A the Dart data layer
+owns it; in Option B the Rust core would own it and Dart would query through the bridge.
+Never open the same file from both sides: two connection pools with separate caches and
+migration logic is how corruption and schema drift start. [Inference]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 22 of 65
+
+--- PAGE 23 ---
+Schema design principles
+Integer primary keys; timestamps as integer UTC milliseconds; foreign keys on, with
+explicit ON DELETE  behaviour.
+WAL journal mode for concurrent reads during imports. [Documented by SQLite]
+One writer isolate; UI reads via drift's stream queries.
+Volatile data (discovered media URLs, relay tokens, live tab state) is not persisted or
+lives in a separate cache table that backups skip.
+Private-tab activity never reaches the database.
+Migrations
+schemaVersion  integer with stepwise migrations; export the schema for each version
+and run drift's migration verification tests in CI, so every upgrade path from every
+shipped version is tested. [Documented by drift]
+A migration that fails must leave the old database intact: migrate inside a transaction
+and copy the file before destructive steps.
+Full-text search (FTS5)
+Option Language Notes Verdict
+drift Dart Typed queries, generated code,
+reactive query streams,
+migration tooling, isolate
+execution. Version 2.35.x seen.
+Since 2.32.0 it uses sqlite3
+3.x and bundles SQLite for all
+native platforms without extra
+setup; the bundled build
+enables FTS5. [Verified from
+drift docs and changelog]
+Recommended
+sqflite Dart Simple, widely used; uses the
+platform's SQLite, so the
+SQLite version and FTS5
+availability vary by OS version
+[Documented broadly;
+Unverified per device]
+Not for FTS-dependent
+features
+sqlite3
+directly
+Dart Synchronous FFI bindings; no
+query layer
+Only if drift's code
+generation is unwanted
+rusqlite  /
+sqlx
+Rust Appropriate only if Rust owns
+the database (Option B)
+Not for Option A
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 23 of 65
+
+--- PAGE 24 ---
+Use external-content FTS5 tables kept in sync by triggers for: history (title, URL),
+bookmarks (title, URL), IPTV channels (name, group), local media (title, artist, album).
+Tokeniser unicode61  with diacritic removal; prefix indexes for type-ahead.
+[Documented by SQLite]
+Global search is a union across the FTS tables with a source column. No latency figure
+is claimed; measure with a seeded database of realistic size (for example 50,000
+history rows and 20,000 channels).
+Backup and restore
+Format: a zip containing manifest.json  (app version, schema version, creation time,
+section list, checksums) and one JSON file per section: bookmarks, speed dial,
+settings, saved TVs, playlists, favourites, optionally history and playback state.
+A logical export, not a copy of the SQLite file: it is portable across schema versions
+and platforms and lets the user choose sections.
+Restore validates the manifest, checks sizes and checksums, parses with strict
+schemas, and imports inside one transaction. A backup file is untrusted input.
+Secrets: playlist URLs with credentials are included only if the user sets a passphrase,
+in which case the archive is encrypted with an authenticated cipher and a memory-
+hard key derivation. Unencrypted backups omit them and say so.
+Platform auto-backup (Android Auto Backup, iCloud device backup) must exclude the
+keystore-wrapped secrets and caches via the platform's exclusion rules.
+[Documented]
+Encryption requirements
+Do not encrypt the whole database in the MVP. App-sandbox storage is already
+protected by the OS at rest on a locked device; SQLCipher adds size, key-
+management complexity and a dependency whose compatibility with the current
+drift / sqlite3  3.x toolchain was not verified. [Inference; Unverified]
+Do protect specific values: playlist and EPG URLs, any per-site credentials, and the
+backup passphrase-derived keys go in Keychain / Android Keystore-backed storage;
+the database stores only a reference.
+Revisit full-database encryption if a threat model with rooted or forensically accessed
+devices becomes in scope.
+The entity model and DDL are in §18.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 24 of 65
+
+--- PAGE 25 ---
+11. Android and iOS platform requirements
+11.1 Android
+Local network access [Verified, Android Developers, checked 2026-11-16]
+Apps targeting API 37 or higher are blocked from the local network by default and
+must declare and request the runtime permission ACCESS_LOCAL_NETWORK . It covers
+outgoing TCP to LAN addresses, accepting incoming TCP, and sending or receiving
+UDP unicast, multicast and broadcast. SSDP is named as affected.
+Apps targeting API 36 or lower keep an implicit grant through INTERNET , and the
+documentation says not to request the new permission before targeting 37.
+The permission sits in the Nearby devices group. Denied UDP typically fails with
+EPERM ; denied TCP tends to look like a timeout.
+WebView traffic to local addresses inherits the host app's permission state. For a
+browser this means pages cannot reach LAN devices unless Zinc Cast holds the
+permission, which is a reasonable default.
+System-mediated pickers that avoid the permission exist for mDNS service discovery
+and Google Cast. Nothing equivalent is documented for SSDP, so Zinc Cast needs the
+broad permission. [Inference from the absence of an SSDP path in the document]
+Flutter's own documentation states that a Dart socket to a local address without the
+permission throws SocketException , and shows requesting it through
+permission_handler . [Verified]
+Google Play requires new apps and updates to target API 36 since 31 August 2026.
+[Verified] Zinc Cast will launch at 36 and must handle 37 behaviour within a year. Build
+the permission gate now and exercise it on an Android 17 device.
+Multicast. Acquire a WifiManager.MulticastLock  while searching or listening and
+release it afterwards; it requires CHANGE_WIFI_MULTICAST_STATE . Without it many
+devices filter inbound multicast. [Documented] Unicast replies to M-SEARCH usually
+arrive regardless, which is why active search is more reliable than passive listening.
+[Inference]
+Background execution and foreground services [Documented; details to confirm at
+implementation]
+A foreground service with a declared type and a visible notification is the supported
+way to keep the relay server and the cast control session alive with the screen off.
+Each type has its own permission and Play Console declaration.
+Foreground services cannot generally be started from the background; start it when
+the user starts casting.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 25 of 65
+
+--- PAGE 26 ---
+Some service types have daily time limits on recent Android versions; choose a type
+whose rules match a multi-hour playback session.
+Long downloads should use user-initiated data transfer jobs (Android 14+) rather than
+a foreground service.
+Doze and manufacturer battery managers can still kill the process. Detect on resume
+and reconcile state; do not instruct users to disable battery optimisation as a default.
+Storage and media
+READ_MEDIA_VIDEO  and READ_MEDIA_AUDIO  on API 33+; partial access
+( READ_MEDIA_VISUAL_USER_SELECTED ) on API 34+ must be handled.
+No broad storage permission. Downloads go to app-specific storage or are published
+into MediaStore.Downloads ; user-picked folders use the Storage Access Framework.
+POST_NOTIFICATIONS  (API 33+) for download and cast notifications.
+Network changes. Register a ConnectivityManager  network callback; on any change of
+the default network or link properties, rebuild discovery and the relay binding.
+Other. Cleartext HTTP is required for LAN device control and for arbitrary browsing; this
+needs a network security configuration that permits it, stated plainly in the security
+review. Native libraries must support 16 KB page sizes. [Unverified; confirm requirement
+and each native dependency]
+11.2 iOS
+Local Network privacy [Documented, Apple TN3179 and related]
+The first local-network operation triggers a system prompt;
+NSLocalNetworkUsageDescription  must explain why. There is no API to request it
+directly or to read its state reliably; apps infer it from failures.
+NSBonjourServices  must list any Bonjour service types the app browses. SSDP is not
+Bonjour, so this does not help DLNA discovery.
+Multicast entitlement [Verified, Apple docs and Developer Forums]
+Sending to a multicast or broadcast address requires
+com.apple.developer.networking.multicast , a managed entitlement granted on
+request per developer account.
+A thread from July 2026 records a UPnP/DLNA control-point developer being denied
+and told to use Bonjour; Apple DTS replied that iOS has no high-level SSDP API and no
+way to send multicast without the entitlement, declined to comment on approval
+policy, and suggested re-applying with a clear statement that SSDP is the accessories'
+only discovery mechanism.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 26 of 65
+
+--- PAGE 27 ---
+Apple's guidance is to build for a physical device when verifying the entitlement; the
+Simulator is not a valid test. [Verified]
+Consequences: apply immediately, with that exact justification. Until granted, iOS has
+no automatic discovery. Whether the entitlement applies cleanly to Dart's BSD-socket
+multicast or needs Network.framework code in Swift is [Unverified].
+Fallback that needs no multicast: the user enters or scans the TV's IP address; the
+app sends a unicast M-SEARCH or fetches known description paths. Whether unicast
+UDP to port 1900 works without the entitlement, and whether App Review accepts
+sweeping a subnet this way, are both [Unverified]. Do not build subnet scanning
+without confirming it is acceptable.
+Background execution [Documented]
+The app is suspended shortly after leaving the foreground. Sockets stop; the relay
+server and GENA listener stop.
+Background audio mode is for apps playing audio on the device. Using it to keep a
+relay alive is not its purpose and risks rejection.
+Downloads continue only through background URLSession .
+Result: on iOS, direct-URL casting keeps playing on the TV while control and position
+tracking pause until the app returns; phone-hosted casting stops.
+Files and downloads. App container only; expose downloads in the Files app with
+UIFileSharingEnabled  and LSSupportsOpeningDocumentsInPlace  if wanted; import via
+document picker; Photos via PhotoKit with usage descriptions.
+WebView limitations. WKWebView runs out of process; no http / https  request
+interception; content blocking via compiled rule lists; non-persistent data stores for
+private tabs. [Verified / Documented]
+App Store requirements
+WebKit for browsing (guideline 2.5.6). [Verified via excerpt]
+Media downloading from third-party sources (5.2.3). [Verified]
+Privacy manifest and required-reason API declarations for the app and its SDKs; App
+Privacy details. [Documented; check current list at submission]
+App Transport Security exceptions for arbitrary web content and local networking
+must be declared and justified.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 27 of 65
+
+--- PAGE 28 ---
+11.3 Differences that force separate implementations
+12. Security threat model
+Assets: browsing sessions and cookies; IPTV account credentials inside playlist URLs;
+history and bookmarks; local media; the user's LAN position (the phone can reach devices
+the internet cannot); the TV itself.
+Adversaries: a malicious web page; a malicious or compromised playlist or EPG host; a
+hostile device on the same Wi-Fi; a malicious media or backup file; a compromised
+dependency.
+Trust boundaries: WebView content to app; network input (SSDP, XML, SOAP, playlists) to
+parsers; LAN to the relay listener; relay to upstream internet; app to storage, logs and
+backups.
+Area Android iOS
+Discovery Works with a permission Gated by an Apple-approved
+entitlement
+Media sniffing Network-level observation JavaScript-level only
+Private tabs Global cookie store unless multi-
+profile is available
+Per-tab non-persistent store
+Library MediaStore index Photos plus imported files
+Cast session in
+background
+Foreground service Not possible for phone-
+hosted media
+Downloads WorkManager / data-transfer jobs Background URLSession
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 28 of 65
+
+--- PAGE 29 ---
+# Surface Threat Mitigation Test
+T1 Untrusted
+web pages
+Page abuses
+the JavaScript
+bridge to call
+app functions
+Expose a minimal
+message-only
+bridge; accept
+discovery
+reports as data
+(URL strings),
+never
+commands;
+validate sender
+frame origin; no
+bridge in private
+tabs beyond
+discovery; no
+file://  or
+universal file
+access
+Hostile test page fuzzing
+every handler
+T2 Untrusted
+web pages
+Page reports a
+crafted "media
+URL" pointing
+at a LAN
+address so the
+app or TV
+fetches it
+Discovery
+results are
+candidates only;
+the confirming
+fetch and any
+relay apply the
+SSRF rules;
+casting a LAN
+URL requires
+explicit user
+confirmation
+Page reporting
+http://192.168.x.x/...
+and
+http://169.254.169.254/
+T3 Untrusted
+web pages
+Navigation to
+dangerous
+schemes
+( intent: ,
+file: ,
+custom app
+schemes)
+Allowlist http ,
+https ,
+about:blank ,
+data:  for sub-
+resources only;
+external-app
+handoff needs a
+user prompt
+Scheme matrix test
+T4 Web
+permissions
+Camera,
+microphone,
+location
+granted
+silently
+Per-origin
+prompt, default
+deny, no
+persistence in
+private tabs
+Manual plus integration
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 29 of 65
+
+--- PAGE 30 ---
+# Surface Threat Mitigation Test
+T5 Playlists and
+EPG
+Oversized or
+malformed
+input exhausts
+memory or
+hangs the
+parser
+Streaming
+parsers with size,
+line, depth and
+count limits, in
+an isolate with a
+timeout
+Fuzzing; multi-GB and gzip-
+bomb fixtures
+T6 Playlists Entries with
+non-HTTP
+schemes or
+LAN targets
+Scheme allowlist;
+LAN targets
+flagged and
+confirmed
+Fixture playlists
+T7 SSRF via relay Relay used to
+reach internal
+addresses,
+directly or
+after redirect
+or DNS
+rebinding
+Token-to-fixed-
+upstream
+mapping;
+resolve, validate,
+connect-to-
+validated-
+address; re-
+validate every
+redirect hop;
+block loopback,
+private, link-
+local, multicast
+Redirect chain and rebinding
+test server
+T8 Relay listener LAN device
+enumerates or
+guesses
+resources
+Bind to one
+interface; 128-bit
+path tokens; bind
+to renderer IP;
+expire with
+session; uniform
+404
+Port scan and brute-force
+harness from a second
+device
+T9 Relay listener Path traversal
+to arbitrary
+files
+No path-to-file
+mapping at all:
+token maps to a
+pre-opened
+handle
+Traversal strings against the
+server
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 30 of 65
+
+--- PAGE 31 ---
+# Surface Threat Mitigation Test
+T10 UPnP
+impersonation
+Rogue device
+answers SSDP
+as the user's
+TV to receive
+media URLs
+(which may
+embed
+credentials or
+signed tokens)
+Pin saved TVs by
+UUID plus last-
+seen address;
+warn when a
+known UUID
+appears from a
+new address or a
+friendly name
+collides; SSDP
+has no
+authentication,
+so this is
+detection, not
+prevention
+[Documented
+protocol limit]
+Simulated rogue renderer
+T11 Device
+description
+LOCATION  or
+controlURL
+points at a
+third host,
+making the
+phone a
+request forger
+Require
+description,
+control and
+event URLs to
+share the
+responder's
+address; never
+follow them off-
+LAN
+Crafted SSDP responses
+T12 XML parsing Entity
+expansion,
+external
+entities, deep
+nesting in
+descriptions,
+SOAP,
+LastChange,
+XMLTV
+Parser with DTD
+and entity
+resolution
+disabled; depth
+and size caps
+XXE and billion-laughs
+corpus
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 31 of 65
+
+--- PAGE 32 ---
+# Surface Threat Mitigation Test
+T13 Malicious
+media files
+Decoder
+exploit in the
+player's native
+code
+Keep the player
+library current;
+parse metadata
+with platform
+APIs where
+possible; no
+thumbnailing of
+files the user has
+not opened or
+imported
+Dependency updates;
+malformed-file corpus for
+crash detection
+T14 Cookies and
+sessions
+Session data
+leaks between
+normal and
+private tabs, or
+into relayed
+requests for
+other origins
+Platform data-
+store isolation
+where available;
+relay attaches
+cookies only for
+the registered
+upstream origin
+Cross-context cookie tests
+T15 Sensitive data
+at rest
+Playlist
+credentials
+readable from
+the database
+or a backup
+Keystore-backed
+storage;
+encrypted
+backups only for
+secrets; platform
+backup
+exclusions
+Inspect database, backup
+and device-backup contents
+T16 Logs URLs with
+tokens or
+credentials in
+logs or crash
+reports
+Central logger
+with URL
+redaction (query
+strings and
+userinfo
+stripped); no
+third-party crash
+SDK in MVP
+Log-scrape test in CI
+T17 Backup files Crafted
+archive: zip-
+slip paths,
+oversized
+entries,
+schema abuse
+Fixed entry
+names only; size
+caps; strict
+schema
+validation; single
+transaction
+Malicious archive corpus
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 32 of 65
+
+--- PAGE 33 ---
+Residual risks accepted for MVP: SSDP and SOAP are unauthenticated by design; a LAN
+attacker can interfere with playback. A WebView zero-day is outside the app's control
+beyond keeping the system WebView requirement current.
+# Surface Threat Mitigation Test
+T18 Permissions Over-broad
+permissions
+erode trust
+and review
+outcomes
+Request at point
+of use with a
+plain reason; no
+storage-wide or
+location
+permissions
+Manifest and plist review per
+release
+T19 Cleartext
+traffic
+LAN control
+and some sites
+are HTTP
+Unavoidable for
+UPnP; show an
+insecure
+indicator for
+HTTP pages;
+never send
+credentials the
+app holds over
+cleartext except
+to the user's
+chosen playlist
+host
+Review
+T20 Supply chain Malicious or
+abandoned
+package;
+unknown-
+publisher forks
+Pin exact
+versions with a
+committed
+lockfile; prefer
+verified
+publishers; read
+diffs on upgrade;
+minimise count;
+cargo audit  /
+cargo deny  if
+Rust is added;
+dependency
+review in CI
+Automated checks plus a
+manual gate on new
+dependencies
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 33 of 65
+
+--- PAGE 34 ---
+13. Testing strategy
+Layer What it covers Where it runs
+Unit SSDP message build and parse,
+description parser, SOAP envelope
+and fault parsing, LastChange
+parser, DIDL-Lite builder, time and
+Range arithmetic, M3U and XMLTV
+parsers, URL classifier, SSRF
+validator, redaction
+dart test  on Windows and CI
+Protocol Control point against a simulated
+renderer (an in-process fake
+implementing AVTransport,
+RenderingControl,
+ConnectionManager, with
+scriptable quirks and faults) and
+against recorded fixtures (real
+description XML, SCPD and SOAP
+exchanges captured from each TV)
+dart test ; fixtures committed
+Network Relay server: Range matrix, HEAD,
+416, slow clients, aborted
+connections, concurrent seeks;
+SSDP over a real socket on
+loopback / LAN
+CI plus LAN
+Widget Dashboard sections, cast sheet
+states (searching, permission
+denied, no devices, connected,
+error), player controls
+flutter test
+Golden / UI
+regression
+Key screens in light and dark, small
+and large text scale
+flutter test  with goldens, one
+pinned CI image
+Integration Browse to a local test site, discover
+media, start a cast to the simulated
+renderer, download a file, import a
+playlist
+integration_test  on emulator
+and device
+Media
+compatibility
+Test-file matrix (below) against
+each renderer
+Physical devices
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 34 of 65
+
+--- PAGE 35 ---
+What emulators can and cannot do
+DLNA test matrix
+Rows are renderers; fill every cell with pass, fail (error code) or not applicable, and commit
+the results with the firmware version.
+Layer What it covers Where it runs
+Security Fuzzing parsers; hostile test site;
+SSRF and rebinding server; rogue
+renderer; relay brute force (§12
+test column)
+CI plus LAN
+Performance Benchmarks B1 to B4 (§5); cold
+start; memory with N live tabs;
+scroll frame timing on the
+dashboard
+Physical devices, profile mode
+Platform Permission flows, backgrounding,
+network switch, process death and
+restore
+Physical devices
+Can be tested without hardware Requires physical hardware
+All parsers, protocol logic against the fake
+renderer and fixtures
+SSDP multicast on a real Wi-Fi network
+(emulator NAT and the iOS Simulator are not
+representative; Apple directs entitlement
+checks to a device [Verified])
+UI, navigation, persistence, migrations iOS Local Network prompt and multicast
+entitlement behaviour
+WebView basics, JavaScript discovery on
+test pages
+Android 17 local-network permission on a
+real device
+Relay HTTP semantics via curl Real TV behaviour: metadata strictness,
+codecs, seek, HLS, eventing
+Download logic against a local server Background limits, battery managers,
+foreground-service longevity
+Relay throughput over Wi-Fi to a TV
+Renderer Role
+LG webOS TV (available) Primary target
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 35 of 65
+
+--- PAGE 36 ---
+Renderer Role
+Samsung Tizen TV (available) Primary target
+Sony TV Secondary, if obtainable
+An Android TV / Google TV device Establish whether a renderer exists at
+all
+Kodi (UPnP control enabled) Permissive reference
+gmrender-resurrect on a Raspberry Pi or Linux
+VM
+Scriptable open-source reference
+Test case Detail
+D1 Discovery M-SEARCH for MediaRenderer; ssdp:all ;
+time to first response; response after TV
+wake from standby
+D2 Description Parse; embedded-device layout; URL base
+handling; capture as fixture
+D3 Protocol info Record full sink list
+D4 Set URI, empty metadata Expect failure on some; record code
+D5 Set URI, full DIDL-Lite Baseline path
+D6 MP4 H.264 / AAC, 1080p, direct public
+URL
+Core case
+D7 MP4 HEVC, 4K Codec ceiling
+D8 MKV H.264 / AAC Container support
+D9 MPEG-TS over HTTP (continuous) IPTV-style
+D10 HLS media playlist; HLS master playlist Decides the HLS strategy
+D11 MP3, AAC, FLAC audio Music casting
+D12 Local file via relay, with and without
+DLNA headers
+Decides header requirements
+D13 Seek REL_TIME ; near end; during TRANSITIONING
+D14 Pause, resume, stop State sequence observed
+D15 Volume and mute Range from SCPD versus observed
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 36 of 65
+
+--- PAGE 37 ---
+Capture discipline: for every TV, save SSDP responses, description, SCPDs and a packet
+capture of one successful session. These become regression fixtures and the quirk
+table's evidence.
+14. Development environment
+What Windows 11 can and cannot do
+Test case Detail
+D16 Position reporting Accuracy and update rate of
+GetPositionInfo
+D17 GENA Subscribe, initial event, change events,
+renewal, behaviour after callback goes away
+D18 Interruptions TV remote stops playback; TV app switch; TV
+power off; phone leaves Wi-Fi
+D19 URL with query string and long signed
+token
+Escaping and length limits
+D20 HTTPS media URL Whether the renderer fetches HTTPS and
+which TLS versions
+D21 Subtitles External subtitle hints (vendor-specific);
+record only, post-MVP
+Task Windows
+11
+Notes
+Flutter SDK, Dart tests, widget and
+golden tests
+Yes
+Android build, debug, release,
+signing
+Yes
+Android emulator Yes Not a valid environment for SSDP or
+TV tests
+Rust toolchain and Android cross-
+compilation (Option B)
+Yes Android NDK targets build on
+Windows [Documented]
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 37 of 65
+
+--- PAGE 38 ---
+iOS path from a Windows machine
+1 . An Apple Developer Program membership (needed for the multicast entitlement
+request, signing and TestFlight).
+2. A Mac for interactive debugging of the iOS-specific risks (Local Network, multicast,
+WKWebView). A hosted macOS CI runner can build and upload but is a poor tool for
+debugging network permission behaviour. A used Mac mini or a rented cloud Mac is
+the realistic minimum.
+3. A physical iPhone on the same Wi-Fi as the TVs.
+4. CI on macOS runners for repeatable builds and TestFlight uploads.
+Plan iOS as a later phase (§21) so Android progress is not blocked on Apple hardware or
+the entitlement decision.
+Toolchain (pin exact versions in Phase 0; values not asserted here unless 
+verified)
+Flutter SDK: current stable, pinned with a version manager and recorded in the repo.
+3.47 was the August 2026 stable; 3.50 is scheduled for November. [Verified]
+Android Studio with Android SDK Platform 36 (compile and target, per Play's current
+requirement [Verified]) and an Android 17 image for permission testing; command-
+line tools; platform-tools.
+JDK: the version bundled with the current Android Studio, matched to the Android
+Gradle Plugin that the pinned Flutter template uses. [Unverified; read from flutter
+doctor  and the template]
+NDK: only needed directly for Option B; use the version the Flutter Gradle plugin
+requests.
+Task Windows
+11
+Notes
+Protocol tests against fake renderer
+and real TVs on the LAN
+Yes A desktop Dart CLI harness can drive
+real TVs from Windows; allow it
+through Windows Firewall for UDP
+1900 and the relay port
+iOS build, run, sign, archive, upload No Xcode runs only on macOS
+[Documented]
+iOS Simulator No
+Rust iOS targets No Need the Apple SDK and linker
+Debugging on a physical iPhone No Needs Xcode on a Mac
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 38 of 65
+
+--- PAGE 39 ---
+Kotlin: background_downloader  documents a minimum of Kotlin 2.1.0. [Verified]
+Rust (Option B only): rustup , stable toolchain, Android targets, cargo-ndk ;
+flutter_rust_bridge_codegen  pinned to the same version as the runtime crate and
+Dart package.
+Windows specifics: enable long paths; keep the project on a short path without
+spaces; add Defender exclusions for the SDK and build directories if policy allows; use
+PowerShell or Git Bash consistently in scripts.
+Device tooling: adb  over USB and Wi-Fi; Wireshark on the development machine for
+SSDP and SOAP capture; a managed switch or router with port mirroring is useful but
+optional.
+CI/CD
+Signing and release
+Android: Play App Signing with a separate upload key; keystore outside the repo;
+Android App Bundle; target API 36; complete the Data safety form, the foreground-
+service declarations and any permission declarations. [Documented]
+iOS: distribution certificate and profile containing the multicast entitlement;
+Info.plist  usage strings (local network, photos, any others); privacy manifest; App
+Privacy answers; export-compliance answer for encryption use.
+Both: a privacy policy URL; review notes explaining that the app is a browser and
+DLNA controller, that it ships no content, and what the local-network access is for.
+Release gates: all tests green; DLNA matrix re-run on both primary TVs; manual pass
+on permission-denied paths; dependency diff reviewed.
+Stage Runner Steps
+Verify Linux dart format --set-exit-if-changed , flutter
+analyze , unit, protocol, widget and golden tests,
+migration tests, dependency and licence check
+Android build Linux Release app bundle, signed with a key held in CI
+secrets
+iOS build macOS Archive and export with a manually managed
+provisioning profile (the multicast entitlement
+requires one [Verified])
+Distribute Either Play internal testing track; TestFlight
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 39 of 65
+
+--- PAGE 40 ---
+15. Dependency recommendations
+Honesty note on versions: pub.dev and GitHub pages could not be fetched from this
+research session; versions below come from docs.rs, official documentation sites,
+package mirrors and index services, as stated per row. "Not checked" means exactly that.
+Re-confirm every row on pub.dev or crates.io in Phase 0 and record the result in the repo.
+Checked date for all rows: 2026-11-16.
+Name Purpose Lang Repository Version
+seen
+(source)
+Licence Maintenan
+ce
+Platform
+s
+Known
+limitations
+Alternativ
+es
+Recomme
+ndation
+Flutter
+SDK
+App
+framework
+Dart /
+C++
+github.com
+/flutter/flut
+ter
+3.47 stable,
+Aug 2026;
+3.50
+scheduled
+Nov 2026
+(flutter.dev
+)
+BSD-3-
+Clause
+Active,
+quarterly
+Android,
+iOS
+Platform
+views for
+WebView
+KMP,
+native
+Adopt
+flutter_ina
+ppwebvie
+w
+Browser
+engine
+wrapper
+Dart /
+Kotlin /
+Swift
+github.com
+/pichillilore
+nzo/flutter
+_inappweb
+view
+6.1.5 stable
+(about 2
+years old);
+6.2.0-
+beta.3
+prerelease
+(package
+indexes)
+Apache-
+2.0
+Slow stable
+cadence;
+active beta;
+forks
+proliferatin
+g
+Android,
+iOS,
+others
+Stale
+stable; beta
+needs
+newer
+Flutter;
+single
+maintainer
+webview_
+flutter;
+first-party
+plugin
+Adopt
+behind
+adapter;
+pin; spike
+first
+webview_
+flutter
+Official
+WebView
+Dart /
+Kotlin /
+Swift
+github.com
+/flutter/pac
+kages
+4.13+
+referenced
+by third
+parties;
+exact latest
+not
+checked
+BSD-3-
+Clause
+Active
+(Flutter
+team)
+Android,
+iOS
+No sub-
+resource
+observatio
+n; thinner
+feature set
+flutter_in
+appwebvi
+ew
+Fallback
+only
+drift SQLite
+ORM and
+migrations
+Dart github.com
+/simolus3/d
+rift
+2.35.x
+(pub.dev
+API docs)
+MIT Active All
+native
+Code
+generation
+step
+sqflite,
+sqlite3
+Adopt
+sqlite3
+(Dart)
+SQLite
+bindings,
+bundled
+build with
+FTS5
+Dart / C github.com
+/simolus3/s
+qlite3.dart
+3.x (drift
+changelog)
+MIT Active All
+native
+3.x
+migration
+changed
+setup
+system
+SQLite
+Adopt
+(transitive
+)
+media_kit
+(+ video,
+libs)
+Local
+playback
+(libmpv)
+Dart / C github.com
+/media-
+kit/media-
+kit
+1.2.6;
+media_kit_
+video 2.0.1,
+Dec 2025
+(index
+services)
+MIT
+wrapper;
+native libs'
+licence not
+checked
+One active
+maintainer;
+large open-
+issue count
+Android,
+iOS,
+desktop
+Binary size;
+licence
+review
+needed
+video_pla
+yer; native
+players
+Adopt
+behind
+LocalPla
+yer ;
+measure
+size
+video_pla
+yer
+Official
+player
+Dart github.com
+/flutter/pac
+kages
+Not
+checked
+BSD-3-
+Clause
+Active
+(Flutter
+team)
+Android,
+iOS
+Format
+coverage
+on iOS
+media_kit Fallback
+backgrou
+nd_downl
+oader
+Backgroun
+d,
+resumable
+downloads
+Dart /
+Kotlin /
+Swift
+github.com
+/781flyingd
+utchman/b
+ackground
+_download
+er
+9.5.x to
+9.6.x
+(pub.dev
+and mirrors
+disagree
+on latest)
+BSD-3-
+Clause
+(pub.dev
+listing)
+Active Android,
+iOS,
+desktop
+Needs
+Kotlin
+2.1.0+; OS
+limits apply
+flutter_do
+wnloader;
+own
+native
+code
+Adopt
+behind
+Download
+er
+permissio
+n_handler
+Runtime
+permission
+s incl. local
+network on
+Android 17
+Dart github.com
+/Baseflow/f
+lutter-
+permission
+-handler
+Not
+checked;
+referenced
+by Flutter
+docs
+MIT (not
+re-
+checked)
+Active (not
+re-
+checked)
+Android,
+iOS
+iOS Local
+Network
+state is not
+queryable
+by any API
+Own
+channel
+code
+Adopt
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 40 of 65
+
+--- PAGE 41 ---
+Deliberately not dependencies: a Dart UPnP/DLNA package (write it; §7.6), an HLS parser
+package (the subset needed is small), a crash or analytics SDK, an ad-block list engine
+(post-MVP), SQLCipher (§10).
+Budget: aim for fewer than fifteen direct runtime dependencies in the MVP, each with a
+named owner interface so it can be removed.
+Name Purpose Lang Repository Version
+seen
+(source)
+Licence Maintenan
+ce
+Platform
+s
+Known
+limitations
+Alternativ
+es
+Recomme
+ndation
+xml XML
+parsing
+(descriptio
+ns, SOAP,
+XMLTV)
+Dart github.com
+/renggli/da
+rt-xml
+Not
+checked
+MIT (not
+re-
+checked)
+Not
+checked
+All Confirm
+entity
+handling
+and
+streaming
+API
+Hand-
+rolled SAX
+Adopt
+after
+checking
+limits
+flutter_se
+cure_stor
+age (or
+equivalent
+)
+Keystore /
+Keychain
+for secrets
+Dart Not
+checked
+Not
+checked
+Not
+checked
+Not
+checked
+Android,
+iOS
+Evaluate at
+Phase 1
+Own
+Pigeon
+wrapper
+Evaluate
+pigeon Typed
+platform
+channels
+Dart github.com
+/flutter/pac
+kages
+Not
+checked
+BSD-3-
+Clause
+Active
+(Flutter
+team)
+Android,
+iOS
+Codegen
+step
+Manual
+channels
+Adopt
+(dev
+dependen
+cy)
+State
+managem
+ent
+(Riverpod
+or Bloc)
+App state Dart — Not
+checked
+— — All Pick one;
+not
+architectur
+ally
+significant
+— Choose in
+Phase 1
+flutter_ru
+st_bridge
+Dart ↔
+Rust
+bindings
+(Option B
+only)
+Rust /
+Dart
+github.com
+/fzyzcjy/flu
+tter_rust_b
+ridge
+2.12.0
+(docs.rs)
+MIT (not
+re-
+checked)
+Active;
+Flutter
+Favorite
+Android,
+iOS,
+desktop
+Second
+toolchain;
+copy
+semantics
+to verify
+UniFFI +
+manual;
+dart:ffi
+Hold;
+adopt only
+on §5
+triggers
+rupnp Rust UPnP
+control
+point
+(Option B
+only)
+Rust github.com
+/jakobhelle
+rmann/rup
+np
+3.0.0
+(docs.rs)
+MIT OR
+Apache-
+2.0
+Cadence
+not
+assessed
+Tokio
+platform
+s
+GENA and
+mobile
+socket
+behaviour
+not
+assessed
+Own
+implemen
+tation
+Hold
+ssdp-
+client
+Rust SSDP
+(Option B
+only)
+Rust github.com
+/jakobhelle
+rmann/ssd
+p-client
+0.5 to 0.6
+line
+(docs.rs)
+Not
+checked
+Not
+assessed
+Tokio
+platform
+s
+— Own
+implemen
+tation
+Hold
+axum /
+hyper
+Rust HTTP
+server
+(Option B
+relay only)
+Rust github.com
+/tokio-
+rs/axum
+Not
+checked
+MIT Active (not
+re-
+checked)
+— Unnecessa
+ry unless
+benchmark
+B2 fails
+dart:io
+HttpServe
+r
+Do not
+add now
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 41 of 65
+
+--- PAGE 42 ---
+16. Architecture alternatives and diagrams
+In all three options the UI is Flutter and a thin native layer handles permissions,
+background services and media access. They differ in the third layer: Dart in A, Rust
+behind an FFI bridge in B, and two native implementations in C.
+A. Flutter-first (recommended)
+Responsibilities: Dart owns UI, services, the UPnP control point, the relay server,
+parsers and the database. Kotlin and Swift own only what has no Dart API.
+Data flow: widgets subscribe to service state streams; services call the Dart core
+directly; the core talks to the network with dart:io  and to native modules over
+typed channels.
+Advantages: one language for nearly all logic; full protocol test suite runs on
+Windows; hot reload across the stack; smallest build matrix.
+Disadvantages: relay throughput and large-file parsing in Dart are unproven; depends
+on Flutter plugins for WebView and playback.
+Development complexity: low to medium.
+Platform risks: whether Dart multicast sockets work with the iOS entitlement;
+platform-view behaviour of WebViews.
+Maintenance cost: lowest. One toolchain to upgrade each quarter plus plugins.
+Testing: dart test  for the core against fixtures and a fake renderer; widget and
+golden tests; device matrix for TVs.
+architecture options A, B, C · four layers each, coloured by implementation language
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 42 of 65
+
+--- PAGE 43 ---
+B. Flutter + Rust core
+Responsibilities: Rust owns UPnP, relay, parsers and, to avoid split ownership, the
+database. Dart owns UI and thin services. Native modules as in A, plus glue to hand
+platform resources (file descriptors, permission state) to Rust.
+Data flow: Dart sends commands across flutter_rust_bridge; Rust runs an async
+runtime and pushes state events back as streams; media bytes stay inside Rust
+sockets.
+Advantages: strong typing and performance headroom for relay and remux; a core
+reusable from a future desktop or CLI client; reuses an existing Rust engine if it is
+sound.
+Disadvantages: two toolchains; FFI design and cancellation handling; iOS Rust builds
+impossible on Windows; platform APIs (MulticastLock, content URIs, permissions) still
+need native code and now a second bridge to reach Rust.
+Development complexity: high for a solo developer.
+Platform risks: Rust socket behaviour under iOS entitlements and Android
+permissions is as unverified as Dart's; binary size; page-size compliance of native
+libraries.
+Maintenance cost: highest of the Flutter options: Flutter, Rust, bridge generator and
+two sets of dependencies to audit.
+Testing: cargo test  for the core (excellent for protocol work), plus bridge-level
+integration tests on devices, plus everything in A for the UI.
+C. Native platform-heavy with shared logic
+Responsibilities: Kotlin and Swift own the browser, sockets, discovery, relay and
+background behaviour. Shared code (Flutter and Dart here; Kotlin Multiplatform is the
+alternative) owns the dashboard, library, IPTV, persistence and state.
+Data flow: native modules emit discovery, cast and browser events over channels to
+the shared layer, which renders them and sends commands back.
+Advantages: best access to WebView and networking APIs; no dependence on third-
+party plugins for the two riskiest features; easiest conversations with platform
+reviewers.
+Disadvantages: the protocol engine and browser shell are written and debugged
+twice; behaviour drifts between platforms; needs fluency in both ecosystems.
+Development complexity: highest.
+Platform risks: lowest technical risk, highest schedule risk.
+Maintenance cost: high and permanent: every protocol fix lands twice.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 43 of 65
+
+--- PAGE 44 ---
+Testing: two native test suites for the core; shared-layer tests; device matrix on both
+platforms.
+Decision
+Choose A. It is the only option one developer on Windows can iterate on quickly while the
+real unknowns (entitlement, TV behaviour, plugin fitness) are resolved on hardware. Its
+two weaknesses have defined exits: the BrowserEngine  adapter leads to C's browser
+module, and the core's Dart interfaces lead to B's Rust core. Move to B only on the §5
+triggers; move the browser to C only if the WebView plugin fails the Phase 0 spike or
+blocks a required capability.
+17. Data flow diagrams
+17.1 Cast session
+Steps 1 to 5 and 7 are control traffic on the LAN. Step 6 is the media itself: in path 6a the
+TV fetches a public URL directly and the phone carries no media bytes; in path 6b the TV
+fetches from the phone's local server, which either serves a local file or relays an
+upstream stream with the headers the TV cannot send.
+cast session sequence · three participants, seven steps, two media paths
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 44 of 65
+
+--- PAGE 45 ---
+17.2 Web media discovery
+1 . Page loads in a tab's WebView.
+2. Signals are collected: on Android, observed sub-resource requests; on both platforms,
+reports from the injected script (media elements, fetch / XHR URLs, MSE and EME
+use).
+3. MediaDiscoveryService  de-duplicates candidates per tab and discards obvious non-
+media.
+4. A confirming request (headers or first bytes only) classifies each candidate:
+progressive, HLS master, HLS media, DASH, or protected.
+5. The tab shows a cast badge with the candidate count. Nothing is persisted.
+6. On user selection, castability is computed against the chosen TV: direct, needs relay,
+unsupported format, or protected.
+7. CastService  starts the session (17.1). Only the page URL, title and position are
+written to playback history.
+17.3 Local file to TV
+1 . User picks an item in the library.
+2. LibraryService  resolves it to a readable handle (content URI or file URL) plus MIME
+type, size and duration.
+3. The relay registers the handle under a new token bound to the TV's address and
+returns http://<phone-ip>:<port>/<token> .
+4. CastService  builds DIDL-Lite from the metadata and runs steps 5 to 7 of 17.1 with
+that URL.
+5. On stop, disconnect or network change the token is revoked; the server shuts down
+when no tokens remain.
+17.4 Download
+1 . User chooses a confirmed progressive media URL or a browser-initiated download.
+2. DownloadService  records a row (queued) and enqueues a task with the platform
+downloader, including required request headers.
+3. The OS performs the transfer; progress and completion events update the row.
+4. On completion the file moves to its final location, is indexed into the library, and a
+notification is posted.
+5. On failure: retry with Range  if the server supports it and validators match; otherwise
+restart or mark failed.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 45 of 65
+
+--- PAGE 46 ---
+17.5 IPTV import and refresh
+1 . User adds a playlist URL or file. The URL is stored in the keystore; the database holds a
+reference.
+2. Fetch with conditional headers; stream through the parser in an isolate with limits.
+3. Write channels to staging rows; on success swap them in one transaction, preserving
+favourites by stable channel key; update the FTS index.
+4. If the playlist names an EPG source, fetch, decompress and stream-parse it into the
+programme window; prune old rows.
+5. Report counts: imported, skipped, protected.
+18. Database schema
+Entity relationships
+Entity Relates to Cardinality Notes
+bookmark_folder bookmark 1 to many Self-referencing parent for
+nesting
+bookmark speed_dial 1 to 0..1 A speed-dial tile may point at a
+bookmark or hold its own URL
+history_visit — — One row per visit; aggregated in
+queries
+tab — — Normal tabs only; private tabs are
+never stored
+site_permission — — Keyed by origin and permission
+kind
+tv_device cast_session 1 to many Keyed by UPnP UUID
+media_item playback_state 1 to 0..1 Local, web or IPTV identity
+media_item cast_session 1 to many
+download media_item many to
+0..1
+Linked once the file is indexed
+iptv_playlist iptv_channel 1 to many Cascade delete
+iptv_playlist epg_source many to
+0..1
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 46 of 65
+
+--- PAGE 47 ---
+Initial DDL (schema version 1)
+This is a starting point for drift table definitions, written as SQL for review. Types follow
+SQLite affinities; times are UTC milliseconds.
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+CREATE TABLE bookmark_folder (
+  id INTEGER PRIMARY KEY,
+  parent_id INTEGER REFERENCES bookmark_folder(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE bookmark (
+  id INTEGER PRIMARY KEY,
+  folder_id INTEGER REFERENCES bookmark_folder(id) ON DELETE SET NULL,
+  url TEXT NOT NULL,
+  title TEXT NOT NULL,
+  favicon_path TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX bookmark_url ON bookmark(url);
+CREATE TABLE speed_dial (
+  id INTEGER PRIMARY KEY,
+  bookmark_id INTEGER REFERENCES bookmark(id) ON DELETE CASCADE,
+  url TEXT,
+  title TEXT,
+  icon_path TEXT,
+  position INTEGER NOT NULL,
+  CHECK (bookmark_id IS NOT NULL OR url IS NOT NULL)
+Entity Relates to Cardinality Notes
+iptv_channel iptv_favorite 1 to 0..1 Via stable channel key, survives
+refresh
+epg_source epg_programme 1 to many Rolling window
+setting — — Key and JSON value
+dashboard_section — — Order and visibility of home
+sections
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 47 of 65
+
+--- PAGE 48 ---
+);
+CREATE TABLE history_visit (
+  id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  title TEXT,
+  visited_at INTEGER NOT NULL
+);
+CREATE INDEX history_time ON history_visit(visited_at DESC);
+CREATE INDEX history_url ON history_visit(url);
+CREATE TABLE tab (
+  id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  title TEXT,
+  position INTEGER NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 0,
+  scroll_y INTEGER NOT NULL DEFAULT 0,
+  thumbnail_path TEXT,
+  session_state BLOB,
+  last_used_at INTEGER NOT NULL
+);
+CREATE TABLE site_permission (
+  origin TEXT NOT NULL,
+  kind TEXT NOT NULL,          -- camera, microphone, location, autoplay, 
+popups
+  decision TEXT NOT NULL,      -- allow, deny
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (origin, kind)
+);
+CREATE TABLE tv_device (
+  id INTEGER PRIMARY KEY,
+  udn TEXT NOT NULL UNIQUE,    -- uuid from USN / UDN
+  friendly_name TEXT NOT NULL,
+  custom_name TEXT,
+  manufacturer TEXT,
+  model_name TEXT,
+  last_location TEXT,          -- description URL
+  last_address TEXT,
+  sink_protocol_info TEXT,     -- cached GetProtocolInfo result
+  quirks TEXT,                 -- JSON flags
+  is_favorite INTEGER NOT NULL DEFAULT 0,
+  last_seen_at INTEGER
+);
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 48 of 65
+
+--- PAGE 49 ---
+CREATE TABLE media_item (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL,        -- local, web, iptv, download
+  identity TEXT NOT NULL,      -- asset id, page URL, or playlist:channel_key
+  title TEXT NOT NULL,
+  artist TEXT,
+  album TEXT,
+  kind TEXT NOT NULL,          -- video, audio, live
+  mime TEXT,
+  duration_ms INTEGER,
+  width INTEGER,
+  height INTEGER,
+  size_bytes INTEGER,
+  thumbnail_path TEXT,
+  modified_at INTEGER,
+  indexed_at INTEGER NOT NULL,
+  UNIQUE (source, identity)
+);
+CREATE TABLE playback_state (
+  media_id INTEGER PRIMARY KEY REFERENCES media_item(id) ON DELETE CASCADE,
+  position_ms INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER,
+  completed INTEGER NOT NULL DEFAULT 0,
+  play_count INTEGER NOT NULL DEFAULT 0,
+  last_played_at INTEGER NOT NULL
+);
+CREATE INDEX playback_recent ON playback_state(last_played_at DESC);
+CREATE TABLE cast_session (
+  id INTEGER PRIMARY KEY,
+  tv_id INTEGER NOT NULL REFERENCES tv_device(id) ON DELETE CASCADE,
+  media_id INTEGER REFERENCES media_item(id) ON DELETE SET NULL,
+  path TEXT NOT NULL,          -- direct, local_relay, stream_relay
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  end_reason TEXT,
+  error_code TEXT
+);
+CREATE TABLE download (
+  id INTEGER PRIMARY KEY,
+  task_id TEXT UNIQUE,         -- platform downloader id
+  url TEXT NOT NULL,
+  page_url TEXT,
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 49 of 65
+
+--- PAGE 50 ---
+  file_name TEXT NOT NULL,
+  file_path TEXT,
+  mime TEXT,
+  total_bytes INTEGER,
+  received_bytes INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,        -- queued, running, paused, completed, failed, 
+canceled
+  etag TEXT,
+  error TEXT,
+  media_id INTEGER REFERENCES media_item(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+CREATE TABLE epg_source (
+  id INTEGER PRIMARY KEY,
+  secret_ref TEXT NOT NULL,    -- keystore reference to the URL
+  etag TEXT,
+  last_refreshed_at INTEGER
+);
+CREATE TABLE iptv_playlist (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  secret_ref TEXT,             -- keystore reference to the URL; NULL for 
+file imports
+  epg_source_id INTEGER REFERENCES epg_source(id) ON DELETE SET NULL,
+  refresh_interval_min INTEGER,
+  etag TEXT,
+  last_refreshed_at INTEGER,
+  last_error TEXT
+);
+CREATE TABLE iptv_channel (
+  id INTEGER PRIMARY KEY,
+  playlist_id INTEGER NOT NULL REFERENCES iptv_playlist(id) ON DELETE 
+CASCADE,
+  channel_key TEXT NOT NULL,   -- tvg-id, else normalized name + group
+  name TEXT NOT NULL,
+  group_title TEXT,
+  tvg_id TEXT,
+  logo_url TEXT,
+  stream_url TEXT NOT NULL,
+  user_agent TEXT,
+  referrer TEXT,
+  is_protected INTEGER NOT NULL DEFAULT 0,
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 50 of 65
+
+--- PAGE 51 ---
+  position INTEGER NOT NULL,
+  UNIQUE (playlist_id, channel_key)
+);
+CREATE INDEX iptv_channel_group ON iptv_channel(playlist_id, group_title);
+CREATE TABLE iptv_favorite (
+  playlist_id INTEGER NOT NULL REFERENCES iptv_playlist(id) ON DELETE 
+CASCADE,
+  channel_key TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (playlist_id, channel_key)
+);
+CREATE TABLE epg_programme (
+  id INTEGER PRIMARY KEY,
+  source_id INTEGER NOT NULL REFERENCES epg_source(id) ON DELETE CASCADE,
+  xmltv_channel_id TEXT NOT NULL,
+  start_at INTEGER NOT NULL,
+  stop_at INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  category TEXT
+);
+CREATE INDEX epg_lookup ON epg_programme(source_id, xmltv_channel_id, 
+start_at);
+CREATE TABLE setting (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL          -- JSON
+);
+CREATE TABLE dashboard_section (
+  kind TEXT PRIMARY KEY,       -- search, speed_dial, nearby_tv, 
+recent_sites, continue_watching, ...
+  position INTEGER NOT NULL,
+  is_visible INTEGER NOT NULL DEFAULT 1
+);
+-- Full-text search (external content, kept in sync by triggers)
+CREATE VIRTUAL TABLE history_fts USING fts5(
+  title, url, content='history_visit', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2', prefix='2 3'
+);
+CREATE VIRTUAL TABLE bookmark_fts USING fts5(
+  title, url, content='bookmark', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2', prefix='2 3'
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 51 of 65
+
+--- PAGE 52 ---
+);
+CREATE VIRTUAL TABLE iptv_channel_fts USING fts5(
+  name, group_title, content='iptv_channel', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2', prefix='2 3'
+);
+CREATE VIRTUAL TABLE media_fts USING fts5(
+  title, artist, album, content='media_item', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2', prefix='2 3'
+);
+-- Each FTS table needs AFTER INSERT / DELETE / UPDATE triggers on its 
+content table.
+Notes for implementation
+iptv_channel.stream_url  can itself carry credentials. If the playlist is flagged as
+credentialed, either encrypt this column with a keystore-held key or accept the risk
+explicitly; decide in Phase 6.
+History retention is a setting; pruning deletes history_visit  rows and the triggers
+clean the index.
+Relay tokens, discovered media candidates and GENA subscriptions are in-memory
+only.
+Verify the FTS5 tokeniser options against the bundled SQLite version before relying
+on them.
+19. Major technical risks
+# Risk Likelihood Impact Mitigation Owner
+decision
+point
+R1 Apple denies the
+multicast
+entitlement
+Medium to high
+(one recent denial
+on record for this
+exact use case)
+iOS has no
+automatic TV
+discovery
+Apply at project
+start with the
+SSDP-only
+justification; build
+manual pairing as a
+real feature; re-
+apply with
+evidence if denied
+Before any
+iOS build
+work
+R2 Target TVs' DLNA
+renderers reject
+common web video
+(HLS, HEVC,
+HTTPS, long URLs)
+High Core promise
+fails for many
+sites
+Device matrix first;
+castability checks
+before sending;
+publish tested-
+device list; consider
+relay or remux only
+with evidence
+End of Phase
+0
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 52 of 65
+
+--- PAGE 53 ---
+# Risk Likelihood Impact Mitigation Owner
+decision
+point
+R3 WebView plugin
+unfit on current
+Flutter, or
+abandoned
+Medium Browser blocked Adapter interface;
+Phase 0 spike; first-
+party plugin as exit
+End of Phase
+0
+R4 App Store rejection
+under 5.2.3
+(downloads, IPTV)
+or for the multicast
+use
+Medium iOS release
+blocked
+Feature flags per
+platform; no
+bundled content;
+clear review notes;
+ship iOS without
+web-media
+downloads if
+needed
+Before iOS
+submission
+R5 Android 17 local-
+network
+permission denied
+by users
+Medium Casting
+unavailable for
+that user
+Request at point of
+use with a clear
+explanation;
+degraded-state UI;
+never block the
+browser on it
+Phase 2
+R6 iOS suspension
+kills phone-hosted
+casting
+Certain Local-file and
+relayed casts
+stop when the
+phone locks
+State it in the UI;
+prefer direct URLs;
+no workaround
+attempted
+Accepted
+R7 Media discovery
+finds little on iOS
+High Feature parity
+gap
+Set expectations
+per platform; invest
+in the injected
+script; do not use
+private APIs
+Phase 5
+R8 Relay throughput
+in Dart insufficient
+Low to medium,
+unmeasured
+Stutter on high-
+bitrate local files
+Benchmark B2;
+isolate; native or
+Rust server as
+fallback
+End of Phase
+0
+R9 Player library size,
+licence or
+maintenance
+problems
+Medium Larger app,
+compliance work
+LocalPlayer
+interface; measure
+and review before
+release
+Phase 3
+R10 Policy exposure
+from playlists and
+discovery
+Medium Store removal User-supplied
+content only; DRM
+boundary enforced
+in code; no
+extraction of
+protected streams
+Continuous
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 53 of 65
+
+--- PAGE 54 ---
+20. Decisions that require physical-device validation
+# Risk Likelihood Impact Mitigation Owner
+decision
+point
+R11 Solo developer
+without a Mac
+High iOS cannot be
+built or debugged
+Budget for a Mac
+and an iPhone, or
+defer iOS explicitly
+Now
+R12 Scope: twelve
+capabilities across
+two platforms
+High Nothing ships Phased roadmap
+with Android first;
+each phase
+releasable
+Each phase
+gate
+R13 Security incident
+from the LAN
+listener or parsers
+Low to medium User harm, trust
+loss
+§12 controls and
+tests as release
+gates
+Each release
+R14 Platform policy
+drift (permissions,
+target API,
+guidelines)
+Certain over time Rework Quarterly review of
+the cited platform
+pages; pinned
+versions; CI on new
+OS betas
+Quarterly
+# Decision Experiment Decides
+V1 Does Dart
+RawDatagramSocket  send and
+receive SSDP on a real iPhone
+once the multicast
+entitlement is present?
+Minimal app on a
+device with the
+entitlement; packet
+capture
+Dart sockets versus a Swift
+Network.framework
+module
+V2 Does unicast M-SEARCH or a
+direct description fetch to a
+known TV IP work on iOS
+without the entitlement?
+Same app, no
+entitlement
+Viability of manual pairing
+on iOS
+V3 Android SSDP reliability with
+and without MulticastLock ,
+across two or three phone
+brands
+Dart CLI-equivalent
+app; 20 searches
+each
+Whether passive listening
+is worth building
+V4 Android 17 behaviour with
+ACCESS_LOCAL_NETWORK
+granted, denied and revoked
+mid-session
+Build targeting API
+37 on an Android 17
+device
+Permission UX and error
+mapping
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 54 of 65
+
+--- PAGE 55 ---
+# Decision Experiment Decides
+V5 LG webOS and Samsung
+Tizen: full DLNA matrix (§13,
+D1 to D21)
+Harness from
+Windows first, then
+the app
+Quirk table; supported-
+format list; HLS strategy
+V6 Do the TVs fetch HTTPS URLs,
+and with what limits?
+D20 with valid and
+self-signed
+certificates
+Whether HTTPS-only
+sources need the relay
+V7 Do the TVs require DLNA
+headers and HEAD  support
+from the relay?
+D12 variants Relay behaviour
+V8 GENA quality per TV D17 Polling only, or polling plus
+events
+V9 Relay throughput and stability Benchmark B2 on a
+mid-range Android
+phone to each TV
+Dart relay versus native or
+Rust
+V10 Android foreground-service
+longevity during a two-hour
+cast with the screen off, on at
+least one aggressive-battery
+brand
+Timed run with logs Service type and user
+guidance
+V11 WebView plugin: tabs as
+platform views, full-screen
+video, file upload, downloads,
+memory with several live tabs
+Spike app on a low-
+RAM Android phone
+and an iPhone
+Plugin choice; live-tab cap
+V12 Media discovery yield on
+Android versus iOS across a
+fixed list of test pages you are
+entitled to use
+Count candidates
+found and correctly
+classified
+Whether iOS discovery is
+good enough to ship
+V13 media_kit  versus
+video_player : install-size
+delta and playback of the test-
+file set, including raw TS on
+iOS
+Two builds measured Player choice
+V14 Background download
+behaviour: app killed, device
+rebooted, network switched
+Scripted scenarios
+on both platforms
+Downloader configuration
+and UX copy
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 55 of 65
+
+--- PAGE 56 ---
+21. Phased implementation roadmap
+Android leads; iOS follows once the foundation is proven and the entitlement decision is
+known. Every phase ends in a build that runs and is tested. No phase combines more than
+one high-risk subsystem.
+Phase 0 — Spikes and decisions
+Objective: replace the largest unknowns with measurements.
+Features: none user-facing.
+Technical tasks: submit Apple's multicast entitlement request; Dart CLI harness for
+SSDP, description, SOAP; run it against the LG and Samsung TVs and capture fixtures;
+WebView plugin spike on current Flutter stable; dart:io  range-server benchmark
+(B2); audit any existing Rust DLNA code against §7; pin toolchain versions; verify
+every row of §15 on pub.dev.
+Dependencies: TVs, an Android phone, Wireshark.
+Deliverables: decision record (A or B; plugin version; player), fixtures, first quirk-table
+entries, DLNA matrix results for D1 to D12.
+Acceptance criteria: an MP4 from a public URL plays on both TVs from the harness;
+decisions written down with evidence.
+Tests: the harness itself; captured fixtures replay in unit tests.
+Risks: TVs reject basic cases (R2).
+Prerequisites: none.
+Phase 1 — Foundation
+Objective: an app skeleton everything else plugs into.
+Features: navigation shell, empty dashboard, settings, theme and design tokens for
+the Zinc Cast identity.
+Technical tasks: project structure and feature packages; state management choice;
+drift database with schema v1 and migration tests; logging with redaction; secure
+storage wrapper; Pigeon scaffolding; CI pipeline; interface definitions
+( BrowserEngine , LocalPlayer , Downloader , CastTarget ).
+# Decision Experiment Decides
+V15 Does an Android TV / Google
+TV device on hand expose a
+MediaRenderer at all?
+ssdp:all  capture Whether to list it as
+supported
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 56 of 65
+
+--- PAGE 57 ---
+Dependencies: Phase 0 decisions.
+Deliverables: installable Android build; green CI.
+Acceptance criteria: cold start to dashboard; settings persist; migration test suite
+passes.
+Tests: unit, widget, golden baseline, migration.
+Risks: over-engineering before features exist; keep interfaces minimal.
+Prerequisites: Phase 0.
+Phase 2 — DLNA core and direct-URL casting (Android)
+Objective: discover a TV and play a pasted public URL with full control.
+Features: nearby-TV section; device list and saved TVs; cast sheet; play, pause, seek,
+stop, volume; persistent mini-controller; paste-URL entry.
+Technical tasks: productionise the UPnP core; MulticastLock and network-change
+module; local-network permission gate; polling state machine; DIDL-Lite builder; error
+mapping; quirk table; foreground service for the control session.
+Dependencies: Phase 1; fixtures.
+Deliverables: casting build; fake renderer for tests.
+Acceptance criteria: D1 to D7 and D13 to D16 pass on both TVs; recovery from TV
+power-off and Wi-Fi loss without restarting the app; permission-denied state is clear.
+Tests: protocol tests against fixtures and fake renderer; integration test casting to the
+fake; manual matrix.
+Risks: R2, R5.
+Prerequisites: Phase 0 results.
+Phase 3 — Local library, local playback, phone-hosted casting
+Objective: play local media on the phone and on the TV.
+Features: video and music library; on-device player; Continue Watching; cast local file.
+Technical tasks: MediaStore module and permissions; metadata and thumbnails;
+LocalPlayer  implementation; relay server with tokens, Range and DLNA headers;
+playback-state persistence; FTS for media.
+Dependencies: Phase 2.
+Deliverables: library and player; relay.
+Acceptance criteria: D11 and D12 pass; seek works on relayed files; resume positions
+correct; relay unreachable without a valid token.
+Tests: relay Range matrix; token and traversal security tests; benchmark B2 on device;
+player test-file set.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 57 of 65
+
+--- PAGE 58 ---
+Risks: R8, R9.
+Prerequisites: Phase 2.
+Phase 4 — Browser
+Objective: a dependable everyday browser.
+Features: address and search bar; tabs; back, forward, reload; bookmarks; history;
+Speed Dial; private tabs; site permissions; full-screen video; file upload; clear
+browsing data.
+Technical tasks: BrowserEngine  implementation; tab manager with live-tab cap and
+state restore; scheme allowlist; history and bookmark stores with FTS; favicon cache;
+private-mode data handling per platform.
+Dependencies: Phase 1 (independent of 2 and 3, so it can run in parallel if capacity
+allows).
+Deliverables: browser build.
+Acceptance criteria: tab state survives process death; private tabs leave no rows and
+no cookies; browser page preserved when switching sections; memory stays within
+budget at the tab cap.
+Tests: integration tests on a local test site; hostile-page security tests (T1, T3, T4);
+memory profiling.
+Risks: R3.
+Prerequisites: plugin decision from Phase 0.
+Phase 5 — Web media discovery and cast from browser
+Objective: find castable media on a page and cast it.
+Features: per-tab media badge and list; castability labels; cast from browser;
+protected-content notice.
+Technical tasks: request observation on Android; injected discovery script; classifier
+and HLS parser; castability engine; optional stream relay with SSRF controls behind a
+flag.
+Dependencies: Phases 2 and 4 (and 3 for the relay).
+Deliverables: discovery feature; test-page suite.
+Acceptance criteria: on the test-page suite, expected media found and classified;
+DRM pages produce the notice and nothing else; D10 results determine which HLS
+cases are offered.
+Tests: classifier unit tests; SSRF and rebinding tests (T2, T7); discovery yield
+measurement (V12).
+Risks: R2, R7, R10.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 58 of 65
+
+--- PAGE 59 ---
+Prerequisites: Phases 2 and 4.
+Phase 6 — IPTV
+Objective: import, browse and play user playlists.
+Features: add playlist by URL or file; groups; search; favourites; guide where an EPG
+exists; play on device; cast where supported.
+Technical tasks: M3U and XMLTV streaming parsers with limits; staging and swap
+import; refresh scheduling; secret handling; channel FTS; EPG window queries.
+Dependencies: Phases 1 to 3.
+Deliverables: IPTV section.
+Acceptance criteria: a 20,000-channel playlist imports without blocking the UI;
+favourites survive refresh; credentials never appear in logs or unencrypted backups;
+D9 determines the cast offer.
+Tests: parser fuzzing (T5, T6, T12); benchmark B3; import transaction tests.
+Risks: R10; large-file performance.
+Prerequisites: Phase 3.
+Phase 7 — Downloads, backup and restore, privacy controls
+Objective: complete the data-management features.
+Features: downloads manager with pause and resume; downloaded items in the
+library; export and import of backups; history retention and clear-data controls.
+Technical tasks: Downloader  implementation; notifications; resume validation;
+backup format, encryption and strict restore; platform backup exclusions.
+Dependencies: Phases 3 and 4.
+Deliverables: downloads and backup features.
+Acceptance criteria: a download survives app kill and network switch (V14); restore
+on a clean install reproduces bookmarks, speed dial, TVs, playlists and settings;
+malicious archives rejected.
+Tests: download scenario scripts; backup round-trip and malicious-archive tests (T15,
+T17).
+Risks: R4.
+Prerequisites: Phases 3 and 4.
+Phase 8 — Dashboard, hardening, Android release
+Objective: ship Android.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 59 of 65
+
+--- PAGE 60 ---
+Features: adaptive home dashboard with customisable sections; onboarding and
+permission education; accessibility pass; empty and error states.
+Technical tasks: dashboard composition from real data; performance profiling; full
+security test pass; target-API and policy forms; store listing; internal then closed
+testing.
+Dependencies: all prior phases.
+Deliverables: Play release candidate; tested-device list.
+Acceptance criteria: release gates in §14 met; full DLNA matrix re-run; no critical
+findings open.
+Tests: full regression; golden updates; manual exploratory on at least three phones.
+Risks: R12, R13.
+Prerequisites: Phases 1 to 7.
+Phase 9 — iOS
+Objective: bring the product to iOS within what the platform allows.
+Features: parity where possible; manual TV pairing; platform-appropriate library;
+feature flags for downloads and discovery.
+Technical tasks: validations V1 and V2; Swift network module if needed; PhotoKit and
+document-picker library; background URLSession; non-persistent private tabs;
+privacy manifest; TestFlight.
+Dependencies: a Mac, an iPhone, the entitlement decision.
+Deliverables: TestFlight build; App Store submission.
+Acceptance criteria: discovery (automatic or manual) and direct-URL casting work on
+both TVs; behaviour on suspension is explained in the UI; review notes prepared.
+Tests: device-only network tests; the shared Dart suites unchanged.
+Risks: R1, R4, R6, R7, R11.
+Prerequisites: Phase 8 complete or stable; entitlement requested in Phase 0.
+22. Unresolved questions
+Product and scope
+Is iOS a launch requirement or a follow-on? The roadmap assumes follow-on.
+Is distribution through the public stores, or personal / sideload use? Store policy risks
+(R4, R10) largely disappear for personal Android builds.
+"Featured media discovery" on the dashboard: what is featured if the app ships no
+catalogue? This brief's home concept leans toward content discovery, while a casting
+utility has none of its own. Proposed reading: surface the user's own recent sites,
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 60 of 65
+
+--- PAGE 61 ---
+Technical, not settled by documentation
+Conflicts between sources
+Package mirrors report different latest versions of background_downloader  (9.5.5,
+9.6.1, 9.6.4). The canonical pub.dev page must be read directly.
+Secondary articles disagree on which Android version maps to the existing-app
+availability threshold; the Google Play support page is authoritative and states API 35
+for existing apps and API 36 for new submissions.
+Apple's stated position (use Bonjour) conflicts with DLNA's design (SSDP only). There
+is no technical reconciliation; it is a policy outcome decided per request.
+media and channels only.
+Are web-media downloads in scope on iOS at all, given guideline 5.2.3?
+Chromecast is excluded from this MVP. Confirm that is intended long-term or only for
+the first release, since CastTarget  is designed to admit it later.
+Does an existing Rust DLNA engine exist in a state worth auditing for reuse (§5,
+trigger 1)?
+Is browser ad or tracker blocking in scope? It is not in this brief; it affects the
+WebView requirements.
+Exact zero-copy and copy behaviour of byte buffers in the current flutter_rust_bridge
+codec.
+Whether webview_flutter  exposes document-start scripts, downloads and non-
+persistent stores through its platform-specific APIs today.
+Whether flutter_inappwebview  exposes the androidx.webkit  multi-profile API for
+private-tab isolation.
+The correct Android foreground-service type for a DLNA control and relay session,
+and its time limits on current Android versions.
+Whether Google Play's 16 KB page-size requirement applies as reported, and whether
+each native dependency complies.
+The licence of the native libraries bundled by the chosen media_kit  build.
+SQLCipher or equivalent compatibility with drift on sqlite3  3.x, if full-database
+encryption is later required.
+Whether Flutter 3.50 is released and what it changes for the pinned plugins.
+Which Dart UPnP packages exist and whether any is worth adopting instead of a first-
+party core.
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 61 of 65
+
+--- PAGE 62 ---
+23. Source bibliography
+Date checked for all rows marked "Fetched" or "Search excerpt": 2026-11-16. "Not fetched"
+rows are cited for the reader to verify; claims resting on them are labelled [Documented]
+in the text.
+Platform documentation (primary)
+Source Type Establishes Status
+Android: Local network
+permission
+Official
+platform
+doc
+ACCESS_LOCAL_NETWORK ,
+enforcement at target API
+37, traffic covered, picker
+alternatives, WebView
+inheritance, error
+behaviour
+Fetched
+Flutter: Request local network
+permissions on Android
+Official
+framework
+doc
+Dart sockets fail without
+the permission; request
+pattern
+Search
+excerpt
+Google Play: Target API level
+requirements and Android
+Developers: target SDK
+Official
+policy
+API 36 for new apps and
+updates from 31 Aug
+2026; API 35 for existing
+apps
+Search
+excerpt
+Apple: multicast entitlement
+reference
+Official
+platform
+doc
+Entitlement requires
+Apple's permission
+Search
+excerpt
+Apple Developer Forums
+838025
+Apple DTS
+reply (July
+2026)
+No SSDP API; no multicast
+without the entitlement;
+denial reported for a
+DLNA control point
+Fetched
+Apple Developer Forums
+663271
+Apple DTS
+post
+How to enable the
+entitlement; manual
+profile; verify on device
+Search
+excerpt
+Apple Developer Forums
+110312, 87474, 808093
+Apple DTS
+replies and
+developer
+reports
+WKWebView offers no
+interception of http/https
+loads; scheme handlers
+cover custom schemes
+only
+Search
+excerpt
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 62 of 65
+
+--- PAGE 63 ---
+Framework and library sources
+Source Type Establishes Status
+WebKit bug 138169 Engine bug
+tracker
+Long-standing request
+for http/https
+interception in
+WKWebView
+Search
+excerpt
+App Store Review Guidelines Official
+policy
+2.5.6 WebKit requirement;
+5.2.3 media downloading
+Guideline
+text seen via
+excerpts in
+forum 107843
+and a third-
+party
+tracker; read
+the live page
+before
+submission
+Apple Developer Forums
+837349, 847520
+Developer
+reports
+5.2.3 rejections of stream-
+directory apps
+Search
+excerpt
+Apple TN3179, Understanding
+local network privacy
+Official
+technote
+Local Network prompt
+behaviour
+Not fetched
+Android docs: foreground
+service types, MediaStore,
+photo and video permissions,
+user-initiated data transfer,
+WifiManager.MulticastLock
+Official
+platform
+docs
+§11.1 background, storage
+and multicast statements
+Not fetched
+Source Type Establishes Status
+What's new in Flutter 3.41 and
+docs.flutter.dev what's new
+Official blog
+and docs
+2026 release
+schedule; 3.44 in
+May; 3.47 on 12
+August
+Search excerpt
+flutter_rust_bridge on docs.rs Library docs Version 2.12.0; Flutter
+Favorite; feature
+summary
+Search excerpt
+flutter_rust_bridge guide Library docs Codec, async, stream
+and opaque-type
+details
+Not fetched
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 63 of 65
+
+--- PAGE 64 ---
+Specifications (not fetched this session)
+Source Type Establishes Status
+rupnp and ssdp-client Library docs Versions and scope Search excerpt
+drift: native platforms and
+drift releases
+Library docs
+and
+changelog
+Bundled SQLite from
+2.32.0; FTS5 enabled;
+sqlite3  3.x
+migration
+Search excerpt
+flutter_inappwebview 6.2.0-
+beta.3 changelog and
+ecosyste.ms index
+Registry and
+index
+Stable 6.1.5 more
+than a year old; beta
+line
+Search excerpt
+issoh.co.jp article, August
+2026
+Secondary
+article
+Age of 6.1.5; Flutter
+requirements of
+stable and beta
+Search excerpt;
+secondary, treat
+as a pointer
+background_downloader
+documentation
+Library docs URLSession and
+WorkManager / UIDT
+use; time limits;
+force-quit behaviour;
+Kotlin requirement
+Search excerpt
+fluttergems: media_kit_video
+and depscope: media_kit
+Index
+services
+Versions, dates, issue
+count, maintainer
+count
+Search excerpt;
+secondary
+inappwebview.dev
+documentation
+Library docs Feature claims in §6 Not fetched
+Source Establishes
+UPnP Device Architecture 2.0 (Open
+Connectivity Foundation)
+SSDP, description, SOAP control, GENA
+eventing
+UPnP AVTransport, RenderingControl and
+ConnectionManager service specifications
+(OCF UPnP resources)
+Actions, state variables, error codes
+DLNA Guidelines (media format profiles
+and HTTP headers)
+protocolInfo  fourth field;
+contentFeatures.dlna.org
+RFC 8216, HTTP Live Streaming Playlist types, URI resolution, key methods
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 64 of 65
+
+--- PAGE 65 ---
+Community interoperability reports (evidence of problems, not of general 
+behaviour)
+Source Establishes
+SQLite FTS5 External-content tables, tokenisers, prefix
+indexes
+XMLTV format (xmltv.org) Guide file structure
+Source Reports
+Home Assistant community: DLNA not
+working with Samsung TVs
+Error 716 on SetAVTransportURI  with
+Samsung devices
+Stack Overflow mirror: LG TV UPnP illegal
+MIME type
+LG webOS rejecting empty metadata;
+packet-capture comparison
+Emby community thread 103936 Samsung renderer endpoint on port 9197
+/dmr ; timeouts
+Emby community thread 57019 Samsung Tizen MPEG-TS issue; sink protocol
+list sample
+Zinc Cast — Technical Research & Architecture Blueprint
+Page 65 of 65
+

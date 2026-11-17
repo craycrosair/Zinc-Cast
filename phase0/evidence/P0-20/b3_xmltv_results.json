@@ -1,0 +1,30 @@
+{
+  "task": "P0-20",
+  "benchmark": "B3",
+  "threshold_rss_mb": 150.0,
+  "verdict": "PASS",
+  "uncompressed": {
+    "format": "uncompressed_xml",
+    "file_size_bytes": 54526409,
+    "file_size_mb": "52.00",
+    "wall_time_ms": 418,
+    "wall_time_s": "0.418",
+    "channels_found": 150,
+    "programmes_found": 111171,
+    "initial_rss_mb": "6.98",
+    "peak_rss_mb": "10.62",
+    "peak_memory_under_150mb": true
+  },
+  "gzip_compressed": {
+    "format": "gzip_compressed_xml",
+    "file_size_bytes": 881377,
+    "file_size_mb": "0.84",
+    "wall_time_ms": 377,
+    "wall_time_s": "0.377",
+    "channels_found": 150,
+    "programmes_found": 111171,
+    "initial_rss_mb": "10.56",
+    "peak_rss_mb": "11.59",
+    "peak_memory_under_150mb": true
+  }
+}

@@ -1,0 +1,840 @@
+{
+  "captured_at_utc": "2026-11-16T16:12:11.024085+00:00",
+  "pub": {
+    "flutter_inappwebview": {
+      "latest_stable": "6.1.5",
+      "published": "2024-10-08T22:11:28.023785Z",
+      "pubspec_sdk_env": "^3.5.0",
+      "pubspec_flutter_env": ">=3.24.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/pichillilorenzo/flutter_inappwebview",
+      "publisher_api": {
+        "publisherId": "inappwebview.dev"
+      },
+      "score_tags": [
+        "publisher:inappwebview.dev",
+        "has:funding-link",
+        "has:topic",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:macos",
+        "platform:web",
+        "is:plugin",
+        "is:null-safe",
+        "is:darwin-legacy-native-build",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:apache-2.0",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:html",
+        "topic:webview",
+        "topic:webview-flutter",
+        "topic:inappwebview",
+        "topic:browser"
+      ],
+      "license_tags": [
+        "license:apache-2.0",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "webview_flutter": {
+      "latest_stable": "4.14.1",
+      "published": "2026-07-07T17:29:37.749395Z",
+      "pubspec_sdk_env": "^3.10.0",
+      "pubspec_flutter_env": ">=3.38.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/flutter/packages/tree/main/packages/webview_flutter/webview_flutter",
+      "publisher_api": {
+        "publisherId": "flutter.dev"
+      },
+      "score_tags": [
+        "publisher:flutter.dev",
+        "has:topic",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:macos",
+        "is:plugin",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:swiftpm-plugin",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:html",
+        "topic:webview",
+        "topic:webview-flutter"
+      ],
+      "license_tags": [
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:macos"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "drift": {
+      "latest_stable": "2.35.4",
+      "published": "2026-11-08T22:17:47.896934Z",
+      "pubspec_sdk_env": ">=3.10.0 <4.0.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/simolus3/drift",
+      "publisher_api": {
+        "publisherId": "simonbinder.eu"
+      },
+      "score_tags": [
+        "is:flutter-favorite",
+        "publisher:simonbinder.eu",
+        "has:funding-link",
+        "has:topic",
+        "sdk:dart",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "runtime:native-aot",
+        "runtime:native-jit",
+        "runtime:web",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:drift",
+        "topic:database"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:dart",
+        "sdk:flutter"
+      ]
+    },
+    "sqlite3": {
+      "latest_stable": "3.9.1",
+      "published": "2026-11-08T12:47:37.103177Z",
+      "pubspec_sdk_env": ">=3.10.0 <4.0.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/simolus3/sqlite3.dart/tree/main/sqlite3",
+      "publisher_api": {
+        "publisherId": "simonbinder.eu"
+      },
+      "score_tags": [
+        "publisher:simonbinder.eu",
+        "has:topic",
+        "sdk:dart",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "runtime:native-aot",
+        "runtime:native-jit",
+        "is:null-safe",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:sql",
+        "topic:database",
+        "topic:ffi",
+        "topic:sqlite"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:dart",
+        "sdk:flutter"
+      ]
+    },
+    "media_kit": {
+      "latest_stable": "1.2.6",
+      "published": "2025-12-13T07:24:47.218771Z",
+      "pubspec_sdk_env": ">=3.1.0 <4.0.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/media-kit/media-kit",
+      "publisher_api": {
+        "publisherId": "media-kit.dev"
+      },
+      "score_tags": [
+        "publisher:media-kit.dev",
+        "has:topic",
+        "sdk:dart",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "runtime:native-aot",
+        "runtime:native-jit",
+        "runtime:web",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "has:screenshot",
+        "topic:video",
+        "topic:video-player",
+        "topic:audio",
+        "topic:audio-player",
+        "topic:cross-platform"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:dart",
+        "sdk:flutter"
+      ]
+    },
+    "media_kit_video": {
+      "latest_stable": "2.0.1",
+      "published": "2025-12-02T13:15:41.014639Z",
+      "pubspec_sdk_env": ">=2.17.0 <4.0.0",
+      "pubspec_flutter_env": ">=3.7.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/media-kit/media-kit",
+      "publisher_api": {
+        "publisherId": "media-kit.dev"
+      },
+      "score_tags": [
+        "publisher:media-kit.dev",
+        "has:topic",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "is:plugin",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:darwin-legacy-native-build",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:video",
+        "topic:video-player",
+        "topic:audio",
+        "topic:audio-player",
+        "topic:cross-platform"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "media_kit_libs_video": {
+      "latest_stable": "1.0.7",
+      "published": "2025-10-05T02:05:05.925252Z",
+      "pubspec_sdk_env": ">=2.17.0 <4.0.0",
+      "pubspec_flutter_env": ">=3.7.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/media-kit/media-kit.git",
+      "publisher_api": {
+        "publisherId": "media-kit.dev"
+      },
+      "score_tags": [
+        "is:unlisted",
+        "publisher:media-kit.dev",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "video_player": {
+      "latest_stable": "2.14.1",
+      "published": "2026-10-02T21:58:29.522962Z",
+      "pubspec_sdk_env": "^3.12.0",
+      "pubspec_flutter_env": ">=3.44.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/flutter/packages/tree/main/packages/video_player/video_player",
+      "publisher_api": {
+        "publisherId": "flutter.dev"
+      },
+      "score_tags": [
+        "is:flutter-favorite",
+        "publisher:flutter.dev",
+        "has:topic",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:macos",
+        "platform:web",
+        "is:plugin",
+        "is:null-safe",
+        "is:swiftpm-plugin",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:video",
+        "topic:video-player"
+      ],
+      "license_tags": [
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "background_downloader": {
+      "latest_stable": "9.6.6",
+      "published": "2026-11-05T06:48:10.177258Z",
+      "pubspec_sdk_env": "^3.13.0",
+      "pubspec_flutter_env": ">=3.47.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/781flyingdutchman/background_downloader",
+      "publisher_api": {
+        "publisherId": "bbflight.com"
+      },
+      "score_tags": [
+        "publisher:bbflight.com",
+        "has:funding-link",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "is:plugin",
+        "is:null-safe",
+        "is:swiftpm-plugin",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:bsd-3-clause",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "has:multiple-licenses"
+      ],
+      "license_tags": [
+        "license:bsd-3-clause",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "permission_handler": {
+      "latest_stable": "13.0.2",
+      "published": "2026-09-04T09:59:07.411412Z",
+      "pubspec_sdk_env": "^3.6.0",
+      "pubspec_flutter_env": ">=3.24.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/baseflow/flutter-permission-handler",
+      "publisher_api": {
+        "publisherId": "baseflow.com"
+      },
+      "score_tags": [
+        "publisher:baseflow.com",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:web",
+        "is:plugin",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:swiftpm-plugin",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "xml": {
+      "latest_stable": "7.1.0",
+      "published": "2026-09-27T14:39:32.170674Z",
+      "pubspec_sdk_env": "^3.13.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/renggli/dart-xml",
+      "publisher_api": {
+        "publisherId": "lukas-renggli.ch"
+      },
+      "score_tags": [
+        "publisher:lukas-renggli.ch",
+        "has:topic",
+        "sdk:dart",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "runtime:native-aot",
+        "runtime:native-jit",
+        "runtime:web",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "has:executable",
+        "has:screenshot",
+        "topic:xml",
+        "topic:dom",
+        "topic:sax",
+        "topic:xpath",
+        "topic:builder"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:dart",
+        "sdk:flutter"
+      ]
+    },
+    "flutter_secure_storage": {
+      "latest_stable": "11.2.0",
+      "published": "2026-09-16T11:48:19.409417Z",
+      "pubspec_sdk_env": ">=3.8.0 <4.0.0",
+      "pubspec_flutter_env": ">=3.19.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/mogol/flutter_secure_storage/tree/develop/flutter_secure_storage",
+      "publisher_api": {
+        "publisherId": "steenbakker.dev"
+      },
+      "score_tags": [
+        "publisher:steenbakker.dev",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "is:plugin",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:swiftpm-plugin",
+        "is:built-in-kotlin",
+        "is:dart3-compatible",
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "license_tags": [
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "pigeon": {
+      "latest_stable": "30.0.2",
+      "published": "2026-11-11T05:30:35.803382Z",
+      "pubspec_sdk_env": "^3.11.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/flutter/packages/tree/main/packages/pigeon",
+      "publisher_api": {
+        "publisherId": "flutter.dev"
+      },
+      "score_tags": [
+        "publisher:flutter.dev",
+        "has:topic",
+        "sdk:dart",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "runtime:native-jit",
+        "is:null-safe",
+        "is:dart3-compatible",
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "has:executable",
+        "topic:codegen",
+        "topic:interop",
+        "topic:platform-channels",
+        "topic:plugin-development"
+      ],
+      "license_tags": [
+        "license:bsd-3-clause",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:windows",
+        "platform:linux",
+        "platform:macos"
+      ],
+      "sdk_tags": [
+        "sdk:dart"
+      ]
+    },
+    "flutter_riverpod": {
+      "latest_stable": "3.5.0",
+      "published": "2026-11-06T12:45:27.235173Z",
+      "pubspec_sdk_env": "^3.12.0",
+      "pubspec_flutter_env": ">=3.0.0",
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/rrousselGit/riverpod",
+      "publisher_api": {
+        "publisherId": "dash-overflow.net"
+      },
+      "score_tags": [
+        "publisher:dash-overflow.net",
+        "has:funding-link",
+        "has:topic",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "is:null-safe",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "topic:state-management",
+        "topic:caching",
+        "topic:dependency-injection",
+        "topic:riverpod"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "flutter_bloc": {
+      "latest_stable": "9.1.1",
+      "published": "2025-05-02T04:01:45.969428Z",
+      "pubspec_sdk_env": ">=2.14.0 <4.0.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/felangel/bloc/tree/master/packages/flutter_bloc",
+      "publisher_api": {
+        "publisherId": "bloclibrary.dev"
+      },
+      "score_tags": [
+        "is:flutter-favorite",
+        "publisher:bloclibrary.dev",
+        "has:funding-link",
+        "has:topic",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "has:screenshot",
+        "topic:bloc",
+        "topic:state-management"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:flutter"
+      ]
+    },
+    "flutter_rust_bridge": {
+      "latest_stable": "2.13.0",
+      "published": "2026-08-23T07:45:13.440929Z",
+      "pubspec_sdk_env": ">=3.9.2 <4.0.0",
+      "pubspec_flutter_env": null,
+      "pubspec_license_field_present": false,
+      "repository": "https://github.com/fzyzcjy/flutter_rust_bridge",
+      "publisher_api": {
+        "publisherId": "cjycode.com"
+      },
+      "score_tags": [
+        "is:flutter-favorite",
+        "publisher:cjycode.com",
+        "sdk:dart",
+        "sdk:flutter",
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web",
+        "runtime:native-aot",
+        "runtime:native-jit",
+        "runtime:web",
+        "is:null-safe",
+        "is:wasm-ready",
+        "is:dart3-compatible",
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved",
+        "has:executable"
+      ],
+      "license_tags": [
+        "license:mit",
+        "license:fsf-libre",
+        "license:osi-approved"
+      ],
+      "platform_tags": [
+        "platform:android",
+        "platform:ios",
+        "platform:windows",
+        "platform:linux",
+        "platform:macos",
+        "platform:web"
+      ],
+      "sdk_tags": [
+        "sdk:dart",
+        "sdk:flutter"
+      ]
+    }
+  },
+  "crates": {
+    "flutter_rust_bridge": {
+      "max_stable_version": "2.13.0",
+      "max_version": "2.14.0-beta.2",
+      "updated_at": "2026-09-12T01:28:22.065029Z",
+      "repository": "https://github.com/fzyzcjy/flutter_rust_bridge",
+      "stable_version_license": "MIT",
+      "stable_version_num": "2.13.0",
+      "stable_version_rust_version": "1.70.0",
+      "stable_version_edition": "2021",
+      "stable_version_created_at": "2026-08-23T07:45:02.292579Z",
+      "published_by": "fzyzcjy"
+    },
+    "rupnp": {
+      "max_stable_version": "3.0.0",
+      "max_version": "3.0.0",
+      "updated_at": "2025-04-25T20:19:57.185784Z",
+      "repository": "https://github.com/jakobhellermann/rupnp",
+      "stable_version_license": "MIT/Apache-2.0",
+      "stable_version_num": "3.0.0",
+      "stable_version_rust_version": null,
+      "stable_version_edition": "2018",
+      "stable_version_created_at": "2025-04-25T20:19:57.185784Z",
+      "published_by": "jakobhellermann"
+    },
+    "ssdp-client": {
+      "max_stable_version": "2.1.0",
+      "max_version": "2.1.0",
+      "updated_at": "2025-04-25T19:25:32.380793Z",
+      "repository": "https://github.com/jakobhellermann/ssdp-client",
+      "stable_version_license": "MIT/Apache-2.0",
+      "stable_version_num": "2.1.0",
+      "stable_version_rust_version": null,
+      "stable_version_edition": "2018",
+      "stable_version_created_at": "2025-04-25T19:25:32.380793Z",
+      "published_by": "jakobhellermann"
+    },
+    "axum": {
+      "max_stable_version": "0.8.9",
+      "max_version": "0.8.9",
+      "updated_at": "2026-04-14T07:55:20.258398Z",
+      "repository": "https://github.com/tokio-rs/axum",
+      "stable_version_license": "MIT",
+      "stable_version_num": "0.8.9",
+      "stable_version_rust_version": "1.80",
+      "stable_version_edition": "2021",
+      "stable_version_created_at": "2026-04-14T07:55:20.258398Z",
+      "published_by": "Darksonn"
+    },
+    "hyper": {
+      "max_stable_version": "1.12.0",
+      "max_version": "1.12.0",
+      "updated_at": "2026-10-06T15:57:18.927904Z",
+      "repository": "https://github.com/hyperium/hyper",
+      "stable_version_license": "MIT",
+      "stable_version_num": "1.12.0",
+      "stable_version_rust_version": "1.63",
+      "stable_version_edition": "2021",
+      "stable_version_created_at": "2026-10-06T15:57:18.927904Z",
+      "published_by": "seanmonstar"
+    }
+  }
+}

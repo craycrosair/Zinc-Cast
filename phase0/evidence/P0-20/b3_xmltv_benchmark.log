@@ -1,0 +1,36 @@
+================================================================
+Zinc Cast P0-20: XMLTV Streaming Benchmark B3
+Date: 2026-11-16T15:23:03.461173Z
+================================================================
+
+--- Part 1: Uncompressed XMLTV Stream Parsing (52 MB) ---
+Uncompressed XML Results:
+  File Size:       52.00 MB
+  Wall Time:       418 ms (0.42 s)
+  Channels Found:  150
+  Programmes:      111171
+  Initial RSS:     6.98 MB
+  Peak RSS:        10.62 MB
+  Memory < 150 MB: PASS
+
+--- Part 2: Gzip-compressed XMLTV Stream Parsing (.xml.gz) ---
+Gzip XML Results:
+  File Size:       0.84 MB (881377 bytes)
+  Wall Time:       377 ms (0.38 s)
+  Channels Found:  150
+  Programmes:      111171
+  Initial RSS:     10.56 MB
+  Peak RSS:        11.59 MB
+  Memory < 150 MB: PASS
+
+================================================================
+Benchmark B3 Final Summary
+================================================================
+Blueprint §11 Peak Memory Floor:  < 150.0 MB
+Uncompressed Peak RSS:            10.62 MB (PASS)
+Gzip Peak RSS:                    11.59 MB (PASS)
+Integrity Match:                  PASS (111171 programmes)
+Overall Verdict:                  PASS
+================================================================
+
+Summary saved to /home/kali/zc/phase0/evidence/P0-20/b3_xmltv_results.json

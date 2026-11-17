@@ -1,0 +1,23 @@
+=== Command Execution Log: Kali VPN Status Inspection ===
+Timestamp (UTC): 2026-11-16T14:03:02Z
+Timestamp (Local): 2026-11-16 19:33:02 IST
+
+--- 1. Network Interfaces (ip -br link) ---
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+eth0             UP             08:00:27:5a:87:bc <BROADCAST,MULTICAST,UP,LOWER_UP> 
+docker0          DOWN           96:56:eb:61:22:a0 <NO-CARRIER,BROADCAST,MULTICAST,UP> 
+
+--- 2. Active NetworkManager Connections (nmcli connection show --active) ---
+NAME                UUID                                  TYPE      DEVICE  
+Wired connection 1  13145628-be0a-3498-ac18-9c40899fa5cd  ethernet  eth0    
+lo                  417d627c-5ab5-41e7-8713-5e9617bf38ee  loopback  lo      
+docker0             3fb2cc62-6441-455c-922e-6778938dd194  bridge    docker0 
+
+--- 3. Running VPN / Tunnel Services (systemctl) ---
+None found (clean active service state)
+
+--- 4. Wireguard Status (wg show) ---
+wg command not found on host
+
+--- 5. Tunnel / VPN Device Scan (tun/tap/ppp/wg) ---
+VPN Status: INACTIVE (Direct local network connection via eth0)

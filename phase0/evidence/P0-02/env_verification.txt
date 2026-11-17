@@ -1,0 +1,47 @@
+=== ENVIRONMENT VERIFICATION (STAGE F) ===
+Timestamp: 2026-11-16T13:11:30Z
+
+--- flutter --version ---
+Flutter 3.50.0 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ab2912035e (7 days ago) • 2026-11-09 08:50:21 -0800
+Engine • hash bf601093ad255aaf5c6d0fc5c4f9acfa60943b2a (revision 371f77202a) (7 days ago) • 2026-11-09 15:57:36.000Z
+Tools • Dart 3.14.0 • DevTools 2.61.0
+
+--- dart --version ---
+Dart SDK version: 3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on "linux_x64"
+
+--- java -version ---
+openjdk version "21.0.12.1" 2026-08-18
+OpenJDK Runtime Environment (build 21.0.12.1+1-1-Debian)
+OpenJDK 64-Bit Server VM (build 21.0.12.1+1-1-Debian, mixed mode, sharing)
+
+--- sdkmanager --list_installed ---
+WARNING: The SDK Manager CLI tool (sdkmanager) is deprecated. Use Android CLI instead.
+The 'android' binary can also be found in the cmdline-tools directory, and 'android sdk' is the replacement for 'sdkmanager'.
+To learn more about the Android CLI and how to use it, see the documentation (https://d.android.com/tools/agents/android-cli)
+
+Installed packages:
+  Path                 | Version | Description                | Location            
+  -------              | ------- | -------                    | -------             
+  build-tools;36.0.0   | 36.0.0  | Android SDK Build-Tools 36 | build-tools/36.0.0  
+  platform-tools       | 37.0.1  | Android SDK Platform-Tools | platform-tools      
+  platforms;android-36 | 2       | Android SDK Platform 36    | platforms/android-36
+
+--- adb version ---
+Android Debug Bridge version 1.0.41
+Version 37.0.1-15733141
+Installed as /home/kali/Android/Sdk/platform-tools/adb
+Running on Linux 6.19.14+kali-amd64 (x86_64)
+
+--- adb connect 192.168.1.36:5555 ---
+already connected to 192.168.1.36:5555
+
+--- adb devices -l ---
+List of devices attached
+192.168.1.36:5555      device product:G82U8 model:G82U8 device:graceltexx transport_id:1
+
+--- adb shell getprop ro.build.version.sdk ---
+34
+
+--- adb shell getprop ro.product.model ---
+G82U8

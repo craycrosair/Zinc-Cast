@@ -1,0 +1,1794 @@
+=== RUN 1 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:47 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 1 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:47 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 1 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:47 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 1 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:48 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 1 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:48 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 1 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:48 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 2 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:51 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 2 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:51 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 2 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:51 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 2 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:51 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 2 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:51 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 2 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:52 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 3 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:55 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 3 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:56 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 3 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:56 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 3 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:56 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 3 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:56 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 3 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:56 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 4 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:59 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 4 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:59 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 4 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:57:59 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 4 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:00 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 4 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:00 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 4 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:00 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 5 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:03 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 5 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:04 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 5 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:04 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 5 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:04 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 5 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:04 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 5 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:04 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 6 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:06 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 6 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:07 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 6 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:07 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 6 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:07 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 6 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:08 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 6 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:08 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 7 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:10 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 7 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:11 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 7 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:11 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 7 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:11 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 7 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:12 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 7 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:12 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 8 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:15 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 8 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:15 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 8 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:15 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 8 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:15 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 8 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:15 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 8 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:16 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 9 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:20 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 9 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:20 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 9 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:20 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 9 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:20 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 9 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:20 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 9 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:20 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 10 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:23 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 10 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:23 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 10 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:23 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 10 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:23 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 10 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:23 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== RUN 10 (MediaRenderer:1) ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:23 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+ST: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+ST: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:AVTransport:1
+ST: urn:schemas-upnp-org:service:AVTransport:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:ConnectionManager:1
+ST: urn:schemas-upnp-org:service:ConnectionManager:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:RenderingControl:1
+ST: urn:schemas-upnp-org:service:RenderingControl:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+ST: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:AVTransport:1
+ST: urn:schemas-upnp-org:service:AVTransport:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:ConnectionManager:1
+ST: urn:schemas-upnp-org:service:ConnectionManager:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:RenderingControl:1
+ST: urn:schemas-upnp-org:service:RenderingControl:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+ST: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+ST: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:AVTransport:1
+ST: urn:schemas-upnp-org:service:AVTransport:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:ConnectionManager:1
+ST: urn:schemas-upnp-org:service:ConnectionManager:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:RenderingControl:1
+ST: urn:schemas-upnp-org:service:RenderingControl:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+ST: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+ST: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:AVTransport:1
+ST: urn:schemas-upnp-org:service:AVTransport:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:ConnectionManager:1
+ST: urn:schemas-upnp-org:service:ConnectionManager:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:RenderingControl:1
+ST: urn:schemas-upnp-org:service:RenderingControl:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+ST: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+ST: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+ST: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:AVTransport:1
+ST: urn:schemas-upnp-org:service:AVTransport:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:ConnectionManager:1
+ST: urn:schemas-upnp-org:service:ConnectionManager:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:RenderingControl:1
+ST: urn:schemas-upnp-org:service:RenderingControl:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+ST: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:schemas-upnp-org:device:Basic:1
+ST: urn:schemas-upnp-org:device:Basic:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:lge-com:service:webos-second-screen:1
+ST: urn:lge-com:service:webos-second-screen:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+ST: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:device:MediaRenderer:1
+ST: urn:schemas-upnp-org:device:MediaRenderer:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+ST: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:AVTransport:1
+ST: urn:schemas-upnp-org:service:AVTransport:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:ConnectionManager:1
+ST: urn:schemas-upnp-org:service:ConnectionManager:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1073/
+Cache-Control: max-age=1800
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+EXT: 
+USN: uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca::urn:schemas-upnp-org:service:RenderingControl:1
+ST: urn:schemas-upnp-org:service:RenderingControl:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1121/
+Cache-Control: max-age=1800
+Server: WebOS/1.5 UPnP/1.0 webOSTV/1.0
+EXT: 
+USN: uuid:c74f29cf-ff1c-46d9-8903-40aa776bda6d::urn:dial-multiscreen-org:service:dial:1
+ST: urn:dial-multiscreen-org:service:dial:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+WAKEUP: MAC=f8:b9:5a:fc:29:9a;Timeout=60
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+ST: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:schemas-upnp-org:device:Basic:1
+ST: urn:schemas-upnp-org:device:Basic:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:lge-com:service:webos-second-screen:1
+ST: urn:lge-com:service:webos-second-screen:1
+Date: Mon, 16 Nov 2026 14:58:27 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+ST: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:device:tv:1
+ST: urn:lge:device:tv:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:service:virtualSvc:1
+ST: urn:lge:service:virtualSvc:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+ST: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:schemas-upnp-org:device:Basic:1
+ST: urn:schemas-upnp-org:device:Basic:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:lge-com:service:webos-second-screen:1
+ST: urn:lge-com:service:webos-second-screen:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+ST: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:device:tv:1
+ST: urn:lge:device:tv:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:service:virtualSvc:1
+ST: urn:lge:service:virtualSvc:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+ST: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:schemas-upnp-org:device:Basic:1
+ST: urn:schemas-upnp-org:device:Basic:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:lge-com:service:webos-second-screen:1
+ST: urn:lge-com:service:webos-second-screen:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+ST: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:device:tv:1
+ST: urn:lge:device:tv:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:service:virtualSvc:1
+ST: urn:lge:service:virtualSvc:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+ST: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:schemas-upnp-org:device:Basic:1
+ST: urn:schemas-upnp-org:device:Basic:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:lge-com:service:webos-second-screen:1
+ST: urn:lge-com:service:webos-second-screen:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+ST: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:device:tv:1
+ST: urn:lge:device:tv:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:service:virtualSvc:1
+ST: urn:lge:service:virtualSvc:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+ST: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:schemas-upnp-org:device:Basic:1
+ST: urn:schemas-upnp-org:device:Basic:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1910/
+Cache-Control: max-age=1800
+Server: WebOS/4.1.0 UPnP/1.0
+EXT: 
+USN: uuid:69b630b7-d96b-d99c-09dc-7c5f4798052f::urn:lge-com:service:webos-second-screen:1
+ST: urn:lge-com:service:webos-second-screen:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+ST: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:device:tv:1
+ST: urn:lge:device:tv:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:service:virtualSvc:1
+ST: urn:lge:service:virtualSvc:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::upnp:rootdevice
+ST: upnp:rootdevice
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+ST: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:device:tv:1
+ST: urn:lge:device:tv:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+
+=== SSDP:ALL RESPONSE ===
+HTTP/1.1 200 OK
+Location: http://192.168.1.45:1456/
+Cache-Control: max-age=1800
+Server: WebOS/4.0.0 UPnP/1.0
+EXT: 
+USN: uuid:ffc242d7-706c-4825-9a14-bdf3aedb22b0::urn:lge:service:virtualSvc:1
+ST: urn:lge:service:virtualSvc:1
+Date: Mon, 16 Nov 2026 14:58:28 GMT
+

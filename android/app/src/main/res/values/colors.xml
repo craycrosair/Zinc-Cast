@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#1976D2</color>
+    <color name="zinc_primary">#1976D2</color>
+    <color name="zinc_primary_dark">#1565C0</color>
+    <color name="zinc_accent">#00B0FF</color>
+    <color name="zinc_bg">#F4F6F8</color>
+    <color name="zinc_card_bg">#FFFFFF</color>
+    <color name="zinc_card_border">#E0E0E0</color>
+    <color name="zinc_text_primary">#212121</color>
+    <color name="zinc_text_secondary">#757575</color>
+    <color name="zinc_status_playing">#2E7D32</color>
+    <color name="zinc_status_paused">#F57F17</color>
+    <color name="zinc_status_stopped">#546E7A</color>
+    <color name="zinc_status_error">#C62828</color>
+    <color name="zinc_status_loading">#1565C0</color>
+    <color name="zinc_selected_highlight">#E3F2FD</color>
+</resources>

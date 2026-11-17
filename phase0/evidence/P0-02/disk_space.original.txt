@@ -1,0 +1,31 @@
+=== DISK SPACE MONITORING RECORD ===
+Baseline (Stage A Audit):
+  Total: 79G
+  Used:  53G
+  Avail: 22G (~23,444,635,648 bytes)
+
+After Flutter Extraction & Android SDK Installation:
+  Total: 79G
+  Used:  58G
+  Avail: 17G
+
+After Gradle Debug APK Build:
+  Total: 79G
+  Used:  66G
+  Avail: 9.1G (9,700,745,216 bytes)
+
+Post-Cleanup of Approved Temporary Installer Archives:
+  Files deleted after SHA-256 pre-verification:
+    - ~/Downloads/flutter_linux_3.50.0-stable.tar.xz (SHA: 6ea2d806fd57269ae783e6788e2a81fc26eaad782f1e0d0ff38623bb765ff9f5)
+    - ~/Downloads/commandlinetools-linux-15859902_latest.zip (SHA: 4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583)
+  Total space recovered: ~1.67 GiB
+  
+Current Status (df -h /):
+  Total: 79G
+  Used:  64G
+  Avail: 11G (11,418,173,440 bytes, ~10.63 GiB)
+
+Safety Threshold Evaluation:
+  Requirement: >= 10.0 GiB available.
+  Current Available: 11.42 GB (10.63 GiB).
+  Verdict: PASSED.

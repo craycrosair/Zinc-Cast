@@ -1,0 +1,10 @@
+[PASS] 1. Full GET: Status: 200, Length: 1476061, SHA256 Match: True
+[PASS] 2. HEAD Request: Status: 200, Content-Length: 1476061, Body length: 0
+[PASS] 3. Range bytes=0-0: Status: 206, Content-Range: bytes 0-0/1476061, Byte match: True
+[PASS] 4. Range bytes=0-1023: Status: 206, Content-Range: bytes 0-1023/1476061, Hash match: True
+[PASS] 5. Mid-file Range bytes=5000-9999: Status: 206, Content-Range: bytes 5000-9999/1476061, Match: True
+[PASS] 6. Open-ended Range bytes=1000000-: Status: 206, Content-Range: bytes 1000000-1476060/1476061, Match: True
+[PASS] 7. Suffix Range bytes=-2048: Status: 206, Content-Range: bytes 1474013-1476060/1476061, Match: True
+[PASS] 8. Out-of-range Request: Received expected HTTP 416 (Range Not Satisfiable), Content-Range: bytes */1476061
+[PASS] 9. Unknown Token/File: Received expected HTTP 404 (File Not Found)
+[PASS] 10. Path Traversal Protection: Received expected HTTP 404 (File Not Found)

@@ -1,0 +1,16 @@
+[package]
+name = "zinc-android"
+version = "0.1.0"
+edition = "2021"
+authors = ["Zinc Cast Authors"]
+description = "Android JNI bridge for Zinc Cast core"
+
+[lib]
+name = "zinc_core"
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+zinc-core = { path = "../zinc-core" }
+jni = { version = "0.21", default-features = false }
+serde_json = "1.0"

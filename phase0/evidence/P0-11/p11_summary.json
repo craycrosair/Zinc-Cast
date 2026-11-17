@@ -1,0 +1,185 @@
+{
+  "D20_https": {
+    "target_url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    "set_uri_http": 500,
+    "set_uri_upnp_code": "716",
+    "set_uri_upnp_desc": "Resource not found",
+    "play_http": 0,
+    "play_upnp_code": "0",
+    "play_upnp_desc": "None",
+    "reached_playing": false,
+    "final_state": "UNKNOWN",
+    "final_rel_time": "00:00:00",
+    "verdict": "FAIL"
+  },
+  "D17_V8_gena": {
+    "subscription_response": "HTTP/1.1 200 OK\r\nDLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND\r\nSID: uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618\r\nTIMEOUT: Second-300\r\nDate: Mon, 16 Nov 2026 15:09:26 GMT\r\nServer: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+    "timeout": "Second-300",
+    "events_received_count": 10,
+    "renewal_response": "HTTP/1.1 200 OK\r\nDLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND\r\nSID: uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618\r\nTIMEOUT: Second-300\r\nDate: Mon, 16 Nov 2026 15:09:46 GMT\r\nServer: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    "verdict": "PASS",
+    "events": [
+      {
+        "timestamp": "2026-11-16T15:09:28.762882Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "3151",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "0"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;TransportState val=\"STOPPED\"/&gt;&lt;TransportStatus val=\"OK\"/&gt;&lt;PlaybackStorageMedium val=\"NETWORK\"/&gt;&lt;RecordStorageMedium val=\"NOT_IMPLEMENTED\"/&gt;&lt;PossiblePlaybackStorageMedia val=\"\"/&gt;&lt;PossibleRecordStorageMedia val=\"\"/&gt;&lt;CurrentPlayMode val=\"NORMAL\"/&gt;&lt;TransportPlaySpeed val=\"1\"/&gt;&lt;RecordMediumWriteStatus val=\"NOT_IMPLEMENTED\"/&gt;&lt;CurrentRecordQualityMode val=\"NOT_IMPLEMENTED\"/&gt;&lt;PossibleRecordQualityModes val=\"\"/&gt;&lt;NumberOfTracks val=\"1\"/&gt;&lt;CurrentTrack val=\"1\"/&gt;&lt;CurrentTrackDuration val=\"00:00:10\"/&gt;&lt;CurrentMediaDuration val=\"00:00:10\"/&gt;&lt;CurrentTrackMetaData val=\"&amp;lt;DIDL-Lite xmlns=&amp;quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&amp;quot; xmlns:dc=&amp;quot;http://purl.org/dc/elements/1.1/&amp;quot; xmlns:upnp=&amp;quot;urn:schemas-upnp-org:metadata-1-0/upnp/&amp;quot; xmlns:sec=&amp;quot;http://www.sec.co.kr/&amp;quot; xmlns:dlna=&amp;quot;urn:schemas-dlna-org:metadata-1-0/&amp;quot;&amp;gt;&amp;lt;item id=&amp;quot;M7_FLAC&amp;quot; parentID=&amp;quot;0&amp;quot; restricted=&amp;quot;1&amp;quot;&amp;gt;&amp;lt;dc:title&amp;gt;Zinc Cast FLAC Audio&amp;lt;/dc:title&amp;gt;&amp;lt;dc:creator&amp;gt;Unknown&amp;lt;/dc:creator&amp;gt;&amp;lt;upnp:genre&amp;gt;Unknown&amp;lt;/upnp:genre&amp;gt;&amp;lt;res protocolInfo=&amp;quot;http-get:*:audio/flac:*&amp;quot;&amp;gt;http://192.168.1.42:8080/M7_audio_sample.flac&amp;lt;/res&amp;gt;&amp;lt;upnp:class&amp;gt;object.item.audioItem.musicTrack&amp;lt;/upnp:class&amp;gt;&amp;lt;/item&amp;gt;&amp;lt;/DIDL-Lite&amp;gt;\"/&gt;&lt;CurrentTrackURI val=\"http://192.168.1.42:8080/M7_audio_sample.flac\"/&gt;&lt;AVTransportURI val=\"http://192.168.1.42:8080/M7_audio_sample.flac\"/&gt;&lt;AVTransportURIMetaData val=\"&amp;lt;DIDL-Lite xmlns=&amp;quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&amp;quot; xmlns:dc=&amp;quot;http://purl.org/dc/elements/1.1/&amp;quot; xmlns:upnp=&amp;quot;urn:schemas-upnp-org:metadata-1-0/upnp/&amp;quot; xmlns:sec=&amp;quot;http://www.sec.co.kr/&amp;quot; xmlns:dlna=&amp;quot;urn:schemas-dlna-org:metadata-1-0/&amp;quot;&amp;gt;&amp;lt;item id=&amp;quot;M7_FLAC&amp;quot; parentID=&amp;quot;0&amp;quot; restricted=&amp;quot;1&amp;quot;&amp;gt;&amp;lt;dc:title&amp;gt;Zinc Cast FLAC Audio&amp;lt;/dc:title&amp;gt;&amp;lt;dc:creator&amp;gt;Unknown&amp;lt;/dc:creator&amp;gt;&amp;lt;upnp:genre&amp;gt;Unknown&amp;lt;/upnp:genre&amp;gt;&amp;lt;res protocolInfo=&amp;quot;http-get:*:audio/flac:*&amp;quot;&amp;gt;http://192.168.1.42:8080/M7_audio_sample.flac&amp;lt;/res&amp;gt;&amp;lt;upnp:class&amp;gt;object.item.audioItem.musicTrack&amp;lt;/upnp:class&amp;gt;&amp;lt;/item&amp;gt;&amp;lt;/DIDL-Lite&amp;gt;\"/&gt;&lt;NextAVTransportURI val=\"\"/&gt;&lt;NextAVTransportURIMetaData val=\"\"/&gt;&lt;CurrentTransportActions val=\"Play,Stop,Seek,X_DLNA_SeekTime,X_DLNA_PS=1/2\\,4\\,-1/2\\,-2\\,-4\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:32.093015Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "324",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "1"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;CurrentMediaDuration val=\"0:00:00\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:32.731380Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "2437",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "2"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;CurrentTrackDuration val=\"0:00:00\"/&gt;&lt;CurrentTrackMetaData val=\"&amp;lt;DIDL-Lite xmlns=&amp;quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&amp;quot; xmlns:dc=&amp;quot;http://purl.org/dc/elements/1.1/&amp;quot; xmlns:upnp=&amp;quot;urn:schemas-upnp-org:metadata-1-0/upnp/&amp;quot; xmlns:sec=&amp;quot;http://www.sec.co.kr/&amp;quot; xmlns:dlna=&amp;quot;urn:schemas-dlna-org:metadata-1-0/&amp;quot;&amp;gt;&amp;lt;item id=&amp;quot;M1&amp;quot; parentID=&amp;quot;0&amp;quot; restricted=&amp;quot;1&amp;quot;&amp;gt;&amp;lt;dc:title&amp;gt;Zinc Cast M1&amp;lt;/dc:title&amp;gt;&amp;lt;dc:creator&amp;gt;Unknown&amp;lt;/dc:creator&amp;gt;&amp;lt;upnp:genre&amp;gt;Unknown&amp;lt;/upnp:genre&amp;gt;&amp;lt;res protocolInfo=&amp;quot;http-get:*:video/mp4:*&amp;quot;&amp;gt;http://192.168.1.42:8080/M1_1080p_h264_aac.mp4&amp;lt;/res&amp;gt;&amp;lt;upnp:class&amp;gt;object.item.videoItem&amp;lt;/upnp:class&amp;gt;&amp;lt;/item&amp;gt;&amp;lt;/DIDL-Lite&amp;gt;\"/&gt;&lt;CurrentTrackURI val=\"http://192.168.1.42:8080/M1_1080p_h264_aac.mp4\"/&gt;&lt;AVTransportURI val=\"http://192.168.1.42:8080/M1_1080p_h264_aac.mp4\"/&gt;&lt;AVTransportURIMetaData val=\"&amp;lt;DIDL-Lite xmlns=&amp;quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&amp;quot; xmlns:dc=&amp;quot;http://purl.org/dc/elements/1.1/&amp;quot; xmlns:upnp=&amp;quot;urn:schemas-upnp-org:metadata-1-0/upnp/&amp;quot; xmlns:sec=&amp;quot;http://www.sec.co.kr/&amp;quot; xmlns:dlna=&amp;quot;urn:schemas-dlna-org:metadata-1-0/&amp;quot;&amp;gt;&amp;lt;item id=&amp;quot;M1&amp;quot; parentID=&amp;quot;0&amp;quot; restricted=&amp;quot;1&amp;quot;&amp;gt;&amp;lt;dc:title&amp;gt;Zinc Cast M1&amp;lt;/dc:title&amp;gt;&amp;lt;dc:creator&amp;gt;Unknown&amp;lt;/dc:creator&amp;gt;&amp;lt;upnp:genre&amp;gt;Unknown&amp;lt;/upnp:genre&amp;gt;&amp;lt;res protocolInfo=&amp;quot;http-get:*:video/mp4:*&amp;quot;&amp;gt;http://192.168.1.42:8080/M1_1080p_h264_aac.mp4&amp;lt;/res&amp;gt;&amp;lt;upnp:class&amp;gt;object.item.videoItem&amp;lt;/upnp:class&amp;gt;&amp;lt;/item&amp;gt;&amp;lt;/DIDL-Lite&amp;gt;\"/&gt;&lt;TransportState val=\"TRANSITIONING\"/&gt;&lt;CurrentTransportActions val=\"Stop\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:40.268396Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "325",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "3"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;CurrentTrackDuration val=\"00:00:10\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:40.734983Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "325",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "4"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;CurrentMediaDuration val=\"00:00:10\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:41.250799Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "318",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "5"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;TransportState val=\"PLAYING\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:41.751494Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "387",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "6"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;CurrentTransportActions val=\"Play,Stop,Pause,Seek,X_DLNA_SeekTime,X_DLNA_PS=1/2\\,4\\,-1/2\\,-2\\,-4\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:44.286810Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "326",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "7"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;TransportState val=\"PAUSED_PLAYBACK\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:44.734833Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "381",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "8"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;CurrentTransportActions val=\"Play,Stop,Seek,X_DLNA_SeekTime,X_DLNA_PS=1/2\\,4\\,-1/2\\,-2\\,-4\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      },
+      {
+        "timestamp": "2026-11-16T15:09:46.532125Z",
+        "method": "NOTIFY",
+        "path": "/callback",
+        "headers": {
+          "sid": "uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618",
+          "dlnadevicename.lge.com": "%5bLG%5d%20webOS%20TV%20NANO79TND",
+          "nt": "upnp:event",
+          "content-length": "318",
+          "host": "192.168.1.42:8088",
+          "content-type": "text/xml; charset=\"utf-8\"",
+          "nts": "upnp:propchange",
+          "seq": "9"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><LastChange>&lt;Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/AVT/\"&gt;&lt;InstanceID val=\"0\"&gt;&lt;TransportState val=\"STOPPED\"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange></e:property></e:propertyset>"
+      }
+    ]
+  }
+}

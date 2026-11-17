@@ -1,0 +1,112 @@
+================================================================
+Zinc Cast P0-10: Format Matrix Execution (M2–M7)
+Target TV: 192.168.1.45 (LG 43NANO79TND)
+Date: 2026-11-16T15:05:00.699828Z
+================================================================
+
+
+----------------------------------------------------------------
+Running Test D07: 4K MP4 HEVC (M2)
+Media URL: http://192.168.1.42:8080/M2_4k_hevc_aac.mp4
+protocolInfo: http-get:*:video/mp4:*
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:01
+  T+2s: State=PLAYING, RelTime=00:00:02
+  T+3s: State=PLAYING, RelTime=00:00:03
+  T+4s: State=PLAYING, RelTime=00:00:04
+  T+5s: State=PLAYING, RelTime=00:00:05
+Verdict for 4K MP4 HEVC: PASS (Final State: PLAYING, RelTime: 00:00:05)
+
+----------------------------------------------------------------
+Running Test D08: 1080p MKV H.264 (M3)
+Media URL: http://192.168.1.42:8080/M3_1080p_h264_aac.mkv
+protocolInfo: http-get:*:video/x-matroska:*
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:02
+  T+2s: State=PLAYING, RelTime=00:00:03
+  T+3s: State=PLAYING, RelTime=00:00:04
+  T+4s: State=PLAYING, RelTime=00:00:05
+  T+5s: State=PLAYING, RelTime=00:00:06
+Verdict for 1080p MKV H.264: PASS (Final State: PLAYING, RelTime: 00:00:06)
+
+----------------------------------------------------------------
+Running Test D09: Continuous MPEG-TS H.264 (M4)
+Media URL: http://192.168.1.42:8080/M4_continuous_h264_aac.ts
+protocolInfo: http-get:*:video/vnd.dlna.mpeg-tts:*
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:01
+  T+2s: State=PLAYING, RelTime=00:00:02
+  T+3s: State=PLAYING, RelTime=00:00:03
+  T+4s: State=PLAYING, RelTime=00:00:05
+  T+5s: State=PLAYING, RelTime=00:00:06
+Verdict for Continuous MPEG-TS H.264: PASS (Final State: PLAYING, RelTime: 00:00:06)
+
+----------------------------------------------------------------
+Running Test D10_media: HLS Media Playlist (M5)
+Media URL: http://192.168.1.42:8080/M5_hls/media.m3u8
+protocolInfo: http-get:*:application/vnd.apple.mpegurl:*
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:01
+  T+2s: State=PLAYING, RelTime=00:00:02
+  T+3s: State=PLAYING, RelTime=00:00:03
+  T+4s: State=PLAYING, RelTime=00:00:04
+  T+5s: State=PLAYING, RelTime=00:00:05
+Verdict for HLS Media Playlist: PASS (Final State: PLAYING, RelTime: 00:00:05)
+
+----------------------------------------------------------------
+Running Test D10_master: HLS Master Playlist (M6)
+Media URL: http://192.168.1.42:8080/M6_hls_master/master.m3u8
+protocolInfo: http-get:*:application/vnd.apple.mpegurl:*
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:02
+  T+2s: State=PLAYING, RelTime=00:00:03
+  T+3s: State=PLAYING, RelTime=00:00:04
+  T+4s: State=PLAYING, RelTime=00:00:05
+  T+5s: State=PLAYING, RelTime=00:00:06
+Verdict for HLS Master Playlist: PASS (Final State: PLAYING, RelTime: 00:00:06)
+
+----------------------------------------------------------------
+Running Test D11_mp3: MP3 Audio (M7_MP3)
+Media URL: http://192.168.1.42:8080/M7_audio_sample.mp3
+protocolInfo: http-get:*:audio/mpeg:DLNA.ORG_PN=MP3
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:00
+  T+2s: State=PLAYING, RelTime=00:00:02
+  T+3s: State=PLAYING, RelTime=00:00:03
+  T+4s: State=PLAYING, RelTime=00:00:05
+  T+5s: State=PLAYING, RelTime=00:00:06
+Verdict for MP3 Audio: PASS (Final State: PLAYING, RelTime: 00:00:06)
+
+----------------------------------------------------------------
+Running Test D11_m4a: AAC / M4A Audio (M7_M4A)
+Media URL: http://192.168.1.42:8080/M7_audio_sample.m4a
+protocolInfo: http-get:*:audio/mp4:DLNA.ORG_PN=AAC_ISO_320
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:00
+  T+2s: State=PLAYING, RelTime=00:00:01
+  T+3s: State=PLAYING, RelTime=00:00:03
+  T+4s: State=PLAYING, RelTime=00:00:04
+  T+5s: State=PLAYING, RelTime=00:00:05
+Verdict for AAC / M4A Audio: PASS (Final State: PLAYING, RelTime: 00:00:05)
+
+----------------------------------------------------------------
+Running Test D11_flac: FLAC Audio (M7_FLAC)
+Media URL: http://192.168.1.42:8080/M7_audio_sample.flac
+protocolInfo: http-get:*:audio/flac:*
+SetAVTransportURI Result: HTTP 200, UPnP Error: 0 (None)
+Play Result: HTTP 200, UPnP Error: 0 (None)
+  T+1s: State=PLAYING, RelTime=00:00:00
+  T+2s: State=PLAYING, RelTime=00:00:02
+  T+3s: State=PLAYING, RelTime=00:00:02
+  T+4s: State=PLAYING, RelTime=00:00:04
+  T+5s: State=PLAYING, RelTime=00:00:05
+Verdict for FLAC Audio: PASS (Final State: PLAYING, RelTime: 00:00:05)
+
+Summary saved to /home/kali/zc/phase0/evidence/P0-10/format_matrix_results.json

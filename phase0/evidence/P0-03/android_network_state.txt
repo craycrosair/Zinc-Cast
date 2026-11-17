@@ -1,0 +1,87 @@
+=== Command Execution Log: Android Device Network State & Configuration ===
+Timestamp (UTC): 2026-11-16T14:03:30Z
+Timestamp (Local): 2026-11-16 19:33:30 IST
+
+--- 1. ADB Device Inventory (adb devices -l) ---
+List of devices attached
+192.168.1.36:5555      device product:G82U8 model:G82U8 device:graceltexx transport_id:1
+
+
+--- 2. Device Identity & OS Properties ---
+ro.product.model: G82U8
+ro.product.manufacturer: Google Phone
+ro.product.cpu.abi: x86_64
+ro.build.version.release: 14
+ro.build.version.sdk: 34
+ro.kernel.qemu: 
+ro.hardware: qcom
+
+--- 3. Android Interface Details (ip -d addr show dev wlan0) ---
+3: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    link/ether 00:db:b0:1e:40:4a brd ff:ff:ff:ff:ff:ff promiscuity 0 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+    inet 192.168.1.36/24 brd 192.168.1.255 scope global wlan0
+       valid_lft forever preferred_lft forever
+    inet6 2406:8800:9014:a9e7:a743:8a6d:4f3a:bc1a/64 scope global temporary dynamic 
+       valid_lft 599577sec preferred_lft 81035sec
+    inet6 2406:8800:9014:a9e7:2828:241b:f5a5:1ba0/64 scope global dynamic mngtmpaddr stable-privacy 
+       valid_lft 1209282sec preferred_lft 604482sec
+    inet6 fe80::1b18:f87e:6270:81c4/64 scope link stable-privacy 
+       valid_lft forever preferred_lft forever
+
+--- 4. Android Routing Table (ip route show table all) ---
+192.168.1.0/24 dev wlan0 table wlan0_local proto static scope link 
+224.0.0.0/24 dev wlan0 table wlan0_local proto static scope link 
+default dev dummy0 table dummy0 proto static scope link 
+default via 192.168.1.1 dev wlan0 table wlan0 proto static 
+192.168.1.0/24 dev wlan0 table wlan0 proto static scope link 
+192.168.1.0/24 dev wlan0 proto kernel scope link src 192.168.1.36 
+local 127.0.0.0/8 dev lo table local proto kernel scope host src 127.0.0.1 
+local 127.0.0.1 dev lo table local proto kernel scope host src 127.0.0.1 
+broadcast 127.255.255.255 dev lo table local proto kernel scope link src 127.0.0.1 
+local 192.168.1.36 dev wlan0 table local proto kernel scope host src 192.168.1.36 
+broadcast 192.168.1.255 dev wlan0 table local proto kernel scope link src 192.168.1.36 
+2406:8800:9014:a9e7::/64 dev wlan0 table wlan0_local proto static metric 1024 pref medium
+fe80::/64 dev wlan0 table wlan0_local proto static metric 1024 pref medium
+fe80::/64 dev dummy0 table dummy0 proto kernel metric 256 pref medium
+default dev dummy0 table dummy0 proto static metric 1024 pref medium
+2406:8800:9014:a9e7::/64 dev wlan0 table wlan0 proto kernel metric 256 expires 1209281sec pref medium
+2406:8800:9014:a9e7::/64 via fe80::1 dev wlan0 table wlan0 proto ra metric 1024 expires 1209281sec pref high
+fe80::/64 dev wlan0 table wlan0 proto kernel metric 256 pref medium
+fe80::/64 dev wlan0 table wlan0 proto static metric 1024 pref medium
+default via fe80::1 dev wlan0 table wlan0 proto ra metric 1024 expires 1481sec mtu 1492 hoplimit 64 pref medium
+local ::1 dev lo table local proto kernel metric 0 pref medium
+local 2406:8800:9014:a9e7:2828:241b:f5a5:1ba0 dev wlan0 table local proto kernel metric 0 pref medium
+local 2406:8800:9014:a9e7:a743:8a6d:4f3a:bc1a dev wlan0 table local proto kernel metric 0 pref medium
+local fe80::4f2:e9ff:fe59:7d3a dev dummy0 table local proto kernel metric 0 pref medium
+local fe80::1b18:f87e:6270:81c4 dev wlan0 table local proto kernel metric 0 pref medium
+multicast ff00::/8 dev dummy0 table local proto kernel metric 256 pref medium
+multicast ff00::/8 dev wlan0 table local proto kernel metric 256 pref medium
+
+--- 5. Android Wi-Fi Dumpsys (SSID, BSSID, Band, Link Speed) ---
+mWifiInfo SSID: ""ppp-usKTL"", BSSID: 9e:1f:1d:80:90:d5, MAC: d6:47:9a:6c:fa:12, IP: /192.168.1.36, Security type: -1, Supplicant state: COMPLETED, Wi-Fi standard: 0, RSSI: -20, Link speed: 1200Mbps, Tx Link speed: 1200Mbps, Max Supported Tx Link speed: -1Mbps, Rx Link speed: 1200Mbps, Max Supported Rx Link speed: -1Mbps, Frequency: 5180MHz, Net ID: 2, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>
+mWifiLinkLayerUsageStats.loggingDurationMs=5230306
+mWifiLinkLayerUsageStats.radioOnTimeMs=0
+mWifiLinkLayerUsageStats.radioTxTimeMs=0
+mWifiLinkLayerUsageStats.radioRxTimeMs=0
+mWifiLinkLayerUsageStats.radioScanTimeMs=0
+mWifiLinkLayerUsageStats.radioNanScanTimeMs=0
+mWifiLinkLayerUsageStats.radioBackgroundScanTimeMs=0
+mWifiLinkLayerUsageStats.radioRoamScanTimeMs=0
+mWifiLinkLayerUsageStats.radioPnoScanTimeMs=0
+mWifiLinkLayerUsageStats.radioHs20ScanTimeMs=0
+mWifiLinkLayerUsageStats per Radio Stats: 
+ID: 2 SSID: "ppp-usKTL" PROVIDER-NAME: null BSSID: null FQDN: null HOME-PROVIDER-NETWORK: false PRIO: 0 HIDDEN: false PMF: false CarrierId: -1 SubscriptionId: -1 SubscriptionGroup: null Currently Connected: false User Selected: false
+mPerId={2=ID: 2 SSID: "ppp-usKTL" PROVIDER-NAME: null BSSID: null FQDN: null HOME-PROVIDER-NETWORK: false PRIO: 0 HIDDEN: false PMF: false CarrierId: -1 SubscriptionId: -1 SubscriptionGroup: null Currently Connected: false User Selected: false
+mPerIDForCurrentUser={2=ID: 2 SSID: "ppp-usKTL" PROVIDER-NAME: null BSSID: null FQDN: null HOME-PROVIDER-NETWORK: false PRIO: 0 HIDDEN: false PMF: false CarrierId: -1 SubscriptionId: -1 SubscriptionGroup: null Currently Connected: false User Selected: false
+mScanResultMatchInfoMapForCurrentUser={ScanResultMatchInfo: SSID: "ppp-usKTL", from scan result: false, SecurityParams List:Security Parameters:
+=ID: 2 SSID: "ppp-usKTL" PROVIDER-NAME: null BSSID: null FQDN: null HOME-PROVIDER-NETWORK: false PRIO: 0 HIDDEN: false PMF: false CarrierId: -1 SubscriptionId: -1 SubscriptionGroup: null Currently Connected: false User Selected: false
+SSID: "ppp-usKTL"
+
+--- 6. Test Environment Classification & Substitution Constraint ---
+Device Type: LDPlayer Android Emulator (Bridged Network Adapter)
+Host OS Bridge: LDPlayer bridges to host interface with IP 192.168.1.36/24
+MANDATORY CONSTRAINT (Phase 0 P0-03):
+An Android emulator MUST NOT be treated as a valid substitute for real-device SSDP/network testing.
+Reasoning: Emulators often lack true Wi-Fi hardware multicast sockets (IGMP join / Wi-Fi MulticastLock),
+cannot exercise physical 802.11 power saving / beacon reception, and do not replicate real radio
+packet loss or hardware Wi-Fi Direct behaviors required for production DLNA validation.

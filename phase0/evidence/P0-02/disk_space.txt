@@ -1,0 +1,54 @@
+=== DISK SPACE MONITORING RECORD ===
+Baseline (Stage A Audit - 2026-11-16T12:49:13Z):
+  Total: 79G
+  Used:  53G
+  Avail: 22G (~23,444,635,648 bytes)
+
+After Flutter Extraction & Android SDK Installation:
+  Total: 79G
+  Used:  58G
+  Avail: 17G
+
+After Gradle Debug APK Build (NDK auto-downloaded by Gradle):
+  Total: 79G
+  Used:  66G
+  Avail: 9.1G (9,700,745,216 bytes)
+
+Post-Cleanup of Approved Temporary Installer Archives:
+  Files deleted under user approval after SHA-256 pre-verification:
+    - ~/Downloads/flutter_linux_3.50.0-stable.tar.xz (SHA: 6ea2d806fd57269ae783e6788e2a81fc26eaad782f1e0d0ff38623bb765ff9f5)
+    - ~/Downloads/commandlinetools-linux-15859902_latest.zip (SHA: 4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583)
+  Total space recovered: ~1.67 GiB
+  
+Status at Completion of P0-02:
+  Total: 79G
+  Used:  64G
+  Avail: 10.63 GiB (11,418,173,440 bytes)
+  Note on Rounding: Recorded as ~10.64 GiB; must NOT be rounded upward to 11 GiB.
+
+Corrective Pass Measurement (2026-11-16T13:47:41Z):
+  Total: 84,053,143,552 bytes (79G)
+  Used:  68,350,402,560 bytes (64G)
+  Avail: 11,386,019,840 bytes (10.60 GiB / 10.64 GiB unrounded)
+
+Detailed Disk Usage Breakdown of Installed Assets:
+  - Flutter SDK (~/development/flutter-3.50.0): 2.3 GiB
+  - Android SDK (~/Android/Sdk): 2.7 GiB total
+      * NDK 28.2.13676358 (~/Android/Sdk/ndk/28.2.13676358): 2.2 GiB
+      * cmdline-tools (~/Android/Sdk/cmdline-tools): 175 MiB
+      * build-tools (~/Android/Sdk/build-tools): 147 MiB
+      * platforms (~/Android/Sdk/platforms): 146 MiB
+      * platform-tools (~/Android/Sdk/platform-tools): 22 MiB
+      * licenses (~/Android/Sdk/licenses): 8 KiB
+  - Gradle Caches (~/.gradle): 3.6 GiB total
+      * Caches (~/.gradle/caches): 2.8 GiB
+      * Wrapper distributions (~/.gradle/wrapper/dists): 788 MiB
+      * Daemons (~/.gradle/daemon): 836 KiB
+  - Probe Build Intermediates (~/zc/phase0/spikes/toolchain-probe/build): 2.1 GiB total
+      * Intermediates: 1.7 GiB
+      * Outputs: 302 MiB (includes app-debug.apk 151M)
+
+Safety Threshold Evaluation:
+  Requirement: >= 10.0 GiB available.
+  Current Available: 10.60 GiB (11,386,019,840 bytes).
+  Verdict: PASSED (Exceeds 10.0 GiB minimum threshold).

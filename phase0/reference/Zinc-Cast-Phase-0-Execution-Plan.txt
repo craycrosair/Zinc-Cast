@@ -1,0 +1,553 @@
+--- PAGE 1 ---
+Zinc Cast — Phase 0 Execution Plan
+ Nov 16, 2026  ·  @INFNZ
+1. Scope and constraints
+Authority: the Zinc Cast Technical Research & Architecture Blueprint. This plan executes
+its Phase 0 (§21) and makes no architecture decisions of its own. Section references (§)
+point at the blueprint.
+Phase 0 objective (blueprint): replace the largest unknowns with measurements. No
+user-facing features. Code written here is throwaway harness and spike code, not the
+Zinc Cast application.
+Confirmed environment
+Consequences for Phase 0
+The blueprint's Phase 0 acceptance criterion is "an MP4 from a public URL plays on
+both TVs from the harness". With one TV it can be met for LG only. The Samsung half is
+recorded as open, not waived.
+V1 and V2 (iOS multicast and unicast behaviour) cannot run. The iOS discovery
+decision stays open.
+The iOS halves of V11 and V13 cannot run. Plugin and player decisions close for Android
+only and are provisional for iOS.
+The Apple multicast entitlement request needs an Apple Developer Program
+membership. It is a Phase 0 task in the blueprint; whether it can be submitted now
+depends on the P0-01 answers.
+Item Status
+Windows 11 development machine Confirmed
+Android development environment Confirmed (phone model and Android
+version to be recorded in P0-01)
+LG 43NANO79TND webOS TV Confirmed
+Mac, iPhone Not assumed
+Samsung Tizen TV Not assumed
+Android 17 device, Apple Developer Program
+membership, existing Rust DLNA code, any
+Android TV device
+Unknown; asked in P0-01
+Zinc Cast — Phase 0 Execution Plan
+Page 1 of 15
+
+--- PAGE 2 ---
+V10, V12 and V14 belong to later phases in the blueprint's roadmap (2, 5 and 7) and are
+out of Phase 0 scope.
+Thresholds: the blueprint defines what to measure but rarely a pass number. Where this
+plan states a numeric threshold it is a proposed pass line for the experiment, marked
+(proposed); change it in the decision record if you disagree, before running the test.
+2. Checklist
+Execute top to bottom. Each task has one decision record (§8 of this plan) and an
+evidence folder. "Needs" lists the tasks that must be done first. Report results after each
+task before starting the next.
+Stage A — Prerequisites
+Stage B — Protocol harness against the LG TV (Windows + TV)
+P0-01 Environment baseline and inventory. Record toolchain versions, phone details,
+network facts, and answer the four inventory questions. Needs: none.
+P0-02 Pin the toolchain. Choose and record the Flutter stable version (confirm
+whether 3.50 is released); record Dart, JDK, Android SDK, Gradle plugin and Kotlin
+versions; create the zc-phase0  workspace with pinned versions. Needs: P0-01.
+P0-03 Network and capture setup. Reserve the TV's IP on the router, confirm PC,
+phone and TV share one subnet with no client isolation, install Wireshark, add firewall
+rules, confirm the TV answers ping . Needs: P0-01.
+P0-04 Test media set and LAN file host. Assemble the files for D6 to D11 from media
+you are entitled to use, record their codec details, and serve them from the PC over
+plain HTTP with Range support. Needs: P0-03.
+P0-05 Verify the dependency table. Check every row of blueprint §15 on pub.dev or
+crates.io: latest stable version, publish date, licence, publisher, platform support.
+Needs: P0-02.
+P0-06 Harness: SSDP discovery (D1, benchmark B1). Needs: P0-02, P0-03.
+P0-07 Harness: description and SCPD fetch; capture fixtures (D2). Needs: P0-06.
+P0-08 Harness: GetProtocolInfo; record the sink list (D3). Needs: P0-07.
+P0-09 Harness: SetAVTransportURI with empty and with full DIDL-Lite metadata,
+then Play (D4, D5, D6). This is the Phase 0 acceptance test for LG. Needs: P0-04, P0-
+08.
+P0-10 Format matrix (D7 to D11). HEVC 4K, MKV, MPEG-TS over HTTP, HLS media and
+master playlists, audio. Needs: P0-09.
+Zinc Cast — Phase 0 Execution Plan
+Page 2 of 15
+
+--- PAGE 3 ---
+Stage C — Relay (Windows, then Android phone)
+Stage D — Android device behaviour
+Stage E — Browser and player spikes (Android)
+Stage F — Remaining blueprint tasks
+Stage G — Close
+P0-11 Stretch: HTTPS fetch (D20, V6) and GENA (D17, V8). Record if time allows; both
+decisions may stay open. Needs: P0-09.
+P0-12 dart:io range server prototype and curl Range matrix. Needs: P0-02.
+P0-13 Local file through the relay to the LG TV, with and without DLNA headers
+(D12, V7). Needs: P0-09, P0-12.
+P0-14 Benchmark B2 from the PC. 30-minute sustained playback with seeks. Needs:
+P0-13.
+P0-15 Benchmark B2 from the Android phone (V9). Same server in a minimal Flutter
+shell on the phone. Needs: P0-14.
+P0-16 SSDP on Android with and without MulticastLock (V3). Needs: P0-06.
+P0-17 Android 17 local-network permission: granted, denied, revoked (V4). Only if an
+Android 17 device is available; otherwise open. Needs: P0-16.
+P0-18 WebView plugin spike (V11, Android half). flutter_inappwebview  6.1.5 versus
+6.2.0-beta.3 on the pinned Flutter. Needs: P0-02, P0-05.
+P0-19 Player spike (V13, Android half). media_kit  versus video_player : install-size
+delta and playback of the test set. Needs: P0-04, P0-05.
+P0-20 Benchmark B3: XMLTV streaming parse. Needs: P0-02.
+P0-21 Audit existing Rust DLNA code against blueprint §7. Only if such code exists
+(P0-01). Needs: P0-09, so the audit compares against observed LG behaviour.
+P0-22 Apple multicast entitlement request. Only if an Apple Developer Program
+membership exists or is purchased. Needs: P0-01.
+P0-23 Android TV renderer check (V15). Only if such a device is on hand. Needs: P0-
+06.
+P0-24 Phase 0 decision record. Option A or B per the §5 triggers; plugin version;
+player; LG quirk-table entries; D1 to D12 results; the list of decisions still open. Needs:
+all tasks above done or explicitly marked blocked.
+Zinc Cast — Phase 0 Execution Plan
+Page 3 of 15
+
+--- PAGE 4 ---
+Priority if time is short: P0-01 to P0-04, then P0-06 to P0-09 (the acceptance path), then
+P0-12 to P0-15 (trigger 2), then P0-18 (largest dependency risk). Everything else can trail.
+3. Where each task can run
+The Android emulator is acceptable for P0-18 UI checks only. It is not valid for any SSDP, TV
+or throughput task (blueprint §13).
+4. Hardware, software, tools and network
+Hardware
+Windows 11 PC, on the same network as the TV. Wired Ethernet is preferable for the
+PC so Wi-Fi contention does not distort B2.
+Android phone with USB debugging; record model, Android version, RAM, and
+WebView version.
+LG 43NANO79TND; record the webOS and firmware version from the TV's settings
+before testing.
+Router or access point you control, so the TV's address can be reserved and client
+isolation checked.
+Environment Tasks
+Windows 11 only P0-01 (partly), P0-02, P0-05, P0-12, P0-20,
+P0-21
+Windows 11 + LG TV on the LAN P0-03, P0-04, P0-06 to P0-11, P0-13, P0-14
+Windows 11 + Android phone P0-18, P0-19
+Windows 11 + Android phone + LG TV P0-15, P0-16
+Needs an Android 17 device P0-17
+Needs an Apple Developer Program
+membership (no Mac needed to file the
+request, to be confirmed on Apple's form)
+P0-22
+Needs a Mac and an iPhone V1, V2, iOS halves of V11 and V13. Blocked.
+Needs a Samsung Tizen TV Samsung half of V5 (D1 to D12) and of the
+Phase 0 acceptance criterion. Blocked.
+Needs an Android TV / Google TV device P0-23
+Zinc Cast — Phase 0 Execution Plan
+Page 4 of 15
+
+--- PAGE 5 ---
+Software on Windows
+Flutter SDK (stable, pinned in P0-02) with its bundled Dart; Android Studio, SDK
+Platform 36, platform-tools.
+Git; PowerShell 7 or Windows PowerShell used consistently.
+Wireshark with Npcap.
+curl.exe  (ships with Windows 11) for the Range matrix.
+ffprobe  (part of FFmpeg) to record codec, container, bitrate and duration of each
+test file.
+Optional software renderers for comparison only: Kodi with UPnP control enabled, or
+VLC.
+Windows configuration
+Workspace at a short path without spaces, for example C:\zc\phase0 .
+Long paths enabled.
+Network profile set to Private.
+Windows Firewall: allow the Dart executable inbound on UDP (SSDP responses) and
+inbound TCP on the chosen relay and file-host ports. Created in P0-03 and recorded
+there.
+Network
+PC, phone and TV on one IPv4 subnet. No guest network, no AP or client isolation, no
+VPN active on the PC or phone during tests.
+TV address reserved in the router's DHCP settings and written into
+evidence/network.md .
+Record SSID, band (2.4 or 5 GHz) and whether each device is wired or wireless; B2
+results are meaningless without it.
+Test media (P0-04)
+Use only files you created or are licensed to use. One file per row; record ffprobe  output
+for each.
+ID File Used by
+M1 MP4, H.264 + AAC, 1080p D5, D6, D12, B2 baseline
+M2 MP4, HEVC, 4K D7
+M3 MKV, H.264 + AAC D8
+M4 MPEG-TS, H.264 + AAC, served as one continuous
+file
+D9
+Zinc Cast — Phase 0 Execution Plan
+Page 5 of 15
+
+--- PAGE 6 ---
+5. Experiments and acceptance criteria
+Every experiment records: date, firmware or OS versions, exact inputs, raw output, a
+packet capture where the network is involved, and a pass / fail / blocked verdict. "
+(proposed)" marks a pass line set by this plan rather than the blueprint.
+P0-06 — SSDP discovery (D1, B1)
+Procedure: from the harness, send M-SEARCH for urn:schemas-upnp-
+org:device:MediaRenderer:1  with MX 2, three sends a few hundred milliseconds
+apart; then repeat with ssdp:all . Run 10 searches with the TV on, then 5 within one
+minute of waking the TV from standby. Capture with Wireshark filter udp.port ==
+1900 .
+Measure: responses per search, time from first send to first response, the ST , USN ,
+LOCATION , CACHE-CONTROL  and SERVER  values of every distinct response.
+Pass: the TV answers the MediaRenderer search in at least 9 of 10 runs (proposed);
+every response parses; the UUID is stable across runs.
+If it fails: check firewall, network profile and client isolation before concluding
+anything about the TV. If only ssdp:all  finds it, record that as a quirk.
+P0-07 — Description and SCPD (D2)
+Procedure: fetch LOCATION ; parse device tree including embedded devices; resolve
+control, event and SCPD URLs; fetch each SCPD.
+Measure: device type, friendly name, manufacturer, model, UDN; service list with
+resolved URLs; whether URLBase  is present; whether the renderer is root or
+embedded; optional actions present in the AVTransport SCPD ( Seek ,
+SetNextAVTransportURI , Pause ); volume range from the RenderingControl SCPD.
+Pass: AVTransport and RenderingControl located with resolvable control URLs; all
+documents saved unmodified as fixtures.
+ID File Used by
+M5 HLS media playlist with segments, unencrypted D10
+M6 HLS master playlist referencing two variants D10
+M7 MP3, AAC (M4A), FLAC D11
+M8 The largest, highest-bitrate file you expect to cast
+locally
+B2
+Zinc Cast — Phase 0 Execution Plan
+Page 6 of 15
+
+--- PAGE 7 ---
+P0-08 — Protocol info (D3)
+Procedure: call ConnectionManager.GetProtocolInfo .
+Measure: the complete Sink  string, split into entries; which MIME types and DLNA
+profile names appear for the M1 to M7 formats.
+Pass: call succeeds and the sink list is saved. The content is a finding, not a pass
+condition.
+P0-09 — Set URI and play (D4, D5, D6)
+Procedure: with M1 served from the PC over HTTP: (a) SetAVTransportURI  with
+empty metadata, then Play ; (b) the same with full DIDL-Lite whose protocolInfo
+MIME matches a sink entry; (c) poll GetTransportInfo  and GetPositionInfo  once a
+second for 60 seconds; (d) Stop . Capture SOAP traffic and the TV's GET requests to
+the file host.
+Measure: HTTP status and UPnP error code of each action; state sequence observed;
+time from Play  to PLAYING ; the request headers the TV sends when fetching the file
+(User-Agent, Range, any *.dlna.org  headers).
+Pass (Phase 0 acceptance, LG): case (b) reaches PLAYING , picture and sound
+confirmed on screen, position advances for 60 seconds. Case (a) result is recorded
+either way and becomes the first quirk entry.
+P0-10 — Format matrix (D7 to D11)
+Procedure: repeat P0-09 case (b) for M2 to M7, each with correct metadata. For HLS,
+test the media playlist and the master playlist separately.
+Measure per file: in sink list (yes / no); SetAVTransportURI  result; reaches PLAYING
+(yes / no); on-screen result; error code or on-screen message if not.
+Pass: every cell filled with evidence. There is no required outcome; D10 determines
+the HLS strategy and D9 the IPTV cast offer.
+P0-11 — Stretch: HTTPS (D20, V6) and GENA (D17, V8)
+D20 procedure: cast an HTTPS URL of a file you host or are entitled to use, with a valid
+public certificate. Record whether the TV fetches it.
+D17 procedure: SUBSCRIBE  to AVTransport events with a callback on the PC; record
+the initial event, events on play / pause / stop, and renewal.
+Pass: result recorded. Either may be left open without blocking the phase.
+Zinc Cast — Phase 0 Execution Plan
+Page 7 of 15
+
+--- PAGE 8 ---
+P0-12 — Range server prototype
+Procedure: a dart:io  HttpServer  in an isolate serving one registered file under a
+random token path. Exercise with curl.exe : full GET; HEAD; bytes=0-0 ; bytes=0-
+1023 ; a mid-file range; an open-ended range bytes=N- ; a suffix range bytes=-1024 ;
+a range beyond the end; an unknown token; a path-traversal string.
+Pass: 200 or 206 with correct Content-Range , Content-Length , Accept-Ranges  and
+Content-Type ; 416 for the unsatisfiable range; 404 for unknown token and traversal;
+returned bytes match the source file by checksum for at least three ranges.
+P0-13 — Local file through the relay (D12, V7)
+Procedure: cast M1 from the prototype to the TV four times: DLNA response headers
+on / off, crossed with HEAD supported / rejected. In each case play 60 seconds, then
+seek to roughly the middle and near the end.
+Measure: plays (yes / no); seek works (yes / no); which requests the TV made.
+Pass: at least one configuration plays and seeks. The minimal working configuration is
+the V7 finding.
+P0-14 and P0-15 — Benchmark B2 (V9)
+Procedure: serve M8 to the TV for 30 minutes of continuous playback, issuing a seek
+from the harness every 3 minutes. P0-14 runs the server on the PC to validate the
+method. P0-15 runs the same server code inside a minimal Flutter shell on the Android
+phone, on Wi-Fi, screen on.
+Measure: bytes sent per second (server-side counter, logged each second); peak and
+mean; number of connections opened, completed and aborted; server errors; phone
+CPU and memory from Android Studio's profiler or adb shell top ; visible stalls on
+the TV, counted by observation.
+Pass (proposed): zero server errors; no visible stall after the first 10 seconds following
+each seek; sustained throughput at least 1.5 times M8's average bitrate as reported by
+ffprobe .
+Decision link: a fail on the phone is blueprint §5 trigger 2. Only then run benchmark
+B4.
+P0-16 — Android SSDP and MulticastLock (V3)
+Procedure: minimal Flutter app running the P0-06 search code. 20 searches with a
+MulticastLock  held, 20 without, screen on, same Wi-Fi.
+Measure: success count and time to first response in each condition; whether passive
+NOTIFY packets are received in each condition over five minutes.
+Zinc Cast — Phase 0 Execution Plan
+Page 8 of 15
+
+--- PAGE 9 ---
+Pass: active search succeeds in at least 18 of 20 runs in at least one condition
+(proposed). The comparison decides whether passive listening is worth building.
+Limit: the blueprint asks for two or three phone brands. With one phone the result is
+provisional.
+P0-17 — Android 17 permission (V4)
+Procedure: build the P0-16 app targeting API 37 on an Android 17 device. Run a search
+and a description fetch with the permission granted, denied, and revoked in Settings
+mid-session.
+Measure: the exact exception or error for UDP and for TCP in each state; whether the
+prompt appears and its wording.
+Pass: all three states recorded with their error signatures.
+P0-18 — WebView plugin spike (V11, Android half)
+Procedure: two throwaway apps on the pinned Flutter, one per plugin version. Each:
+three tabs as platform views; load a page with an inline video and enter full screen; a
+file-upload form; a link that triggers a download; a document-start user script that
+reports <video>  sources; shouldInterceptRequest  logging URLs; an incognito tab.
+Then open 5 live tabs on media-heavy pages and record memory.
+Measure: builds cleanly (yes / no, with any overrides needed); each capability works
+(yes / no); memory per live tab from Android Studio; crashes; anything requiring a
+workaround.
+Pass: one version builds without forks or patched dependencies and passes every
+capability check. If neither does, record it: that is the condition under which the
+blueprint's exit plan (first-party plugin) is considered.
+P0-19 — Player spike (V13, Android half)
+Procedure: build a release APK three ways: no player, video_player , media_kit .
+Play M1 to M4 and M7 from local storage and M4 and M5 over HTTP in each.
+Measure: APK size per ABI and the delta for each player; plays / fails per file; the
+licence stated for the native libraries each media_kit  build pulls in.
+Pass: table complete. The player decision is made in P0-24 from this table and remains
+provisional for iOS.
+P0-20 — Benchmark B3
+Procedure: stream-parse a large real XMLTV file you are entitled to use (and its gzip
+form) in a Dart isolate, counting channels and programmes without building a full tree.
+Zinc Cast — Phase 0 Execution Plan
+Page 9 of 15
+
+--- PAGE 10 ---
+Measure: wall time, peak resident memory, file size, element counts.
+Pass (proposed): peak memory stays under 150 MB regardless of file size, showing
+the parse is streaming. Time is recorded, not judged.
+P0-21 — Rust engine audit (conditional)
+Procedure: review the existing code against blueprint §7.1 to §7.4 as a checklist:
+discovery retries, embedded devices, URL resolution, full DIDL-Lite, error-code
+mapping, polling, timeouts, network-change handling, tests. Run it against the LG TV
+for D1 to D6.
+Pass: a written gap list and a yes / no on §5 trigger 1 ("tested against real TVs and has a
+clean API").
+P0-05 — Dependency verification
+Procedure: for each row of blueprint §15, open the canonical registry page and record
+latest stable version, publish date, licence, publisher verification, supported
+platforms, and minimum Flutter / Dart.
+Pass: no row left as "not checked"; conflicts noted in the blueprint (for example the
+background_downloader  version) resolved from the canonical page.
+6. Decisions: what closes and what stays open
+Can close in Phase 0 with the confirmed hardware
+Decision Closed by Blueprint
+reference
+Pinned toolchain versions P0-02 §14
+Dependency table verified P0-05 §15
+LG quirk-table entries (metadata, headers,
+formats)
+P0-07 to P0-10, P0-13 §7.5, V5, V7
+HLS strategy for LG P0-10 D10
+Relay header and HEAD requirements for
+LG
+P0-13 V7
+Dart relay sufficient, or §5 trigger 2 fired P0-15 B2, V9
+WebView plugin version for Android P0-18 V11, R3
+Player for Android P0-19 V13, R9
+Zinc Cast — Phase 0 Execution Plan
+Page 10 of 15
+
+--- PAGE 11 ---
+Must remain open until hardware is available
+Out of Phase 0 by the blueprint's own roadmap: V10 (Phase 2), V12 (Phase 5), V14 (Phase
+7), D13 to D16 as acceptance tests (Phase 2), D18, D19, D21.
+Decision Closed by Blueprint
+reference
+XMLTV import approach P0-20 B3
+§5 trigger 1 (reuse of Rust engine), if code
+exists
+P0-21 §5
+Option A or B P0-24, from triggers 1 and
+2 only
+§5, §16
+Decision Blocked on Recorded as
+Dart sockets versus a Swift
+network module on iOS (V1)
+Mac, iPhone, entitlement Open
+Manual pairing viability on iOS
+(V2)
+Mac, iPhone Open
+Samsung quirk entries and
+Samsung half of Phase 0
+acceptance (V5)
+Samsung Tizen TV Open; LG-only acceptance
+noted as a deviation
+Plugin and player choice for
+iOS (V11, V13)
+Mac, iPhone Provisional: Android result
+carried, to be re-tested
+Android 17 permission UX and
+error mapping (V4)
+Android 17 device Open unless P0-17 runs
+Passive SSDP listening across
+brands (V3)
+Additional phones Provisional from one phone
+HTTPS fetch behaviour and
+GENA quality (V6, V8)
+Time; LG only Open or provisional
+Android TV renderer support
+(V15)
+Device Open
+Multicast entitlement
+outcome (R1)
+Apple membership and
+Apple's decision
+Open
+Zinc Cast — Phase 0 Execution Plan
+Page 11 of 15
+
+--- PAGE 12 ---
+Rule for P0-24: the architecture choice follows the blueprint's triggers and nothing else.
+Option A stands unless trigger 1 or trigger 2 fires with recorded evidence. Trigger 3
+(remux in scope) is a product decision, not a Phase 0 measurement.
+7. Evidence to record
+Workspace layout
+C:\zc\phase0\
+  decisions\        one Markdown file per task: P0-06.md, P0-09.md, ...
+  evidence\
+    network.md      addresses, SSID, band, wired / wireless, firmware 
+versions
+    P0-01\ ...      raw command output, screenshots, photos of the TV screen
+    P0-06\ ...      pcapng captures, harness logs
+  fixtures\
+    lg-43nano79tnd\ ssdp-responses.txt, description.xml, scpd-*.xml,
+                    protocol-info.txt, soap\<action>-request.xml / -
+response.xml
+  media\            test files M1 to M8 (not committed) plus ffprobe-*.json 
+(committed)
+  harness\          Dart CLI spike code
+  spikes\           webview-615, webview-620b3, player-*, relay-shell
+  results\
+    dlna-matrix.csv one row per test case and renderer
+    quirks.md       LG quirk-table entries with the evidence file for each
+For every experiment
+Date and time, and who ran it.
+Versions: Flutter, Dart, harness commit hash, TV firmware, phone OS and WebView.
+Exact inputs: file ID, URL, metadata sent.
+Raw outputs, unedited: logs, SOAP requests and responses, HTTP headers.
+Packet capture for anything on the network, filtered to the TV's address before
+saving.
+What was seen on the TV, with a photo when the result is an on-screen error.
+Verdict and the decision record it feeds.
+DLNA matrix columns: test ID, renderer, firmware, media ID, metadata variant, action
+result (HTTP status, UPnP error code), final transport state, on-screen result, evidence
+file, date.
+Hygiene
+Zinc Cast — Phase 0 Execution Plan
+Page 12 of 15
+
+--- PAGE 13 ---
+Captures and logs can contain your LAN addresses and device identifiers. Keep the
+repository private.
+Never commit media files; commit their ffprobe  descriptions.
+Fixtures are saved byte-for-byte as received. They become the regression fixtures
+the blueprint requires (§13, capture discipline).
+8. Decision-record template
+Copy this into decisions/<task-id>.md  before starting the task and fill the first half; fill
+the second half after.
+# <Task ID> — <title>
+Status:            planned | running | done | blocked
+Date started:
+Date finished:
+Blueprint refs:    <validation V#, test D#, benchmark B#, risk R#, section>
+## Before
+Question:          <the one question this experiment answers>
+Decision it feeds: <which decision in plan section 6>
+Hypothesis:        <what you expect>
+Pass criteria:     <copied from plan section 5; edit thresholds here, before 
+running>
+Setup:             <devices, firmware / OS versions, network, file IDs, 
+commit hash>
+Procedure:         <numbered steps actually followed>
+## After
+Results:           <measurements, as a table where there are several>
+Evidence:          <paths under evidence/ and fixtures/>
+Deviations:        <anything done differently from the procedure, and why>
+Verdict:           pass | fail | inconclusive | blocked
+Finding:           <one or two sentences, facts only>
+Decision:          <decided | provisional | open> — <what was decided>
+Remains open:      <what this did not settle and what would settle it>
+Follow-ups:        <quirk-table entry, new task, blueprint section to update>
+Record index
+Record Question it answers Feeds
+P0-01 What exactly is the environment, and which
+conditional tasks are possible?
+Task list scope
+Zinc Cast — Phase 0 Execution Plan
+Page 13 of 15
+
+--- PAGE 14 ---
+Record Question it answers Feeds
+P0-02 Which toolchain versions are pinned? §14
+P0-03 Is the test network sound and observable? All network tests
+P0-04 What are the test files, precisely? D5 to D12, B2
+P0-05 Is every dependency row verified? §15
+P0-06 Does the LG TV answer SSDP reliably, and how
+fast?
+D1, B1
+P0-07 What does the LG device description contain? D2, fixtures
+P0-08 Which formats does the LG renderer advertise? D3
+P0-09 Does a basic MP4 play, and what metadata is
+required?
+D4 to D6, Phase 0
+acceptance
+P0-10 Which containers, codecs and HLS forms does the
+LG renderer accept?
+D7 to D11, HLS strategy
+P0-11 Does the LG renderer fetch HTTPS and deliver
+events?
+V6, V8
+P0-12 Does the Dart range server behave correctly? Relay design
+P0-13 What must the relay send for the LG TV to play
+and seek?
+D12, V7
+P0-14 Is the B2 method valid from the PC? B2
+P0-15 Can a Dart relay on the phone sustain target
+content?
+V9, §5 trigger 2
+P0-16 Does Android SSDP need the MulticastLock, and
+is passive listening viable?
+V3
+P0-17 How does Android 17 behave with the permission
+in each state?
+V4
+P0-18 Which WebView plugin version is fit on the
+pinned Flutter?
+V11, R3
+P0-19 What do the two players cost in size and what do
+they play?
+V13, R9
+P0-20 Is XMLTV parsing in Dart memory-bounded? B3
+P0-21 Is the existing Rust engine sound enough to
+reuse?
+§5 trigger 1
+Zinc Cast — Phase 0 Execution Plan
+Page 14 of 15
+
+--- PAGE 15 ---
+Record Question it answers Feeds
+P0-22 Was the entitlement request filed, with what
+justification, and what came back?
+R1
+P0-23 Does the Android TV device expose a
+MediaRenderer?
+V15
+P0-24 Phase 0 outcome: A or B, plugin, player, open
+items
+Phase 1 entry
+Zinc Cast — Phase 0 Execution Plan
+Page 15 of 15
+

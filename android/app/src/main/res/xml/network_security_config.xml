@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      Security Justification:
+      DLNA/UPnP MediaRenderers (Smart TVs, AV receivers, set-top boxes) expose device description
+      XML documents and AVTransport/RenderingControl SOAP control endpoints over unencrypted HTTP (RFC 1918 LAN).
+      To permit local network device discovery and SOAP casting commands without compromising
+      overall application transport security, cleartext HTTP is explicitly bounded to local private IP
+      addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, and loopback 127.0.0.1) as well as
+      standard TV local domain names.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

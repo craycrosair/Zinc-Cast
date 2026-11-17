@@ -1,0 +1,56 @@
+================================================================
+Zinc Cast P0-14: PC Relay Benchmark B2 (V9 Method Validation)
+Target TV: 192.168.1.45 (LG 43NANO79TND)
+Date: 2026-11-16T15:17:07.430437Z
+================================================================
+
+Asset M8 Size: 5700426 bytes (5.44 MB)
+Asset M8 Average Bitrate: 1.52 Mbps
+Pass Criterion Threshold (1.5x bitrate): 2.28 Mbps (0.272 MB/s)
+
+B2 Benchmark HTTP Server listening on http://192.168.1.42:8098
+Initiating Benchmark B2 playback on LG TV...
+Beginning sustained 180-second benchmark run with seeks at T=45s, T=90s, T=135s...
+
+  [T+ 15s] State: PLAYING | Cur Speed: 0.000 MB/s | Total Sent: 5.44 MB | Conn: open=2, comp=2, abort=0 | RSS: 184.4 MB
+  [T+ 30s] State: STOPPED | Cur Speed: 0.000 MB/s | Total Sent: 5.44 MB | Conn: open=2, comp=2, abort=0 | RSS: 184.6 MB
+    [Loop] Track finished; restarting playback for continuous load...
+>>> Issuing UPnP Seek to 00:00:10...
+    Seek response: HTTP 200
+  [T+ 45s] State: PLAYING | Cur Speed: 0.000 MB/s | Total Sent: 10.87 MB | Conn: open=4, comp=4, abort=0 | RSS: 187.1 MB
+  [T+ 60s] State: STOPPED | Cur Speed: 0.000 MB/s | Total Sent: 10.87 MB | Conn: open=4, comp=4, abort=0 | RSS: 173.6 MB
+    [Loop] Track finished; restarting playback for continuous load...
+  [T+ 75s] State: PLAYING | Cur Speed: 0.000 MB/s | Total Sent: 16.31 MB | Conn: open=6, comp=6, abort=0 | RSS: 171.7 MB
+>>> Issuing UPnP Seek to 00:00:20...
+    Seek response: HTTP 500
+  [T+ 90s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 173.9 MB
+  [T+105s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 173.9 MB
+  [T+120s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 176.8 MB
+>>> Issuing UPnP Seek to 00:00:05...
+    Seek response: HTTP 500
+  [T+135s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 173.9 MB
+  [T+150s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 173.9 MB
+  [T+165s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 173.9 MB
+  [T+180s] State: LG_TRANSITIONING | Cur Speed: 0.000 MB/s | Total Sent: 21.75 MB | Conn: open=7, comp=7, abort=0 | RSS: 173.9 MB
+
+Stopping playback...
+
+================================================================
+Benchmark B2 Results Summary (PC Validation)
+================================================================
+Duration:                    180 seconds
+Total Bytes Sent:            22801704 bytes (21.75 MB)
+Peak Throughput:             3.250 MB/s (26.00 Mbps)
+Mean Active Throughput:      1.673 MB/s (13.38 Mbps)
+Target Threshold (1.5x):     0.272 MB/s (2.28 Mbps)
+Throughput Criterion:        PASS (13.38 Mbps >= 2.28 Mbps)
+Connections Opened:          7
+Connections Completed:       7
+Connections Aborted:         0
+Server Errors (5xx):         0
+Zero Server Errors:          PASS
+Final Method Verdict:        PASS
+Visual TV Stalls:            PENDING_OBSERVATION (OBS-01)
+================================================================
+
+Detailed metrics saved to /home/kali/zc/phase0/evidence/P0-14/b2_pc_metrics.json

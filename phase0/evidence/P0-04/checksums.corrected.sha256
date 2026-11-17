@@ -1,0 +1,23 @@
+# Zinc Cast Phase 0 — CORRECTED media checksum inventory
+# Generated: 2026-11-16 (audit remediation). Supersedes media/checksums.sha256 (preserved, unmodified).
+# Paths are relative to media/ . Verify with:  cd media && sha256sum -c checksums.corrected.sha256
+# The original manifest listed the two playlists as bare 'media.m3u8' / 'master.m3u8', which do not
+# resolve from media/ , and omitted all HLS segments, the HLS variant playlists and the XMLTV fixtures.
+#
+c66374af43e857e6ae0c5cdaf1b788629d56e788fc3ac6372613ed75da516b46  M1_1080p_h264_aac.mp4
+4c453e0ab0266a986ca2448981fb4ec36071ec1ef4867c146d3cc8a9d4e07459  M2_4k_hevc_aac.mp4
+581122b4bdf60bdf66efcd013a9ea86ca33ab5b35ac6e1f47b8d3341dcbda092  M3_1080p_h264_aac.mkv
+8286b5257a116da97f47fa4676b0135b05dca63b2c50fb94348239973b6f753c  M4_continuous_h264_aac.ts
+2a9f1d3a72e5adca89f6861291ab2395fb161e29f394da73ab229229112504a4  M5_hls/media.m3u8
+cebd11bb9d18c3547724a3e21bf5a5ccc5d05716a2ba2c4cc6a13018f7e2d82e  M5_hls/segment_000.ts
+075f9edd219b5528ed06d3004443a517e070abda6f35170f57995fb2835e53cf  M6_hls_master/master.m3u8
+fb75a2a9afb8629367da79712167ef55b362518f41ff2ae1053bd51e658068f7  M6_hls_master/v_1080p.m3u8
+94f1ad3b0427f719cda66c36ebe9f1c415996c189f5654607231c98efa7615ae  M6_hls_master/v_720p.m3u8
+1223ea6a6041024604047680b64ef65e4648e875588130bf02baab8f273f2c7a  M6_hls_master/seg_1080p_000.ts
+9a5aec1912c1c3cf841d51a02ca5a752e9fa77a2106cccc634b35a05bc74a6d2  M6_hls_master/seg_720p_000.ts
+28d038f164eb0d4ffad85f97eef1d0ef73ae6576cd713e59731a96948c39742d  M7_audio_sample.mp3
+89cd7983611b7853599d4e6c3222a0112c897fd90307335c38e975fa57ba6cfb  M7_audio_sample.m4a
+43ebefe12652f8469e64a420752bcfe4964d2d88d9c21cabdb1030caf38ead92  M7_audio_sample.flac
+733123d0dfae88e2f81b579bd93f0d51b7c6ab73d5bb9ab139cf974c919bd624  M8_benchmark_highbitrate.mp4
+22afc04699527d1d36ad81c727a2c0496a5498d83b2b71ec373d173b552be778  xmltv_benchmark_50mb.xml
+f2c49bd815be7134d648016c0faf25d111fedfd94e928bc7c4da4968385a77df  xmltv_benchmark_50mb.xml.gz

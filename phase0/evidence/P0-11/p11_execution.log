@@ -1,0 +1,97 @@
+================================================================
+Zinc Cast P0-11: Stretch HTTPS (D20, V6) & GENA (D17, V8)
+Target TV: 192.168.1.45:1073 (LG 43NANO79TND)
+Date: 2026-11-16T15:09:26.034593Z
+================================================================
+
+=== PART 1: D20 / V6 — Public HTTPS Playback Acceptance ===
+Target HTTPS URL: https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4
+Sending SetAVTransportURI with HTTPS URL...
+SetAVTransportURI Result: HTTP 500, UPnP Error: 716 (Resource not found)
+D20/V6 Verdict: FAIL (Final State: UNKNOWN, RelTime: 00:00:00)
+
+=== PART 2: D17 / V8 — UPnP GENA Eventing Acceptance ===
+Starting HTTP callback server on 192.168.1.42:8088...
+Callback server listening on 192.168.1.42:8088
+
+Sending GENA SUBSCRIBE to 192.168.1.45:1073/AVTransport/cfed7b5e-5241-edc7-e121-947b9be7e6ca/event.xml...
+SUBSCRIBE Response:
+HTTP/1.1 200 OK
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+SID: uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618
+TIMEOUT: Second-300
+Date: Mon, 16 Nov 2026 15:09:26 GMT
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+Content-Length: 0
+Connection: close
+
+
+Parsed Subscription: SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, TIMEOUT=Second-300
+Waiting 3s for initial NOTIFY event (SEQ 0)...
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=0
+    Body length: 3151 chars
+
+Triggering playback of M1 to generate state transition events...
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=1
+    Body length: 324 chars
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=2
+    Body length: 2437 chars
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=3
+    Body length: 325 chars
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=4
+    Body length: 325 chars
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=5
+    Body length: 318 chars
+Waiting 3s during PLAYING...
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=6
+    Body length: 387 chars
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=7
+    Body length: 326 chars
+Waiting 2s during PAUSED_PLAYBACK...
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=8
+    Body length: 381 chars
+>>> Incoming HTTP request: NOTIFY /callback
+    Headers: NT=upnp:event, NTS=upnp:propchange, SID=uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618, SEQ=9
+    Body length: 318 chars
+Waiting 2s during STOPPED...
+
+Testing Subscription Renewal (SUBSCRIBE with SID)...
+Renewal Response:
+HTTP/1.1 200 OK
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+SID: uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618
+TIMEOUT: Second-300
+Date: Mon, 16 Nov 2026 15:09:46 GMT
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+Content-Length: 0
+Connection: close
+
+
+
+Testing UNSUBSCRIBE...
+UNSUBSCRIBE Response:
+HTTP/1.1 200 OK
+DLNADeviceName.lge.com: %5bLG%5d%20webOS%20TV%20NANO79TND
+Date: Mon, 16 Nov 2026 15:09:47 GMT
+Server: Linux/i686 UPnP/1,0 DLNADOC/1.50 LGE WebOS TV/Version 0.9
+Content-Length: 0
+Connection: close
+
+
+HTTP callback server closed.
+
+=== D17 / V8 GENA Summary ===
+Subscription Success: true (SID: uuid:3a5f5571-f9d6-78ce-617a-b722f59d4618)
+Events Received: 10
+Renewal Success: true
+GENA Verdict: PASS
+Summary saved to /home/kali/zc/phase0/evidence/P0-11/p11_summary.json

@@ -1,0 +1,44 @@
+=== Command Execution Log: Wireshark Profile & SSDP Filter Setup ===
+Timestamp (UTC): 2026-11-16T14:05:51Z
+Timestamp (Local): 2026-11-16 19:35:51 IST
+
+--- 1. Profile Directory Structure (~/.config/wireshark/profiles/Zinc-Cast-SSDP) ---
+total 20
+drwxrwxr-x 2 kali kali 4096 Nov 16 19:35 .
+drwxr-xr-x 3 kali kali 4096 Nov 16 19:35 ..
+-rw-rw-r-- 1 kali kali  177 Nov 16 19:35 cfilters
+-rw-rw-r-- 1 kali kali  172 Nov 16 19:35 dfilter_buttons
+-rw-rw-r-- 1 kali kali  206 Nov 16 19:35 dfilters
+
+--- 2. Profile Display Filters (dfilters) ---
+"SSDP" udp.port == 1900
+"SSDP LG TV" udp.port == 1900 and ip.addr == 192.168.1.45
+"SSDP Android" udp.port == 1900 and ip.addr == 192.168.1.36
+"SSDP Multicast" udp.port == 1900 and ip.dst == 239.255.255.250
+
+--- 3. Profile Capture Filters (cfilters) ---
+"SSDP" udp port 1900
+"SSDP LG TV" udp port 1900 and host 192.168.1.45
+"SSDP Android" udp port 1900 and host 192.168.1.36
+"SSDP Multicast" udp port 1900 and host 239.255.255.250
+
+--- 4. Profile Display Filter Buttons (dfilter_buttons) ---
+"TRUE","SSDP","udp.port == 1900","Filter SSDP traffic on UDP port 1900"
+"TRUE","SSDP TV","udp.port == 1900 and ip.addr == 192.168.1.45","Filter SSDP traffic to/from LG TV"
+
+--- 5. Default User Display & Capture Filters ---
+"SSDP" udp.port == 1900
+"SSDP" udp port 1900
+
+--- 6. Filter Validation via TShark (Capture Filter: udp port 1900) ---
+Capturing on 'eth0'
+0 packets captured
+
+--- 7. Filter Validation via TShark (Display Filter: udp.port == 1900) ---
+Capturing on 'eth0'
+0 packets captured
+
+--- 8. Readiness Summary ---
+Wireshark profile 'Zinc-Cast-SSDP' is prepared and verified.
+SSDP traffic display filter 'udp.port == 1900' and capture filter 'udp port 1900' are installed.
+No protocol probes or traffic generation (belonging to P0-06) were performed.

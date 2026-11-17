@@ -1,0 +1,71 @@
+{
+  "friendlyName": "[LG] webOS TV NANO79TND",
+  "manufacturer": "LG Electronics.",
+  "modelName": "LG TV",
+  "modelNumber": "1.0",
+  "UDN": "uuid:cfed7b5e-5241-edc7-e121-947b9be7e6ca",
+  "URLBase": null,
+  "resolvedBaseUrl": "http://192.168.1.45:1073/",
+  "services": [
+    {
+      "serviceType": "urn:schemas-upnp-org:service:AVTransport:1",
+      "serviceId": "urn:upnp-org:serviceId:AVTransport",
+      "controlUrl": "http://192.168.1.45:1073/AVTransport/cfed7b5e-5241-edc7-e121-947b9be7e6ca/control.xml",
+      "eventSubUrl": "http://192.168.1.45:1073/AVTransport/cfed7b5e-5241-edc7-e121-947b9be7e6ca/event.xml",
+      "scpdUrl": "http://192.168.1.45:1073/AVTransport/cfed7b5e-5241-edc7-e121-947b9be7e6ca/scpd.xml",
+      "scpdFile": "scpd-avt.xml",
+      "actions": [
+        "SetAVTransportURI",
+        "GetMediaInfo",
+        "GetTransportInfo",
+        "GetPositionInfo",
+        "GetDeviceCapabilities",
+        "GetTransportSettings",
+        "Stop",
+        "Play",
+        "Pause",
+        "Seek",
+        "Next",
+        "Previous",
+        "GetCurrentTransportActions",
+        "SetNextAVTransportURI",
+        "X_LG_Seek"
+      ]
+    },
+    {
+      "serviceType": "urn:schemas-upnp-org:service:ConnectionManager:1",
+      "serviceId": "urn:upnp-org:serviceId:ConnectionManager",
+      "controlUrl": "http://192.168.1.45:1073/ConnectionManager/cfed7b5e-5241-edc7-e121-947b9be7e6ca/control.xml",
+      "eventSubUrl": "http://192.168.1.45:1073/ConnectionManager/cfed7b5e-5241-edc7-e121-947b9be7e6ca/event.xml",
+      "scpdUrl": "http://192.168.1.45:1073/ConnectionManager/cfed7b5e-5241-edc7-e121-947b9be7e6ca/scpd.xml",
+      "scpdFile": "scpd-cm.xml",
+      "actions": [
+        "GetProtocolInfo",
+        "GetCurrentConnectionIDs",
+        "GetCurrentConnectionInfo"
+      ]
+    },
+    {
+      "serviceType": "urn:schemas-upnp-org:service:RenderingControl:1",
+      "serviceId": "urn:upnp-org:serviceId:RenderingControl",
+      "controlUrl": "http://192.168.1.45:1073/RenderingControl/cfed7b5e-5241-edc7-e121-947b9be7e6ca/control.xml",
+      "eventSubUrl": "http://192.168.1.45:1073/RenderingControl/cfed7b5e-5241-edc7-e121-947b9be7e6ca/event.xml",
+      "scpdUrl": "http://192.168.1.45:1073/RenderingControl/cfed7b5e-5241-edc7-e121-947b9be7e6ca/scpd.xml",
+      "scpdFile": "scpd-rc.xml",
+      "actions": [
+        "ListPresets",
+        "SelectPreset",
+        "GetMute",
+        "SetMute",
+        "GetVolume",
+        "SetVolume",
+        "GetVolumeDB",
+        "SetVolumeDB",
+        "X_GetSubtitle",
+        "X_SetSubtitle",
+        "X_Get3DFormatter",
+        "X_Set3DFormatter"
+      ]
+    }
+  ]
+}

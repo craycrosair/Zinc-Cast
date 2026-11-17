@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+  <s:Body>
+    <u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
+  <InstanceID>0</InstanceID>
+  <CurrentURI>http://192.168.1.42:8080/M1_1080p_h264_aac.mp4</CurrentURI>
+  <CurrentURIMetaData>&lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;
+  &lt;item id=&quot;1&quot; parentID=&quot;0&quot; restricted=&quot;1&quot;&gt;
+    &lt;dc:title&gt;Zinc Cast M1 Acceptance Test&lt;/dc:title&gt;
+    &lt;upnp:class&gt;object.item.videoItem&lt;/upnp:class&gt;
+    &lt;res protocolInfo=&quot;http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_BL_CIF15_AAC_520;DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000&quot;&gt;http://192.168.1.42:8080/M1_1080p_h264_aac.mp4&lt;/res&gt;
+  &lt;/item&gt;
+&lt;/DIDL-Lite&gt;</CurrentURIMetaData>
+</u:SetAVTransportURI>
+  </s:Body>
+</s:Envelope>

@@ -1,0 +1,8 @@
+=== ANDROID CMDLINE-TOOLS DOWNLOAD & CHECKSUM VERIFICATION ===
+Timestamp: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+URL: https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+File: /home/kali/Downloads/commandlinetools-linux-15859902_latest.zip
+Expected SHA-256:   4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+Calculated SHA-256: 4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+Result: VERIFICATION SUCCESSFUL
+Extracted Location: /home/kali/Android/Sdk/cmdline-tools/latest/bin/sdkmanager

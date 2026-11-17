@@ -1,0 +1,72 @@
+[
+  {
+    "test_name": "Full GET",
+    "status_code": 200,
+    "headers": "HTTP/1.1 200 OK\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\naccept-ranges: bytes\r\nx-content-type-options: nosniff\r\ncontent-length: 1476061",
+    "body_length": 1476061,
+    "checksum_match": true
+  },
+  {
+    "test_name": "HEAD",
+    "status_code": 200,
+    "headers": "HTTP/1.1 200 OK\r\nHTTP/1.1 200 OK\r\ncontent-type: video/mp4\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-xss-protection: 1; mode=block\r\naccept-ranges: bytes\r\naccept-ranges: bytes\r\nx-content-type-options: nosniff\r\nx-content-type-options: nosniff\r\ncontent-length: 1476061\r\ncontent-length: 1476061",
+    "body_length": 2,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Range bytes=0-0",
+    "status_code": 206,
+    "headers": "HTTP/1.1 206 Partial Content\r\naccept-ranges: bytes\r\ncontent-length: 1\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-content-type-options: nosniff\r\ncontent-range: bytes 0-0/1476061",
+    "body_length": 1,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Range bytes=0-1023",
+    "status_code": 206,
+    "headers": "HTTP/1.1 206 Partial Content\r\naccept-ranges: bytes\r\ncontent-length: 1024\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-content-type-options: nosniff\r\ncontent-range: bytes 0-1023/1476061",
+    "body_length": 1024,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Range bytes=1000-1999 (Mid-file)",
+    "status_code": 206,
+    "headers": "HTTP/1.1 206 Partial Content\r\naccept-ranges: bytes\r\ncontent-length: 1000\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-content-type-options: nosniff\r\ncontent-range: bytes 1000-1999/1476061",
+    "body_length": 1000,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Range bytes=5000- (Open-ended)",
+    "status_code": 206,
+    "headers": "HTTP/1.1 206 Partial Content\r\naccept-ranges: bytes\r\ncontent-length: 1471061\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-content-type-options: nosniff\r\ncontent-range: bytes 5000-1476060/1476061",
+    "body_length": 1471061,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Range bytes=-1024 (Suffix)",
+    "status_code": 206,
+    "headers": "HTTP/1.1 206 Partial Content\r\naccept-ranges: bytes\r\ncontent-length: 1024\r\ncontent-type: video/mp4\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-content-type-options: nosniff\r\ncontent-range: bytes 1475037-1476060/1476061",
+    "body_length": 1024,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Range bytes=999999999- (Unsatisfiable)",
+    "status_code": 416,
+    "headers": "HTTP/1.1 416 Requested range not satisfiable\r\ncontent-type: text/plain; charset=utf-8\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\nx-content-type-options: nosniff\r\ncontent-length: 0\r\ncontent-range: bytes */1476061",
+    "body_length": 0,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Unknown Token",
+    "status_code": 404,
+    "headers": "HTTP/1.1 404 Not Found\r\ncontent-type: text/plain; charset=utf-8\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\ntransfer-encoding: chunked\r\nx-content-type-options: nosniff",
+    "body_length": 40,
+    "checksum_match": true
+  },
+  {
+    "test_name": "Path Traversal Attempt",
+    "status_code": 404,
+    "headers": "HTTP/1.1 404 Not Found\r\ncontent-type: text/plain; charset=utf-8\r\nx-frame-options: SAMEORIGIN\r\nx-xss-protection: 1; mode=block\r\ntransfer-encoding: chunked\r\nx-content-type-options: nosniff",
+    "body_length": 40,
+    "checksum_match": true
+  }
+]

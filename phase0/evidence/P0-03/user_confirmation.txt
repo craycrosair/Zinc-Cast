@@ -1,0 +1,13 @@
+=== User Input and Confirmation Record: P0-03 Network Setup ===
+Timestamp (UTC): 2026-11-16T14:06:58Z
+Timestamp (Local): 2026-11-16 19:36:58 IST
+
+--- 1. LG TV IP Address Confirmation ---
+Question: Please confirm the LG TV's current IPv4 address on the local network (P0-01 baseline recorded 192.168.1.45; live ping and ARP confirm MAC f8:b9:5a:fc:29:9a / LG Innotek):
+User Response: 192.168.1.45 (Confirmed current IP of LG 43NANO79TND TV)
+Confirmed IP: 192.168.1.45
+
+--- 2. Router DHCP Lease Reservation Status ---
+Question: What is the status of static DHCP reservation on your router for the test devices?
+User Response: Router admin access is unavailable (Mark DHCP reservation BLOCKED pending user router action)
+Status: BLOCKED pending user router access

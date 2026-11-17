@@ -1,0 +1,27 @@
+=== FLUTTER 3.50.0 DOWNLOAD & CHECKSUM VERIFICATION ===
+Timestamp: 2026-11-16T13:46:00Z
+Status: Corrected Record (Original preserved in flutter_download_sha256.original.txt)
+
+Official Upstream Manifest URL:
+  https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json
+Download URL:
+  https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.0-stable.tar.xz
+Exact Archive Filename:
+  flutter_linux_3.50.0-stable.tar.xz
+Original Download Path:
+  /home/kali/Downloads/flutter_linux_3.50.0-stable.tar.xz
+Size:
+  1517633656 bytes (1.41 GiB)
+
+Expected SHA-256:
+  6ea2d806fd57269ae783e6788e2a81fc26eaad782f1e0d0ff38623bb765ff9f5
+Calculated SHA-256 (Prior to archive deletion):
+  6ea2d806fd57269ae783e6788e2a81fc26eaad782f1e0d0ff38623bb765ff9f5
+Verification Result:
+  VERIFICATION SUCCESSFUL (MATCH)
+
+Note on Upstream Verification:
+  Independent upstream verification was performed against the official Flutter release manifest
+  (https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json) after the
+  original archive had been deleted to maintain disk space floors. Claude Code independently
+  verified the checksum against upstream sources. The archive was not redownloaded.

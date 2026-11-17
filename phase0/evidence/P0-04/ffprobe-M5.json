@@ -1,0 +1,27 @@
+{
+  "streams": [
+    {
+      "index": 0,
+      "codec_name": "h264",
+      "codec_type": "video",
+      "width": 1920,
+      "height": 1080,
+      "duration": "10.000000"
+    },
+    {
+      "index": 1,
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "sample_rate": "48000",
+      "channels": 1,
+      "duration": "10.000000"
+    }
+  ],
+  "format": {
+    "filename": "/home/kali/zc/phase0/media/M5_hls/media.m3u8",
+    "format_name": "hls,applehttp",
+    "format_long_name": "Apple HTTP Live Streaming",
+    "duration": "10.000000",
+    "size": "123"
+  }
+}

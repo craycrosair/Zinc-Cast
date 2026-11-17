@@ -1,0 +1,180 @@
+================================================================
+Zinc Cast P0-12: Dart Range Server Prototype & curl Matrix
+Date: 2026-11-16T15:12:06.043159Z
+================================================================
+
+Range server isolate spawned. Listening on http://127.0.0.1:8092
+Registered asset M1 (1476061 bytes) under token: dart-relay-token-42ab
+
+--- Test: Full GET ---
+curl -s -D - http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 200 OK (HTTP 200)
+Headers:
+HTTP/1.1 200 OK
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+accept-ranges: bytes
+x-content-type-options: nosniff
+content-length: 1476061
+Body length: 1476061 bytes
+Result: PASS
+
+--- Test: HEAD ---
+curl -s -D - -I http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 200 OK (HTTP 200)
+Headers:
+HTTP/1.1 200 OK
+HTTP/1.1 200 OK
+content-type: video/mp4
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-xss-protection: 1; mode=block
+accept-ranges: bytes
+accept-ranges: bytes
+x-content-type-options: nosniff
+x-content-type-options: nosniff
+content-length: 1476061
+content-length: 1476061
+Body length: 2 bytes
+Result: PASS
+
+--- Test: Range bytes=0-0 ---
+curl -s -D - -H Range: bytes=0-0 http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 206 Partial Content (HTTP 206)
+Headers:
+HTTP/1.1 206 Partial Content
+accept-ranges: bytes
+content-length: 1
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-range: bytes 0-0/1476061
+Body length: 1 bytes
+Slice Range: 0-0 (Expected 1 bytes, Got 1 bytes)
+Actual SHA-256:   6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d
+Expected SHA-256: 6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d
+Byte Match:       true
+Result: PASS
+
+--- Test: Range bytes=0-1023 ---
+curl -s -D - -H Range: bytes=0-1023 http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 206 Partial Content (HTTP 206)
+Headers:
+HTTP/1.1 206 Partial Content
+accept-ranges: bytes
+content-length: 1024
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-range: bytes 0-1023/1476061
+Body length: 1024 bytes
+Slice Range: 0-1023 (Expected 1024 bytes, Got 1024 bytes)
+Actual SHA-256:   884f0490d45f65e4acdf3666e8c9cf17f419de6981215a1ac32401c7c8b78ce8
+Expected SHA-256: 884f0490d45f65e4acdf3666e8c9cf17f419de6981215a1ac32401c7c8b78ce8
+Byte Match:       true
+Result: PASS
+
+--- Test: Range bytes=1000-1999 (Mid-file) ---
+curl -s -D - -H Range: bytes=1000-1999 http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 206 Partial Content (HTTP 206)
+Headers:
+HTTP/1.1 206 Partial Content
+accept-ranges: bytes
+content-length: 1000
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-range: bytes 1000-1999/1476061
+Body length: 1000 bytes
+Slice Range: 1000-1999 (Expected 1000 bytes, Got 1000 bytes)
+Actual SHA-256:   fea183ec1efe2f4a761f1c0c2269827ce285ddfea639e9d8593d336ab4f1af65
+Expected SHA-256: fea183ec1efe2f4a761f1c0c2269827ce285ddfea639e9d8593d336ab4f1af65
+Byte Match:       true
+Result: PASS
+
+--- Test: Range bytes=5000- (Open-ended) ---
+curl -s -D - -H Range: bytes=5000- http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 206 Partial Content (HTTP 206)
+Headers:
+HTTP/1.1 206 Partial Content
+accept-ranges: bytes
+content-length: 1471061
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-range: bytes 5000-1476060/1476061
+Body length: 1471061 bytes
+Slice Range: 5000-1476060 (Expected 1471061 bytes, Got 1471061 bytes)
+Actual SHA-256:   afb899014dd287b683da9a85fc292e19035f64fed55cc5fcd7f95f6247fc1e6d
+Expected SHA-256: afb899014dd287b683da9a85fc292e19035f64fed55cc5fcd7f95f6247fc1e6d
+Byte Match:       true
+Result: PASS
+
+--- Test: Range bytes=-1024 (Suffix) ---
+curl -s -D - -H Range: bytes=-1024 http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 206 Partial Content (HTTP 206)
+Headers:
+HTTP/1.1 206 Partial Content
+accept-ranges: bytes
+content-length: 1024
+content-type: video/mp4
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-range: bytes 1475037-1476060/1476061
+Body length: 1024 bytes
+Slice Range: 1475037-1476060 (Expected 1024 bytes, Got 1024 bytes)
+Actual SHA-256:   39d9a5126dd43a98971331f47365251e35009fbb5e8db0cbaf3943314ee4a0c1
+Expected SHA-256: 39d9a5126dd43a98971331f47365251e35009fbb5e8db0cbaf3943314ee4a0c1
+Byte Match:       true
+Result: PASS
+
+--- Test: Range bytes=999999999- (Unsatisfiable) ---
+curl -s -D - -H Range: bytes=999999999- http://127.0.0.1:8092/dart-relay-token-42ab/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 416 Requested range not satisfiable (HTTP 416)
+Headers:
+HTTP/1.1 416 Requested range not satisfiable
+content-type: text/plain; charset=utf-8
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+x-content-type-options: nosniff
+content-length: 0
+content-range: bytes */1476061
+Body length: 0 bytes
+Result: PASS
+
+--- Test: Unknown Token ---
+curl -s -D - http://127.0.0.1:8092/unknown-token-9999/M1_1080p_h264_aac.mp4
+Status Line: HTTP/1.1 404 Not Found (HTTP 404)
+Headers:
+HTTP/1.1 404 Not Found
+content-type: text/plain; charset=utf-8
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+transfer-encoding: chunked
+x-content-type-options: nosniff
+Body length: 40 bytes
+Result: PASS
+
+--- Test: Path Traversal Attempt ---
+curl -s -D - --path-as-is http://127.0.0.1:8092/dart-relay-token-42ab/../../../../etc/passwd
+Status Line: HTTP/1.1 404 Not Found (HTTP 404)
+Headers:
+HTTP/1.1 404 Not Found
+content-type: text/plain; charset=utf-8
+x-frame-options: SAMEORIGIN
+x-xss-protection: 1; mode=block
+transfer-encoding: chunked
+x-content-type-options: nosniff
+Body length: 40 bytes
+Result: PASS
+
+Results saved to /home/kali/zc/phase0/evidence/P0-12/range_matrix_results.json
+Server stopped cleanly.

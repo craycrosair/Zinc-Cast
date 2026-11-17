@@ -1,0 +1,63 @@
+================================================================
+Zinc Cast P0-13: Local Media Relay Acceptance (D12, V7)
+Target TV: 192.168.1.45 (LG 43NANO79TND)
+Date: 2026-11-16T15:14:52.775743Z
+================================================================
+
+Starting Dart Range Server isolate on 192.168.1.42:8095...
+Dart Range Server running at http://192.168.1.42:8095
+Registered M1 under token p13-token-c8d1. URL: http://192.168.1.42:8095/p13-token-c8d1/M1_1080p_h264_aac.mp4
+
+----------------------------------------------------------------
+Testing Config CFG_1: DLNA Headers ON, HEAD Allowed (200)
+Setting server options: dlnaHeaders=true, headAllowed=true
+SetAVTransportURI: HTTP 200, UPnP Error: 0
+Play Action: HTTP 200, UPnP Error: 0
+  T+1s: State=PLAYING
+  T+2s: State=PLAYING
+  T+3s: State=PLAYING
+Issuing Seek to 00:00:04 (Middle)...
+Seek Mid Result: HTTP 200, UPnP Error: 0
+Position after Mid-Seek: RelTime=00:00:06
+Issuing Seek to 00:00:08 (Near End)...
+Seek End Result: HTTP 200, UPnP Error: 0
+Position after End-Seek: RelTime=00:00:09
+Config CFG_1 Verdict: PASS (Plays=true, SeekMid=true, SeekEnd=true)
+
+----------------------------------------------------------------
+Testing Config CFG_2: DLNA Headers ON, HEAD Rejected (405)
+Setting server options: dlnaHeaders=true, headAllowed=false
+SetAVTransportURI: HTTP 500, UPnP Error: 716
+Config CFG_2 Verdict: FAIL (Plays=false, SeekMid=false, SeekEnd=false)
+
+----------------------------------------------------------------
+Testing Config CFG_3: DLNA Headers OFF, HEAD Allowed (200)
+Setting server options: dlnaHeaders=false, headAllowed=true
+SetAVTransportURI: HTTP 200, UPnP Error: 0
+Play Action: HTTP 200, UPnP Error: 0
+  T+1s: State=PLAYING
+  T+2s: State=PLAYING
+  T+3s: State=PLAYING
+Issuing Seek to 00:00:04 (Middle)...
+Seek Mid Result: HTTP 200, UPnP Error: 0
+Position after Mid-Seek: RelTime=00:00:06
+Issuing Seek to 00:00:08 (Near End)...
+Seek End Result: HTTP 200, UPnP Error: 0
+Position after End-Seek: RelTime=00:00:09
+Config CFG_3 Verdict: PASS (Plays=true, SeekMid=true, SeekEnd=true)
+
+----------------------------------------------------------------
+Testing Config CFG_4: DLNA Headers OFF, HEAD Rejected (405)
+Setting server options: dlnaHeaders=false, headAllowed=false
+SetAVTransportURI: HTTP 500, UPnP Error: 716
+Config CFG_4 Verdict: FAIL (Plays=false, SeekMid=false, SeekEnd=false)
+
+================================================================
+=== V7 Finding Analysis ===
+CFG_1 (DLNA Headers ON, HEAD Allowed (200)): Verdict=PASS
+CFG_2 (DLNA Headers ON, HEAD Rejected (405)): Verdict=FAIL
+CFG_3 (DLNA Headers OFF, HEAD Allowed (200)): Verdict=PASS
+CFG_4 (DLNA Headers OFF, HEAD Rejected (405)): Verdict=FAIL
+
+Summary saved to /home/kali/zc/phase0/evidence/P0-13/p13_results.json
+Dart relay server stopped cleanly.

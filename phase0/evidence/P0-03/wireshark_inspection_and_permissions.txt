@@ -1,0 +1,51 @@
+=== Command Execution Log: Wireshark Inspection, Capabilities, and Permissions (Recaptured Verbatim) ===
+Timestamp (UTC): 2026-11-16T14:44:03Z
+Timestamp (Local): 2026-11-16 20:14:03 IST
+Supercedes: evidence/P0-03/wireshark_inspection_and_permissions.original.txt
+
+--- 1. Package Status (dpkg -l | grep -iE 'wireshark|tshark|dumpcap') ---
+ii  libwireshark-data                                4.6.6-1                                   all          network packet dissection library -- data files
+ii  libwireshark19:amd64                             4.6.6-1                                   amd64        network packet dissection library -- shared library
+ii  tshark                                           4.6.6-1                                   amd64        network traffic analyzer - console version
+ii  wireshark                                        4.6.6-1                                   amd64        network traffic analyzer - graphical interface
+ii  wireshark-common                                 4.6.6-1                                   amd64        network traffic analyzer - common files
+
+--- 2. Binary Paths ---
+/usr/bin/wireshark
+/usr/bin/tshark
+/usr/bin/dumpcap
+
+--- 3. Dumpcap File Permissions (ls -l /usr/bin/dumpcap) ---
+-rwxr-xr-- 1 root wireshark 277184 May 20 22:14 /usr/bin/dumpcap
+
+--- 4. Linux Capabilities on dumpcap (getcap /usr/bin/dumpcap) ---
+/usr/bin/dumpcap cap_net_admin,cap_net_raw=eip
+
+--- 5. User Group Membership (id kali; groups kali) ---
+uid=1000(kali) gid=1000(kali) groups=1000(kali),4(adm),20(dialout),24(cdrom),25(floppy),27(sudo),29(audio),30(dip),44(video),46(plugdev),100(users),999(lpadmin),101(netdev),102(scanner),982(bluetooth),118(wireshark),119(kaboxer),968(vboxsf)
+kali : kali adm dialout cdrom floppy sudo audio dip video plugdev users lpadmin netdev scanner bluetooth wireshark kaboxer vboxsf
+
+--- 6. Debconf Configuration for wireshark-common ---
+* wireshark-common/install-setuid: true
+  wireshark-common/setcap-failed:
+  wireshark-common/addgroup-failed:
+  wireshark-common/group-removal-failed:
+  wireshark-common/group-is-user-group:
+
+--- 7. Non-Root Dumpcap Interface Enumeration (dumpcap -D) ---
+1. eth0
+2. any
+3. lo (Loopback)
+4. docker0
+5. bluetooth-monitor
+6. nflog
+7. nfqueue
+8. dbus-system
+9. dbus-session
+
+--- 8. Wireshark Version Details (wireshark --version | head -n 5) ---
+Wireshark 4.6.6.
+
+Copyright 1998-2026 Gerald Combs <gerald@wireshark.org> and contributors.
+Licensed under the terms of the GNU General Public License (version 2 or later).
+This is free software; see the file named COPYING in the distribution. There is

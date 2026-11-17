@@ -1,0 +1,11 @@
+=== FLUTTER AND DART VERSION VERIFICATION ===
+Timestamp: 2026-11-16T13:02:11Z
+Flutter Path: /home/kali/development/flutter-3.50.0/bin/flutter
+Flutter Version Output:
+Flutter 3.50.0 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ab2912035e (7 days ago) • 2026-11-09 08:50:21 -0800
+Engine • hash bf601093ad255aaf5c6d0fc5c4f9acfa60943b2a (revision 371f77202a) (7 days ago) • 2026-11-09 15:57:36.000Z
+Tools • Dart 3.14.0 • DevTools 2.61.0
+
+Bundled Dart Output:
+Dart SDK version: 3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on "linux_x64"

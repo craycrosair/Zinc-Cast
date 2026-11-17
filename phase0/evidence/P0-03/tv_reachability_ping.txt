@@ -1,0 +1,51 @@
+=== Target Smart TV Reachability, Ping & ARP Resolution (SUPERSEDING RECORD) ===
+Supersedes: evidence/P0-03/tv_reachability_ping.original.txt  (original preserved, unmodified)
+NOTE: this file mixes verbatim command output with reconstructed prose. Each section states which
+it is. Revised 2026-11-16 during audit remediation (historical rtt line and OUI section).
+
+--- Historical Observation (2026-11-16 19:33:38 IST, per the preserved original) ---
+Note: Historical reference only; not a performance SLA or latency budget.
+10 packets transmitted, 10 received, 0% packet loss, time 9013ms
+rtt min/avg/max/mdev = 19.071/26.856/35.252/4.472 ms
+  [CORRECTED 2026-11-16, audit remediation: this block previously read
+   "19.068/26.858/35.251/5.442 ms" and a 19:33:55 timestamp. Both were wrong.
+   The values above are transcribed verbatim from the preserved original,
+   evidence/P0-03/tv_reachability_ping.original.txt, which is unmodified.]
+
+--- Live Re-Measurement (UTC: 2026-11-16T14:44:10Z / Local: 2026-11-16 20:14:10 IST) ---
+Command: ping -c 10 192.168.1.45
+PING 192.168.1.45 (192.168.1.45) 56(84) bytes of data.
+64 bytes from 192.168.1.45: icmp_seq=1 ttl=64 time=5.55 ms
+64 bytes from 192.168.1.45: icmp_seq=2 ttl=64 time=3.03 ms
+64 bytes from 192.168.1.45: icmp_seq=3 ttl=64 time=4.05 ms
+64 bytes from 192.168.1.45: icmp_seq=4 ttl=64 time=3.39 ms
+64 bytes from 192.168.1.45: icmp_seq=5 ttl=64 time=3.68 ms
+64 bytes from 192.168.1.45: icmp_seq=6 ttl=64 time=6.87 ms
+64 bytes from 192.168.1.45: icmp_seq=7 ttl=64 time=88.5 ms
+64 bytes from 192.168.1.45: icmp_seq=8 ttl=64 time=3.32 ms
+64 bytes from 192.168.1.45: icmp_seq=9 ttl=64 time=3.15 ms
+64 bytes from 192.168.1.45: icmp_seq=10 ttl=64 time=3.92 ms
+
+--- 192.168.1.45 ping statistics ---
+10 packets transmitted, 10 received, 0% packet loss, time 9020ms
+rtt min/avg/max/mdev = 3.025/12.541/88.466/25.334 ms
+
+--- ARP Table Entry for Target TV ---
+Command: ip neigh show 192.168.1.45
+192.168.1.45 dev eth0 lladdr f8:b9:5a:fc:29:9a REACHABLE
+
+--- Hardware OUI Lookup on Target TV MAC (f8:b9:5a:fc:29:9a) ---
+[RECONSTRUCTED PROSE - NOT VERBATIM COMMAND OUTPUT. Labelled 2026-11-16, audit remediation.]
+The three lines below are a human-written restatement, not the output of any command. The
+verbatim Wireshark manufacturer-database lookup is preserved in
+evidence/P0-03/tv_reachability_ping.original.txt, section 4, and reads exactly:
+
+    --- 4. Hardware Vendor OUI Lookup (tshark -G manuf | grep -i F8:B9:5A) ---
+    F8:B9:5A         	LGInnotek   	LG Innotek
+
+Reconstructed restatement (interpretation, not evidence):
+OUI: F8:B9:5A
+Vendor: LG Innotek
+Description: LG Electronics wireless hardware division (embedded smart TV Wi-Fi module)
+  - "LG Electronics wireless hardware division (embedded smart TV Wi-Fi module)" is an
+    inference about the device, not a field returned by tshark.

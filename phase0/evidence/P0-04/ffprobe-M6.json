@@ -1,0 +1,22 @@
+{
+  "variants": [
+    {
+      "bandwidth": 3800000,
+      "resolution": "1920x1080",
+      "codecs": "avc1.640028,mp4a.40.2",
+      "uri": "v_1080p.m3u8"
+    },
+    {
+      "bandwidth": 2000000,
+      "resolution": "1280x720",
+      "codecs": "avc1.64001f,mp4a.40.2",
+      "uri": "v_720p.m3u8"
+    }
+  ],
+  "format": {
+    "filename": "/home/kali/zc/phase0/media/M6_hls_master/master.m3u8",
+    "format_name": "hls,applehttp",
+    "format_long_name": "Apple HTTP Live Streaming Master Playlist",
+    "size": "225"
+  }
+}

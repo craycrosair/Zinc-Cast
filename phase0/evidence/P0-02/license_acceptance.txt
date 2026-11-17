@@ -1,0 +1,15 @@
+=== ANDROID SDK LICENSE ACCEPTANCE RECORD ===
+Timestamp: 2026-11-16T13:09:08Z
+Method: Interactive review via sdkmanager --licenses
+Approved by user: android-sdk-license
+Other licenses: Rejected (not approved)
+Licenses directory: /home/kali/Android/Sdk/licenses
+Files present:
+total 12
+drwxrwxr-x 2 kali kali 4096 Nov 16 18:38 .
+drwxrwxr-x 4 kali kali 4096 Nov 16 18:38 ..
+-rw-rw-r-- 1 kali kali   41 Nov 16 18:38 android-sdk-license
+
+Contents of android-sdk-license:
+
+24333f8a63b6825ea9c5514f83c2829b004d1fee

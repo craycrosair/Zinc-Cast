@@ -1,0 +1,8 @@
+=== FLUTTER 3.50.0 DOWNLOAD & CHECKSUM VERIFICATION ===
+Timestamp: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+URL: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.0-stable.tar.xz
+File: /home/kali/Downloads/flutter_linux_3.50.0-stable.tar.xz
+Size: 1517633656 bytes
+Expected SHA-256:   6ea2d806fd57269ae783e6788e2a81fc26eaad782f1e0d0ff38623bb765ff9f5
+Calculated SHA-256: 6ea2d806fd57269ae783e6788e2a81fc26eaad782f1e0d0ff38623bb765ff9f5
+Result: VERIFICATION SUCCESSFUL

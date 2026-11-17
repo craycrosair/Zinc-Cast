@@ -1,0 +1,604 @@
+{
+  "total_sink_entries": 71,
+  "unique_mime_types": [
+    "audio/flac",
+    "audio/l16;rate=44100;channels=1",
+    "audio/l16;rate=44100;channels=2",
+    "audio/mp3",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/mpeg3",
+    "audio/vnd.dlna.adts",
+    "audio/wav",
+    "audio/wma",
+    "audio/x-flac",
+    "audio/x-ms-wma",
+    "audio/x-ogg",
+    "audio/x-wav",
+    "image/bmp",
+    "image/jpeg",
+    "image/jps",
+    "image/mpo",
+    "image/png",
+    "image/x-jps",
+    "video/avi",
+    "video/mp2t",
+    "video/mp2ts",
+    "video/mp4",
+    "video/mpeg",
+    "video/mts",
+    "video/realmedia",
+    "video/realvideo",
+    "video/vnd.dlna.mpeg-tts",
+    "video/x-matroska",
+    "video/x-ms-asf",
+    "video/x-ms-avi",
+    "video/x-ms-wmv",
+    "video/x-msvideo"
+  ],
+  "format_mapping": {
+    "M1 (MP4 H.264+AAC)": {
+      "advertised": true,
+      "matching_entries_count": 2,
+      "sample_entries": [
+        "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_BL_CIF15_AAC_520",
+        "http-get:*:video/mp4:*"
+      ]
+    },
+    "M2 (MP4 4K HEVC)": {
+      "advertised": true,
+      "matching_entries_count": 2,
+      "sample_entries": [
+        "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_BL_CIF15_AAC_520",
+        "http-get:*:video/mp4:*"
+      ]
+    },
+    "M3 (MKV H.264+AAC)": {
+      "advertised": true,
+      "matching_entries_count": 1,
+      "sample_entries": [
+        "http-get:*:video/x-matroska:*"
+      ]
+    },
+    "M4 (MPEG-TS H.264+AAC)": {
+      "advertised": true,
+      "matching_entries_count": 14,
+      "sample_entries": [
+        "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_KO",
+        "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_KO_T",
+        "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_KO",
+        "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_KO_T",
+        "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_NA"
+      ]
+    },
+    "M5/M6 (HLS Playlists)": {
+      "advertised": false,
+      "matching_entries_count": 0,
+      "sample_entries": []
+    },
+    "M7_MP3 (Audio)": {
+      "advertised": true,
+      "matching_entries_count": 4,
+      "sample_entries": [
+        "http-get:*:audio/mpeg:DLNA.ORG_PN=MP3",
+        "http-get:*:audio/mp3:*",
+        "http-get:*:audio/mpeg:*",
+        "http-get:*:audio/mpeg3:*"
+      ]
+    },
+    "M7_M4A (AAC Audio)": {
+      "advertised": true,
+      "matching_entries_count": 1,
+      "sample_entries": [
+        "http-get:*:audio/mp4:DLNA.ORG_PN=AAC_ISO_320"
+      ]
+    },
+    "M7_FLAC (Audio)": {
+      "advertised": true,
+      "matching_entries_count": 2,
+      "sample_entries": [
+        "http-get:*:audio/flac:*",
+        "http-get:*:audio/x-flac:*"
+      ]
+    }
+  },
+  "raw_entries": [
+    {
+      "raw": "http-get:*:audio/L16;rate=44100;channels=1:DLNA.ORG_PN=LPCM",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/L16;rate=44100;channels=1",
+      "additionalInfo": "DLNA.ORG_PN=LPCM"
+    },
+    {
+      "raw": "http-get:*:audio/L16;rate=44100;channels=2:DLNA.ORG_PN=LPCM",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/L16;rate=44100;channels=2",
+      "additionalInfo": "DLNA.ORG_PN=LPCM"
+    },
+    {
+      "raw": "http-get:*:audio/mpeg:DLNA.ORG_PN=MP3",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MP3"
+    },
+    {
+      "raw": "http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_SM",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jpeg",
+      "additionalInfo": "DLNA.ORG_PN=JPEG_SM"
+    },
+    {
+      "raw": "http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_MED",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jpeg",
+      "additionalInfo": "DLNA.ORG_PN=JPEG_MED"
+    },
+    {
+      "raw": "http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jpeg",
+      "additionalInfo": "DLNA.ORG_PN=JPEG_LRG"
+    },
+    {
+      "raw": "http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jpeg",
+      "additionalInfo": "DLNA.ORG_PN=JPEG_TN"
+    },
+    {
+      "raw": "http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG_ICO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jpeg",
+      "additionalInfo": "DLNA.ORG_PN=JPEG_LRG_ICO"
+    },
+    {
+      "raw": "http-get:*:image/png:DLNA.ORG_PN=PNG_TN",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/png",
+      "additionalInfo": "DLNA.ORG_PN=PNG_TN"
+    },
+    {
+      "raw": "http-get:*:image/png:DLNA.ORG_PN=PNG_SM_ICO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/png",
+      "additionalInfo": "DLNA.ORG_PN=PNG_SM_ICO"
+    },
+    {
+      "raw": "http-get:*:image/png:DLNA.ORG_PN=PNG_LRG_ICO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/png",
+      "additionalInfo": "DLNA.ORG_PN=PNG_LRG_ICO"
+    },
+    {
+      "raw": "http-get:*:image/png:DLNA.ORG_PN=PNG_LRG",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/png",
+      "additionalInfo": "DLNA.ORG_PN=PNG_LRG"
+    },
+    {
+      "raw": "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_BL_CIF15_AAC_520",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mp4",
+      "additionalInfo": "DLNA.ORG_PN=AVC_MP4_BL_CIF15_AAC_520"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_PS_NTSC",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_PS_NTSC"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_PS_PAL",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_PS_PAL"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_KO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_HD_KO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_KO_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_HD_KO_T"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_TS_HD_KO_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_HD_KO_ISO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_KO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_KO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_KO_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_KO_T"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_TS_SD_KO_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_KO_ISO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_NA",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_HD_NA"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_HD_NA_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_HD_NA_T"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_TS_HD_NA_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_HD_NA_ISO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_NA",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_NA"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_NA_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_NA_T"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_TS_SD_NA_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_NA_ISO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_EU",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_EU"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_EU_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_EU_T"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_TS_SD_EU_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_SD_EU_ISO"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_JP_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_JP_T"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-wmv:DLNA.ORG_PN=WMVHIGH_FULL",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-wmv",
+      "additionalInfo": "DLNA.ORG_PN=WMVHIGH_FULL"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-wmv:DLNA.ORG_PN=WMVHIGH_PRO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-wmv",
+      "additionalInfo": "DLNA.ORG_PN=WMVHIGH_PRO"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-wmv:DLNA.ORG_PN=WMVMED_BASE",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-wmv",
+      "additionalInfo": "DLNA.ORG_PN=WMVMED_BASE"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-wmv:DLNA.ORG_PN=WMVMED_FULL",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-wmv",
+      "additionalInfo": "DLNA.ORG_PN=WMVMED_FULL"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-wmv:DLNA.ORG_PN=WMVMED_PRO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-wmv",
+      "additionalInfo": "DLNA.ORG_PN=WMVMED_PRO"
+    },
+    {
+      "raw": "http-get:*:audio/x-ms-wma:DLNA.ORG_PN=WMABASE",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/x-ms-wma",
+      "additionalInfo": "DLNA.ORG_PN=WMABASE"
+    },
+    {
+      "raw": "http-get:*:audio/x-ms-wma:DLNA.ORG_PN=WMAFULL",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/x-ms-wma",
+      "additionalInfo": "DLNA.ORG_PN=WMAFULL"
+    },
+    {
+      "raw": "http-get:*:audio/vnd.dlna.adts:DLNA.ORG_PN=AAC_ADTS_320",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/vnd.dlna.adts",
+      "additionalInfo": "DLNA.ORG_PN=AAC_ADTS_320"
+    },
+    {
+      "raw": "http-get:*:audio/mp4:DLNA.ORG_PN=AAC_ISO_320",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/mp4",
+      "additionalInfo": "DLNA.ORG_PN=AAC_ISO_320"
+    },
+    {
+      "raw": "http-get:*:audio/mp3:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/mp3",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/flac:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/flac",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/x-flac:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/x-flac",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/mpeg:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/mpeg",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/wav:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/wav",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/mpeg3:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/mpeg3",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-wmv:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-wmv",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-asf:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-asf",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/x-ms-avi:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-ms-avi",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/avi:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/avi",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/mp4:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mp4",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/x-matroska:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-matroska",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:image/jps:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jps",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:image/x-jps:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/x-jps",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:image/mpo:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/mpo",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:image/png:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/png",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:image/bmp:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/bmp",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:image/jpeg:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "image/jpeg",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/x-wav:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/x-wav",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/wma:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/wma",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:audio/x-ogg:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "audio/x-ogg",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/mts:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mts",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/mp2ts:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mp2ts",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/mp2t:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mp2t",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/x-msvideo:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/x-msvideo",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/realvideo:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/realvideo",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/realmedia:*",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/realmedia",
+      "additionalInfo": "*"
+    },
+    {
+      "raw": "http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=AVC_TS_NA_T",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/vnd.dlna.mpeg-tts",
+      "additionalInfo": "DLNA.ORG_PN=AVC_TS_NA_T"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=AVC_TS_NA_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=AVC_TS_NA_ISO"
+    },
+    {
+      "raw": "http-get:*:video/mpeg:DLNA.ORG_PN=MPEG_TS_NA_ISO",
+      "protocol": "http-get",
+      "network": "*",
+      "contentFormat": "video/mpeg",
+      "additionalInfo": "DLNA.ORG_PN=MPEG_TS_NA_ISO"
+    }
+  ]
+}
