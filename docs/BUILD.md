@@ -2,105 +2,60 @@
 
 ## 1. Prerequisites
 
-- **Host OS**: Linux (tested on Kali Rolling 2026.2 / Debian-based x86_64)
-- **Rust Toolchain**: 1.80+ (tested with rustc 1.100.0)
-  - Installed targets:
-    - `aarch64-linux-android`
-    - `armv7-linux-androideabi`
-    - `x86_64-linux-android`
-    - `i686-linux-android`
-    - `x86_64-unknown-linux-gnu`
-  - Cargo NDK: `cargo-ndk` 4.1.2+
-- **JDK**: OpenJDK 21 (`/usr/lib/jvm/java-21-openjdk-amd64`)
-- **Android SDK**: Android 15 (Platform 35 / Build-tools 36.0.0)
-- **Android NDK**: 28.2.13676358
+- **Host OS**: Linux x86_64 (tested on Kali Rolling 2026.2).
+- **Rust**: 1.89+ (tested with rustc 1.100.0). Targets: `aarch64-linux-android`,
+  `armv7-linux-androideabi`, `x86_64-linux-android`, `i686-linux-android`, `x86_64-unknown-linux-gnu`.
+- **Cargo tools**: `cargo-ndk` 4.1.2+, `cargo-audit` 0.23+, `cargo-deny` 0.21+
+  (`cargo install --locked cargo-audit cargo-deny`).
+- **JDK**: OpenJDK 21. **Android SDK**: Platform 35. **NDK**: 28.2.13676358. **Gradle**: 9.5.0, **AGP** 9.3.1.
+- **iOS (future)**: macOS with Xcode is required. It is not available on the current host.
 
----
-
-## 2. Environment Setup
-
-Ensure the following environment variables are exported (or source `~/.zc_toolchain.env`):
-
-```bash
-export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
-export ANDROID_HOME="$HOME/Android/Sdk"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-export NDK_HOME="$ANDROID_NDK_HOME"
-export PATH="$HOME/.cargo/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-```
-
----
-
-## 3. One-Command Build & Verification
-
-Execute the unified build script from the repository root:
+## 2. One-command build and verification
 
 ```bash
 ./build.sh
 ```
 
-This script automatically executes:
-1. Pure Rust unit tests (`cargo test --workspace`).
-2. Host native shared library compilation (`cargo build --package zinc-android`).
-3. Multi-ABI cross-compilation (`cargo ndk` for `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`).
-4. Android JVM JNI integration tests (`./gradlew testDebugUnitTest`).
-5. Android debug APK packaging (`./gradlew assembleDebug`).
+| Step | What it does |
+| :--- | :--- |
+| 1 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` |
+| 2 | `cargo audit` (RustSec; exceptions in `rust/.cargo/audit.toml`) and `cargo deny check` (`rust/deny.toml`) |
+| 3 | Host build of `libzinc_ffi.so`, then UniFFI binding generation (`rust/scripts/gen-bindings.sh`) |
+| 4 | `cargo ndk` release build of `libzinc_ffi.so` for 4 ABIs into `android/app/src/main/jniLibs/` |
+| 5 | 16 KB `LOAD` alignment check of the 64-bit libraries |
+| 6 | Android JVM tests: the generated Kotlin bindings run against the host library through JNA (`ZincBridgeTest`) |
+| 7 | `assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` |
 
----
+## 3. Layout
 
-## 4. Manual Step-by-Step Instructions
-
-### Step 4.1: Run Rust Core Unit Tests
-
-```bash
-cd rust
-cargo test --workspace
+```
+rust/
+  crates/zinc-core/     platform-independent core (engine, cast abstraction, DLNA, net policy)
+  crates/zinc-ffi/      UniFFI bindings crate (cdylib + staticlib), uniffi.toml, uniffi-bindgen bin
+  bindings/swift/       generated Swift bindings (ZincCore.swift, ZincCoreFFI.h/.modulemap)
+  scripts/gen-bindings.sh
+  deny.toml, .cargo/audit.toml
+android/app/
+  src/generated/uniffi/ generated Kotlin bindings (package com.zinccast.core)
+  src/main/java/com/zinccast/app/   app (MainActivity, ZincApplication, core/ZincPlatform, core/EngineEvents)
+  src/main/jniLibs/     build output of step 4 (git-ignored)
 ```
 
-### Step 4.2: Build Host Library for JVM Unit Tests
+## 4. Regenerating bindings only
 
 ```bash
-cd rust
-cargo build --package zinc-android
-```
-Produces `rust/target/debug/libzinc_core.so`.
-
-### Step 4.3: Cross-Compile for Android ABIs
-
-```bash
-cd rust
-cargo ndk \
-    -t arm64-v8a \
-    -t armeabi-v7a \
-    -t x86_64 \
-    -t x86 \
-    -o ../android/app/src/main/jniLibs \
-    build --release -p zinc-android
+rust/scripts/gen-bindings.sh
 ```
 
-### Step 4.4: Verify 16 KB Page Alignment
+Commit the regenerated `android/app/src/generated/uniffi/**` and `rust/bindings/swift/**`
+together with the Rust change that caused them.
 
-To confirm 16 KB ELF segment alignment for Google Play compliance:
+## 5. Notes
 
-```bash
-readelf -l android/app/src/main/jniLibs/arm64-v8a/libzinc_core.so | grep LOAD
-```
-Verify that the alignment column displays `0x4000` (16384 bytes).
-
-### Step 4.5: Run Android JVM Unit Tests
-
-```bash
-cd android
-GRADLE_USER_HOME=../.gradle ANDROID_USER_HOME=../.android \
-    ./gradlew testDebugUnitTest
-```
-
-### Step 4.6: Build Android Debug APK
-
-```bash
-cd android
-GRADLE_USER_HOME=../.gradle ANDROID_USER_HOME=../.android \
-    ./gradlew assembleDebug
-```
-Output artifact: `android/app/build/outputs/apk/debug/app-debug.apk`.
+- **One runtime.** Do not enable UniFFI's `tokio` feature. The engine owns the only Tokio
+  runtime (ADR-0001).
+- **TLS on Android** requires `ZincPlatform.init(context)` before the first network call. It is
+  done in `ZincApplication.onCreate()`. The Gradle build resolves `org.rustls:rustls-platform-verifier`
+  to the version pinned in `rust/Cargo.lock`.
+- **Release minification** stays disabled until the keep rules in `android/app/proguard-rules.pro`
+  are verified on a release build.

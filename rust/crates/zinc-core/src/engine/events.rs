@@ -85,8 +85,13 @@ pub enum EngineEvent {
         rejected_address: Ipv4Addr,
     },
     /// A responder was ignored by the network policy or validation (diagnostic).
-    RendererRejected { address: String, reason: CoreError },
-    DiscoveryStateChanged { active: bool },
+    RendererRejected {
+        address: String,
+        reason: CoreError,
+    },
+    DiscoveryStateChanged {
+        active: bool,
+    },
     RendererSelected(RendererInfo),
     PlaybackStateChanged(PlaybackStatus),
     PositionUpdated {
@@ -96,11 +101,19 @@ pub enum EngineEvent {
     /// The renderer stayed in a loading/transitioning state longer than the stall threshold.
     /// Phase 0 quirk Q05 observed a renderer latched in `LG_TRANSITIONING`. Recovery is not
     /// automated because no recovery procedure has been verified on hardware.
-    PlaybackStalled { raw_state: String, stalled_for: Duration },
+    PlaybackStalled {
+        raw_state: String,
+        stalled_for: Duration,
+    },
     /// Loading media onto the renderer failed.
-    CastFailed { error: CoreError },
+    CastFailed {
+        error: CoreError,
+    },
     /// The renderer does not advertise the media type. Advisory only (quirk Q02).
-    MediaSupportAdvisory { mime: String, support: MediaSupport },
+    MediaSupportAdvisory {
+        mime: String,
+        support: MediaSupport,
+    },
     NetworkChanged {
         available: bool,
         interface: Option<Ipv4Addr>,
@@ -110,7 +123,9 @@ pub enum EngineEvent {
         error: Option<CoreError>,
     },
     /// This subscriber missed `count` events because it fell behind.
-    EventsDropped { count: u64 },
+    EventsDropped {
+        count: u64,
+    },
     EngineShutDown,
 }
 
@@ -122,7 +137,10 @@ pub struct EventSubscription {
 }
 
 impl EventSubscription {
-    pub(crate) fn new(rx: broadcast::Receiver<EngineEvent>, engine_shutdown: CancellationToken) -> Self {
+    pub(crate) fn new(
+        rx: broadcast::Receiver<EngineEvent>,
+        engine_shutdown: CancellationToken,
+    ) -> Self {
         Self {
             rx: Mutex::new(Some(rx)),
             closed: CancellationToken::new(),
@@ -134,30 +152,22 @@ impl EventSubscription {
     /// engine has shut down and the queue is drained.
     pub async fn next(&self) -> Option<EngineEvent> {
         let mut guard = self.rx.lock().await;
-        loop {
-            let rx = guard.as_mut()?;
-            let received = tokio::select! {
-                biased;
-                () = self.closed.cancelled() => {
-                    *guard = None;
-                    return None;
-                }
-                r = rx.recv() => r,
-                // Listed after recv: queued events are delivered before shutdown ends the stream.
-                () = self.engine_shutdown.cancelled() => {
-                    *guard = None;
-                    return None;
-                }
-            };
-            match received {
-                Ok(ev) => return Some(ev),
-                Err(broadcast::error::RecvError::Lagged(count)) => {
-                    return Some(EngineEvent::EventsDropped { count });
-                }
-                Err(broadcast::error::RecvError::Closed) => {
-                    *guard = None;
-                    return None;
-                }
+        let rx = guard.as_mut()?;
+        let received = tokio::select! {
+            biased;
+            () = self.closed.cancelled() => None,
+            r = rx.recv() => Some(r),
+            // Listed after recv: queued events are delivered before shutdown ends the stream.
+            () = self.engine_shutdown.cancelled() => None,
+        };
+        match received {
+            Some(Ok(ev)) => Some(ev),
+            Some(Err(broadcast::error::RecvError::Lagged(count))) => {
+                Some(EngineEvent::EventsDropped { count })
+            }
+            Some(Err(broadcast::error::RecvError::Closed)) | None => {
+                *guard = None; // release the receiver: unsubscribed
+                None
             }
         }
     }

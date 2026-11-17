@@ -81,7 +81,10 @@ pub fn check_seek_allowed(raw_state: &str) -> Result<()> {
 
 /// Builds a [`RemoteStatus`] from `GetTransportInfo` and `GetPositionInfo` results.
 #[must_use]
-pub fn remote_status(transport: &HashMap<String, String>, position: &HashMap<String, String>) -> RemoteStatus {
+pub fn remote_status(
+    transport: &HashMap<String, String>,
+    position: &HashMap<String, String>,
+) -> RemoteStatus {
     let raw_state = transport
         .get("CurrentTransportState")
         .cloned()
@@ -93,7 +96,9 @@ pub fn remote_status(transport: &HashMap<String, String>, position: &HashMap<Str
             .get("RelTime")
             .and_then(|s| parse_upnp_duration(s))
             .unwrap_or(Duration::ZERO),
-        duration: position.get("TrackDuration").and_then(|s| parse_upnp_duration(s)),
+        duration: position
+            .get("TrackDuration")
+            .and_then(|s| parse_upnp_duration(s)),
         track_uri: position.get("TrackURI").filter(|s| !s.is_empty()).cloned(),
     }
 }
@@ -168,7 +173,9 @@ pub fn parse_upnp_duration(s: &str) -> Option<Duration> {
         let digits: String = frac.chars().take(3).collect();
         format!("{digits:0<3}").parse().ok()?
     };
-    let total = h.checked_mul(3_600_000)?.checked_add(m * 60_000 + sec * 1000 + millis)?;
+    let total = h
+        .checked_mul(3_600_000)?
+        .checked_add(m * 60_000 + sec * 1000 + millis)?;
     (total > 0).then(|| Duration::from_millis(total))
 }
 
@@ -184,15 +191,24 @@ mod tests {
     use super::*;
 
     fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect()
     }
 
     #[test]
     fn transport_state_mapping_including_vendor_transitioning() {
         assert_eq!(map_transport_state("PLAYING"), PlaybackState::Playing);
-        assert_eq!(map_transport_state("PAUSED_PLAYBACK"), PlaybackState::Paused);
+        assert_eq!(
+            map_transport_state("PAUSED_PLAYBACK"),
+            PlaybackState::Paused
+        );
         assert_eq!(map_transport_state("TRANSITIONING"), PlaybackState::Loading);
-        assert_eq!(map_transport_state("LG_TRANSITIONING"), PlaybackState::Loading);
+        assert_eq!(
+            map_transport_state("LG_TRANSITIONING"),
+            PlaybackState::Loading
+        );
         assert_eq!(map_transport_state("NO_MEDIA_PRESENT"), PlaybackState::Idle);
         assert_eq!(map_transport_state("VENDOR_WEIRD"), PlaybackState::Unknown);
     }
@@ -201,20 +217,38 @@ mod tests {
     fn seek_guard_follows_q05() {
         assert!(check_seek_allowed("PLAYING").is_ok());
         assert!(check_seek_allowed("PAUSED_PLAYBACK").is_ok());
-        for s in ["TRANSITIONING", "LG_TRANSITIONING", "STOPPED", "NO_MEDIA_PRESENT", "X"] {
-            assert!(matches!(check_seek_allowed(s), Err(CoreError::InvalidState { .. })), "{s}");
+        for s in [
+            "TRANSITIONING",
+            "LG_TRANSITIONING",
+            "STOPPED",
+            "NO_MEDIA_PRESENT",
+            "X",
+        ] {
+            assert!(
+                matches!(check_seek_allowed(s), Err(CoreError::InvalidState { .. })),
+                "{s}"
+            );
         }
     }
 
     #[test]
     fn durations() {
-        assert_eq!(parse_upnp_duration("01:23:45"), Some(Duration::from_secs(5025)));
-        assert_eq!(parse_upnp_duration("0:00:15.5"), Some(Duration::from_millis(15500)));
+        assert_eq!(
+            parse_upnp_duration("01:23:45"),
+            Some(Duration::from_secs(5025))
+        );
+        assert_eq!(
+            parse_upnp_duration("0:00:15.5"),
+            Some(Duration::from_millis(15500))
+        );
         assert_eq!(parse_upnp_duration("00:00:00"), None);
         assert_eq!(parse_upnp_duration("NOT_IMPLEMENTED"), None);
         assert_eq!(parse_upnp_duration("00:99:00"), None);
         assert_eq!(parse_upnp_duration("1:2"), None);
-        assert_eq!(format_upnp_duration(Duration::from_millis(3_665_900)), "01:01:05");
+        assert_eq!(
+            format_upnp_duration(Duration::from_millis(3_665_900)),
+            "01:01:05"
+        );
     }
 
     #[test]

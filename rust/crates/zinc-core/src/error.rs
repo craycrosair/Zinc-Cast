@@ -212,18 +212,33 @@ mod tests {
         // These strings are a public contract with the platform bindings and logs.
         let cases = [
             (
-                CoreError::NetworkUnavailable { detail: String::new() },
+                CoreError::NetworkUnavailable {
+                    detail: String::new(),
+                },
                 "network_unavailable",
             ),
             (CoreError::device("x"), "invalid_device"),
             (CoreError::endpoint("x"), "invalid_endpoint"),
-            (CoreError::ResponseTooLarge { limit_bytes: 1 }, "response_too_large"),
-            (CoreError::UnsupportedMedia { detail: String::new() }, "unsupported_media"),
             (
-                CoreError::RendererUnavailable { detail: String::new() },
+                CoreError::ResponseTooLarge { limit_bytes: 1 },
+                "response_too_large",
+            ),
+            (
+                CoreError::UnsupportedMedia {
+                    detail: String::new(),
+                },
+                "unsupported_media",
+            ),
+            (
+                CoreError::RendererUnavailable {
+                    detail: String::new(),
+                },
                 "renderer_unavailable",
             ),
-            (CoreError::RendererNotFound { id: String::new() }, "renderer_not_found"),
+            (
+                CoreError::RendererNotFound { id: String::new() },
+                "renderer_not_found",
+            ),
             (CoreError::NoRendererSelected, "no_renderer_selected"),
             (
                 CoreError::SoapFault {
@@ -234,8 +249,18 @@ mod tests {
                 "soap_fault",
             ),
             (CoreError::protocol("x"), "protocol_error"),
-            (CoreError::PlaybackFailed { detail: String::new() }, "playback_failed"),
-            (CoreError::InvalidState { detail: String::new() }, "invalid_state"),
+            (
+                CoreError::PlaybackFailed {
+                    detail: String::new(),
+                },
+                "playback_failed",
+            ),
+            (
+                CoreError::InvalidState {
+                    detail: String::new(),
+                },
+                "invalid_state",
+            ),
             (
                 CoreError::Timeout {
                     operation: "x".into(),
@@ -254,7 +279,8 @@ mod tests {
 
     #[test]
     fn redaction_strips_secrets() {
-        let u = Url::parse("https://user:pw@cdn.example.com:8443/v/a.mp4?token=SECRET#t=1").unwrap();
+        let u =
+            Url::parse("https://user:pw@cdn.example.com:8443/v/a.mp4?token=SECRET#t=1").unwrap();
         let r = redact_url(&u);
         assert_eq!(r, "https://cdn.example.com:8443/v/a.mp4");
         assert!(!r.contains("SECRET") && !r.contains("pw"));
@@ -268,6 +294,9 @@ mod tests {
             upnp_code: Some(710),
             description: "Seek mode not supported".into(),
         };
-        assert_eq!(e.to_string(), "Seek failed with UPnP error 710: Seek mode not supported");
+        assert_eq!(
+            e.to_string(),
+            "Seek failed with UPnP error 710: Seek mode not supported"
+        );
     }
 }

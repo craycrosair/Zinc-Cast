@@ -42,7 +42,9 @@ pub(crate) fn build(
         }
         #[cfg(any(target_os = "android", target_os = "ios"))]
         {
-            return Err(CoreError::internal("extra TLS roots are not supported on this platform"));
+            return Err(CoreError::internal(
+                "extra TLS roots are not supported on this platform",
+            ));
         }
     }
     .map_err(|e| CoreError::internal(format!("TLS verifier setup failed: {e}")))?;

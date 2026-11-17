@@ -38,7 +38,10 @@ impl ValidatedMediaUrl {
         })?;
         if !matches!(parsed.scheme(), "http" | "https") {
             return Err(CoreError::UnsupportedMedia {
-                detail: format!("scheme '{}' is not supported (http/https only)", parsed.scheme()),
+                detail: format!(
+                    "scheme '{}' is not supported (http/https only)",
+                    parsed.scheme()
+                ),
             });
         }
         if parsed.host_str().is_none_or(str::is_empty) {
@@ -171,12 +174,20 @@ mod tests {
     fn hls_uses_registered_mime() {
         let v = ValidatedMediaUrl::parse("http://192.168.1.42:8000/M5_hls/media.m3u8").unwrap();
         assert!(v.is_hls());
-        assert!(v.didl_lite(None).contains("protocolInfo=\"http-get:*:application/vnd.apple.mpegurl:*\""));
+        assert!(v
+            .didl_lite(None)
+            .contains("protocolInfo=\"http-get:*:application/vnd.apple.mpegurl:*\""));
     }
 
     #[test]
     fn rejects_bad_urls_without_leaking_tokens() {
-        for bad in ["", "ftp://x/a.mp4", "file:///sdcard/a.mp4", "http:///a.mp4", "not a url?token=SECRET"] {
+        for bad in [
+            "",
+            "ftp://x/a.mp4",
+            "file:///sdcard/a.mp4",
+            "http:///a.mp4",
+            "not a url?token=SECRET",
+        ] {
             let e = ValidatedMediaUrl::parse(bad).unwrap_err();
             assert!(matches!(e, CoreError::UnsupportedMedia { .. }), "{bad}");
             assert!(!e.to_string().contains("SECRET"));

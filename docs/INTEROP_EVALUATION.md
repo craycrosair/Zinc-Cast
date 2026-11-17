@@ -1,5 +1,15 @@
 # Zinc Cast — Rust-to-Android Interoperability Evaluation
 
+> [!IMPORTANT]
+> **Partly superseded (2026-11-17).** The architecture remediation replaced the hand-written
+> JNI/JSON bridge with UniFFI (`rust/crates/zinc-ffi`), removed `tv-rs-dlna`, and added the
+> network policy, protocol-neutral casting layer and engine lifecycle described in
+> [`decisions/ADR-0001-rust-first-android-first.md`](decisions/ADR-0001-rust-first-android-first.md)
+> and [`ARCHITECTURE_REMEDIATION_REPORT.md`](ARCHITECTURE_REMEDIATION_REPORT.md).
+> This document is kept unchanged below as the Phase 1/2 record. Where it conflicts with those
+> documents, they take precedence.
+
+
 **Task**: Phase 1 Bridge Evaluation & Selection  
 **Decision**: Adopt **Direct JNI with Layered Architecture (`zinc-android` wrapping `zinc-core`)** for Phase 1.
 

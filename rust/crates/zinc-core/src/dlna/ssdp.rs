@@ -2,7 +2,7 @@
 
 use crate::error::{CoreError, Result};
 use crate::net::{EndpointPolicy, TrustedOrigin};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 
 /// SSDP IPv4 multicast group and port.
 pub const SSDP_MULTICAST: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900);
@@ -117,18 +117,32 @@ pub struct SsdpCandidate {
 /// # Errors
 /// [`CoreError::ProtocolError`] for unparsable datagrams, [`CoreError::InvalidEndpoint`] for
 /// policy violations.
-pub fn accept_datagram(policy: &EndpointPolicy, source: SocketAddr, bytes: &[u8]) -> Result<SsdpCandidate> {
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| CoreError::protocol(format!("non-UTF-8 SSDP datagram from {}", source.ip())))?;
-    let response = parse_ssdp_response(text)
-        .ok_or_else(|| CoreError::protocol(format!("SSDP datagram from {} has no LOCATION", source.ip())))?;
+pub fn accept_datagram(
+    policy: &EndpointPolicy,
+    source: SocketAddr,
+    bytes: &[u8],
+) -> Result<SsdpCandidate> {
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        CoreError::protocol(format!("non-UTF-8 SSDP datagram from {}", source.ip()))
+    })?;
+    let response = parse_ssdp_response(text).ok_or_else(|| {
+        CoreError::protocol(format!(
+            "SSDP datagram from {} has no LOCATION",
+            source.ip()
+        ))
+    })?;
     if let Some(st) = &response.search_target {
-        if !st.starts_with("urn:schemas-upnp-org:device:MediaRenderer:") && st != "ssdp:all" && !st.starts_with("uuid:") {
-            return Err(CoreError::protocol(format!("SSDP answer for unrelated target '{st}'")));
+        if !st.starts_with("urn:schemas-upnp-org:device:MediaRenderer:")
+            && st != "ssdp:all"
+            && !st.starts_with("uuid:")
+        {
+            return Err(CoreError::protocol(format!(
+                "SSDP answer for unrelated target '{st}'"
+            )));
         }
     }
     policy.check_peer_ip(source.ip())?;
-    let origin = policy.validate_location(&response.location, Some(IpAddr::from(source.ip())))?;
+    let origin = policy.validate_location(&response.location, Some(source.ip()))?;
     Ok(SsdpCandidate { origin, response })
 }
 
@@ -159,7 +173,10 @@ mod tests {
         assert_eq!(p.location, "http://192.168.1.150:7676/smp_2_");
         assert_eq!(p.udn.as_deref(), Some("uuid:4c474e53-0001"));
         assert_eq!(p.max_age_secs, 1200);
-        let lower = parse_ssdp_response("location: http://10.0.0.5:8080/d\r\ncache-control: max-age = 1\r\n").unwrap();
+        let lower = parse_ssdp_response(
+            "location: http://10.0.0.5:8080/d\r\ncache-control: max-age = 1\r\n",
+        )
+        .unwrap();
         assert_eq!(lower.max_age_secs, 5);
         assert!(parse_ssdp_response("ST: x\r\nUSN: uuid:a\r\n").is_none());
     }
@@ -170,13 +187,26 @@ mod tests {
     fn accept_requires_location_to_match_source() {
         let p = EndpointPolicy::strict();
         let src: SocketAddr = "192.168.1.45:1900".parse().unwrap();
-        assert!(accept_datagram(&p, src, datagram("http://192.168.1.45:1073/d.xml").as_bytes()).is_ok());
+        assert!(accept_datagram(
+            &p,
+            src,
+            datagram("http://192.168.1.45:1073/d.xml").as_bytes()
+        )
+        .is_ok());
         let spoof = accept_datagram(&p, src, datagram("http://192.168.1.1:80/admin").as_bytes());
-        assert!(matches!(spoof, Err(CoreError::InvalidEndpoint { .. })), "{spoof:?}");
+        assert!(
+            matches!(spoof, Err(CoreError::InvalidEndpoint { .. })),
+            "{spoof:?}"
+        );
         let public = accept_datagram(&p, src, datagram("http://203.0.113.9/d.xml").as_bytes());
         assert!(matches!(public, Err(CoreError::InvalidEndpoint { .. })));
         let from_public: SocketAddr = "198.51.100.7:1900".parse().unwrap();
-        assert!(accept_datagram(&p, from_public, datagram("http://198.51.100.7:1073/d").as_bytes()).is_err());
+        assert!(accept_datagram(
+            &p,
+            from_public,
+            datagram("http://198.51.100.7:1073/d").as_bytes()
+        )
+        .is_err());
     }
 
     #[test]

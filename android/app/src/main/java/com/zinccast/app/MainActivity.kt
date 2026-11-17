@@ -3,8 +3,6 @@ package com.zinccast.app
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -13,18 +11,37 @@ import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import java.util.concurrent.Executors
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.zinccast.app.core.events
+import com.zinccast.core.EngineEvent
+import com.zinccast.core.MediaSupport
+import com.zinccast.core.PlaybackState
+import com.zinccast.core.PlaybackStatus
+import com.zinccast.core.Renderer
+import com.zinccast.core.ZincEngine
+import com.zinccast.core.ZincException
+import com.zinccast.core.coreVersion
+import com.zinccast.core.errorCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
- * Zinc Cast Native Android Casting Activity (Phase 2).
+ * Zinc Cast casting screen.
  *
- * Implements DLNA SSDP device discovery, device selection, direct URL casting,
- * AVTransport playback controls, and lifecycle-safe Wi-Fi MulticastLock handling.
+ * The layout and visual design are unchanged from Phase 2. The logic now uses the typed
+ * UniFFI API:
+ * - Every network operation is a `suspend` call on [lifecycleScope]. Nothing blocks the main
+ *   thread, and leaving the screen cancels in-flight work, which drops the Rust futures.
+ * - Playback state is driven by engine events, collected only while the screen is STARTED.
+ * - Errors are typed [ZincException]s with stable codes.
+ * - The Wi-Fi MulticastLock is held only for the duration of an SSDP scan.
  */
 class MainActivity : AppCompatActivity() {
 
-    private val bgExecutor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val engine: ZincEngine get() = (application as ZincApplication).engine
 
     // UI Elements
     private lateinit var textErrorBanner: TextView
@@ -55,8 +72,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var textRustPing: TextView
     private lateinit var textDeviceAbi: TextView
 
-    private var selectedDeviceUdn: String? = null
     private var isUserSeeking = false
+    private var lastDurationMs: Long = 0
+    private var scanJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +83,8 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupListeners()
         loadDiagnostics()
+        restoreState()
+        observeEvents()
     }
 
     private fun bindViews() {
@@ -118,17 +138,17 @@ class MainActivity : AppCompatActivity() {
                 showError("Please enter a valid HTTP/HTTPS media URL")
                 return@setOnClickListener
             }
-            if (selectedDeviceUdn == null) {
+            if (engine.selectedRenderer() == null) {
                 showError("Please select a target DLNA MediaRenderer before casting")
                 return@setOnClickListener
             }
             castMedia(url)
         }
 
-        btnPlay.setOnClickListener { executeTransportAction("Play") { ZincCore.play() } }
-        btnPause.setOnClickListener { executeTransportAction("Pause") { ZincCore.pause() } }
-        btnStop.setOnClickListener { executeTransportAction("Stop") { ZincCore.stop() } }
-        btnRefreshStatus.setOnClickListener { refreshPlaybackStatus() }
+        btnPlay.setOnClickListener { runAction("Play") { engine.play() } }
+        btnPause.setOnClickListener { runAction("Pause") { engine.pause() } }
+        btnStop.setOnClickListener { runAction("Stop") { engine.stop() } }
+        btnRefreshStatus.setOnClickListener { runAction("Refresh") { engine.refreshStatus() } }
 
         seekPlayback.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {}
@@ -140,13 +160,48 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 isUserSeeking = false
                 val percent = seekBar?.progress ?: 0
-                val durationMs = parseDurationFromLabel()
-                if (durationMs > 0) {
-                    val targetMs = (durationMs * (percent / 100.0)).toLong()
-                    executeTransportAction("Seek") { ZincCore.seek(targetMs) }
+                if (lastDurationMs > 0) {
+                    val targetMs = (lastDurationMs * (percent / 100.0)).toLong()
+                    runAction("Seek") { engine.seek(targetMs.toULong()) }
                 }
             }
         })
+    }
+
+    /** Re-renders state the process-scoped engine already holds (e.g. after rotation). */
+    private fun restoreState() {
+        val known = engine.renderers()
+        if (known.isNotEmpty()) renderDeviceList(known)
+        engine.selectedRenderer()?.let { showSelected(it) }
+        updatePlaybackUi(engine.playbackStatus())
+    }
+
+    private fun observeEvents() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                engine.events().collect { handleEvent(it) }
+            }
+        }
+    }
+
+    private fun handleEvent(event: EngineEvent) {
+        when (event) {
+            is EngineEvent.RendererDiscovered,
+            is EngineEvent.RendererUpdated,
+            is EngineEvent.RendererLost -> renderDeviceList(engine.renderers())
+            is EngineEvent.RendererConflict ->
+                showError("Ignored a second device claiming ${event.id} from ${event.rejectedAddress} (trusted: ${event.trustedAddress})")
+            is EngineEvent.PlaybackStateChanged -> updatePlaybackUi(event.status)
+            is EngineEvent.PositionUpdated -> updatePosition(event.positionMs.toLong(), event.durationMs?.toLong())
+            is EngineEvent.CastFailed -> showError("Cast error: ${event.error.message}")
+            is EngineEvent.PlaybackStalled ->
+                showError("Renderer stuck in ${event.rawState} for ${event.stalledForMs.toLong() / 1000}s. Try Stop, then cast again.")
+            is EngineEvent.MediaSupportAdvisory ->
+                if (event.support == MediaSupport.NOT_ADVERTISED) {
+                    textDiscoveryStatus.text = "Note: renderer does not advertise ${event.mime}; attempting anyway"
+                }
+            else -> Unit
+        }
     }
 
     // =========================================================================
@@ -154,45 +209,32 @@ class MainActivity : AppCompatActivity() {
     // =========================================================================
 
     private fun startDiscovery() {
+        if (scanJob?.isActive == true) return
         clearError()
         btnScan.isEnabled = false
         progressDiscovery.visibility = View.VISIBLE
         textDiscoveryStatus.text = "Acquiring multicast lock and scanning SSDP (3s)..."
 
-        bgExecutor.execute {
-            // Acquire Wi-Fi MulticastLock strictly during active discovery window
-            val lockAcquired = MulticastLockManager.acquire(this@MainActivity)
-
+        scanJob = lifecycleScope.launch {
+            // Acquire Wi-Fi MulticastLock strictly during the active discovery window.
+            MulticastLockManager.acquire(this@MainActivity)
             try {
-                val result = ZincCore.startDiscovery(3)
-
-                mainHandler.post {
-                    btnScan.isEnabled = true
-                    progressDiscovery.visibility = View.GONE
-
-                    if (result.ok) {
-                        textDiscoveryStatus.text = "Scan complete: ${result.devices.size} device(s) found"
-                        renderDeviceList(result.devices)
-                    } else {
-                        val errMsg = result.error ?: "Discovery failed"
-                        textDiscoveryStatus.text = "Scan error: $errMsg"
-                        showError(errMsg)
-                    }
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    btnScan.isEnabled = true
-                    progressDiscovery.visibility = View.GONE
-                    showError("Discovery error: ${e.message}")
-                }
+                val devices = engine.scan(3000u)
+                textDiscoveryStatus.text = "Scan complete: ${devices.size} device(s) found"
+                renderDeviceList(devices)
+            } catch (e: ZincException) {
+                textDiscoveryStatus.text = "Scan error: ${describe(e)}"
+                showError(describe(e))
             } finally {
-                // Guaranteed release on success, timeout, or error
+                // Released on success, error and cancellation (screen left).
                 MulticastLockManager.release()
+                btnScan.isEnabled = true
+                progressDiscovery.visibility = View.GONE
             }
         }
     }
 
-    private fun renderDeviceList(devices: List<DiscoveredDevice>) {
+    private fun renderDeviceList(devices: List<Renderer>) {
         containerDevices.removeAllViews()
 
         if (devices.isEmpty()) {
@@ -211,40 +253,37 @@ class MainActivity : AppCompatActivity() {
             val text1 = itemView.findViewById<TextView>(android.R.id.text1)
             val text2 = itemView.findViewById<TextView>(android.R.id.text2)
 
-            text1.text = device.friendlyName
+            text1.text = device.name
             text1.textSize = 15f
             text1.setTextColor(Color.parseColor("#212121"))
 
-            val statusTag = if (device.isCastable) "[AVTransport Active]" else "[No AVTransport]"
-            text2.text = "${device.manufacturer} ${device.modelName} • ${device.ip} $statusTag"
+            // Only renderers with a policy-validated AVTransport endpoint are registered.
+            text2.text = "${device.manufacturer} ${device.model} • ${device.address} [AVTransport Active]"
             text2.textSize = 12f
-            text2.setTextColor(if (device.isCastable) Color.parseColor("#2E7D32") else Color.parseColor("#C62828"))
+            text2.setTextColor(Color.parseColor("#2E7D32"))
 
-            itemView.setOnClickListener {
-                selectDevice(device)
-            }
-
+            itemView.setOnClickListener { selectDevice(device) }
             containerDevices.addView(itemView)
         }
     }
 
-    private fun selectDevice(device: DiscoveredDevice) {
+    private fun selectDevice(device: Renderer) {
         clearError()
-        bgExecutor.execute {
-            val result = ZincCore.selectDevice(device.udn)
-            mainHandler.post {
-                if (result.ok) {
-                    selectedDeviceUdn = device.udn
-                    textSelectedDevice.text = "Target: ${device.friendlyName} (${device.ip})"
-                    badgeSelectedStatus.text = "READY"
-                    badgeSelectedStatus.setBackgroundColor(Color.parseColor("#C8E6C9"))
-                    badgeSelectedStatus.setTextColor(Color.parseColor("#2E7D32"))
-                    refreshPlaybackStatus()
-                } else {
-                    showError("Failed to select device: ${result.error}")
-                }
+        lifecycleScope.launch {
+            try {
+                showSelected(engine.selectRenderer(device.id))
+                engine.refreshStatus()
+            } catch (e: ZincException) {
+                showError("Failed to select device: ${describe(e)}")
             }
         }
+    }
+
+    private fun showSelected(device: Renderer) {
+        textSelectedDevice.text = "Target: ${device.name} (${device.address})"
+        badgeSelectedStatus.text = "READY"
+        badgeSelectedStatus.setBackgroundColor(Color.parseColor("#C8E6C9"))
+        badgeSelectedStatus.setTextColor(Color.parseColor("#2E7D32"))
     }
 
     // =========================================================================
@@ -256,73 +295,63 @@ class MainActivity : AppCompatActivity() {
         btnCastUrl.isEnabled = false
         updatePlaybackBadge("LOADING", Color.parseColor("#1565C0"), Color.parseColor("#E3F2FD"))
 
-        bgExecutor.execute {
-            val result = ZincCore.castUrl(url, "Zinc Cast Stream")
-            mainHandler.post {
+        lifecycleScope.launch {
+            try {
+                engine.cast(url, "Zinc Cast Stream")
+                textTrackTitle.text = url
+            } catch (e: ZincException) {
+                showError("Cast error: ${describe(e)}")
+                updatePlaybackBadge("ERROR", Color.parseColor("#C62828"), Color.parseColor("#FFEBEE"))
+            } finally {
                 btnCastUrl.isEnabled = true
-                if (result.ok) {
-                    textTrackTitle.text = url
-                    refreshPlaybackStatus()
-                } else {
-                    showError("Cast error: ${result.error}")
-                    updatePlaybackBadge("ERROR", Color.parseColor("#C62828"), Color.parseColor("#FFEBEE"))
-                }
             }
         }
     }
 
-    private fun executeTransportAction(actionName: String, action: () -> ActionResult) {
+    private fun runAction(actionName: String, action: suspend () -> Unit) {
         clearError()
-        bgExecutor.execute {
-            val result = action()
-            mainHandler.post {
-                if (result.ok) {
-                    refreshPlaybackStatus()
-                } else {
-                    showError("$actionName failed: ${result.error}")
-                }
-            }
-        }
-    }
-
-    private fun refreshPlaybackStatus() {
-        bgExecutor.execute {
-            val status = ZincCore.refreshPlaybackStatus()
-            mainHandler.post {
-                updatePlaybackUi(status)
+        lifecycleScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ZincException) {
+                showError("$actionName failed: ${describe(e)}")
             }
         }
     }
 
     private fun updatePlaybackUi(status: PlaybackStatus) {
-        val state = status.state.uppercase()
-        when (state) {
-            "PLAYING" -> updatePlaybackBadge("PLAYING", Color.parseColor("#2E7D32"), Color.parseColor("#C8E6C9"))
-            "PAUSED" -> updatePlaybackBadge("PAUSED", Color.parseColor("#F57F17"), Color.parseColor("#FFF9C4"))
-            "STOPPED" -> updatePlaybackBadge("STOPPED", Color.parseColor("#546E7A"), Color.parseColor("#ECEFF1"))
-            "LOADING" -> updatePlaybackBadge("LOADING", Color.parseColor("#1565C0"), Color.parseColor("#E3F2FD"))
-            "ERROR" -> updatePlaybackBadge("ERROR", Color.parseColor("#C62828"), Color.parseColor("#FFEBEE"))
-            else -> updatePlaybackBadge("IDLE", Color.parseColor("#757575"), Color.parseColor("#EEEEEE"))
+        when (status.state) {
+            PlaybackState.PLAYING -> updatePlaybackBadge("PLAYING", Color.parseColor("#2E7D32"), Color.parseColor("#C8E6C9"))
+            PlaybackState.PAUSED -> updatePlaybackBadge("PAUSED", Color.parseColor("#F57F17"), Color.parseColor("#FFF9C4"))
+            PlaybackState.STOPPED -> updatePlaybackBadge("STOPPED", Color.parseColor("#546E7A"), Color.parseColor("#ECEFF1"))
+            PlaybackState.LOADING -> updatePlaybackBadge("LOADING", Color.parseColor("#1565C0"), Color.parseColor("#E3F2FD"))
+            PlaybackState.UNKNOWN ->
+                if (status.lastError != null) {
+                    updatePlaybackBadge("ERROR", Color.parseColor("#C62828"), Color.parseColor("#FFEBEE"))
+                } else {
+                    updatePlaybackBadge("IDLE", Color.parseColor("#757575"), Color.parseColor("#EEEEEE"))
+                }
+            PlaybackState.IDLE -> updatePlaybackBadge("IDLE", Color.parseColor("#757575"), Color.parseColor("#EEEEEE"))
         }
 
         if (!status.mediaUrl.isNullOrEmpty()) {
             textTrackTitle.text = status.mediaTitle ?: status.mediaUrl
         }
+        updatePosition(status.positionMs.toLong(), status.durationMs?.toLong())
+        status.lastError?.let { showError(it.message) }
+    }
 
-        val posSecs = status.positionMs / 1000
-        textPositionTime.text = formatTime(posSecs)
-
-        if (status.durationMs != null && status.durationMs > 0) {
-            val durSecs = status.durationMs / 1000
-            textDurationTime.text = formatTime(durSecs)
+    private fun updatePosition(positionMs: Long, durationMs: Long?) {
+        textPositionTime.text = formatTime(positionMs / 1000)
+        if (durationMs != null && durationMs > 0) {
+            lastDurationMs = durationMs
+            textDurationTime.text = formatTime(durationMs / 1000)
             if (!isUserSeeking) {
-                val progress = ((status.positionMs.toDouble() / status.durationMs) * 100).toInt()
+                val progress = ((positionMs.toDouble() / durationMs) * 100).toInt()
                 seekPlayback.progress = progress.coerceIn(0, 100)
             }
-        }
-
-        if (status.isError && !status.errorMessage.isNullOrEmpty()) {
-            showError(status.errorMessage)
         }
     }
 
@@ -330,17 +359,6 @@ class MainActivity : AppCompatActivity() {
         badgePlaybackState.text = label
         badgePlaybackState.setTextColor(textColor)
         badgePlaybackState.setBackgroundColor(bgColor)
-    }
-
-    private fun parseDurationFromLabel(): Long {
-        val label = textDurationTime.text.toString()
-        val parts = label.split(":")
-        if (parts.size == 2) {
-            val m = parts[0].toLongOrNull() ?: 0L
-            val s = parts[1].toLongOrNull() ?: 0L
-            return (m * 60 + s) * 1000
-        }
-        return 0L
     }
 
     private fun formatTime(seconds: Long): String {
@@ -353,6 +371,8 @@ class MainActivity : AppCompatActivity() {
     // Error Handling
     // =========================================================================
 
+    private fun describe(e: ZincException): String = "${errorCode(e)}: ${e.message}"
+
     private fun showError(message: String) {
         textErrorBanner.text = message
         textErrorBanner.visibility = View.VISIBLE
@@ -364,29 +384,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     // =========================================================================
-    // Diagnostics (Phase 1 Baseline)
+    // Diagnostics
     // =========================================================================
 
     private fun loadDiagnostics() {
         val primaryAbi = if (Build.SUPPORTED_ABIS.isNotEmpty()) Build.SUPPORTED_ABIS[0] else "Unknown"
         textDeviceAbi.text = "Device Primary ABI: $primaryAbi (API ${Build.VERSION.SDK_INT})"
-
-        if (ZincCore.isLoaded()) {
-            try {
-                val version = ZincCore.getVersion()
-                textRustVersion.text = "Rust Core Version: $version"
-
-                val testNonce = 0x1234567890ABCDEFL
-                val pingResponse = ZincCore.ping(testNonce)
-                val expectedResponse = testNonce xor 0x5A17CA5700000001L
-                val pingSuccess = pingResponse == expectedResponse
-                textRustPing.text = "Rust Ping: input=0x${testNonce.toString(16)}, output=0x${pingResponse.toString(16)} (Verified=$pingSuccess)"
-            } catch (e: Exception) {
-                textRustVersion.text = "Error calling Rust core: ${e.message}"
-            }
-        } else {
-            textRustVersion.text = "Error: Native library libzinc_core.so could not be loaded."
-        }
+        textRustVersion.text = "Rust Core Version: ${coreVersion()}"
+        textRustPing.text = "Bridge: UniFFI (libzinc_ffi.so) • TLS: Android system trust store"
     }
 
     // =========================================================================
@@ -395,13 +400,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Guarantees multicast lock release whenever activity leaves foreground
+        // The lock is also released by the scan coroutine's finally block. Releasing here
+        // guarantees it whenever the activity leaves the foreground.
         MulticastLockManager.release()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        MulticastLockManager.release()
-        bgExecutor.shutdown()
     }
 }

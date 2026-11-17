@@ -29,7 +29,11 @@ pub const SOAP_TIMEOUT: Duration = Duration::from_secs(7);
 /// TCP connect timeout.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
-const USER_AGENT: &str = concat!("ZincCast/", env!("CARGO_PKG_VERSION"), " UPnP/1.0 DLNADOC/1.50");
+const USER_AGENT: &str = concat!(
+    "ZincCast/",
+    env!("CARGO_PKG_VERSION"),
+    " UPnP/1.0 DLNADOC/1.50"
+);
 
 /// HTTP client bound to an [`EndpointPolicy`].
 #[derive(Clone)]
@@ -40,7 +44,9 @@ pub struct LanHttpClient {
 
 impl std::fmt::Debug for LanHttpClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LanHttpClient").field("policy", &self.policy).finish_non_exhaustive()
+        f.debug_struct("LanHttpClient")
+            .field("policy", &self.policy)
+            .finish_non_exhaustive()
     }
 }
 
@@ -84,7 +90,8 @@ impl LanHttpClient {
     /// # Errors
     /// See [`Self::execute`].
     pub async fn get(&self, url: &Url, limit: u64, deadline: Duration) -> Result<BoundedResponse> {
-        self.execute(self.client.get(url.clone()), url, limit, deadline).await
+        self.execute(self.client.get(url.clone()), url, limit, deadline)
+            .await
     }
 
     /// POST with headers and body, with body limit and deadline.
@@ -122,7 +129,8 @@ impl LanHttpClient {
     ) -> Result<BoundedResponse> {
         let fut = async {
             let mut resp = req.send().await.map_err(|e| map_send_error(&e, url))?;
-            self.policy.check_response_peer(url, resp.remote_addr().map(|a| a.ip()))?;
+            self.policy
+                .check_response_peer(url, resp.remote_addr().map(|a| a.ip()))?;
             let status = resp.status();
             if status.is_redirection() {
                 return Err(CoreError::endpoint(format!(
@@ -154,7 +162,10 @@ impl LanHttpClient {
                     Ok(None) => break,
                     Err(e) => {
                         return Err(CoreError::RendererUnavailable {
-                            detail: format!("response body from {} interrupted: {e}", redact_url(url)),
+                            detail: format!(
+                                "response body from {} interrupted: {e}",
+                                redact_url(url)
+                            ),
                         });
                     }
                 }
@@ -178,7 +189,10 @@ fn map_send_error(e: &reqwest::Error, url: &Url) -> CoreError {
     let target = redact_url(url);
 
     if is_tls_error(e) {
-        return CoreError::endpoint(format!("TLS verification failed for {target}: {}", root_cause(e)));
+        return CoreError::endpoint(format!(
+            "TLS verification failed for {target}: {}",
+            root_cause(e)
+        ));
     }
     if e.is_timeout() {
         return CoreError::Timeout {
@@ -210,7 +224,10 @@ fn contains_rustls_error(err: &(dyn std::error::Error + 'static)) -> bool {
     if err.downcast_ref::<rustls::Error>().is_some() {
         return true;
     }
-    if let Some(inner) = err.downcast_ref::<std::io::Error>().and_then(std::io::Error::get_ref) {
+    if let Some(inner) = err
+        .downcast_ref::<std::io::Error>()
+        .and_then(std::io::Error::get_ref)
+    {
         if contains_rustls_error(inner) {
             return true;
         }
@@ -238,7 +255,8 @@ mod tls_tests {
     fn pki() -> Pki {
         let mut p = CertificateParams::new(Vec::<String>::new()).unwrap();
         p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        p.distinguished_name.push(rcgen::DnType::CommonName, "Zinc Test CA");
+        p.distinguished_name
+            .push(rcgen::DnType::CommonName, "Zinc Test CA");
         let issuer = CertifiedIssuer::self_signed(p, KeyPair::generate().unwrap()).unwrap();
         Pki {
             ca_der: issuer.der().clone(),
@@ -246,9 +264,14 @@ mod tls_tests {
         }
     }
 
-    fn leaf(issuer: Option<&CertifiedIssuer<'static, KeyPair>>, sans: &[&str]) -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>) {
+    fn leaf(
+        issuer: Option<&CertifiedIssuer<'static, KeyPair>>,
+        sans: &[&str],
+    ) -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>) {
         let key = KeyPair::generate().unwrap();
-        let params = CertificateParams::new(sans.iter().map(|s| (*s).to_string()).collect::<Vec<_>>()).unwrap();
+        let params =
+            CertificateParams::new(sans.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
+                .unwrap();
         let cert = match issuer {
             Some(i) => params.signed_by(&key, i).unwrap(),
             None => params.self_signed(&key).unwrap(),
@@ -259,12 +282,14 @@ mod tls_tests {
 
     /// Serves one HTTPS response; returns the URL.
     async fn serve(chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Url {
-        let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(chain, key)
-            .unwrap();
+        let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .unwrap();
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -287,7 +312,9 @@ mod tls_tests {
     }
 
     fn client(extra: Vec<CertificateDer<'static>>) -> LanHttpClient {
-        let policy = EndpointPolicy { allow_loopback: true };
+        let policy = EndpointPolicy {
+            allow_loopback: true,
+        };
         LanHttpClient::with_tls(policy, super::super::tls::build(extra).unwrap()).unwrap()
     }
 
@@ -297,7 +324,10 @@ mod tls_tests {
         let pki = pki();
         let (chain, key) = leaf(Some(&pki.issuer), &["127.0.0.1"]);
         let url = serve(chain, key).await;
-        let r = client(vec![pki.ca_der.clone()]).get(&url, 1024, Duration::from_secs(5)).await.unwrap();
+        let r = client(vec![pki.ca_der.clone()])
+            .get(&url, 1024, Duration::from_secs(5))
+            .await
+            .unwrap();
         assert_eq!((r.status, r.body.as_slice()), (200, b"ok".as_slice()));
     }
 
@@ -307,8 +337,14 @@ mod tls_tests {
         let pki = pki();
         let (chain, key) = leaf(None, &["127.0.0.1"]); // self-signed, not in any trust store
         let url = serve(chain, key).await;
-        let e = client(vec![pki.ca_der.clone()]).get(&url, 1024, Duration::from_secs(5)).await.unwrap_err();
-        assert!(matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("TLS")), "{e}");
+        let e = client(vec![pki.ca_der.clone()])
+            .get(&url, 1024, Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("TLS")),
+            "{e}"
+        );
     }
 
     /// Regression 11: a trusted certificate for a different host/IP is rejected.
@@ -317,8 +353,14 @@ mod tls_tests {
         let pki = pki();
         let (chain, key) = leaf(Some(&pki.issuer), &["10.9.9.9", "tv.example"]);
         let url = serve(chain, key).await;
-        let e = client(vec![pki.ca_der.clone()]).get(&url, 1024, Duration::from_secs(5)).await.unwrap_err();
-        assert!(matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("TLS")), "{e}");
+        let e = client(vec![pki.ca_der.clone()])
+            .get(&url, 1024, Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("TLS")),
+            "{e}"
+        );
     }
 
     /// The production constructor (system trust only) builds and rejects the test CA.
@@ -327,7 +369,10 @@ mod tls_tests {
         let pki = pki();
         let (chain, key) = leaf(Some(&pki.issuer), &["127.0.0.1"]);
         let url = serve(chain, key).await;
-        let c = LanHttpClient::new(EndpointPolicy { allow_loopback: true }).unwrap();
+        let c = LanHttpClient::new(EndpointPolicy {
+            allow_loopback: true,
+        })
+        .unwrap();
         assert!(c.get(&url, 1024, Duration::from_secs(5)).await.is_err());
     }
 }

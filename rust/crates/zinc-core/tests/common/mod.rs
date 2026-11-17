@@ -23,7 +23,12 @@ impl Req {
     pub fn soap_action(&self) -> String {
         self.headers
             .get("soapaction")
-            .and_then(|v| v.trim_matches('"').split('#').nth(1).map(ToString::to_string))
+            .and_then(|v| {
+                v.trim_matches('"')
+                    .split('#')
+                    .nth(1)
+                    .map(ToString::to_string)
+            })
             .unwrap_or_default()
     }
 }
@@ -41,7 +46,11 @@ pub enum Resp {
 }
 
 pub fn ok_xml(body: impl Into<String>) -> Resp {
-    Resp::Full(200, vec![("Content-Type".into(), "text/xml".into())], body.into().into_bytes())
+    Resp::Full(
+        200,
+        vec![("Content-Type".into(), "text/xml".into())],
+        body.into().into_bytes(),
+    )
 }
 
 type Handler = Arc<dyn Fn(&Req) -> Resp + Send + Sync>;
@@ -89,7 +98,13 @@ impl HttpServer {
     }
 
     pub fn actions(&self) -> Vec<String> {
-        self.requests.lock().unwrap().iter().map(Req::soap_action).filter(|a| !a.is_empty()).collect()
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(Req::soap_action)
+            .filter(|a| !a.is_empty())
+            .collect()
     }
 }
 
@@ -115,7 +130,10 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Req>> {
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
         .collect();
-    let len: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let len: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     let mut body = buf[header_end..].to_vec();
     while body.len() < len {
         let n = stream.read(&mut tmp).await?;
@@ -159,7 +177,10 @@ async fn serve_conn(
                 }
             }
             Resp::Full(status, headers, body) => {
-                let mut head = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+                let mut head = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    body.len()
+                );
                 for (k, v) in headers {
                     head.push_str(&format!("{k}: {v}\r\n"));
                 }
@@ -350,7 +371,10 @@ impl SsdpResponder {
         let searches = Arc::new(AtomicUsize::new(0));
         let mut senders = Vec::new();
         for a in &answers {
-            senders.push((UdpSocket::bind(format!("{}:0", a.from_ip)).await.unwrap(), a.clone()));
+            senders.push((
+                UdpSocket::bind(format!("{}:0", a.from_ip)).await.unwrap(),
+                a.clone(),
+            ));
         }
         let count = searches.clone();
         tokio::spawn(async move {
@@ -377,7 +401,9 @@ impl SsdpResponder {
 
 pub fn test_config(ssdp_target: Option<SocketAddr>) -> zinc_core::EngineConfig {
     let mut c = zinc_core::EngineConfig::default();
-    c.dlna.policy = zinc_core::net::EndpointPolicy { allow_loopback: true };
+    c.dlna.policy = zinc_core::net::EndpointPolicy {
+        allow_loopback: true,
+    };
     if let Some(t) = ssdp_target {
         c.dlna.ssdp_target = t;
     }

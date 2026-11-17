@@ -51,12 +51,22 @@ impl<E: Clone + PartialEq> Registry<E> {
     }
 
     /// Applies an announcement according to the rules in the module docs.
-    pub fn upsert(&mut self, info: RendererInfo, endpoints: E, ttl: Duration, now: Instant) -> Option<RendererChange> {
+    pub fn upsert(
+        &mut self,
+        info: RendererInfo,
+        endpoints: E,
+        ttl: Duration,
+        now: Instant,
+    ) -> Option<RendererChange> {
         let expires_at = now + ttl;
         match self.entries.get_mut(&info.id) {
             None => {
                 if self.entries.len() >= self.max_entries {
-                    log::warn!("[registry] full ({} entries); ignoring {}", self.max_entries, info.id);
+                    log::warn!(
+                        "[registry] full ({} entries); ignoring {}",
+                        self.max_entries,
+                        info.id
+                    );
                     return None;
                 }
                 self.entries.insert(
@@ -69,7 +79,9 @@ impl<E: Clone + PartialEq> Registry<E> {
                 );
                 Some(RendererChange::Added(info))
             }
-            Some(existing) if now < existing.expires_at && existing.info.address != info.address => {
+            Some(existing)
+                if now < existing.expires_at && existing.info.address != info.address =>
+            {
                 log::warn!(
                     "[registry] identity conflict for {}: trusted at {}, announcement from {} ignored",
                     info.id,
@@ -83,7 +95,9 @@ impl<E: Clone + PartialEq> Registry<E> {
                 })
             }
             Some(existing) => {
-                let changed = existing.info != info || existing.endpoints != endpoints || now >= existing.expires_at;
+                let changed = existing.info != info
+                    || existing.endpoints != endpoints
+                    || now >= existing.expires_at;
                 existing.info = info.clone();
                 existing.endpoints = endpoints;
                 existing.expires_at = expires_at;
@@ -151,8 +165,21 @@ mod tests {
     fn duplicate_udn_from_different_source_does_not_take_over() {
         let mut r: Registry<&str> = Registry::default();
         let t0 = Instant::now();
-        assert!(matches!(r.upsert(info([192, 168, 1, 45], "TV"), "http://192.168.1.45/avt", TTL, t0), Some(RendererChange::Added(_))));
-        let out = r.upsert(info([192, 168, 1, 66], "TV"), "http://192.168.1.66/attacker", TTL, t0 + Duration::from_secs(1));
+        assert!(matches!(
+            r.upsert(
+                info([192, 168, 1, 45], "TV"),
+                "http://192.168.1.45/avt",
+                TTL,
+                t0
+            ),
+            Some(RendererChange::Added(_))
+        ));
+        let out = r.upsert(
+            info([192, 168, 1, 66], "TV"),
+            "http://192.168.1.66/attacker",
+            TTL,
+            t0 + Duration::from_secs(1),
+        );
         assert_eq!(
             out,
             Some(RendererChange::Conflict {
@@ -171,10 +198,21 @@ mod tests {
     fn expired_device_rediscovery_is_accepted() {
         let mut r: Registry<&str> = Registry::default();
         let t0 = Instant::now();
-        r.upsert(info([192, 168, 1, 45], "TV"), "old", Duration::from_secs(10), t0);
+        r.upsert(
+            info([192, 168, 1, 45], "TV"),
+            "old",
+            Duration::from_secs(10),
+            t0,
+        );
         let later = t0 + Duration::from_secs(11);
-        assert!(r.get("uuid:tv", later).is_none(), "expired entries are not served");
-        assert!(matches!(r.upsert(info([192, 168, 1, 77], "TV"), "new", TTL, later), Some(RendererChange::Updated(_))));
+        assert!(
+            r.get("uuid:tv", later).is_none(),
+            "expired entries are not served"
+        );
+        assert!(matches!(
+            r.upsert(info([192, 168, 1, 77], "TV"), "new", TTL, later),
+            Some(RendererChange::Updated(_))
+        ));
         assert_eq!(r.get("uuid:tv", later).unwrap().endpoints, "new");
     }
 
@@ -183,9 +221,29 @@ mod tests {
         let mut r: Registry<&str> = Registry::default();
         let t0 = Instant::now();
         r.upsert(info([10, 0, 0, 5], "TV"), "a", Duration::from_secs(10), t0);
-        assert_eq!(r.upsert(info([10, 0, 0, 5], "TV"), "a", Duration::from_secs(10), t0 + Duration::from_secs(5)), None, "unchanged refresh is silent");
-        assert!(matches!(r.upsert(info([10, 0, 0, 5], "TV 2"), "a", Duration::from_secs(10), t0 + Duration::from_secs(6)), Some(RendererChange::Updated(_))));
-        assert!(r.prune(t0 + Duration::from_secs(15)).is_empty(), "TTL was extended by the refresh");
+        assert_eq!(
+            r.upsert(
+                info([10, 0, 0, 5], "TV"),
+                "a",
+                Duration::from_secs(10),
+                t0 + Duration::from_secs(5)
+            ),
+            None,
+            "unchanged refresh is silent"
+        );
+        assert!(matches!(
+            r.upsert(
+                info([10, 0, 0, 5], "TV 2"),
+                "a",
+                Duration::from_secs(10),
+                t0 + Duration::from_secs(6)
+            ),
+            Some(RendererChange::Updated(_))
+        ));
+        assert!(
+            r.prune(t0 + Duration::from_secs(15)).is_empty(),
+            "TTL was extended by the refresh"
+        );
         let removed = r.prune(t0 + Duration::from_secs(17));
         assert!(matches!(removed.as_slice(), [RendererChange::Removed(i)] if i.name == "TV 2"));
         assert!(r.list(t0 + Duration::from_secs(17)).is_empty());

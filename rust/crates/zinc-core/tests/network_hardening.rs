@@ -11,7 +11,10 @@ use zinc_core::net::{EndpointPolicy, LanHttpClient};
 use zinc_core::{CoreError, Engine};
 
 fn client() -> LanHttpClient {
-    LanHttpClient::new(EndpointPolicy { allow_loopback: true }).unwrap()
+    LanHttpClient::new(EndpointPolicy {
+        allow_loopback: true,
+    })
+    .unwrap()
 }
 
 fn u(s: &str) -> Url {
@@ -23,9 +26,22 @@ fn u(s: &str) -> Url {
 async fn cross_host_redirect_is_refused_and_not_followed() {
     let b = HttpServer::start("127.0.0.2", |_| ok_xml(description(UDN, "/avt"))).await;
     let target = b.url("/desc.xml");
-    let a = HttpServer::start("127.0.0.1", move |_| Resp::Full(302, vec![("Location".into(), target.clone())], vec![])).await;
-    let e = client().get(&u(&a.url("/desc.xml")), MAX_DESCRIPTION_BYTES, Duration::from_secs(5)).await.unwrap_err();
-    assert!(matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("redirect")), "{e}");
+    let a = HttpServer::start("127.0.0.1", move |_| {
+        Resp::Full(302, vec![("Location".into(), target.clone())], vec![])
+    })
+    .await;
+    let e = client()
+        .get(
+            &u(&a.url("/desc.xml")),
+            MAX_DESCRIPTION_BYTES,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("redirect")),
+        "{e}"
+    );
     assert_eq!(b.hits(), 0, "redirect target must never be contacted");
 }
 
@@ -41,7 +57,14 @@ async fn same_host_redirect_is_refused() {
         }
     })
     .await;
-    let e = client().get(&u(&a.url("/desc.xml")), MAX_DESCRIPTION_BYTES, Duration::from_secs(5)).await.unwrap_err();
+    let e = client()
+        .get(
+            &u(&a.url("/desc.xml")),
+            MAX_DESCRIPTION_BYTES,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
     assert!(matches!(e, CoreError::InvalidEndpoint { .. }));
     assert_eq!(a.hits(), 1, "the redirect was not followed");
 }
@@ -50,25 +73,61 @@ async fn same_host_redirect_is_refused() {
 /// Content-Length before any body is read.
 #[tokio::test]
 async fn oversized_description_with_content_length_is_refused() {
-    let a = HttpServer::start("127.0.0.1", |_| Resp::Full(200, vec![], vec![b'A'; 48 * 1024 * 1024])).await;
-    let e = client().get(&u(&a.url("/desc.xml")), MAX_DESCRIPTION_BYTES, Duration::from_secs(10)).await.unwrap_err();
-    assert_eq!(e, CoreError::ResponseTooLarge { limit_bytes: MAX_DESCRIPTION_BYTES });
+    let a = HttpServer::start("127.0.0.1", |_| {
+        Resp::Full(200, vec![], vec![b'A'; 48 * 1024 * 1024])
+    })
+    .await;
+    let e = client()
+        .get(
+            &u(&a.url("/desc.xml")),
+            MAX_DESCRIPTION_BYTES,
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        e,
+        CoreError::ResponseTooLarge {
+            limit_bytes: MAX_DESCRIPTION_BYTES
+        }
+    );
 }
 
 /// Without Content-Length (chunked), the cap is enforced while streaming.
 #[tokio::test]
 async fn oversized_chunked_description_is_cut_off() {
-    let a = HttpServer::start("127.0.0.1", |_| Resp::Chunked { total: 8 * 1024 * 1024 }).await;
-    let e = client().get(&u(&a.url("/desc.xml")), MAX_DESCRIPTION_BYTES, Duration::from_secs(10)).await.unwrap_err();
-    assert_eq!(e, CoreError::ResponseTooLarge { limit_bytes: MAX_DESCRIPTION_BYTES });
+    let a = HttpServer::start("127.0.0.1", |_| Resp::Chunked {
+        total: 8 * 1024 * 1024,
+    })
+    .await;
+    let e = client()
+        .get(
+            &u(&a.url("/desc.xml")),
+            MAX_DESCRIPTION_BYTES,
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        e,
+        CoreError::ResponseTooLarge {
+            limit_bytes: MAX_DESCRIPTION_BYTES
+        }
+    );
 }
 
 /// A response that exceeds the deadline fails with Timeout.
 #[tokio::test]
 async fn slow_response_times_out() {
-    let a = HttpServer::start("127.0.0.1", |_| Resp::Delayed(Duration::from_secs(30), Box::new(ok_xml("x")))).await;
+    let a = HttpServer::start("127.0.0.1", |_| {
+        Resp::Delayed(Duration::from_secs(30), Box::new(ok_xml("x")))
+    })
+    .await;
     let started = std::time::Instant::now();
-    let e = client().get(&u(&a.url("/slow")), 1024, Duration::from_millis(300)).await.unwrap_err();
+    let e = client()
+        .get(&u(&a.url("/slow")), 1024, Duration::from_millis(300))
+        .await
+        .unwrap_err();
     assert!(matches!(e, CoreError::Timeout { .. }), "{e}");
     assert!(started.elapsed() < Duration::from_secs(3));
 }
@@ -76,8 +135,19 @@ async fn slow_response_times_out() {
 /// The server closes the connection mid-body.
 #[tokio::test]
 async fn connection_terminated_mid_response_is_an_error() {
-    let a = HttpServer::start("127.0.0.1", |_| Resp::Truncated { declared: 10_000, sent: 100 }).await;
-    let e = client().get(&u(&a.url("/d")), MAX_DESCRIPTION_BYTES, Duration::from_secs(5)).await.unwrap_err();
+    let a = HttpServer::start("127.0.0.1", |_| Resp::Truncated {
+        declared: 10_000,
+        sent: 100,
+    })
+    .await;
+    let e = client()
+        .get(
+            &u(&a.url("/d")),
+            MAX_DESCRIPTION_BYTES,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
     assert!(matches!(e, CoreError::RendererUnavailable { .. }), "{e}");
 }
 
@@ -88,9 +158,15 @@ async fn oversized_soap_response_is_refused() {
     let engine = Engine::new(test_config(None)).unwrap();
     let info = engine.add_renderer(r.location()).await.unwrap();
     engine.select_renderer(info.id).await.unwrap();
-    *r.script.huge_transport_info.lock().unwrap() = Some(usize::try_from(MAX_SOAP_RESPONSE_BYTES).unwrap() + 1);
+    *r.script.huge_transport_info.lock().unwrap() =
+        Some(usize::try_from(MAX_SOAP_RESPONSE_BYTES).unwrap() + 1);
     let e = engine.refresh_status().await.unwrap_err();
-    assert_eq!(e, CoreError::ResponseTooLarge { limit_bytes: MAX_SOAP_RESPONSE_BYTES });
+    assert_eq!(
+        e,
+        CoreError::ResponseTooLarge {
+            limit_bytes: MAX_SOAP_RESPONSE_BYTES
+        }
+    );
     engine.shutdown();
 }
 
@@ -98,7 +174,10 @@ async fn oversized_soap_response_is_refused() {
 /// pairing (review probe P2, end to end).
 #[tokio::test]
 async fn description_with_foreign_control_url_is_refused() {
-    let a = HttpServer::start("127.0.0.1", |_| ok_xml(description(UDN, "http://127.0.0.2:8080/avt"))).await;
+    let a = HttpServer::start("127.0.0.1", |_| {
+        ok_xml(description(UDN, "http://127.0.0.2:8080/avt"))
+    })
+    .await;
     let engine = Engine::new(test_config(None)).unwrap();
     let e = engine.add_renderer(a.url("/desc.xml")).await.unwrap_err();
     assert!(matches!(e, CoreError::InvalidEndpoint { .. }), "{e}");
@@ -110,7 +189,11 @@ async fn description_with_foreign_control_url_is_refused() {
 #[tokio::test]
 async fn manual_pairing_refuses_names_and_public_hosts() {
     let engine = Engine::new(test_config(None)).unwrap();
-    for loc in ["http://localhost:8080/desc.xml", "http://8.8.8.8/desc.xml", "file:///etc/passwd"] {
+    for loc in [
+        "http://localhost:8080/desc.xml",
+        "http://8.8.8.8/desc.xml",
+        "file:///etc/passwd",
+    ] {
         let e = engine.add_renderer(loc.to_string()).await.unwrap_err();
         assert!(matches!(e, CoreError::InvalidEndpoint { .. }), "{loc}: {e}");
     }

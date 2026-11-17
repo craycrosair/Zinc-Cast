@@ -3,7 +3,9 @@
 use super::actions::{self, AV_TRANSPORT_URN, CONNECTION_MANAGER_URN, RENDERING_CONTROL_URN};
 use super::description::DlnaEndpoints;
 use super::soap::{self, SoapOutcome};
-use crate::cast::{BoxFuture, MediaRequest, MediaSupport, RemoteStatus, RendererInfo, RendererSession};
+use crate::cast::{
+    BoxFuture, MediaRequest, MediaSupport, RemoteStatus, RendererInfo, RendererSession,
+};
 use crate::error::{CoreError, Result};
 use crate::net::http::{MAX_SOAP_RESPONSE_BYTES, SOAP_TIMEOUT};
 use crate::net::LanHttpClient;
@@ -30,7 +32,13 @@ impl DlnaSession {
         }
     }
 
-    async fn call(&self, url: &Url, urn: &str, action: &str, args: &str) -> Result<HashMap<String, String>> {
+    async fn call(
+        &self,
+        url: &Url,
+        urn: &str,
+        action: &str,
+        args: &str,
+    ) -> Result<HashMap<String, String>> {
         let envelope = soap::build_envelope(&actions::action_body(urn, action, args));
         let headers = [
             ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
@@ -38,7 +46,13 @@ impl DlnaSession {
         ];
         let resp = self
             .http
-            .post(url, &headers, envelope, MAX_SOAP_RESPONSE_BYTES, SOAP_TIMEOUT)
+            .post(
+                url,
+                &headers,
+                envelope,
+                MAX_SOAP_RESPONSE_BYTES,
+                SOAP_TIMEOUT,
+            )
             .await?;
         let body = String::from_utf8(resp.body)
             .map_err(|_| CoreError::protocol(format!("{action}: response is not UTF-8")))?;
@@ -64,8 +78,13 @@ impl DlnaSession {
     }
 
     async fn avt(&self, action: &str, args: &str) -> Result<HashMap<String, String>> {
-        self.call(&self.endpoints.av_transport_control, AV_TRANSPORT_URN, action, args)
-            .await
+        self.call(
+            &self.endpoints.av_transport_control,
+            AV_TRANSPORT_URN,
+            action,
+            args,
+        )
+        .await
     }
 
     fn rc_url(&self) -> Result<&Url> {
@@ -92,7 +111,9 @@ impl DlnaSession {
         // Quirk Q05: check the current transport state first and never seek while
         // (LG_)TRANSITIONING.
         let t = self.avt("GetTransportInfo", actions::INSTANCE_ARGS).await?;
-        let raw = t.get("CurrentTransportState").map_or("UNKNOWN", String::as_str);
+        let raw = t
+            .get("CurrentTransportState")
+            .map_or("UNKNOWN", String::as_str);
         actions::check_seek_allowed(raw)?;
         self.avt("Seek", &actions::seek_args(position)).await?;
         Ok(())
@@ -108,10 +129,16 @@ impl DlnaSession {
         self.sinks
             .get_or_init(|| async {
                 let url = self.endpoints.connection_manager.as_ref()?;
-                match self.call(url, CONNECTION_MANAGER_URN, "GetProtocolInfo", "").await {
+                match self
+                    .call(url, CONNECTION_MANAGER_URN, "GetProtocolInfo", "")
+                    .await
+                {
                     Ok(v) => Some(actions::parse_sink_protocols(&v)),
                     Err(e) => {
-                        log::info!("[dlna] GetProtocolInfo unavailable for {}: {e}", self.info.id);
+                        log::info!(
+                            "[dlna] GetProtocolInfo unavailable for {}: {e}",
+                            self.info.id
+                        );
                         None
                     }
                 }
@@ -153,9 +180,14 @@ impl RendererSession for DlnaSession {
     fn set_volume(&self, volume: u8) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
             let url = self.rc_url()?;
-            self.call(url, RENDERING_CONTROL_URN, "SetVolume", &actions::set_volume_args(volume))
-                .await
-                .map(drop)
+            self.call(
+                url,
+                RENDERING_CONTROL_URN,
+                "SetVolume",
+                &actions::set_volume_args(volume),
+            )
+            .await
+            .map(drop)
         })
     }
 
@@ -163,7 +195,12 @@ impl RendererSession for DlnaSession {
         Box::pin(async move {
             let url = self.rc_url()?;
             let v = self
-                .call(url, RENDERING_CONTROL_URN, "GetVolume", actions::GET_VOLUME_ARGS)
+                .call(
+                    url,
+                    RENDERING_CONTROL_URN,
+                    "GetVolume",
+                    actions::GET_VOLUME_ARGS,
+                )
                 .await?;
             actions::parse_volume(&v)
         })

@@ -9,11 +9,16 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use zinc_core::cast::{
-    BoxFuture, CastBackend, MediaRequest, MediaSupport, Protocol, RemoteStatus, RendererChange, RendererSession, ScanRequest,
+    BoxFuture, CastBackend, MediaRequest, MediaSupport, Protocol, RemoteStatus, RendererChange,
+    RendererSession, ScanRequest,
 };
 use zinc_core::{CoreError, Engine, EngineEvent, PlaybackState, RendererInfo};
 
-async fn wait_for<F: Fn(&EngineEvent) -> bool>(sub: &zinc_core::EventSubscription, within: Duration, f: F) -> Option<EngineEvent> {
+async fn wait_for<F: Fn(&EngineEvent) -> bool>(
+    sub: &zinc_core::EventSubscription,
+    within: Duration,
+    f: F,
+) -> Option<EngineEvent> {
     let deadline = tokio::time::Instant::now() + within;
     loop {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -36,29 +41,73 @@ async fn dlna_cast_flow_follows_renderer_state() {
     assert_eq!(info.name, "Mock Renderer");
     engine.select_renderer(info.id.clone()).await.unwrap();
 
-    engine.cast("http://192.168.1.42/San_Andreas_Fault.mp4?token=abc".into(), Some("Quake".into())).await.unwrap();
-    let ev = wait_for(&sub, Duration::from_secs(3), |e| matches!(e, EngineEvent::PlaybackStateChanged(s) if s.state == PlaybackState::Playing)).await;
-    assert!(ev.is_some(), "PLAYING reported by the renderer must reach the app");
-    let st = engine.refresh_status().await.expect("a 'Fault' substring must not be treated as a SOAP fault");
+    engine
+        .cast(
+            "http://192.168.1.42/San_Andreas_Fault.mp4?token=abc".into(),
+            Some("Quake".into()),
+        )
+        .await
+        .unwrap();
+    let ev = wait_for(
+        &sub,
+        Duration::from_secs(3),
+        |e| matches!(e, EngineEvent::PlaybackStateChanged(s) if s.state == PlaybackState::Playing),
+    )
+    .await;
+    assert!(
+        ev.is_some(),
+        "PLAYING reported by the renderer must reach the app"
+    );
+    let st = engine
+        .refresh_status()
+        .await
+        .expect("a 'Fault' substring must not be treated as a SOAP fault");
     assert_eq!(st.state, PlaybackState::Playing);
     assert_eq!(st.position, Duration::from_secs(42));
     assert_eq!(st.duration, Some(Duration::from_secs(600)));
 
     engine.pause().await.unwrap();
-    assert_eq!(engine.refresh_status().await.unwrap().state, PlaybackState::Paused);
+    assert_eq!(
+        engine.refresh_status().await.unwrap().state,
+        PlaybackState::Paused
+    );
     engine.seek(Duration::from_secs(90)).await.unwrap();
     assert_eq!(engine.volume().await.unwrap(), 37);
     engine.set_volume(55).await.unwrap();
     engine.stop().await.unwrap();
-    assert_eq!(engine.refresh_status().await.unwrap().state, PlaybackState::Stopped);
+    assert_eq!(
+        engine.refresh_status().await.unwrap().state,
+        PlaybackState::Stopped
+    );
 
     let actions = r.http.actions();
-    for a in ["SetAVTransportURI", "Play", "Pause", "GetTransportInfo", "Seek", "Stop", "GetVolume", "SetVolume"] {
+    for a in [
+        "SetAVTransportURI",
+        "Play",
+        "Pause",
+        "GetTransportInfo",
+        "Seek",
+        "Stop",
+        "GetVolume",
+        "SetVolume",
+    ] {
         assert!(actions.iter().any(|x| x == a), "missing {a}: {actions:?}");
     }
-    let set_uri = r.http.requests.lock().unwrap().iter().find(|q| q.soap_action() == "SetAVTransportURI").unwrap().body.clone();
+    let set_uri = r
+        .http
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|q| q.soap_action() == "SetAVTransportURI")
+        .unwrap()
+        .body
+        .clone();
     assert!(set_uri.contains("token=abc"), "signed query preserved");
-    assert!(set_uri.contains("&lt;DIDL-Lite"), "Q01: DIDL-Lite metadata always sent");
+    assert!(
+        set_uri.contains("&lt;DIDL-Lite"),
+        "Q01: DIDL-Lite metadata always sent"
+    );
     engine.shutdown();
 }
 
@@ -72,14 +121,21 @@ async fn seek_guard_and_typed_soap_fault() {
     r.set_state("LG_TRANSITIONING");
     let e = engine.seek(Duration::from_secs(5)).await.unwrap_err();
     assert!(matches!(e, CoreError::InvalidState { .. }), "{e}");
-    assert!(!r.http.actions().contains(&"Seek".to_string()), "Seek must not be sent while transitioning");
+    assert!(
+        !r.http.actions().contains(&"Seek".to_string()),
+        "Seek must not be sent while transitioning"
+    );
 
     r.set_state("PLAYING");
     *r.script.seek_fault.lock().unwrap() = Some((710, "Seek mode not supported".into()));
     let e = engine.seek(Duration::from_secs(5)).await.unwrap_err();
     assert_eq!(
         e,
-        CoreError::SoapFault { action: "Seek".into(), upnp_code: Some(710), description: "Seek mode not supported".into() }
+        CoreError::SoapFault {
+            action: "Seek".into(),
+            upnp_code: Some(710),
+            description: "Seek mode not supported".into()
+        }
     );
     assert_eq!(e.code(), "soap_fault");
     engine.shutdown();
@@ -94,10 +150,22 @@ async fn latched_transitioning_emits_stall_event() {
     let sub = engine.subscribe();
     let info = engine.add_renderer(r.location()).await.unwrap();
     engine.select_renderer(info.id).await.unwrap();
-    engine.cast("http://192.168.1.42/a.mp4".into(), None).await.unwrap();
-    let ev = wait_for(&sub, Duration::from_secs(5), |e| matches!(e, EngineEvent::PlaybackStalled { .. })).await;
-    assert!(matches!(ev, Some(EngineEvent::PlaybackStalled { raw_state, .. }) if raw_state == "LG_TRANSITIONING"));
-    assert_eq!(engine.playback_status().state, PlaybackState::Loading, "never reported as Playing");
+    engine
+        .cast("http://192.168.1.42/a.mp4".into(), None)
+        .await
+        .unwrap();
+    let ev = wait_for(&sub, Duration::from_secs(5), |e| {
+        matches!(e, EngineEvent::PlaybackStalled { .. })
+    })
+    .await;
+    assert!(
+        matches!(ev, Some(EngineEvent::PlaybackStalled { raw_state, .. }) if raw_state == "LG_TRANSITIONING")
+    );
+    assert_eq!(
+        engine.playback_status().state,
+        PlaybackState::Loading,
+        "never reported as Playing"
+    );
     engine.shutdown();
 }
 
@@ -109,10 +177,27 @@ async fn unadvertised_hls_is_cast_with_advisory() {
     let sub = engine.subscribe();
     let info = engine.add_renderer(r.location()).await.unwrap();
     engine.select_renderer(info.id).await.unwrap();
-    engine.cast("http://192.168.1.42/live/media.m3u8".into(), None).await.unwrap();
-    let ev = wait_for(&sub, Duration::from_secs(3), |e| matches!(e, EngineEvent::MediaSupportAdvisory { .. })).await;
-    assert!(matches!(ev, Some(EngineEvent::MediaSupportAdvisory { mime, support: MediaSupport::NotAdvertised }) if mime == "application/vnd.apple.mpegurl"));
-    let body = r.http.requests.lock().unwrap().iter().find(|q| q.soap_action() == "SetAVTransportURI").unwrap().body.clone();
+    engine
+        .cast("http://192.168.1.42/live/media.m3u8".into(), None)
+        .await
+        .unwrap();
+    let ev = wait_for(&sub, Duration::from_secs(3), |e| {
+        matches!(e, EngineEvent::MediaSupportAdvisory { .. })
+    })
+    .await;
+    assert!(
+        matches!(ev, Some(EngineEvent::MediaSupportAdvisory { mime, support: MediaSupport::NotAdvertised }) if mime == "application/vnd.apple.mpegurl")
+    );
+    let body = r
+        .http
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|q| q.soap_action() == "SetAVTransportURI")
+        .unwrap()
+        .body
+        .clone();
     assert!(body.contains("application/vnd.apple.mpegurl"));
     engine.shutdown();
 }
@@ -128,18 +213,29 @@ async fn dropping_operation_cancels_rust_work_and_http_request() {
     engine.select_renderer(info.id).await.unwrap();
 
     let started = std::time::Instant::now();
-    let res = tokio::time::timeout(Duration::from_millis(300), engine.cast("http://192.168.1.42/a.mp4".into(), None)).await;
+    let res = tokio::time::timeout(
+        Duration::from_millis(300),
+        engine.cast("http://192.168.1.42/a.mp4".into(), None),
+    )
+    .await;
     assert!(res.is_err(), "the cast was cut off by the caller");
     // The server observes the client closing the connection (request aborted, not leaked).
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
     while r.http.client_aborts.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(r.http.client_aborts.load(Ordering::SeqCst), 1, "in-flight HTTP request was aborted");
+    assert_eq!(
+        r.http.client_aborts.load(Ordering::SeqCst),
+        1,
+        "in-flight HTTP request was aborted"
+    );
     assert!(started.elapsed() < Duration::from_secs(5));
 
     *r.script.load_delay.lock().unwrap() = None;
-    engine.cast("http://192.168.1.42/b.mp4".into(), None).await.expect("engine still usable after cancellation");
+    engine
+        .cast("http://192.168.1.42/b.mp4".into(), None)
+        .await
+        .expect("engine still usable after cancellation");
     engine.shutdown();
 }
 
@@ -157,11 +253,27 @@ async fn event_listener_removal() {
     };
     tokio::time::sleep(Duration::from_millis(50)).await;
     a.close();
-    assert_eq!(tokio::time::timeout(Duration::from_secs(1), pending).await.unwrap().unwrap(), None);
-    assert_eq!(engine.subscriber_count(), 1, "closed subscription released its receiver");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), pending)
+            .await
+            .unwrap()
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        engine.subscriber_count(),
+        1,
+        "closed subscription released its receiver"
+    );
 
     engine.notify_network_changed(true, Some(Ipv4Addr::new(192, 168, 1, 42)));
-    assert!(matches!(b.next().await, Some(EngineEvent::NetworkChanged { available: true, .. })));
+    assert!(matches!(
+        b.next().await,
+        Some(EngineEvent::NetworkChanged {
+            available: true,
+            ..
+        })
+    ));
     assert_eq!(a.next().await, None, "closed subscription receives nothing");
     drop(b);
     assert_eq!(engine.subscriber_count(), 0);
@@ -174,24 +286,41 @@ async fn event_listener_removal() {
 fn engine_shutdown_blocking_path() {
     let engine = Engine::with_backends(test_config(None), vec![MockBackend::new()]).unwrap();
     let sub = engine.subscribe();
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     let found = rt.block_on(engine.scan(Duration::from_millis(10))).unwrap();
     assert_eq!(found.len(), 1);
-    rt.block_on(engine.select_renderer("mock:1".into())).unwrap();
+    rt.block_on(engine.select_renderer("mock:1".into()))
+        .unwrap();
 
     let started = std::time::Instant::now();
     engine.shutdown();
     engine.shutdown(); // idempotent
-    assert!(started.elapsed() < Duration::from_secs(3), "bounded shutdown");
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "bounded shutdown"
+    );
     assert!(engine.is_shut_down());
     assert_eq!(rt.block_on(engine.play()), Err(CoreError::ShutDown));
-    assert_eq!(rt.block_on(engine.scan(Duration::from_millis(10))), Err(CoreError::ShutDown));
-    assert_eq!(engine.start_discovery(zinc_core::DiscoveryOptions::default()), Err(CoreError::ShutDown));
+    assert_eq!(
+        rt.block_on(engine.scan(Duration::from_millis(10))),
+        Err(CoreError::ShutDown)
+    );
+    assert_eq!(
+        engine.start_discovery(zinc_core::DiscoveryOptions::default()),
+        Err(CoreError::ShutDown)
+    );
     let mut events = Vec::new();
     while let Some(ev) = rt.block_on(sub.next()) {
         events.push(ev);
     }
-    assert_eq!(events.last(), Some(&EngineEvent::EngineShutDown), "{events:?}");
+    assert_eq!(
+        events.last(),
+        Some(&EngineEvent::EngineShutDown),
+        "{events:?}"
+    );
 }
 
 /// Shutdown while an operation is in flight ends that operation with ShutDown.
@@ -207,8 +336,14 @@ async fn shutdown_cancels_in_flight_operations() {
     let op = tokio::spawn(async move { e2.cast("http://192.168.1.42/a.mp4".into(), None).await });
     tokio::time::sleep(Duration::from_millis(100)).await;
     engine.shutdown();
-    let r = tokio::time::timeout(Duration::from_secs(2), op).await.unwrap().unwrap();
-    assert!(matches!(r, Err(CoreError::ShutDown | CoreError::OperationCancelled)), "{r:?}");
+    let r = tokio::time::timeout(Duration::from_secs(2), op)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(r, Err(CoreError::ShutDown | CoreError::OperationCancelled)),
+        "{r:?}"
+    );
     assert!(dropped.load(Ordering::SeqCst), "backend future was dropped");
 }
 
@@ -220,12 +355,21 @@ async fn mock_backend_through_engine() {
     let loads = backend.loads.clone();
     let engine = Engine::with_backends(test_config(None), vec![backend]).unwrap();
     assert_eq!(engine.play().await, Err(CoreError::NoRendererSelected));
-    assert!(matches!(engine.select_renderer("nope".into()).await, Err(CoreError::RendererNotFound { .. })));
-    assert!(matches!(engine.cast("ftp://x/a.mp4".into(), None).await, Err(CoreError::UnsupportedMedia { .. })));
+    assert!(matches!(
+        engine.select_renderer("nope".into()).await,
+        Err(CoreError::RendererNotFound { .. })
+    ));
+    assert!(matches!(
+        engine.cast("ftp://x/a.mp4".into(), None).await,
+        Err(CoreError::UnsupportedMedia { .. })
+    ));
     let r = engine.scan(Duration::from_millis(10)).await.unwrap();
     assert_eq!(r[0].protocol, Protocol::Dlna);
     engine.select_renderer("mock:1".into()).await.unwrap();
-    engine.cast("http://192.168.1.42/a.mp4".into(), None).await.unwrap();
+    engine
+        .cast("http://192.168.1.42/a.mp4".into(), None)
+        .await
+        .unwrap();
     assert_eq!(loads.load(Ordering::SeqCst), 1);
     assert_eq!(engine.selected_renderer().unwrap().id, "mock:1");
     engine.shutdown();
@@ -269,11 +413,22 @@ impl CastBackend for MockBackend {
     fn protocol(&self) -> Protocol {
         Protocol::Dlna
     }
-    fn scan<'a>(&'a self, _r: &'a ScanRequest, _c: &'a CancellationToken) -> BoxFuture<'a, zinc_core::Result<Vec<RendererChange>>> {
+    fn scan<'a>(
+        &'a self,
+        _r: &'a ScanRequest,
+        _c: &'a CancellationToken,
+    ) -> BoxFuture<'a, zinc_core::Result<Vec<RendererChange>>> {
         Box::pin(async move { Ok(vec![RendererChange::Added(self.info.clone())]) })
     }
-    fn add_by_address<'a>(&'a self, _a: &'a str) -> BoxFuture<'a, zinc_core::Result<(RendererInfo, Option<RendererChange>)>> {
-        Box::pin(async move { Err(CoreError::InvalidDevice { detail: "mock".into() }) })
+    fn add_by_address<'a>(
+        &'a self,
+        _a: &'a str,
+    ) -> BoxFuture<'a, zinc_core::Result<(RendererInfo, Option<RendererChange>)>> {
+        Box::pin(async move {
+            Err(CoreError::InvalidDevice {
+                detail: "mock".into(),
+            })
+        })
     }
     fn expire(&self) -> Vec<RendererChange> {
         Vec::new()
@@ -330,7 +485,13 @@ impl RendererSession for MockSession {
     }
     fn status(&self) -> BoxFuture<'_, zinc_core::Result<RemoteStatus>> {
         Box::pin(async {
-            Ok(RemoteStatus { state: PlaybackState::Stopped, raw_state: "STOPPED".into(), position: Duration::ZERO, duration: None, track_uri: None })
+            Ok(RemoteStatus {
+                state: PlaybackState::Stopped,
+                raw_state: "STOPPED".into(),
+                position: Duration::ZERO,
+                duration: None,
+                track_uri: None,
+            })
         })
     }
     fn set_volume(&self, _v: u8) -> BoxFuture<'_, zinc_core::Result<()>> {

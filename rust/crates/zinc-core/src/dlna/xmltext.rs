@@ -50,7 +50,9 @@ impl TextBuf {
             "quot" => '"',
             "apos" => '\'',
             other => {
-                return Err(CoreError::protocol(format!("undeclared entity '&{other};' refused")));
+                return Err(CoreError::protocol(format!(
+                    "undeclared entity '&{other};' refused"
+                )));
             }
         };
         self.0.push(c);

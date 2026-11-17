@@ -1,0 +1,12 @@
+# UniFFI binding configuration (library mode).
+[bindings.kotlin]
+package_name = "com.zinccast.core"
+cdylib_name = "zinc_ffi"
+# Generates the Android cleaner (SystemCleaner on API 34+, JNA cleaner otherwise).
+android = true
+
+[bindings.swift]
+module_name = "ZincCore"
+ffi_module_name = "ZincCoreFFI"
+ffi_module_filename = "ZincCoreFFI"
+generate_module_map = true

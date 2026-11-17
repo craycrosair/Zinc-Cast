@@ -5,7 +5,9 @@ use super::description::{parse_description, validate_renderer, DlnaEndpoints};
 use super::session::DlnaSession;
 use super::ssdp::{self, SsdpCandidate};
 use crate::cast::registry::Registry;
-use crate::cast::{BoxFuture, CastBackend, Protocol, RendererChange, RendererInfo, RendererSession, ScanRequest};
+use crate::cast::{
+    BoxFuture, CastBackend, Protocol, RendererChange, RendererInfo, RendererSession, ScanRequest,
+};
 use crate::error::{redact_url, CoreError, Result};
 use crate::net::http::{DESCRIPTION_TIMEOUT, MAX_DESCRIPTION_BYTES};
 use crate::net::{EndpointPolicy, LanHttpClient, TrustedOrigin};
@@ -68,17 +70,31 @@ impl Shared {
     }
 
     /// Fetches and validates one description, then registers it.
-    async fn ingest(&self, origin: TrustedOrigin, ssdp_udn: Option<String>, ttl: Duration) -> Result<(RendererInfo, Option<RendererChange>)> {
+    async fn ingest(
+        &self,
+        origin: TrustedOrigin,
+        ssdp_udn: Option<String>,
+        ttl: Duration,
+    ) -> Result<(RendererInfo, Option<RendererChange>)> {
         let resp = self
             .http
-            .get(origin.location(), MAX_DESCRIPTION_BYTES, DESCRIPTION_TIMEOUT)
+            .get(
+                origin.location(),
+                MAX_DESCRIPTION_BYTES,
+                DESCRIPTION_TIMEOUT,
+            )
             .await?;
         if !(200..300).contains(&resp.status) {
             return Err(CoreError::RendererUnavailable {
-                detail: format!("description {} returned HTTP {}", redact_url(origin.location()), resp.status),
+                detail: format!(
+                    "description {} returned HTTP {}",
+                    redact_url(origin.location()),
+                    resp.status
+                ),
             });
         }
-        let xml = String::from_utf8(resp.body).map_err(|_| CoreError::protocol("device description is not UTF-8"))?;
+        let xml = String::from_utf8(resp.body)
+            .map_err(|_| CoreError::protocol("device description is not UTF-8"))?;
         let parsed = parse_description(&xml)?;
         let r = validate_renderer(&self.config.policy, &origin, &parsed, ssdp_udn.as_deref())?;
         let info = RendererInfo {
@@ -89,7 +105,9 @@ impl Shared {
             model: r.model_name,
             address: origin.ip(),
         };
-        let change = self.registry().upsert(info.clone(), r.endpoints, ttl, Instant::now());
+        let change = self
+            .registry()
+            .upsert(info.clone(), r.endpoints, ttl, Instant::now());
         Ok((info, change))
     }
 }
@@ -117,7 +135,11 @@ impl DlnaBackend {
         }
     }
 
-    async fn scan_impl(&self, req: &ScanRequest, cancel: &CancellationToken) -> Result<Vec<RendererChange>> {
+    async fn scan_impl(
+        &self,
+        req: &ScanRequest,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<RendererChange>> {
         let cfg = &self.shared.config;
         let socket = bind_search_socket(req.interface)?;
         let msearch = ssdp::build_msearch(cfg.mx_secs);
@@ -164,14 +186,23 @@ impl DlnaBackend {
             }
         }
 
-        changes.extend(self.fetch_all(candidates.into_values().collect(), cancel).await?);
+        changes.extend(
+            self.fetch_all(candidates.into_values().collect(), cancel)
+                .await?,
+        );
         changes.extend(self.expire());
         Ok(changes)
     }
 
     /// Fetches descriptions concurrently (bounded), aborting all fetches on cancellation.
-    async fn fetch_all(&self, candidates: Vec<SsdpCandidate>, cancel: &CancellationToken) -> Result<Vec<RendererChange>> {
-        let limit = Arc::new(Semaphore::new(self.shared.config.max_concurrent_fetches.max(1)));
+    async fn fetch_all(
+        &self,
+        candidates: Vec<SsdpCandidate>,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<RendererChange>> {
+        let limit = Arc::new(Semaphore::new(
+            self.shared.config.max_concurrent_fetches.max(1),
+        ));
         let mut set = JoinSet::new();
         for c in candidates {
             let limit = limit.clone();
@@ -218,16 +249,23 @@ fn bind_search_socket(interface: Option<Ipv4Addr>) -> Result<UdpSocket> {
     let net_err = |what: &str, e: std::io::Error| CoreError::NetworkUnavailable {
         detail: format!("{what}: {e}"),
     };
-    let sock = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, Some(socket2::Protocol::UDP))
-        .map_err(|e| net_err("UDP socket", e))?;
+    let sock = socket2::Socket::new(
+        socket2::Domain::IPV4,
+        socket2::Type::DGRAM,
+        Some(socket2::Protocol::UDP),
+    )
+    .map_err(|e| net_err("UDP socket", e))?;
     let local = interface.unwrap_or(Ipv4Addr::UNSPECIFIED);
     if let Some(ifaddr) = interface {
-        sock.set_multicast_if_v4(&ifaddr).map_err(|e| net_err("IP_MULTICAST_IF", e))?;
+        sock.set_multicast_if_v4(&ifaddr)
+            .map_err(|e| net_err("IP_MULTICAST_IF", e))?;
     }
-    sock.set_multicast_ttl_v4(2).map_err(|e| net_err("IP_MULTICAST_TTL", e))?;
+    sock.set_multicast_ttl_v4(2)
+        .map_err(|e| net_err("IP_MULTICAST_TTL", e))?;
     sock.bind(&SocketAddrV4::new(local, 0).into())
         .map_err(|e| net_err("UDP bind", e))?;
-    sock.set_nonblocking(true).map_err(|e| net_err("non-blocking", e))?;
+    sock.set_nonblocking(true)
+        .map_err(|e| net_err("non-blocking", e))?;
     UdpSocket::from_std(sock.into()).map_err(|e| net_err("tokio UDP socket", e))
 }
 
@@ -236,11 +274,18 @@ impl CastBackend for DlnaBackend {
         Protocol::Dlna
     }
 
-    fn scan<'a>(&'a self, request: &'a ScanRequest, cancel: &'a CancellationToken) -> BoxFuture<'a, Result<Vec<RendererChange>>> {
+    fn scan<'a>(
+        &'a self,
+        request: &'a ScanRequest,
+        cancel: &'a CancellationToken,
+    ) -> BoxFuture<'a, Result<Vec<RendererChange>>> {
         Box::pin(self.scan_impl(request, cancel))
     }
 
-    fn add_by_address<'a>(&'a self, address: &'a str) -> BoxFuture<'a, Result<(RendererInfo, Option<RendererChange>)>> {
+    fn add_by_address<'a>(
+        &'a self,
+        address: &'a str,
+    ) -> BoxFuture<'a, Result<(RendererInfo, Option<RendererChange>)>> {
         Box::pin(async move {
             // Manual pairing: no SSDP source exists, so the typed LOCATION is the origin.
             let origin = self.shared.config.policy.validate_location(address, None)?;
@@ -263,6 +308,10 @@ impl CastBackend for DlnaBackend {
             .get(id, Instant::now())
             .cloned()
             .ok_or_else(|| CoreError::RendererNotFound { id: id.to_string() })?;
-        Ok(Arc::new(DlnaSession::new(entry.info, entry.endpoints, self.shared.http.clone())))
+        Ok(Arc::new(DlnaSession::new(
+            entry.info,
+            entry.endpoints,
+            self.shared.http.clone(),
+        )))
     }
 }

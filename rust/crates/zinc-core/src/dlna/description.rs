@@ -1,10 +1,10 @@
 //! UPnP device description parsing, identity validation and policy-checked service resolution.
 
+use super::xmltext::TextBuf;
 use crate::error::{CoreError, Result};
 use crate::net::{EndpointPolicy, TrustedOrigin};
 use quick_xml::events::Event;
 use quick_xml::Reader;
-use super::xmltext::TextBuf;
 use url::Url;
 
 const MAX_UDN_CHARS: usize = 128;
@@ -58,7 +58,9 @@ pub fn parse_description(xml: &str) -> Result<ParsedDescription> {
             .map_err(|e| CoreError::protocol(format!("malformed device description: {e}")))?
         {
             Event::DocType(_) => {
-                return Err(CoreError::protocol("DOCTYPE is not allowed in device descriptions"));
+                return Err(CoreError::protocol(
+                    "DOCTYPE is not allowed in device descriptions",
+                ));
             }
             Event::Start(e) => {
                 if let Some(t) = text.take() {
@@ -279,7 +281,9 @@ pub fn validate_renderer(
     let av_transport_control = match avt {
         Some(r) => r?,
         None => {
-            return Err(CoreError::device(format!("{udn} exposes no AVTransport service")));
+            return Err(CoreError::device(format!(
+                "{udn} exposes no AVTransport service"
+            )));
         }
     };
 
@@ -320,8 +324,15 @@ mod tests {
     use std::net::IpAddr;
 
     fn origin(loc: &str) -> TrustedOrigin {
-        let ip: IpAddr = Url::parse(loc).unwrap().host_str().unwrap().parse().unwrap();
-        EndpointPolicy::strict().validate_location(loc, Some(ip)).unwrap()
+        let ip: IpAddr = Url::parse(loc)
+            .unwrap()
+            .host_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        EndpointPolicy::strict()
+            .validate_location(loc, Some(ip))
+            .unwrap()
     }
 
     fn doc(url_base: &str, avt_ctl: &str) -> String {
@@ -351,11 +362,29 @@ mod tests {
     fn resolves_relative_urls_and_drops_foreign_optional_service() {
         let o = origin("http://192.168.1.100:8080/dev/description.xml");
         let p = parse_description(&doc("", "/upnp/control/AVTransport1")).unwrap();
-        let r = validate_renderer(&EndpointPolicy::strict(), &o, &p, Some("uuid:01234567-89ab-cdef-0123-456789abcdef")).unwrap();
-        assert_eq!(r.endpoints.av_transport_control.as_str(), "http://192.168.1.100:8080/upnp/control/AVTransport1");
-        assert_eq!(r.endpoints.connection_manager.unwrap().as_str(), "http://192.168.1.100:8080/dev/cm/control");
-        assert!(r.endpoints.rendering_control.is_none(), "foreign RenderingControl must be dropped");
-        assert_eq!(r.friendly_name, "Living Room TV", "control characters are stripped");
+        let r = validate_renderer(
+            &EndpointPolicy::strict(),
+            &o,
+            &p,
+            Some("uuid:01234567-89ab-cdef-0123-456789abcdef"),
+        )
+        .unwrap();
+        assert_eq!(
+            r.endpoints.av_transport_control.as_str(),
+            "http://192.168.1.100:8080/upnp/control/AVTransport1"
+        );
+        assert_eq!(
+            r.endpoints.connection_manager.unwrap().as_str(),
+            "http://192.168.1.100:8080/dev/cm/control"
+        );
+        assert!(
+            r.endpoints.rendering_control.is_none(),
+            "foreign RenderingControl must be dropped"
+        );
+        assert_eq!(
+            r.friendly_name, "Living Room TV",
+            "control characters are stripped"
+        );
     }
 
     /// Regression (remediation F-03, review probe P2): AVTransport on a foreign host.
@@ -371,7 +400,8 @@ mod tests {
     #[test]
     fn rejects_url_base_pointing_to_unrelated_host() {
         let o = origin("http://192.168.1.45:1073/desc.xml");
-        let p = parse_description(&doc("<URLBase>http://192.168.1.99:80/</URLBase>", "/ctl")).unwrap();
+        let p =
+            parse_description(&doc("<URLBase>http://192.168.1.99:80/</URLBase>", "/ctl")).unwrap();
         assert_eq!(p.url_base.as_deref(), Some("http://192.168.1.99:80/"));
         let e = validate_renderer(&EndpointPolicy::strict(), &o, &p, None).unwrap_err();
         assert!(matches!(e, CoreError::InvalidEndpoint { .. }), "{e}");
@@ -381,7 +411,8 @@ mod tests {
     fn usn_must_match_a_described_device() {
         let o = origin("http://192.168.1.45:1073/desc.xml");
         let p = parse_description(&doc("", "/ctl")).unwrap();
-        let e = validate_renderer(&EndpointPolicy::strict(), &o, &p, Some("uuid:someone-else")).unwrap_err();
+        let e = validate_renderer(&EndpointPolicy::strict(), &o, &p, Some("uuid:someone-else"))
+            .unwrap_err();
         assert!(matches!(e, CoreError::InvalidDevice { .. }));
     }
 
@@ -393,7 +424,13 @@ mod tests {
             </device></deviceList></device></root>"#;
         let p = parse_description(xml).unwrap();
         assert_eq!(p.devices[0].udn, "uuid:root-1");
-        let r = validate_renderer(&EndpointPolicy::strict(), &origin("http://10.1.1.2:49152/d.xml"), &p, Some("uuid:mr-1")).unwrap();
+        let r = validate_renderer(
+            &EndpointPolicy::strict(),
+            &origin("http://10.1.1.2:49152/d.xml"),
+            &p,
+            Some("uuid:mr-1"),
+        )
+        .unwrap();
         assert_eq!(r.udn, "uuid:mr-1");
         assert_eq!(r.friendly_name, "Renderer");
     }
@@ -405,16 +442,29 @@ mod tests {
         let no_udn = "<root><device><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/a</controlURL></service></serviceList></device></root>";
         let p = parse_description(no_udn).unwrap();
         let o = origin("http://10.1.1.2:49152/d.xml");
-        assert!(matches!(validate_renderer(&EndpointPolicy::strict(), &o, &p, None), Err(CoreError::InvalidDevice { .. })));
+        assert!(matches!(
+            validate_renderer(&EndpointPolicy::strict(), &o, &p, None),
+            Err(CoreError::InvalidDevice { .. })
+        ));
         let no_avt = "<root><device><UDN>uuid:x1</UDN></device></root>";
         let p = parse_description(no_avt).unwrap();
-        assert!(matches!(validate_renderer(&EndpointPolicy::strict(), &o, &p, None), Err(CoreError::InvalidDevice { .. })));
+        assert!(matches!(
+            validate_renderer(&EndpointPolicy::strict(), &o, &p, None),
+            Err(CoreError::InvalidDevice { .. })
+        ));
     }
 
     #[test]
     fn udn_validation() {
         assert_eq!(validate_udn(" UUID:abc-123 ").unwrap(), "uuid:abc-123");
-        for bad in ["", "abc", "uuid:", "uuid:a b", "uuid:<x>", &format!("uuid:{}", "a".repeat(200))] {
+        for bad in [
+            "",
+            "abc",
+            "uuid:",
+            "uuid:a b",
+            "uuid:<x>",
+            &format!("uuid:{}", "a".repeat(200)),
+        ] {
             assert!(validate_udn(bad).is_err(), "{bad}");
         }
     }

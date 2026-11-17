@@ -1,0 +1,10 @@
+# cargo-audit configuration (scans the whole Cargo.lock, including host-only tool features).
+[advisories]
+ignore = [
+    # RUSTSEC-2026-0374 — basic-toml is unmaintained. It reaches Cargo.lock only through
+    # askama (uniffi_bindgen's code-generation templates), compiled only with zinc-ffi's
+    # host-only `bindgen` feature (the uniffi-bindgen binary). It is not linked into
+    # libzinc_ffi.so: `cargo tree -p zinc-ffi --target aarch64-linux-android` shows 0
+    # occurrences. Revisit when UniFFI replaces it.
+    "RUSTSEC-2026-0374",
+]

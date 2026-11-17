@@ -104,7 +104,10 @@ pub enum RendererChange {
         rejected_address: Ipv4Addr,
     },
     /// A responder was ignored because it failed validation.
-    Rejected { address: String, reason: crate::CoreError },
+    Rejected {
+        address: String,
+        reason: crate::CoreError,
+    },
 }
 
 /// A protocol implementation.
@@ -123,7 +126,10 @@ pub trait CastBackend: Send + Sync + 'static {
     /// This is the manual-pairing path for networks without multicast. Returns the registered
     /// renderer as announced and the registry change (if any). A `Conflict` change means the
     /// announcement was **not** registered; the engine reports it and fails the call.
-    fn add_by_address<'a>(&'a self, address: &'a str) -> BoxFuture<'a, Result<(RendererInfo, Option<RendererChange>)>>;
+    fn add_by_address<'a>(
+        &'a self,
+        address: &'a str,
+    ) -> BoxFuture<'a, Result<(RendererInfo, Option<RendererChange>)>>;
 
     /// Removes expired renderers.
     fn expire(&self) -> Vec<RendererChange>;

@@ -20,7 +20,7 @@ required-features = ["bindgen"]
 [features]
 default = []
 # Builds the in-workspace binding generator (host only; never shipped in the app).
-bindgen = ["uniffi/cli"]
+bindgen = ["uniffi/cli", "uniffi/cargo-metadata"]
 
 [dependencies]
 zinc-core = { path = "../zinc-core" }

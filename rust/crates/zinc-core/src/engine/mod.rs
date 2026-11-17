@@ -125,7 +125,10 @@ impl Engine {
     ///
     /// # Errors
     /// [`CoreError::Internal`] if the runtime cannot be created.
-    pub fn with_backends(config: EngineConfig, backends: Vec<Arc<dyn CastBackend>>) -> Result<Self> {
+    pub fn with_backends(
+        config: EngineConfig,
+        backends: Vec<Arc<dyn CastBackend>>,
+    ) -> Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(config.worker_threads.max(1))
             .thread_name("zinc-core")
@@ -347,8 +350,12 @@ impl Engine {
     /// [`CoreError::UnsupportedMedia`], [`CoreError::NoRendererSelected`], renderer errors.
     pub async fn cast(&self, url: String, title: Option<String>) -> Result<()> {
         let url = ValidatedMediaUrl::parse(&url)?;
-        let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-        self.command(Command::Load(MediaRequest { url, title })).await.map(drop)
+        let title = title
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+        self.command(Command::Load(MediaRequest { url, title }))
+            .await
+            .map(drop)
     }
 
     /// # Errors
@@ -381,7 +388,9 @@ impl Engine {
     /// # Errors
     /// Renderer errors; [`CoreError::InvalidState`] without RenderingControl.
     pub async fn set_volume(&self, volume: u8) -> Result<()> {
-        self.command(Command::SetVolume(volume.min(100))).await.map(drop)
+        self.command(Command::SetVolume(volume.min(100)))
+            .await
+            .map(drop)
     }
 
     /// # Errors
@@ -416,7 +425,10 @@ impl Engine {
     /// for discovery (e.g. Wi-Fi). Continuous discovery runs a new round immediately.
     pub fn notify_network_changed(&self, available: bool, interface: Option<Ipv4Addr>) {
         *lock(&self.inner.interface) = if available { interface } else { None };
-        self.inner.emit(EngineEvent::NetworkChanged { available, interface });
+        self.inner.emit(EngineEvent::NetworkChanged {
+            available,
+            interface,
+        });
         if available {
             self.inner.network_changed.notify_waiters();
         }
@@ -548,7 +560,9 @@ impl Inner {
                     trusted_address,
                     rejected_address,
                 },
-                RendererChange::Rejected { address, reason } => EngineEvent::RendererRejected { address, reason },
+                RendererChange::Rejected { address, reason } => {
+                    EngineEvent::RendererRejected { address, reason }
+                }
             });
         }
     }

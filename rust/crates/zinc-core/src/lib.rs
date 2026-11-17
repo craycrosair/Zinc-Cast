@@ -19,7 +19,10 @@ pub mod media;
 pub mod net;
 
 pub use cast::{PlaybackState, Protocol, RendererInfo};
-pub use engine::{DiscoveryOptions, Engine, EngineConfig, EngineEvent, EventSubscription, Operation, PlaybackStatus};
+pub use engine::{
+    DiscoveryOptions, Engine, EngineConfig, EngineEvent, EventSubscription, Operation,
+    PlaybackStatus,
+};
 pub use error::{CoreError, ErrorKind, Result};
 
 /// Core version.

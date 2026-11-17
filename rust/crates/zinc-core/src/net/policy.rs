@@ -87,7 +87,9 @@ impl EndpointPolicy {
             };
         }
         if v4.is_unspecified() || v4.is_broadcast() || v4.is_multicast() || v4.is_documentation() {
-            return Err(CoreError::endpoint(format!("non-unicast peer {v4} refused")));
+            return Err(CoreError::endpoint(format!(
+                "non-unicast peer {v4} refused"
+            )));
         }
         if v4.is_private() || v4.is_link_local() {
             Ok(v4)
@@ -106,9 +108,16 @@ impl EndpointPolicy {
     /// # Errors
     /// [`CoreError::InvalidEndpoint`] if the URL is malformed, not an IP literal, uses a refused
     /// scheme/port/address, or does not match `source`.
-    pub fn validate_location(&self, location: &str, source: Option<IpAddr>) -> Result<TrustedOrigin> {
+    pub fn validate_location(
+        &self,
+        location: &str,
+        source: Option<IpAddr>,
+    ) -> Result<TrustedOrigin> {
         let url = Url::parse(location.trim()).map_err(|e| {
-            CoreError::endpoint(format!("malformed LOCATION {}: {e}", redact_url_str(location)))
+            CoreError::endpoint(format!(
+                "malformed LOCATION {}: {e}",
+                redact_url_str(location)
+            ))
         })?;
         let ip = self.check_url_shape(&url)?;
         if let Some(src) = source {
@@ -203,7 +212,10 @@ mod tests {
     #[test]
     fn accepts_private_location_matching_source() {
         let o = STRICT
-            .validate_location("http://192.168.1.45:1073/desc.xml", Some(ip("192.168.1.45")))
+            .validate_location(
+                "http://192.168.1.45:1073/desc.xml",
+                Some(ip("192.168.1.45")),
+            )
             .unwrap();
         assert_eq!(o.ip(), Ipv4Addr::new(192, 168, 1, 45));
     }
@@ -211,7 +223,10 @@ mod tests {
     #[test]
     fn rejects_location_not_matching_ssdp_source() {
         let e = STRICT
-            .validate_location("http://192.168.1.46:1073/desc.xml", Some(ip("192.168.1.45")))
+            .validate_location(
+                "http://192.168.1.46:1073/desc.xml",
+                Some(ip("192.168.1.45")),
+            )
             .unwrap_err();
         assert!(matches!(e, CoreError::InvalidEndpoint { .. }), "{e}");
     }
@@ -219,25 +234,32 @@ mod tests {
     #[test]
     fn rejects_public_hostname_ipv6_loopback_and_bad_ports() {
         for (loc, src) in [
-            ("http://203.0.113.9/desc.xml", None),       // public (documentation range)
+            ("http://203.0.113.9/desc.xml", None), // public (documentation range)
             ("http://8.8.8.8/desc.xml", Some("8.8.8.8")), // public
-            ("http://tv.local:1073/desc.xml", None),      // DNS name
-            ("http://[fe80::1]:1073/desc.xml", None),     // IPv6
-            ("http://127.0.0.1:8080/desc.xml", None),     // loopback (strict)
-            ("http://192.168.1.45:22/desc.xml", None),    // privileged non-HTTP port
-            ("ftp://192.168.1.45/desc.xml", None),        // scheme
-            ("http://u:p@192.168.1.45:1073/", None),      // credentials
-            ("http://239.255.255.250:1900/", None),       // multicast
+            ("http://tv.local:1073/desc.xml", None), // DNS name
+            ("http://[fe80::1]:1073/desc.xml", None), // IPv6
+            ("http://127.0.0.1:8080/desc.xml", None), // loopback (strict)
+            ("http://192.168.1.45:22/desc.xml", None), // privileged non-HTTP port
+            ("ftp://192.168.1.45/desc.xml", None), // scheme
+            ("http://u:p@192.168.1.45:1073/", None), // credentials
+            ("http://239.255.255.250:1900/", None), // multicast
         ] {
             let r = STRICT.validate_location(loc, src.map(ip));
-            assert!(matches!(r, Err(CoreError::InvalidEndpoint { .. })), "{loc} → {r:?}");
+            assert!(
+                matches!(r, Err(CoreError::InvalidEndpoint { .. })),
+                "{loc} → {r:?}"
+            );
         }
     }
 
     #[test]
     fn loopback_only_when_explicitly_allowed() {
-        let p = EndpointPolicy { allow_loopback: true };
-        assert!(p.validate_location("http://127.0.0.1:8080/d", Some(ip("127.0.0.1"))).is_ok());
+        let p = EndpointPolicy {
+            allow_loopback: true,
+        };
+        assert!(p
+            .validate_location("http://127.0.0.1:8080/d", Some(ip("127.0.0.1")))
+            .is_ok());
     }
 
     #[test]
@@ -246,11 +268,13 @@ mod tests {
             .validate_location("http://10.0.0.5:7676/d.xml", Some(ip("10.0.0.5")))
             .unwrap();
         let same_host_other_port = Url::parse("http://10.0.0.5:9197/ctl").unwrap();
-        assert!(STRICT.validate_service_url(&o, &same_host_other_port).is_ok());
+        assert!(STRICT
+            .validate_service_url(&o, &same_host_other_port)
+            .is_ok());
         for bad in [
-            "http://203.0.113.9:80/evil",  // public host (review probe P2)
-            "http://10.0.0.6:7676/ctl",    // other LAN host
-            "http://localhost:7676/ctl",   // name
+            "http://203.0.113.9:80/evil", // public host (review probe P2)
+            "http://10.0.0.6:7676/ctl",   // other LAN host
+            "http://localhost:7676/ctl",  // name
         ] {
             let r = STRICT.validate_service_url(&o, &Url::parse(bad).unwrap());
             assert!(matches!(r, Err(CoreError::InvalidEndpoint { .. })), "{bad}");
@@ -261,7 +285,9 @@ mod tests {
     fn response_peer_must_match() {
         let u = Url::parse("http://10.0.0.5:7676/ctl").unwrap();
         assert!(STRICT.check_response_peer(&u, Some(ip("10.0.0.5"))).is_ok());
-        assert!(STRICT.check_response_peer(&u, Some(ip("10.0.0.9"))).is_err());
+        assert!(STRICT
+            .check_response_peer(&u, Some(ip("10.0.0.9")))
+            .is_err());
         assert!(STRICT.check_response_peer(&u, None).is_err());
     }
 }

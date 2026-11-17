@@ -10,7 +10,9 @@
 //! dropped, which aborts the HTTP request.
 
 use super::events::{EngineEvent, Operation, PlaybackStatus};
-use crate::cast::{MediaRequest, MediaSupport, PlaybackState, RemoteStatus, RendererInfo, RendererSession};
+use crate::cast::{
+    MediaRequest, MediaSupport, PlaybackState, RemoteStatus, RendererInfo, RendererSession,
+};
 use crate::error::{CoreError, Result};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -228,7 +230,10 @@ impl Actor {
         s.state = PlaybackState::Loading;
         s.raw_transport_state.clear();
         s.media_url = Some(media.url.as_str().to_string());
-        s.media_title = media.title.clone().or_else(|| Some(media.url.default_title()));
+        s.media_title = media
+            .title
+            .clone()
+            .or_else(|| Some(media.url.default_title()));
         s.position = Duration::ZERO;
         s.duration = None;
         s.last_error = None;
@@ -297,7 +302,10 @@ impl Actor {
             let waited = since.elapsed();
             if waited >= self.cfg.stall_threshold && !self.stall_reported {
                 self.stall_reported = true;
-                log::warn!("[session] renderer stalled in {} for {waited:?}", rs.raw_state);
+                log::warn!(
+                    "[session] renderer stalled in {} for {waited:?}",
+                    rs.raw_state
+                );
                 self.emit(EngineEvent::PlaybackStalled {
                     raw_state: rs.raw_state,
                     stalled_for: waited,

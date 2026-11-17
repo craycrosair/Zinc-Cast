@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <!--
-      Security Justification:
-      DLNA/UPnP MediaRenderers (Smart TVs, AV receivers, set-top boxes) expose device description
-      XML documents and AVTransport/RenderingControl SOAP control endpoints over unencrypted HTTP (RFC 1918 LAN).
-      To permit local network device discovery and SOAP casting commands without compromising
-      overall application transport security, cleartext HTTP is explicitly bounded to local private IP
-      addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, and loopback 127.0.0.1) as well as
-      standard TV local domain names.
+      Scope of this file: Android's Network Security Configuration applies ONLY to the Java/Kotlin
+      and WebView networking stacks (HttpURLConnection, OkHttp, WebView, DownloadManager, ...).
+      It does NOT govern sockets opened by native code. All DLNA traffic (SSDP, device
+      descriptions, SOAP control) is sent by the Rust core over its own sockets.
+
+      - Cleartext is therefore NOT permitted for the Java/WebView stacks. The app currently
+        makes no HTTP requests from those stacks. DLNA's plain-HTTP LAN traffic is unaffected,
+        because it does not go through them.
+      - LAN destination restrictions for Rust traffic are enforced in code:
+        rust/crates/zinc-core/src/net/policy.rs (IP literals only, bound to the SSDP responder,
+        RFC 1918 / link-local only, no redirects, size-capped responses).
+      - NSC cannot express IP ranges (domain-config matches host names), so a "private
+        addresses only" cleartext rule is not representable here. The previous comment
+        claimed such a restriction while base-config permitted cleartext everywhere
+        (review finding F-08).
+      - A future browser feature needs its own cleartext decision, recorded in that phase's ADR.
     -->
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

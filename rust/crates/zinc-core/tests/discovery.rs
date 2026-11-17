@@ -20,12 +20,23 @@ async fn collect_until_idle(sub: &zinc_core::EventSubscription) -> Vec<EngineEve
 #[tokio::test]
 async fn location_must_match_ssdp_source() {
     let renderer = MockRenderer::start("127.0.0.1", UDN).await;
-    let victim = HttpServer::start("127.0.0.2", |_| ok_xml(description("uuid:victim-1", "/avt"))).await;
+    let victim = HttpServer::start("127.0.0.2", |_| {
+        ok_xml(description("uuid:victim-1", "/avt"))
+    })
+    .await;
     let ssdp = SsdpResponder::start(vec![
         // Legitimate: datagram from 127.0.0.1 advertising 127.0.0.1.
-        SsdpAnswer { from_ip: "127.0.0.1".into(), location: renderer.location(), udn: UDN.into() },
+        SsdpAnswer {
+            from_ip: "127.0.0.1".into(),
+            location: renderer.location(),
+            udn: UDN.into(),
+        },
         // Spoofed: datagram from 127.0.0.1 advertising a different host (SSRF attempt).
-        SsdpAnswer { from_ip: "127.0.0.1".into(), location: victim.url("/desc.xml"), udn: "uuid:victim-1".into() },
+        SsdpAnswer {
+            from_ip: "127.0.0.1".into(),
+            location: victim.url("/desc.xml"),
+            udn: "uuid:victim-1".into(),
+        },
     ])
     .await;
 
@@ -36,12 +47,26 @@ async fn location_must_match_ssdp_source() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].id, UDN);
     assert_eq!(found[0].address, Ipv4Addr::LOCALHOST);
-    assert_eq!(victim.hits(), 0, "the spoofed LOCATION must never be fetched");
-    assert!(ssdp.searches.load(std::sync::atomic::Ordering::SeqCst) >= 2, "M-SEARCH is retransmitted");
+    assert_eq!(
+        victim.hits(),
+        0,
+        "the spoofed LOCATION must never be fetched"
+    );
+    assert!(
+        ssdp.searches.load(std::sync::atomic::Ordering::SeqCst) >= 2,
+        "M-SEARCH is retransmitted"
+    );
 
     let events = collect_until_idle(&sub).await;
-    assert!(events.iter().any(|e| matches!(e, EngineEvent::RendererDiscovered(i) if i.id == UDN)));
-    assert!(events.iter().any(|e| matches!(e, EngineEvent::RendererRejected { .. })), "{events:?}");
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, EngineEvent::RendererDiscovered(i) if i.id == UDN)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, EngineEvent::RendererRejected { .. })),
+        "{events:?}"
+    );
     engine.shutdown();
 }
 
@@ -63,7 +88,10 @@ async fn duplicate_udn_from_different_source_is_a_conflict() {
 
     let sub = engine.subscribe();
     let e = engine.add_renderer(impostor.location()).await.unwrap_err();
-    assert!(matches!(e, zinc_core::CoreError::InvalidDevice { .. }), "{e}");
+    assert!(
+        matches!(e, zinc_core::CoreError::InvalidDevice { .. }),
+        "{e}"
+    );
     let events = collect_until_idle(&sub).await;
     assert!(
         events.iter().any(|ev| matches!(ev, EngineEvent::RendererConflict { trusted_address, rejected_address, .. }
@@ -72,9 +100,19 @@ async fn duplicate_udn_from_different_source_is_a_conflict() {
     );
 
     // Commands still go to the trusted renderer only.
-    engine.cast("http://192.168.1.42/a.mp4".into(), None).await.unwrap();
-    assert!(real.http.actions().contains(&"SetAVTransportURI".to_string()));
-    assert!(impostor.http.actions().is_empty(), "impostor received commands: {:?}", impostor.http.actions());
+    engine
+        .cast("http://192.168.1.42/a.mp4".into(), None)
+        .await
+        .unwrap();
+    assert!(real
+        .http
+        .actions()
+        .contains(&"SetAVTransportURI".to_string()));
+    assert!(
+        impostor.http.actions().is_empty(),
+        "impostor received commands: {:?}",
+        impostor.http.actions()
+    );
     assert_eq!(engine.renderers()[0].address, Ipv4Addr::LOCALHOST);
     engine.shutdown();
 }
@@ -83,11 +121,19 @@ async fn duplicate_udn_from_different_source_is_a_conflict() {
 #[tokio::test]
 async fn continuous_discovery_start_stop() {
     let renderer = MockRenderer::start("127.0.0.1", UDN).await;
-    let ssdp = SsdpResponder::start(vec![SsdpAnswer { from_ip: "127.0.0.1".into(), location: renderer.location(), udn: UDN.into() }]).await;
+    let ssdp = SsdpResponder::start(vec![SsdpAnswer {
+        from_ip: "127.0.0.1".into(),
+        location: renderer.location(),
+        udn: UDN.into(),
+    }])
+    .await;
     let engine = Engine::new(test_config(Some(ssdp.addr))).unwrap();
     let sub = engine.subscribe();
     engine
-        .start_discovery(zinc_core::DiscoveryOptions { scan_duration: Duration::from_millis(300), interval: Duration::from_secs(60) })
+        .start_discovery(zinc_core::DiscoveryOptions {
+            scan_duration: Duration::from_millis(300),
+            interval: Duration::from_secs(60),
+        })
         .unwrap();
     let mut saw_active = false;
     let mut saw_found = false;

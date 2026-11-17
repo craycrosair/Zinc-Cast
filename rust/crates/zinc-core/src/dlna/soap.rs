@@ -11,11 +11,11 @@
 //!   keyed by local name.
 //! * Anything else → protocol error.
 
+use super::xmltext::TextBuf;
 use crate::error::{CoreError, Result};
 use quick_xml::events::Event;
 use quick_xml::name::{Namespace, ResolveResult};
 use quick_xml::NsReader;
-use super::xmltext::TextBuf;
 use std::collections::HashMap;
 
 /// SOAP 1.1 envelope namespace.
@@ -88,7 +88,9 @@ pub fn parse_response(xml: &str, action: &str) -> Result<SoapOutcome> {
             .map_err(|e| CoreError::protocol(format!("malformed SOAP XML: {e}")))?;
         match event {
             Event::DocType(_) => {
-                return Err(CoreError::protocol("DOCTYPE is not allowed in SOAP responses"));
+                return Err(CoreError::protocol(
+                    "DOCTYPE is not allowed in SOAP responses",
+                ));
             }
             Event::Start(ref e) | Event::Empty(ref e) => {
                 if let Some(t) = text.take() {
@@ -99,7 +101,9 @@ pub fn parse_response(xml: &str, action: &str) -> Result<SoapOutcome> {
                 state = match state {
                     State::Start if local == "Envelope" && is_soap_env(&ns) => State::InEnvelope,
                     State::Start => {
-                        return Err(CoreError::protocol("SOAP response has no SOAP 1.1 Envelope"));
+                        return Err(CoreError::protocol(
+                            "SOAP response has no SOAP 1.1 Envelope",
+                        ));
                     }
                     State::InEnvelope if local == "Body" && is_soap_env(&ns) => State::InBody,
                     State::InEnvelope => State::InEnvelope, // e.g. s:Header — ignored
@@ -259,14 +263,21 @@ mod tests {
 
     #[test]
     fn empty_response_element_is_success() {
-        let xml = envelope(r#"<u:PlayResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"/>"#);
-        assert_eq!(parse_response(&xml, "Play").unwrap(), SoapOutcome::Success(HashMap::new()));
+        let xml =
+            envelope(r#"<u:PlayResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"/>"#);
+        assert_eq!(
+            parse_response(&xml, "Play").unwrap(),
+            SoapOutcome::Success(HashMap::new())
+        );
     }
 
     #[test]
     fn rejects_non_soap_doctype_and_wrong_action() {
         assert!(parse_response("<html><body>Fault</body></html>", "Play").is_err());
-        let dtd = format!("<!DOCTYPE x [<!ENTITY a 'b'>]>{}", envelope("<u:PlayResponse/>"));
+        let dtd = format!(
+            "<!DOCTYPE x [<!ENTITY a 'b'>]>{}",
+            envelope("<u:PlayResponse/>")
+        );
         assert!(parse_response(&dtd, "Play").is_err());
         let wrong = envelope("<u:StopResponse xmlns:u=\"urn:x\"/>");
         assert!(parse_response(&wrong, "Play").is_err());

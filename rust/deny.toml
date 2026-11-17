@@ -1,0 +1,50 @@
+# cargo-deny policy for the Zinc Cast workspace.
+
+[graph]
+# Check the targets we actually ship: Android ABIs plus the developer host. iOS is listed so
+# that Apple-only dependencies are covered before the iOS build exists.
+targets = [
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+    "i686-linux-android",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-ios",
+]
+all-features = false
+
+[advisories]
+# RustSec database. Unmaintained crates and yanked versions are reported.
+yanked = "deny"
+unmaintained = "workspace"
+# The bindgen-only `basic-toml` advisory is handled in .cargo/audit.toml. cargo-deny
+# evaluates default features and never sees it.
+
+[licenses]
+# Permissive licences found in the dependency tree (review 2026-11-17).
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unlicense",
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# Workspace crates are `publish = false`; no licence has been chosen yet (owner decision).
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace-internal path dependencies (zinc-ffi -> zinc-core) are not wildcards in practice.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
