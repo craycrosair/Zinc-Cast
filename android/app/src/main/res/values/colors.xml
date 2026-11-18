@@ -1,18 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1976D2</color>
-    <color name="zinc_primary">#1976D2</color>
-    <color name="zinc_primary_dark">#1565C0</color>
-    <color name="zinc_accent">#00B0FF</color>
-    <color name="zinc_bg">#F4F6F8</color>
-    <color name="zinc_card_bg">#FFFFFF</color>
-    <color name="zinc_card_border">#E0E0E0</color>
-    <color name="zinc_text_primary">#212121</color>
-    <color name="zinc_text_secondary">#757575</color>
-    <color name="zinc_status_playing">#2E7D32</color>
-    <color name="zinc_status_paused">#F57F17</color>
-    <color name="zinc_status_stopped">#546E7A</color>
-    <color name="zinc_status_error">#C62828</color>
-    <color name="zinc_status_loading">#1565C0</color>
-    <color name="zinc_selected_highlight">#E3F2FD</color>
+    <!-- Brand Core Palette -->
+    <color name="zinc_brand_ink">#08080C</color>
+    <color name="zinc_brand_slate">#212632</color>
+    <color name="zinc_brand_plum">#963259</color>
+    <color name="zinc_brand_flame">#CE3F1E</color>
+    <color name="zinc_brand_ember">#F18250</color>
+    <color name="zinc_brand_pearl">#F5F1F3</color>
+
+    <!-- Surface Hierarchy -->
+    <color name="zinc_surface_0">#08080C</color>
+    <color name="zinc_surface_welcome">#0F1016</color>
+    <color name="zinc_surface_card">#111218</color>
+    <color name="zinc_surface_field">#14151B</color>
+    <color name="zinc_surface_tile">#15161C</color>
+    <color name="zinc_surface_raised">#1A1B22</color>
+    <color name="zinc_surface_overlay">#1C1D25</color>
+    <color name="zinc_surface_control">#1F2028</color>
+    <color name="zinc_surface_pressed">#24252D</color>
+    <color name="zinc_surface_selected">#2E2F38</color>
+    <color name="zinc_surface_nav">#F00B0C10</color>
+
+    <!-- Text Tokens -->
+    <color name="zinc_text_primary">#F5F1F3</color>
+    <color name="zinc_text_secondary">#ABA5B3</color>
+    <color name="zinc_text_tertiary">#8C8695</color>
+    <color name="zinc_text_icon">#CFC9D6</color>
+    <color name="zinc_text_on_accent">#FFFFFF</color>
+    <color name="zinc_accent">#F18250</color>
+
+    <!-- CTA Gradient -->
+    <color name="zinc_cta_top">#C63E1F</color>
+    <color name="zinc_cta_bottom">#B53417</color>
+
+    <!-- Semantic Status -->
+    <color name="zinc_status_warning">#E9A23B</color>
+    <color name="zinc_status_danger">#FF8A80</color>
+    <color name="zinc_status_success">#7FD1AE</color>
+    <color name="zinc_status_live">#CE3F1E</color>
+
+    <!-- Accents, Tints & Borders -->
+    <color name="zinc_accent_tint">#24F18250</color>
+    <color name="zinc_accent_hairline">#52F18250</color>
+    <color name="zinc_line_subtle">#10F5F1F3</color>
+    <color name="zinc_line_field">#1AF5F1F3</color>
+    <color name="zinc_line_control">#6BF5F1F3</color>
+    <color name="zinc_track">#21F5F1F3</color>
+    <color name="zinc_scrim">#A806060A</color>
+
+    <!-- Legacy / Compatibility Aliases -->
+    <color name="zinc_primary">#F18250</color>
+    <color name="zinc_primary_dark">#CE3F1E</color>
+    <color name="zinc_bg">#08080C</color>
+    <color name="zinc_card_bg">#111218</color>
+    <color name="zinc_card_border">#10F5F1F3</color>
+    <color name="zinc_status_playing">#7FD1AE</color>
+    <color name="zinc_status_paused">#E9A23B</color>
+    <color name="zinc_status_stopped">#8C8695</color>
+    <color name="zinc_status_error">#FF8A80</color>
+    <color name="zinc_status_loading">#F18250</color>
+    <color name="zinc_selected_highlight">#24F18250</color>
+    <color name="ic_launcher_background">#08080C</color>
 </resources>

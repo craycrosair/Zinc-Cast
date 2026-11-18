@@ -1,7 +1,26 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.ZincCast" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <item name="colorPrimary">#1976D2</item>
-        <item name="colorPrimaryVariant">#1565C0</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
+    <style name="Theme.ZincCast" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Primary Brand & Accent -->
+        <item name="colorPrimary">@color/zinc_brand_ember</item>
+        <item name="colorPrimaryVariant">@color/zinc_cta_top</item>
+        <item name="colorOnPrimary">@color/zinc_brand_pearl</item>
+        <item name="colorSecondary">@color/zinc_brand_flame</item>
+        <item name="colorOnSecondary">@color/zinc_text_on_accent</item>
+
+        <!-- Canvas Background -->
+        <item name="android:windowBackground">@color/zinc_surface_0</item>
+        <item name="android:colorBackground">@color/zinc_surface_0</item>
+        <item name="colorSurface">@color/zinc_surface_card</item>
+        <item name="colorOnSurface">@color/zinc_text_primary</item>
+
+        <!-- System Bars -->
+        <item name="android:statusBarColor">@color/zinc_surface_0</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/zinc_surface_0</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+
+        <!-- Typography -->
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:fontFamily">@font/inter</item>
     </style>
 </resources>

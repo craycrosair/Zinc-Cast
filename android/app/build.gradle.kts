@@ -98,6 +98,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.airbnb.android:lottie:6.6.2")
 
     // UniFFI runtime: JNA (Android AAR includes libjnidispatch for all ABIs).
     implementation("net.java.dev.jna:jna:5.19.1@aar")

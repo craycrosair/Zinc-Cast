@@ -1,444 +1,103 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/zinc_bg"
-    android:fillViewport="true">
+    android:background="@color/zinc_surface_0">
 
-    <LinearLayout
+    <!-- 1. Content Container (Hosts Screens) -->
+    <FrameLayout
+        android:id="@+id/content_container"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_height="match_parent">
 
-        <!-- App Header -->
-        <LinearLayout
+        <com.zinccast.app.ui.screens.HomeScreen
+            android:id="@+id/screen_home"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginBottom="16dp">
+            android:layout_height="match_parent"
+            android:visibility="visible" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Zinc Cast"
-                android:textSize="26sp"
-                android:textStyle="bold"
-                android:textColor="@color/zinc_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Phase 2: DLNA Core &amp; Direct URL Casting"
-                android:textSize="14sp"
-                android:textColor="@color/zinc_text_secondary" />
-        </LinearLayout>
-
-        <!-- Global Error / Alert Banner -->
-        <TextView
-            android:id="@+id/text_error_banner"
+        <com.zinccast.app.ui.screens.BrowserScreen
+            android:id="@+id/screen_browser"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#FFEBEE"
-            android:textColor="@color/zinc_status_error"
-            android:padding="12dp"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="12dp"
+            android:layout_height="match_parent"
             android:visibility="gone" />
 
-        <!-- Card 1: DLNA Device Discovery -->
-        <com.google.android.material.card.MaterialCardView
+        <com.zinccast.app.ui.screens.LibraryScreen
+            android:id="@+id/screen_library"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <com.zinccast.app.ui.screens.LiveScreen
+            android:id="@+id/screen_live"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <com.zinccast.app.ui.screens.SettingsScreen
+            android:id="@+id/screen_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- 2. Global Network / Error Banner (ZC-UX-017) -->
+    <TextView
+        android:id="@+id/text_global_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#D32F2F"
+        android:textColor="@color/zinc_text_on_accent"
+        android:padding="12dp"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:visibility="gone" />
+
+    <!-- 3. Bottom Stack (Dock + TabBar) -->
+    <LinearLayout
+        android:id="@+id/bottom_stack"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical">
+
+        <!-- Cast Dock (Floating Chip / MiniPlayer) -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="2dp"
-            app:cardBackgroundColor="@color/zinc_card_bg"
-            app:strokeColor="@color/zinc_card_border"
-            app:strokeWidth="1dp">
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp">
 
-            <LinearLayout
+            <com.zinccast.app.ui.components.CastDockView
+                android:id="@+id/cast_dock"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:layout_gravity="center_horizontal" />
+        </FrameLayout>
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="DLNA Renderers"
-                        android:textSize="18sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/zinc_text_primary" />
-
-                    <ProgressBar
-                        android:id="@+id/progress_discovery"
-                        style="?android:attr/progressBarStyleSmall"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:visibility="gone" />
-
-                    <Button
-                        android:id="@+id/btn_scan"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Scan" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/text_discovery_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Tap Scan to discover DLNA devices on Wi-Fi"
-                    android:textSize="13sp"
-                    android:textColor="@color/zinc_text_secondary"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="8dp" />
-
-                <!-- Discovered Devices Container -->
-                <LinearLayout
-                    android:id="@+id/container_devices"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-
-                <!-- Selected Device Banner -->
-                <LinearLayout
-                    android:id="@+id/layout_selected_device"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/zinc_selected_highlight"
-                    android:orientation="horizontal"
-                    android:padding="10dp"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:id="@+id/text_selected_device"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Target: No renderer selected"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/zinc_primary_dark" />
-
-                    <TextView
-                        android:id="@+id/badge_selected_status"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="STANDBY"
-                        android:textSize="11sp"
-                        android:paddingHorizontal="6dp"
-                        android:paddingVertical="2dp"
-                        android:background="#BBDEFB"
-                        android:textColor="@color/zinc_primary_dark"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Card 2: Direct URL Casting -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Bottom Navigation Tab Bar (Approved Production Nav) -->
+        <com.zinccast.app.ui.components.BottomTabBarView
+            android:id="@+id/bottom_tab_bar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="2dp"
-            app:cardBackgroundColor="@color/zinc_card_bg"
-            app:strokeColor="@color/zinc_card_border"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Direct Media URL"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/zinc_text_primary"
-                    android:layout_marginBottom="8dp" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="HTTP/HTTPS Media Stream URL"
-                    app:endIconMode="clear_text">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/edit_media_url"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textUri"
-                        android:textSize="14sp"
-                        android:text="http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <!-- Quick Presets -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Quick Test Streams:"
-                    android:textSize="12sp"
-                    android:textColor="@color/zinc_text_secondary"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginBottom="4dp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btn_preset_bbb"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="BigBuckBunny"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btn_preset_tos"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="TearsOfSteel"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/btn_preset_audio"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Sample Audio"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Button
-                    android:id="@+id/btn_cast_url"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cast to Selected TV"
-                    android:layout_marginTop="8dp"
-                    android:backgroundTint="@color/zinc_primary"
-                    android:textColor="#FFFFFF" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Card 3: Playback Controls & Status -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="2dp"
-            app:cardBackgroundColor="@color/zinc_card_bg"
-            app:strokeColor="@color/zinc_card_border"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Playback Controller"
-                        android:textSize="18sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/zinc_text_primary" />
-
-                    <TextView
-                        android:id="@+id/badge_playback_state"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="IDLE"
-                        android:textSize="12sp"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="3dp"
-                        android:background="#CFD8DC"
-                        android:textColor="@color/zinc_status_stopped"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Active Track Info -->
-                <TextView
-                    android:id="@+id/text_track_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="No media active"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/zinc_text_primary"
-                    android:layout_marginTop="8dp"
-                    android:singleLine="true"
-                    android:ellipsize="middle" />
-
-                <!-- Seek Bar -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginTop="12dp">
-
-                    <SeekBar
-                        android:id="@+id/seek_playback"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:max="100"
-                        android:progress="0" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="8dp">
-
-                        <TextView
-                            android:id="@+id/text_position_time"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="00:00"
-                            android:textSize="12sp"
-                            android:textColor="@color/zinc_text_secondary" />
-
-                        <TextView
-                            android:id="@+id/text_duration_time"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="00:00"
-                            android:textSize="12sp"
-                            android:textColor="@color/zinc_text_secondary" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Transport Action Controls -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center"
-                    android:layout_marginTop="12dp">
-
-                    <Button
-                        android:id="@+id/btn_play"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Play"
-                        android:layout_marginEnd="4dp" />
-
-                    <Button
-                        android:id="@+id/btn_pause"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Pause"
-                        android:layout_marginEnd="4dp" />
-
-                    <Button
-                        android:id="@+id/btn_stop"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Stop"
-                        android:layout_marginEnd="4dp" />
-
-                    <Button
-                        android:id="@+id/btn_refresh_status"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Status" />
-                </LinearLayout>
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Card 4: Diagnostics & Core Info (Phase 1 Baseline) -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="1dp"
-            app:cardBackgroundColor="@color/zinc_card_bg"
-            app:strokeColor="@color/zinc_card_border"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Rust Core Diagnostics"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/zinc_text_primary"
-                    android:layout_marginBottom="8dp" />
-
-                <TextView
-                    android:id="@+id/text_rust_version"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Rust Core Version: loading..."
-                    android:textSize="13sp"
-                    android:textColor="@color/zinc_text_secondary"
-                    android:layout_marginBottom="4dp" />
-
-                <TextView
-                    android:id="@+id/text_rust_ping"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Rust Ping: loading..."
-                    android:textSize="13sp"
-                    android:textColor="@color/zinc_text_secondary"
-                    android:layout_marginBottom="4dp" />
-
-                <TextView
-                    android:id="@+id/text_device_abi"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Device Primary ABI: loading..."
-                    android:textSize="13sp"
-                    android:textColor="@color/zinc_text_secondary" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
+            android:layout_height="wrap_content" />
     </LinearLayout>
-</ScrollView>
+
+    <!-- 4. Quarter-Donut V3 Radial Navigation Overlay (Feature-Gated Prototype) -->
+    <com.zinccast.app.ui.components.QuarterDonutNavView
+        android:id="@+id/quarter_donut_nav"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- 5. Boot Loader View (Covers screen on app startup) -->
+    <com.zinccast.app.ui.components.BootLoaderView
+        android:id="@+id/boot_loader_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="visible" />
+
+</FrameLayout>
