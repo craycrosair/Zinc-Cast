@@ -251,7 +251,7 @@ object Zui {
         addView(vbox(ctx).apply {
             layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addView(text(ctx, ZType.BODY_STRONG, value = title, lines = 2))
-            if (!meta.isNullOrEmpty()) addView(text(ctx, ZType.META, R.color.zinc_text_secondary, meta, 2).apply {
+            if (!meta.isNullOrEmpty()) addView(text(ctx, ZType.META, R.color.zinc_text_secondary, meta, 4).apply {
                 setPadding(0, dp(ctx, 2), 0, 0)
             })
         })
@@ -297,7 +297,7 @@ object Zui {
 
     /** Letter tile text: first letters of up to two words ("Internet Archive" → "IA"). */
     fun initials(title: String): String {
-        val words = title.split(' ', '-', '.').filter { it.isNotBlank() }
+        val words = title.split(' ', '-', '.', '(', ')', '/', '&').map { w -> w.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
         return when {
             words.size >= 2 -> "${words[0][0]}${words[1][0]}".uppercase()
             words.isNotEmpty() -> words[0].take(1).uppercase()

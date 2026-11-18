@@ -26,6 +26,20 @@ pub const MAX_SOAP_RESPONSE_BYTES: u64 = 128 * 1024;
 pub const DESCRIPTION_TIMEOUT: Duration = Duration::from_secs(5);
 /// Deadline for one SOAP action (headers and body).
 pub const SOAP_TIMEOUT: Duration = Duration::from_secs(7);
+/// Deadline for `SetAVTransportURI`. Renderers commonly answer only after probing the media
+/// (HEAD, then GET); an LG webOS TV took ~8 s on the LDPlayer test LAN (2026-11-18), which
+/// failed the 7 s control deadline even though the TV was loading the stream.
+pub const SOAP_SET_URI_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Deadline for a SOAP action by name.
+#[must_use]
+pub fn soap_timeout_for(action: &str) -> Duration {
+    if action == "SetAVTransportURI" || action == "SetNextAVTransportURI" {
+        SOAP_SET_URI_TIMEOUT
+    } else {
+        SOAP_TIMEOUT
+    }
+}
 /// TCP connect timeout.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -374,5 +388,18 @@ mod tls_tests {
         })
         .unwrap();
         assert!(c.get(&url, 1024, Duration::from_secs(5)).await.is_err());
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    #[test]
+    fn set_uri_gets_the_long_deadline_and_controls_do_not() {
+        assert_eq!(soap_timeout_for("SetAVTransportURI"), SOAP_SET_URI_TIMEOUT);
+        assert_eq!(soap_timeout_for("Play"), SOAP_TIMEOUT);
+        assert_eq!(soap_timeout_for("Seek"), SOAP_TIMEOUT);
+        assert!(SOAP_SET_URI_TIMEOUT > SOAP_TIMEOUT);
     }
 }

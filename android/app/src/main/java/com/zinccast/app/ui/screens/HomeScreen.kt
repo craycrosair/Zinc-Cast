@@ -65,7 +65,7 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
         column.addView(header)
 
         column.addView(search.margins(top = 4, bottom = Zui.S4))
-        search.onSubmit = { onSearch?.invoke(it) }
+        search.onSubmit = { onSearch?.invoke(it); search.edit.setText("") }
 
         column.addView(featured, Zui.lp())
 

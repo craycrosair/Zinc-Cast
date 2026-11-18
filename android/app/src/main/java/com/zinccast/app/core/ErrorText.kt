@@ -16,16 +16,26 @@ object ErrorText {
                 if (action == Action.ADD) "That address isn't a DLNA TV on this network. Check the link and try again."
                 else "$t answered in a way Zinc Cast can't use (${code.replace('_', ' ')})."
             "unsupported_media" -> "$t can't play this kind of video${detail?.let { " ($it)" } ?: ""}. Try Play on this phone."
-            "playback_failed", "soap_fault" -> when (action) {
-                Action.CAST -> "$t couldn't play this video. It may not support the format${detail?.let { " ($it)" } ?: ""}."
-                else -> "$t didn't accept that command${detail?.let { " ($it)" } ?: ""}."
+            "playback_failed", "soap_fault" -> {
+                val upnp = upnpCode(detail)
+                val ref = upnp?.let { " (UPnP $it)" } ?: ""
+                when {
+                    action == Action.CAST && upnp == 716 ->
+                        "$t couldn't open this link. Many TVs can't play https links or links that need a sign-in. Try Play on this phone."
+                    action == Action.CAST -> "$t couldn't play this video. It may not support the format$ref."
+                    else -> "$t didn't accept that command$ref."
+                }
             }
             "invalid_state" -> "$t isn't ready for that yet. Try again in a moment."
             "operation_cancelled" -> "Cancelled."
             "shut_down" -> "Zinc Cast is restarting. Try again."
-            else -> "Something went wrong${detail?.let { " ($it)" } ?: ""}. Try again."
+            else -> "Something went wrong ($code). Try again."
         }
     }
+
+    /** "upnpCode=716" (exception text) or "UPnP error Some(716)" / "UPnP error 716" (event text). */
+    fun upnpCode(detail: String?): Int? =
+        detail?.let { Regex("(?:upnpCode=|UPnP error (?:Some\\()?)(\\d{3,4})").find(it)?.groupValues?.get(1)?.toIntOrNull() }
 
     enum class Action { CAST, CONTROL, CONNECT, ADD, SCAN }
 }

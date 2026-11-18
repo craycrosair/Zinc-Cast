@@ -114,7 +114,8 @@ class LiveScreen(context: Context) : FrameLayout(context) {
 
     private fun buildChips(p: Playlist) {
         chipsRow.removeAllViews()
-        val groups = p.channels.mapNotNull { it.group }.distinct().take(30)
+        val groups = p.channels.flatMap { groupsOf(it) }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }.map { it.key }.take(30)
         val entries = listOf<Pair<String, String?>>("All" to null, "Favourites" to FAV) + groups.map { it to it }
         if (group != null && entries.none { it.second == group }) group = null
         entries.forEach { (label, key) ->
@@ -128,7 +129,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
         val p = playlist ?: return
         val q = query.trim().lowercase()
         val shown = p.channels.filter { c ->
-            (group == null || (group == FAV && c.favorite) || c.group == group) &&
+            (group == null || (group == FAV && c.favorite) || group in groupsOf(c)) &&
                 (q.isEmpty() || c.name.lowercase().contains(q) || c.group?.lowercase()?.contains(q) == true)
         }
         adapter.submit(shown)
@@ -247,7 +248,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             val c = items[position]
             h.letters.text = Zui.initials(c.name).take(2)
             h.name.text = c.name
-            h.meta.text = c.group ?: "No group"
+            h.meta.text = groupsOf(c).joinToString(" · ").ifEmpty { "No group" }
             h.star.setImageResource(if (c.favorite) R.drawable.ic_zinc_starfill else R.drawable.ic_zinc_star)
             h.star.setColorFilter(context.getColor(if (c.favorite) R.color.zinc_accent else R.color.zinc_text_icon))
             h.star.contentDescription = if (c.favorite) "Remove ${c.name} from favourites" else "Add ${c.name} to favourites"
@@ -256,6 +257,9 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             h.row.setOnClickListener { onChannel?.invoke(c) }
         }
     }
+
+    private fun groupsOf(c: Channel): List<String> =
+        c.group?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
     private companion object { const val FAV = "\u0000fav" }
 }

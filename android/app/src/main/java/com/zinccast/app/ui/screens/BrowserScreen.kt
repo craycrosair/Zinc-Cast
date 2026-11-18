@@ -144,16 +144,18 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         }
     }
 
-    fun setCasting(active: Boolean) { casting = active; updateCastButton() }
+    private var tvName: String? = null
+    fun setCasting(active: Boolean, tv: String?) { casting = active; tvName = tv; updateCastButton() }
 
     private fun updateCastButton() {
         val n = videos.size
         castBadge.text = n.toString()
         castBadge.visibility = if (n > 0) VISIBLE else GONE
-        castIcon.setColorFilter(context.getColor(if (casting || n > 0) R.color.zinc_accent else R.color.zinc_text_icon))
+        castIcon.setColorFilter(context.getColor(if (casting || n > 0 || tvName != null) R.color.zinc_accent else R.color.zinc_text_icon))
         castButton.contentDescription = when {
-            casting -> "Cast. Casting now. Open cast controls"
+            casting -> "Cast. ${tvName ?: "TV"}, playing. Open cast controls"
             n > 0 -> "Cast. $n video${if (n > 1) "s" else ""} on this page"
+            tvName != null -> "Cast. $tvName, connected"
             else -> "Cast. Choose a TV"
         }
     }
@@ -277,6 +279,17 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
     private fun showError(url: String, detail: String?) {
         errorView.removeAllViews()
+        if (detail?.contains("CLEARTEXT") == true) {
+            val secure = url.replaceFirst("http://", "https://")
+            errorView.addView(Zui.emptyState(
+                context, R.drawable.ic_zinc_lock, "This page isn't secure",
+                "${Zui.displayHost(url)} uses http. Zinc Cast only opens secure (https) pages to keep your browsing private.",
+                "Try the secure version", R.drawable.ic_zinc_lock, R.color.zinc_status_warning,
+            ) { errorView.visibility = GONE; open(secure) }, LayoutParams(-1, -2, Gravity.CENTER))
+            errorView.setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+            errorView.visibility = VISIBLE
+            return
+        }
         val offline = detail?.contains("INTERNET_DISCONNECTED") == true || detail?.contains("NAME_NOT_RESOLVED") == true
         errorView.addView(Zui.emptyState(
             context, if (offline) R.drawable.ic_zinc_wifioff else R.drawable.ic_zinc_alert,

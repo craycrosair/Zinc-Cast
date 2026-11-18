@@ -7,7 +7,7 @@ use crate::cast::{
     BoxFuture, MediaRequest, MediaSupport, RemoteStatus, RendererInfo, RendererSession,
 };
 use crate::error::{CoreError, Result};
-use crate::net::http::{MAX_SOAP_RESPONSE_BYTES, SOAP_TIMEOUT};
+use crate::net::http::{soap_timeout_for, MAX_SOAP_RESPONSE_BYTES};
 use crate::net::LanHttpClient;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -51,7 +51,7 @@ impl DlnaSession {
                 &headers,
                 envelope,
                 MAX_SOAP_RESPONSE_BYTES,
-                SOAP_TIMEOUT,
+                soap_timeout_for(action),
             )
             .await?;
         let body = String::from_utf8(resp.body)

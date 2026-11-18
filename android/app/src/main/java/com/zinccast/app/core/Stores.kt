@@ -41,7 +41,13 @@ class Stores(context: Context) {
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
-    private fun changed() = listeners.forEach { it() }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Listeners update views, so they always run on the main thread, whoever saved. */
+    private fun changed() {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) listeners.forEach { it() }
+        else main.post { listeners.forEach { it() } }
+    }
 
     // ------------------------------------------------------------------ shortcuts
     fun addShortcut(s: Shortcut) {

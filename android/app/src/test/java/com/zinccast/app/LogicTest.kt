@@ -89,3 +89,26 @@ class DomainTest {
         assertFalse(ErrorText.describe("renderer_unavailable", ErrorText.Action.CAST, null).contains("renderer"))
     }
 }
+
+class UpnpErrorTest {
+    @Test fun extractsUpnpCodeFromBothShapes() {
+        assertEquals(716, ErrorText.upnpCode("action=SetAVTransportURI, upnpCode=716, description=Resource not found"))
+        assertEquals(716, ErrorText.upnpCode("SetAVTransportURI failed with UPnP error Some(716): Resource not found"))
+        assertNull(ErrorText.upnpCode("no code here"))
+    }
+
+    @Test fun resourceNotFoundExplainsTheLikelyCause() {
+        val m = ErrorText.describe("soap_fault", ErrorText.Action.CAST, "Bedroom TV", "upnpCode=716, description=Resource not found")
+        assertTrue(m.startsWith("Bedroom TV couldn't open this link."))
+        assertFalse(m.contains("upnpCode"))
+    }
+}
+
+class InitialsTest {
+    @Test fun initialsIgnorePunctuation() {
+        assertEquals("A", com.zinccast.app.ui.kit.Zui.initials("Avatar (Germany)").take(1))
+        assertEquals("AG", com.zinccast.app.ui.kit.Zui.initials("Avatar (Germany)"))
+        assertEquals("IA", com.zinccast.app.ui.kit.Zui.initials("Internet Archive"))
+        assertEquals("C", com.zinccast.app.ui.kit.Zui.initials("&& C"))
+    }
+}

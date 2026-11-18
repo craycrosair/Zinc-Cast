@@ -169,7 +169,7 @@ class CastDockView(context: Context) : FrameLayout(context) {
             }
             is DockState.Connected -> {
                 chipIcon.setColorFilter(ctx.getColor(R.color.zinc_accent)); chipLabel.text = s.tv
-                chip.contentDescription = "Cast. ${s.tv}, connected. Open cast controls"
+                chip.contentDescription = "Cast. ${s.tv}, connected. Choose or switch TV"
             }
             is DockState.Casting -> {
                 chipIcon.setColorFilter(ctx.getColor(R.color.zinc_accent)); chipLabel.text = s.tv
@@ -183,7 +183,7 @@ class CastDockView(context: Context) : FrameLayout(context) {
             }
         }
         ViewCompat.replaceAccessibilityAction(chip, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-            if (s == DockState.NoTv || s == DockState.Looking) "Choose a TV" else "Open cast controls", null)
+            when (s) { DockState.NoTv, DockState.Looking, is DockState.Connected -> "Choose a TV"; else -> "Open cast controls" }, null)
     }
 
     private fun showMini(s: DockState.Casting) {
@@ -203,6 +203,12 @@ class CastDockView(context: Context) : FrameLayout(context) {
         miniProgress.visibility = if (s.progress != null) VISIBLE else INVISIBLE
         s.progress?.let { miniProgress.progress = (it.coerceIn(0f, 1f) * 1000).toInt() }
         mini.contentDescription = "Now casting ${s.title} on ${s.tv}. Open remote"
+    }
+
+    /** Landscape / tablet: the chip sits at the bottom trailing corner (R1). */
+    fun setTrailing(trailing: Boolean) {
+        (chip.layoutParams as LayoutParams).gravity = Gravity.BOTTOM or if (trailing) Gravity.END else Gravity.CENTER_HORIZONTAL
+        chip.requestLayout()
     }
 
     fun updateProgress(fraction: Float?) {

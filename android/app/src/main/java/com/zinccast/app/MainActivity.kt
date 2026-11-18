@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
     private var insetBottom = 0
     private var insetStart = 0
     private var lastSavedAt = 0L
+    private var railStart = 0
 
     private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -255,14 +256,15 @@ class MainActivity : AppCompatActivity() {
         nav.visibility = if (railMode) View.GONE else View.VISIBLE
         if (railMode) { nav.cancelGesture(); nav.close(announce = false); nav.dismissCoach() }
         val start = if (railMode) Zui.dp(this, 96) else 0
-        (content.layoutParams as FrameLayout.LayoutParams).marginStart = start
+        railStart = start
         (stack.layoutParams as FrameLayout.LayoutParams).marginStart = start
-        content.requestLayout()
+        ViewCompat.requestApplyInsets(root)
         // Landscape: the chip moves to the bottom trailing corner.
         (dock.layoutParams as FrameLayout.LayoutParams).apply {
             width = if (railMode) Zui.dp(this@MainActivity, 420).coerceAtMost(resources.displayMetrics.widthPixels - start) else -1
             gravity = if (railMode) Gravity.BOTTOM or Gravity.END else Gravity.BOTTOM
         }
+        dock.setTrailing(railMode)
         dock.requestLayout()
     }
 
@@ -278,7 +280,7 @@ class MainActivity : AppCompatActivity() {
             insetTop = bars.top; insetStart = bars.left
             imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             insetBottom = if (imeVisible) ime.bottom else bars.bottom
-            content.setPadding(0, insetTop, bars.right, 0)
+            content.setPadding(railStart + (if (railStart > 0) 0 else bars.left), insetTop, bars.right, 0)
             rail.setPadding(bars.left, insetTop + Zui.dp(this, 16), 0, bars.bottom)
             stack.setPadding(Zui.dp(this, Zui.S3), 0, Zui.dp(this, Zui.S3) + bars.right, bars.bottom + Zui.dp(this, Zui.S3))
             (banner.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop + Zui.dp(this, 8)
@@ -368,7 +370,19 @@ class MainActivity : AppCompatActivity() {
             ).show()
         }
 
-        library.onRequestPermission = { askVideos.launch(com.zinccast.app.core.LocalMedia.permission) }
+        library.onRequestPermission = {
+            val perm = com.zinccast.app.core.LocalMedia.permission
+            val sp = getSharedPreferences("zinc_prefs", MODE_PRIVATE)
+            if (sp.getBoolean("asked_videos", false) && !shouldShowRequestPermissionRationale(perm)) {
+                // The system won't ask again after a denial; the only path left is app settings.
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)))
+                snack("Turn on Photos and videos access for Zinc Cast, then come back.")
+            } else {
+                sp.edit().putBoolean("asked_videos", true).apply()
+                askVideos.launch(perm)
+            }
+        }
         library.onVideo = { v -> LocalVideoSheet(this, v) { playOnPhone(v.uri, v.title, v.mime) }.show() }
 
         live.onImport = ::importPlaylist
@@ -391,7 +405,7 @@ class MainActivity : AppCompatActivity() {
             app.stores.clearBrowsingData(); browser.clearBrowsingData(); snack("Browsing data cleared")
         }
 
-        dock.onChipClick = { if (engineSelected() != null) openRemote() else openDevices() }
+        dock.onChipClick = { if (ready && (isCasting() || lost)) openRemote() else openDevices() }
         dock.onCancelConnecting = { castJob?.cancel(); connectingTv = null; render() }
         dock.onOpenRemote = { openRemote() }
         dock.onTogglePlay = { togglePlay() }
@@ -469,7 +483,7 @@ class MainActivity : AppCompatActivity() {
         })
         val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: st.mediaUrl
         home.bindHistory(app.stores.casts.filter { it.isUnfinished }, featuredUrl)
-        browser.setCasting(casting)
+        browser.setCasting(casting, sel?.name)
         remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost))
         notifications?.updatePlayback(sel, st)
         stack.post { updateAnchor() }
@@ -503,8 +517,11 @@ class MainActivity : AppCompatActivity() {
                 render()
             }
             is EngineEvent.CastFailed -> {
-                connectingTv = null
-                snack(ErrorText.describe(e.error.code, ErrorText.Action.CAST, selectedName()))
+                Log.w(TAG, "CastFailed event: ${e.error.code}: ${e.error.message}")
+                if (castJob?.isActive != true) { // the cast call reports its own failure; never two messages
+                    connectingTv = null
+                    snack(ErrorText.describe(e.error.code, ErrorText.Action.CAST, selectedName(), e.error.message))
+                }
                 render()
             }
             is EngineEvent.MediaSupportAdvisory -> if (e.support == MediaSupport.NOT_ADVERTISED) {
@@ -629,7 +646,8 @@ class MainActivity : AppCompatActivity() {
                 throw e
             } catch (e: ZincException) {
                 connectingTv = null
-                snack(ErrorText.describe(errorCode(e), ErrorText.Action.CAST, r.name, e.message?.substringAfter(": ")?.take(60)))
+                Log.w(TAG, "cast failed: ${errorCode(e)}: ${e.message}")
+                snack(ErrorText.describe(errorCode(e), ErrorText.Action.CAST, r.name, e.message))
                 render()
             }
         }
@@ -742,7 +760,8 @@ class MainActivity : AppCompatActivity() {
                     is java.net.UnknownHostException -> "Couldn't find ${Zui.displayHost(link)}. Check the link and your connection."
                     is java.net.SocketTimeoutException -> "${Zui.displayHost(link)} took too long to answer. Try again."
                     is javax.net.ssl.SSLException -> "The secure connection to ${Zui.displayHost(link)} failed."
-                    else -> e.message ?: "Couldn't download the playlist."
+                    is java.io.IOException -> e.message ?: "Couldn't download the playlist. Try again."
+                    else -> { Log.e(TAG, "playlist import", e); "Couldn't import the playlist. Try again." }
                 }
                 live.showOnboarding(link, why)
             }
@@ -773,7 +792,11 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
-    override fun onResume() { super.onResume(); browser.onHostResume() }
+    override fun onResume() {
+        super.onResume()
+        browser.onHostResume()
+        if (::navigation.isInitialized && navigation.current == Screen.LIBRARY) library.refresh() // returning from app settings
+    }
 
     override fun onPause() {
         super.onPause()
