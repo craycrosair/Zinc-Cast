@@ -1,444 +1,313 @@
 package com.zinccast.app.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.AttributeSet
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
-import android.view.inputmethod.EditorInfo
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import com.zinccast.app.R
+import com.zinccast.app.core.Input
+import com.zinccast.app.core.InputIntent
+import com.zinccast.app.model.Shortcut
 import com.zinccast.app.model.SniffedVideo
+import com.zinccast.app.model.Visit
+import com.zinccast.app.ui.components.ShortcutsView
+import com.zinccast.app.ui.components.SmartSearchView
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.margins
+import com.zinccast.app.ui.kit.ZType
+import org.json.JSONArray
 
 /**
- * Integrated Browser Screen implementing frames B1–B8 and remediating:
- * - ZC-UX-002: Browser page view now provides full navigation controls (Back, Forward, Reload/Stop, Page Menu).
- * - ZC-UX-015: In-field Cast button with active casting state indicator.
- * - ZC-UX-029: Address bar Reload icon toggles to Stop ('X') during page load.
+ * Browser (N1–N9, B1–B5, B7). Bottom address row with the cast button inside the field and the
+ * page menu next to it — the Cast Dock's slot in Browser (never three stacked rows). An empty
+ * Browser shows New Tab: the shared shortcuts and Recently visited. The WebView is created on
+ * first use, so it never costs startup time.
  */
-class BrowserScreen @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : FrameLayout(context, attrs, defStyleAttr) {
+class BrowserScreen(context: Context) : FrameLayout(context) {
 
-    private val webView: WebView
-    private val addressBar: LinearLayout
-    private val btnBack: ImageView
-    private val btnForward: ImageView
-    private val btnReloadStop: ImageView
-    private val editUrl: EditText
-    private val btnCast: ImageView
-    private val btnPageMenu: ImageView
-    private val progressBar: ProgressBar
+    var onSearch: ((InputIntent) -> Unit)? = null
+    var onCastButton: ((List<SniffedVideo>) -> Unit)? = null
+    var onPageMenu: (() -> Unit)? = null
+    var onAddShortcut: (() -> Unit)? = null
+    var onVisited: ((String, String) -> Unit)? = null
+    var onFocusChanged: ((Boolean) -> Unit)? = null
 
-    private val errorCard: LinearLayout
-    private val textErrorMsg: TextView
+    private var web: WebView? = null
+    private val newTab = NestedScrollView(context)
+    private val newTabColumn = Zui.vbox(context)
+    private val shortcuts = ShortcutsView(context, columns = 4)
+    private val recent = Zui.vbox(context)
+    private val recentHeader: View
+    private val emptyNote: TextView
+    private val errorView = FrameLayout(context)
+    val bar = Zui.vbox(context)
+    val search = SmartSearchView(context, clipAbove = true)
+    private val castButton: FrameLayout
+    private val castIcon = Zui.icon(context, R.drawable.ic_zinc_tv, 20, R.color.zinc_text_icon)
+    private val castBadge = Zui.text(context, ZType.MICRO, R.color.zinc_text_on_accent, "")
+    private val videos = mutableListOf<SniffedVideo>()
+    private var loading = false
+    private var casting = false
+    var desktopMode = false
+        set(v) { field = v; web?.let { applyUserAgent(it); if (it.url != null) it.reload() } }
 
-    private val badgeVideoFound: LinearLayout
-    private val textVideoCount: TextView
-
-    private var isPageLoading = false
-    private val sniffedVideos = mutableListOf<SniffedVideo>()
-
-    var onCastRequested: ((String, String) -> Unit)? = null
-    var onVideosFoundClicked: ((List<SniffedVideo>) -> Unit)? = null
-    var onPageMenuClicked: (() -> Unit)? = null
+    val hasPage: Boolean get() = web?.url != null && web?.visibility == VISIBLE
+    val currentUrl: String? get() = web?.url?.takeIf { hasPage }
+    val currentTitle: String? get() = web?.title?.takeIf { hasPage }
+    val isLoading get() = loading
 
     init {
-        val density = context.resources.displayMetrics.density
+        setBackgroundColor(context.getColor(R.color.zinc_surface_0))
 
-        // --- 1. WebView ---
-        webView = WebView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-                bottomMargin = (176 * density).toInt()
-            }
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                cacheMode = WebSettings.LOAD_DEFAULT
-                allowFileAccess = false
-                allowContentAccess = false
-            }
-            setBackgroundColor(context.getColor(R.color.zinc_surface_0))
-        }
-        addView(webView)
+        // ------------------------------------------------------------ New Tab
+        newTabColumn.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, Zui.S5), Zui.dp(context, Zui.S5), Zui.dp(context, 24))
+        newTabColumn.addView(Zui.sectionHeader(context, "Shortcuts"))
+        shortcuts.onOpen = { load(it) }
+        shortcuts.onAdd = { onAddShortcut?.invoke() }
+        newTabColumn.addView(shortcuts)
+        emptyNote = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "Shortcuts you add here also appear on Home.")
+        newTabColumn.addView(emptyNote)
+        recentHeader = Zui.sectionHeader(context, "Recently visited").margins(top = Zui.S5)
+        newTabColumn.addView(recentHeader)
+        newTabColumn.addView(recent)
+        newTab.addView(newTabColumn)
+        newTab.isFillViewport = true
+        addView(newTab, LayoutParams(-1, -1))
 
-        // --- 2. Offline / Error Card (B5) ---
-        errorCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            layoutParams = LayoutParams(
-                (320 * density).toInt(),
-                LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-            setPadding((24 * density).toInt(), (24 * density).toInt(), (24 * density).toInt(), (24 * density).toInt())
-            visibility = View.GONE
-        }
-        val errIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_wifioff))
-            setColorFilter(context.getColor(R.color.zinc_status_warning))
-        }
-        errorCard.addView(errIcon)
+        // ------------------------------------------------------------ error (B5)
+        errorView.visibility = GONE
+        addView(errorView, LayoutParams(-1, -1))
 
-        textErrorMsg = TextView(context).apply {
-            text = "Page can't load\nCheck your network connection"
-            textSize = 15f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            gravity = Gravity.CENTER
-            setPadding(0, (12 * density).toInt(), 0, (16 * density).toInt())
+        // ------------------------------------------------------------ bottom address row
+        castButton = FrameLayout(context).apply {
+            layoutParams = Zui.lp(Zui.dp(context, 44), Zui.dp(context, 44))
+            addView(castIcon.apply { layoutParams = LayoutParams(Zui.dp(context, 20), Zui.dp(context, 20), Gravity.CENTER) })
+            addView(castBadge.apply {
+                background = Zui.rounded(context, context.getColor(R.color.zinc_brand_flame), 8f)
+                gravity = Gravity.CENTER
+                minWidth = Zui.dp(context, 16); minHeight = Zui.dp(context, 16)
+                setPadding(Zui.dp(context, 4), 0, Zui.dp(context, 4), 0)
+                layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = Zui.dp(context, 4); marginEnd = Zui.dp(context, 2) }
+                visibility = GONE
+            })
+            Zui.pressable(this, 22f)
+            setOnClickListener { onCastButton?.invoke(videos.toList()) }
         }
-        errorCard.addView(textErrorMsg)
-
-        val btnRetry = TextView(context).apply {
-            text = "Try Again"
-            textSize = 14f
-            setTextColor(context.getColor(R.color.zinc_text_on_accent))
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_cta_gradient)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                (140 * density).toInt(),
-                (44 * density).toInt()
-            )
-            setOnClickListener {
-                errorCard.visibility = View.GONE
-                webView.reload()
-            }
+        search.trailing.addView(castButton)
+        search.onSubmit = { onSearch?.invoke(it) }
+        search.onFocusChanged = { onFocusChanged?.invoke(it) }
+        bar.apply {
+            setBackgroundColor(context.getColor(R.color.zinc_surface_nav))
+            setPadding(Zui.dp(context, Zui.S3), Zui.dp(context, 8), Zui.dp(context, Zui.S3), Zui.dp(context, 8))
+            val row = Zui.hbox(context)
+            row.addView(search, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Zui.iconButton(context, R.drawable.ic_zinc_more, "Page menu") { onPageMenu?.invoke() })
+            addView(row)
         }
-        errorCard.addView(btnRetry)
-        addView(errorCard)
-
-        // --- 3. Floating "Videos Found" Badge (B1, B3) ---
-        badgeVideoFound = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_cta_gradient)
-            layoutParams = LayoutParams(
-                LayoutParams.WRAP_CONTENT,
-                (44 * density).toInt(),
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                bottomMargin = (184 * density).toInt()
-                minimumHeight = (48 * density).toInt()
-            }
-            setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
-            visibility = View.GONE
-            setOnClickListener {
-                if (sniffedVideos.isNotEmpty()) {
-                    onVideosFoundClicked?.invoke(sniffedVideos)
-                }
-            }
-        }
-        val playIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((18 * density).toInt(), (18 * density).toInt()).apply {
-                marginEnd = (8 * density).toInt()
-            }
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_play))
-            setColorFilter(context.getColor(R.color.zinc_text_on_accent))
-        }
-        badgeVideoFound.addView(playIcon)
-
-        textVideoCount = TextView(context).apply {
-            textSize = 13.5f
-            setTextColor(context.getColor(R.color.zinc_text_on_accent))
-            text = "1 Video Found · Cast"
-        }
-        badgeVideoFound.addView(textVideoCount)
-        addView(badgeVideoFound)
-
-        // --- 4. Bottom Address Bar Container (B1–B8) ---
-        val addressBarContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
-            ).apply {
-                bottomMargin = (120 * density).toInt()
-            }
-            setBackgroundColor(context.getColor(R.color.zinc_surface_field))
-        }
-
-        // 2dp Progress Bar (B4)
-        progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (2 * density).toInt())
-            progressDrawable = ContextCompat.getDrawable(context, R.drawable.zinc_cta_gradient)
-            max = 100
-            progress = 0
-            visibility = View.GONE
-        }
-        addressBarContainer.addView(progressBar)
-
-        addressBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt())
-            setPadding((4 * density).toInt(), 0, (4 * density).toInt(), 0)
-        }
-
-        // Back Button (ZC-UX-002, ZC-UX-005)
-        btnBack = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_back))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-            contentDescription = "Back page"
-            isEnabled = false
-            alpha = 0.4f
-            setOnClickListener { if (webView.canGoBack()) webView.goBack() }
-        }
-        addressBar.addView(btnBack)
-
-        // Forward Button (ZC-UX-002, ZC-UX-005)
-        btnForward = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_chevright))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-            contentDescription = "Forward page"
-            isEnabled = false
-            alpha = 0.4f
-            setOnClickListener { if (webView.canGoForward()) webView.goForward() }
-        }
-        addressBar.addView(btnForward)
-
-        // Reload / Stop Button (ZC-UX-029, ZC-UX-005)
-        btnReloadStop = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_refresh))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-            contentDescription = "Reload page"
-            setOnClickListener {
-                if (isPageLoading) {
-                    webView.stopLoading()
-                    setLoading(false)
-                } else {
-                    webView.reload()
-                }
-            }
-        }
-        addressBar.addView(btnReloadStop)
-
-        // Address Field
-        editUrl = EditText(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, (40 * density).toInt(), 1.0f).apply {
-                marginStart = (4 * density).toInt()
-                marginEnd = (4 * density).toInt()
-            }
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
-            hint = "Search or type URL"
-            setHintTextColor(context.getColor(R.color.zinc_text_secondary))
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            textSize = 13.5f
-            isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setOnEditorActionListener { _, actionId, event ->
-                if (actionId == EditorInfo.IME_ACTION_GO ||
-                    (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
-                ) {
-                    loadUrl(text.toString().trim())
-                    true
-                } else false
-            }
-        }
-        addressBar.addView(editUrl)
-
-        // In-Field Cast Button (B7, ZC-UX-005)
-        btnCast = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_tv))
-            setColorFilter(context.getColor(R.color.zinc_brand_ember))
-            contentDescription = "Cast detected video from this page"
-            setOnClickListener {
-                if (sniffedVideos.isNotEmpty()) {
-                    val vid = sniffedVideos[0]
-                    onCastRequested?.invoke(vid.url, vid.title)
-                } else {
-                    val current = webView.url ?: ""
-                    onCastRequested?.invoke(current, "Web Video")
-                }
-            }
-        }
-        addressBar.addView(btnCast)
-
-        // Page Menu Button (ZC-UX-002, ZC-UX-005)
-        btnPageMenu = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_more))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-            contentDescription = "Page menu and bookmarks"
-            setOnClickListener { onPageMenuClicked?.invoke() }
-        }
-        addressBar.addView(btnPageMenu)
-
-        addressBarContainer.addView(addressBar)
-        addView(addressBarContainer)
-
-        setupWebViewClients()
+        addView(bar, LayoutParams(-1, -2, Gravity.BOTTOM))
+        updateCastButton()
     }
 
-    private fun setupWebViewClients() {
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progressBar.progress = newProgress
-                if (newProgress in 1..99) {
-                    setLoading(true)
-                } else {
-                    setLoading(false)
-                }
-            }
-
-            override fun onReceivedTitle(view: WebView?, title: String?) {
-                super.onReceivedTitle(view, title)
-                if (title != null && !editUrl.hasFocus()) {
-                    editUrl.setText(view?.url ?: title)
-                }
-            }
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                setLoading(true)
-                errorCard.visibility = View.GONE
-                sniffedVideos.clear()
-                badgeVideoFound.visibility = View.GONE
-                updateNavButtons()
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                setLoading(false)
-                updateNavButtons()
-                // Inject video sniffer script to inspect HTML5 video elements
-                injectVideoSniffer()
-            }
-
-            override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
-                setLoading(false)
-                textErrorMsg.text = "Page can't load\n$description"
-                errorCard.visibility = View.VISIBLE
-            }
-
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                if (isVideoUrl(url)) {
-                    registerSniffedVideo(url, "Web Stream")
-                }
-                return false
-            }
+    fun setBottomInset(px: Int) {
+        // the bar sits above the system inset; content ends above the bar
+        (bar.layoutParams as LayoutParams).bottomMargin = px
+        bar.requestLayout()
+        bar.post {
+            val h = bar.height + px
+            newTabColumn.setPadding(newTabColumn.paddingLeft, newTabColumn.paddingTop, newTabColumn.paddingRight, h + Zui.dp(context, 96))
+            web?.let { (it.layoutParams as LayoutParams).bottomMargin = h; it.requestLayout() }
+            (errorView.layoutParams as LayoutParams).bottomMargin = h
         }
     }
 
-    private fun setLoading(loading: Boolean) {
-        isPageLoading = loading
-        progressBar.visibility = if (loading) View.VISIBLE else View.GONE
-        if (loading) {
-            btnReloadStop.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_x))
-            btnReloadStop.contentDescription = "Stop loading page"
-        } else {
-            btnReloadStop.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_refresh))
-            btnReloadStop.contentDescription = "Reload page"
+    fun bindNewTab(items: List<Shortcut>, history: List<Visit>) {
+        shortcuts.bind(items)
+        emptyNote.visibility = if (items.isEmpty()) VISIBLE else GONE
+        recent.removeAllViews()
+        recentHeader.visibility = if (history.isEmpty()) GONE else VISIBLE
+        history.take(12).forEach { v ->
+            recent.addView(Zui.listRow(context, null, v.title, Zui.displayHost(v.url)) { load(v.url) }.apply {
+                background = null; setPadding(0, paddingTop, 0, paddingBottom)
+            })
         }
     }
 
-    private fun updateNavButtons() {
-        btnBack.isEnabled = webView.canGoBack()
-        btnBack.alpha = if (btnBack.isEnabled) 1.0f else 0.4f
+    fun setCasting(active: Boolean) { casting = active; updateCastButton() }
 
-        btnForward.isEnabled = webView.canGoForward()
-        btnForward.alpha = if (btnForward.isEnabled) 1.0f else 0.4f
+    private fun updateCastButton() {
+        val n = videos.size
+        castBadge.text = n.toString()
+        castBadge.visibility = if (n > 0) VISIBLE else GONE
+        castIcon.setColorFilter(context.getColor(if (casting || n > 0) R.color.zinc_accent else R.color.zinc_text_icon))
+        castButton.contentDescription = when {
+            casting -> "Cast. Casting now. Open cast controls"
+            n > 0 -> "Cast. $n video${if (n > 1) "s" else ""} on this page"
+            else -> "Cast. Choose a TV"
+        }
     }
 
-    private fun injectVideoSniffer() {
-        val js = """
-            (function() {
-                var videos = document.getElementsByTagName('video');
-                var found = [];
-                for (var i = 0; i < videos.length; i++) {
-                    var src = videos[i].src || videos[i].currentSrc;
-                    if (src && src.length > 0) {
-                        found.push(src);
-                    } else {
-                        var sources = videos[i].getElementsByTagName('source');
-                        for (var j = 0; j < sources.length; j++) {
-                            var sSrc = sources[j].src;
-                            if (sSrc && sSrc.length > 0) found.push(sSrc);
-                        }
-                    }
-                }
-                return found.join('|||');
-            })();
-        """.trimIndent()
+    // ================================================================ WebView
 
-        webView.evaluateJavascript(js) { result ->
-            val clean = result?.replace("\"", "") ?: ""
-            if (clean.isNotEmpty() && clean != "null") {
-                val urls = clean.split("|||")
-                urls.forEach { u -> registerSniffedVideo(u, "Page Video") }
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWeb(): WebView = web ?: WebView(context).also { w ->
+        w.setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportMultipleWindows(false)
+        }
+        applyUserAgent(w)
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, p: Int) {
+                search.loadLine.progress = p
+                search.loadLine.visibility = if (p in 1..99) VISIBLE else GONE
             }
         }
+        w.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                loading = true
+                if (videos.isNotEmpty()) { videos.clear(); updateCastButton() }
+                showAddress(url)
+                errorView.visibility = GONE
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                loading = false
+                search.loadLine.visibility = GONE
+                showAddress(url)
+                onVisited?.invoke(view.title ?: url, url)
+                collectPageVideos(view)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!request.isForMainFrame) return
+                loading = false
+                showError(request.url.toString(), error.description?.toString())
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url.toString()
+                if (Input.isMediaUrl(u)) post { addVideo(u) } // background thread → main
+                return null
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val scheme = request.url.scheme ?: return true
+                return scheme != "http" && scheme != "https" // no intent://, file:// or custom schemes
+            }
+        }
+        val h = bar.height + (bar.layoutParams as LayoutParams).bottomMargin
+        addView(w, 1, LayoutParams(-1, -1).apply { bottomMargin = h })
+        web = w
     }
 
-    private fun registerSniffedVideo(url: String, title: String) {
-        if (sniffedVideos.none { it.url == url }) {
-            sniffedVideos.add(SniffedVideo(url, title, "1080p Full HD"))
-            textVideoCount.text = "${sniffedVideos.size} Video${if (sniffedVideos.size > 1) "s" else ""} Found · Cast"
-            badgeVideoFound.visibility = View.VISIBLE
+    private fun applyUserAgent(w: WebView) {
+        w.settings.userAgentString = if (desktopMode)
+            WebSettings.getDefaultUserAgent(context).replace("Mobile", "").replace(Regex("Android [^;)]*;?"), "X11; Linux x86_64;")
+        else null
+    }
+
+    private fun showAddress(url: String) {
+        search.currentFull = url
+        search.idleDisplay = Zui.displayHost(url)
+        search.setLeadIcon(if (url.startsWith("https")) R.drawable.ic_zinc_lock else R.drawable.ic_zinc_globe,
+            if (url.startsWith("https")) R.color.zinc_text_icon else R.color.zinc_status_warning)
+    }
+
+    /** <video>/<source> elements after load. JSON round trip: no hand-rolled unescaping. */
+    private fun collectPageVideos(view: WebView) {
+        val js = "(function(){var o=[];document.querySelectorAll('video,video source,audio,audio source').forEach(function(v){" +
+            "var s=v.currentSrc||v.src;if(s&&s.indexOf('blob:')!==0&&s.indexOf('data:')!==0)o.push(s)});return o;})()"
+        view.evaluateJavascript(js) { result ->
+            runCatching { JSONArray(result) }.getOrNull()?.let { a -> for (i in 0 until a.length()) addVideo(a.getString(i)) }
         }
     }
 
-    private fun isVideoUrl(url: String): Boolean {
-        val lower = url.lowercase()
-        return lower.endsWith(".mp4") || lower.endsWith(".m3u8") || lower.endsWith(".mkv") ||
-                lower.endsWith(".webm") || lower.endsWith(".ts") || lower.contains(".mp4?")
+    private fun addVideo(url: String) {
+        if (!Input.isValidHttpUrl(url) || videos.any { it.url == url }) return
+        videos += SniffedVideo(url, Input.mediaTitle(url), Input.mediaKind(url))
+        updateCastButton()
     }
 
-    fun loadUrl(input: String) {
-        val url = if (input.startsWith("http://") || input.startsWith("https://")) {
-            input
-        } else if (input.contains(".") && !input.contains(" ")) {
-            "https://$input"
-        } else {
-            "https://www.google.com/search?q=" + java.net.URLEncoder.encode(input, "UTF-8")
+    fun load(raw: String) {
+        when (val i = Input.classify(raw)) {
+            is InputIntent.OpenPage -> open(i.url)
+            is InputIntent.Search -> open(i.url)
+            is InputIntent.Media -> onSearch?.invoke(i)
+            null -> Unit
         }
-        editUrl.setText(url)
-        webView.loadUrl(url)
     }
 
-    fun getUrl(): String = webView.url ?: editUrl.text.toString().trim()
-    fun getTitle(): String = webView.title ?: "Web Video"
-
-    fun setDesktopMode(enabled: Boolean) {
-        webView.settings.userAgentString = if (enabled) {
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        } else {
-            null
-        }
-        webView.reload()
+    fun open(url: String) {
+        val w = ensureWeb()
+        newTab.visibility = GONE
+        w.visibility = VISIBLE
+        showAddress(url)
+        w.loadUrl(url)
     }
 
-    fun canGoBack(): Boolean = webView.canGoBack()
-    fun goBack() = webView.goBack()
+    fun showNewTab() {
+        web?.let { it.stopLoading(); it.loadUrl("about:blank"); it.clearHistory(); it.visibility = GONE }
+        videos.clear(); updateCastButton()
+        errorView.visibility = GONE
+        newTab.visibility = VISIBLE
+        search.currentFull = null
+        search.idleDisplay = null
+        search.edit.setText("")
+        search.setLeadIcon(R.drawable.ic_zinc_search)
+    }
+
+    private fun showError(url: String, detail: String?) {
+        errorView.removeAllViews()
+        val offline = detail?.contains("INTERNET_DISCONNECTED") == true || detail?.contains("NAME_NOT_RESOLVED") == true
+        errorView.addView(Zui.emptyState(
+            context, if (offline) R.drawable.ic_zinc_wifioff else R.drawable.ic_zinc_alert,
+            if (offline) "You're offline" else "This page can't load",
+            if (offline) "Zinc Cast can't reach ${Zui.displayHost(url)}. Check your Wi-Fi or mobile data."
+            else "${Zui.displayHost(url)} didn't respond${detail?.let { " ($it)" } ?: ""}.",
+            "Try again", R.drawable.ic_zinc_refresh, R.color.zinc_status_warning,
+        ) { errorView.visibility = GONE; web?.reload() }, LayoutParams(-1, -2, Gravity.CENTER))
+        errorView.setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+        errorView.visibility = VISIBLE
+    }
+
+    fun canGoBack() = web?.canGoBack() == true && hasPage
+    fun canGoForward() = web?.canGoForward() == true
+    fun goBack() = web?.goBack()
+    fun goForward() = web?.goForward()
+    fun reload() = web?.reload()
+    fun stopLoading() { web?.stopLoading(); loading = false; search.loadLine.visibility = GONE }
+
+    fun onHostPause() { web?.onPause() }
+    fun onHostResume() { if (visibility == VISIBLE) web?.onResume() }
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this) { if (visibility == VISIBLE) web?.onResume() else web?.onPause() }
+    }
+
+    fun clearBrowsingData() {
+        web?.clearHistory(); web?.clearCache(true); web?.clearFormData()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.WebStorage.getInstance().deleteAllData()
+    }
+
+    fun destroy() { web?.destroy(); web = null }
 }

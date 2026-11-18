@@ -1,604 +1,803 @@
 package com.zinccast.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
 import android.view.View
-import android.widget.TextView
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.zinccast.app.core.ErrorText
+import com.zinccast.app.core.Input
+import com.zinccast.app.core.InputIntent
+import com.zinccast.app.core.M3u
+import com.zinccast.app.core.PhonePlayback
+import com.zinccast.app.core.PlaylistFetcher
 import com.zinccast.app.core.events
 import com.zinccast.app.media.MediaNotificationManager
-import com.zinccast.app.model.LiveChannel
-import com.zinccast.app.model.MediaItem
-import com.zinccast.app.model.SniffedVideo
+import com.zinccast.app.model.CastRecord
+import com.zinccast.app.model.Playlist
 import com.zinccast.app.ui.components.BootLoaderView
 import com.zinccast.app.ui.components.CastDockView
-import com.zinccast.app.ui.components.BottomTabBarView
-import com.zinccast.app.ui.components.QuarterDonutNavView
+import com.zinccast.app.ui.components.DockState
+import com.zinccast.app.ui.components.Featured
+import com.zinccast.app.ui.kit.SheetCoordinator
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.ui.navigation.GoToSheet
+import com.zinccast.app.ui.navigation.NavRailView
 import com.zinccast.app.ui.navigation.NavigationManager
-import com.zinccast.app.ui.navigation.ScreenType
+import com.zinccast.app.ui.navigation.QuarterDonutNavView
+import com.zinccast.app.ui.navigation.Screen
 import com.zinccast.app.ui.screens.BrowserScreen
 import com.zinccast.app.ui.screens.HomeScreen
 import com.zinccast.app.ui.screens.LibraryScreen
 import com.zinccast.app.ui.screens.LiveScreen
 import com.zinccast.app.ui.screens.SettingsScreen
-import com.zinccast.app.ui.sheets.DeviceDiscoverySheet
+import com.zinccast.app.ui.sheets.AddShortcutSheet
+import com.zinccast.app.ui.sheets.ChannelSheet
+import com.zinccast.app.ui.sheets.DeviceSheet
+import com.zinccast.app.ui.sheets.EditShortcutsSheet
+import com.zinccast.app.ui.sheets.LocalVideoSheet
+import com.zinccast.app.ui.sheets.MediaLinkSheet
 import com.zinccast.app.ui.sheets.PageMenuSheet
-import com.zinccast.app.ui.sheets.RemoteControlSheet
-import com.zinccast.app.ui.sheets.VideoSnifferSheet
+import com.zinccast.app.ui.sheets.PlaylistMenuSheet
+import com.zinccast.app.ui.sheets.RemoteModel
+import com.zinccast.app.ui.sheets.RemoteSheet
+import com.zinccast.app.ui.sheets.VideosSheet
 import com.zinccast.core.EngineEvent
+import com.zinccast.core.MediaSupport
+import com.zinccast.core.Operation
 import com.zinccast.core.PlaybackState
-import com.zinccast.core.PlaybackStatus
 import com.zinccast.core.Renderer
 import com.zinccast.core.ZincEngine
 import com.zinccast.core.ZincException
 import com.zinccast.core.errorCode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Zinc Cast Main Activity.
- *
- * Implements the full premium UI/UX:
- * - Boot Loader with Lottie vector animation and graceful hand-off.
- * - Multi-screen navigation (Home, Browser, Library, Live, Settings).
- * - Persistent Cast Dock with reactive states.
- * - Device Discovery Sheet and full Remote Control Sheet.
- * - Quarter-Donut V3 & Gesture Scrubbing prototype gated behind Settings.
- * - Full UX audit remediation (ZC-UX-001 through ZC-UX-031).
+ * Zinc Cast's single activity. Owns layout, insets, the startup hand-off and the casting flows.
+ * Every visible casting state is derived from the engine ([render]); nothing is simulated.
  */
 class MainActivity : AppCompatActivity() {
 
-    private val engine: ZincEngine get() = (application as ZincApplication).engine
+    private val app get() = zinc
+    private val engine: ZincEngine get() = app.engine
+    private var ready = false
 
-    // Views
-    private lateinit var screenHome: HomeScreen
-    private lateinit var screenBrowser: BrowserScreen
-    private lateinit var screenLibrary: LibraryScreen
-    private lateinit var screenLive: LiveScreen
-    private lateinit var screenSettings: SettingsScreen
+    // ---------------------------------------------------------------- views
+    private lateinit var root: FrameLayout
+    private lateinit var content: FrameLayout
+    private lateinit var home: HomeScreen
+    private lateinit var browser: BrowserScreen
+    private lateinit var library: LibraryScreen
+    private lateinit var live: LiveScreen
+    private lateinit var settings: SettingsScreen
+    private lateinit var rail: NavRailView
+    private lateinit var stack: FrameLayout
+    private lateinit var dock: CastDockView
+    private lateinit var banner: LinearLayout
+    private lateinit var bannerText: android.widget.TextView
+    private lateinit var nav: QuarterDonutNavView
+    private lateinit var boot: BootLoaderView
+    private lateinit var navigation: NavigationManager
+    private var notifications: MediaNotificationManager? = null
 
-    private lateinit var castDock: CastDockView
-    private lateinit var bottomTabBar: BottomTabBarView
-    private lateinit var quarterDonutNav: QuarterDonutNavView
-    private lateinit var bootLoaderView: BootLoaderView
-    private lateinit var textGlobalBanner: TextView
-
-    // Sheets & Dialogs
-    private var discoverySheet: DeviceDiscoverySheet? = null
-    private var remoteSheet: RemoteControlSheet? = null
-
-    // Controllers
-    private lateinit var navigationManager: NavigationManager
+    // ---------------------------------------------------------------- state
+    private var deviceSheet: DeviceSheet? = null
+    private var remoteSheet: RemoteSheet? = null
     private var scanJob: Job? = null
     private var castJob: Job? = null
+    private var connectingTv: String? = null
+    private var pendingCast: Triple<String, String, Long>? = null
+    private var lost = false
+    private var stalled = false
+    private var wifi = true
+    private var imeVisible = false
+    private var insetTop = 0
+    private var insetBottom = 0
+    private var insetStart = 0
+    private var lastSavedAt = 0L
 
-    // Session Tracking for Undo & Conflicts (ZC-UX-003, ZC-UX-009)
-    private var lastCastUrl: String? = null
-    private var lastCastTitle: String? = null
-    private var mediaNotificationManager: MediaNotificationManager? = null
+    private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
-        bindViews()
-        setupMediaNotification()
-        setupNavigation()
-        setupScreenCallbacks()
-        setupDockCallbacks()
-        setupBackNavigation()
-        observeEvents()
-        executeBootSequence()
-    }
-
-    private fun setupMediaNotification() {
-        mediaNotificationManager = MediaNotificationManager(
-            context = this,
-            onPlayAction = { runAction("Play") { engine.play() } },
-            onPauseAction = { runAction("Pause") { engine.pause() } },
-            onStopAction = { stopPlaybackWithUndo() },
-            onSeekAction = { pos -> runAction("Seek") { engine.seek(pos.toULong()) } }
-        )
-    }
-
-    private fun bindViews() {
-        screenHome = findViewById(R.id.screen_home)
-        screenBrowser = findViewById(R.id.screen_browser)
-        screenLibrary = findViewById(R.id.screen_library)
-        screenLive = findViewById(R.id.screen_live)
-        screenSettings = findViewById(R.id.screen_settings)
-
-        castDock = findViewById(R.id.cast_dock)
-        bottomTabBar = findViewById(R.id.bottom_tab_bar)
-        quarterDonutNav = findViewById(R.id.quarter_donut_nav)
-        bootLoaderView = findViewById(R.id.boot_loader_view)
-        textGlobalBanner = findViewById(R.id.text_global_banner)
-    }
-
-    private fun setupNavigation() {
-        navigationManager = NavigationManager(
-            homeScreen = screenHome,
-            browserScreen = screenBrowser,
-            libraryScreen = screenLibrary,
-            liveScreen = screenLive,
-            settingsScreen = screenSettings,
-            bottomTabBar = bottomTabBar,
-            quarterDonutNav = quarterDonutNav
-        )
-    }
-
-    private fun setupBackNavigation() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = 0
+        window.navigationBarColor = getColor(R.color.zinc_surface_0)
+        buildLayout()
+        setContentView(root)
+        applyInsets()
+        wireScreens()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Check if sheets are showing first
-                if (remoteSheet?.isShowing == true) {
-                    remoteSheet?.dismiss()
-                    return
-                }
-                if (discoverySheet?.isShowing == true) {
-                    discoverySheet?.dismiss()
-                    return
-                }
-
-                // Delegate to 4-tier navigation priority (ZC-UX-018)
-                if (!navigationManager.handleBackPressed()) {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                    isEnabled = true
-                }
+                if (boot.visibility == View.VISIBLE) { finish(); return }
+                if (!navigation.handleBack()) { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
             }
         })
-    }
+        SheetCoordinator.onSheetOpening = { nav.cancelGesture(); nav.close(announce = false) }
 
-    // =========================================================================
-    // Boot Sequence (loading-animations/boot-loader.md)
-    // =========================================================================
-
-    private fun executeBootSequence() {
-        bootLoaderView.startBoot(
-            onFinished = {
-                // Boot complete: warm up discovery in background without holding UI
-                restoreState()
-                startBackgroundDiscovery()
-            },
-            onRetry = {
-                executeBootSequence()
-            }
-        )
-
-        lifecycleScope.launch {
-            try {
-                // Critical path: verify engine is initialized and restore any saved session
-                val knownRenderers = engine.renderers()
-                val status = engine.playbackStatus()
-
-                // Mark boot success
-                bootLoaderView.notifyBootSuccess()
-            } catch (e: Exception) {
-                bootLoaderView.notifyBootFailed("Failed to initialize engine: ${e.message}")
-            }
-        }
-    }
-
-    // =========================================================================
-    // Screen Callbacks & Workflows
-    // =========================================================================
-
-    private fun setupScreenCallbacks() {
-        // Home Screen
-        screenHome.onOpenSettings = {
-            navigationManager.navigateTo(ScreenType.SETTINGS)
-        }
-        screenHome.onOpenDeviceDiscovery = {
-            openDeviceDiscoverySheet()
-        }
-        screenHome.onCastMedia = { url, title ->
-            castMedia(url, title)
-        }
-        screenHome.onPlayLocalMedia = { url, title ->
-            showToast("Playing $title on phone")
-        }
-        screenHome.onNavigateToLibrary = {
-            navigationManager.navigateTo(ScreenType.LIBRARY)
-        }
-        screenHome.onNavigateToLive = {
-            navigationManager.navigateTo(ScreenType.LIVE)
-        }
-        screenHome.onOpenBrowserUrl = { query ->
-            navigationManager.navigateTo(ScreenType.BROWSER)
-            screenBrowser.loadUrl(query)
-        }
-        screenHome.onOpenRemote = {
-            openRemoteSheet()
-        }
-
-        // Browser Screen
-        screenBrowser.onCastRequested = { url, title ->
-            castMedia(url, title)
-        }
-        screenBrowser.onVideosFoundClicked = { videos ->
-            openVideoSnifferSheet(videos)
-        }
-        screenBrowser.onPageMenuClicked = {
-            openPageMenuSheet()
-        }
-
-        // Library Screen
-        screenLibrary.onMediaSelected = { media ->
-            castMedia(media.url, media.title)
-        }
-        screenLibrary.onMediaMenuRequested = { media ->
-            castMedia(media.url, media.title)
-        }
-
-        // Live Screen
-        screenLive.onChannelSelected = { ch ->
-            castMedia(ch.streamUrl, ch.name)
-        }
-
-        // Settings Screen
-        screenSettings.onCloseSettings = {
-            navigationManager.navigateTo(ScreenType.HOME)
-        }
-        screenSettings.onOpenDeviceDiscovery = {
-            openDeviceDiscoverySheet()
-        }
-        screenSettings.onQuarterDonutToggled = { enabled ->
-            navigationManager.setQuarterDonutEnabled(enabled)
-        }
-        screenSettings.onLeftHandedToggled = { isLeft ->
-            quarterDonutNav.isLeftHanded = isLeft
-            quarterDonutNav.invalidate()
-        }
-        screenSettings.onReducedMotionToggled = { _ ->
-            showToast("Reduced motion updated")
-        }
-    }
-
-    private fun setupDockCallbacks() {
-        castDock.onOpenDeviceDiscovery = {
-            openDeviceDiscoverySheet()
-        }
-        castDock.onCancelConnecting = {
-            castJob?.cancel()
-            updateDockState()
-        }
-        castDock.onExpandRemote = {
-            openRemoteSheet()
-        }
-        castDock.onTogglePlayback = {
-            val status = engine.playbackStatus()
-            if (status.state == PlaybackState.PLAYING) {
-                runAction("Pause") { engine.pause() }
-            } else {
-                runAction("Play") { engine.play() }
-            }
-        }
-        castDock.onStopPlayback = {
-            stopPlaybackWithUndo()
-        }
-    }
-
-    // =========================================================================
-    // Casting Operations & Session Conflicts (ZC-UX-003, ZC-UX-009)
-    // =========================================================================
-
-    private fun castMedia(url: String, title: String) {
-        val selected = engine.selectedRenderer()
-        if (selected == null) {
-            openDeviceDiscoverySheet()
-            return
-        }
-
-        val currentStatus = engine.playbackStatus()
-        if (currentStatus.state == PlaybackState.PLAYING) {
-            // Remediates ZC-UX-003: Casting session dispute resolution
-            val currentTitle = currentStatus.mediaTitle ?: "Current Video"
-            Snackbar.make(castDock, "Cast $title instead of $currentTitle?", Snackbar.LENGTH_LONG)
-                .setAction("Cast") {
-                    executeCast(url, title, selected)
-                }
-                .show()
-            return
-        }
-
-        executeCast(url, title, selected)
-    }
-
-    private fun executeCast(url: String, title: String, renderer: Renderer) {
-        lastCastUrl = url
-        lastCastTitle = title
-
-        castJob?.cancel()
-        castDock.showConnecting(renderer.name)
-
-        castJob = lifecycleScope.launch {
-            try {
-                engine.cast(url, title)
-                showToast("Casting $title to ${renderer.name}")
-            } catch (e: CancellationException) {
-                updateDockState()
-            } catch (e: ZincException) {
-                showGlobalError("Cast error: ${describe(e)}")
-                updateDockState()
-            }
-        }
-    }
-
-    private fun stopPlaybackWithUndo() {
-        val url = lastCastUrl
-        val title = lastCastTitle
-
-        runAction("Stop") { engine.stop() }
-
-        // Remediates ZC-UX-009: 5-second Undo grace period
-        if (url != null && title != null) {
-            Snackbar.make(castDock, "Casting stopped", 5000)
-                .setAction("Undo") {
-                    castMedia(url, title)
-                }
-                .show()
-        }
-    }
-
-    // =========================================================================
-    // Device Discovery (SSDP)
-    // =========================================================================
-
-    private fun startBackgroundDiscovery() {
-        if (scanJob?.isActive == true) return
-        scanJob = lifecycleScope.launch {
-            MulticastLockManager.acquire(this@MainActivity)
-            try {
-                castDock.showDiscovering()
-                val devices = engine.scan(3000u)
-                updateDockState()
-                discoverySheet?.setDevices(devices, false)
-            } catch (e: ZincException) {
-                updateDockState()
-            } finally {
-                MulticastLockManager.release()
-            }
-        }
-    }
-
-    private fun openDeviceDiscoverySheet() {
-        if (discoverySheet == null) {
-            discoverySheet = DeviceDiscoverySheet(
-                context = this,
-                onDeviceSelected = { renderer ->
-                    selectRenderer(renderer)
-                },
-                onManualAddRequested = { location ->
-                    addManualRenderer(location)
-                },
-                onRescanRequested = {
-                    startBackgroundDiscovery()
-                    discoverySheet?.setDevices(engine.renderers(), true)
-                }
-            )
-        }
-        discoverySheet?.show()
-        discoverySheet?.setDevices(engine.renderers(), scanJob?.isActive == true)
-        startBackgroundDiscovery()
-    }
-
-    private fun selectRenderer(renderer: Renderer) {
-        lifecycleScope.launch {
-            try {
-                val selected = engine.selectRenderer(renderer.id)
-                showToast("Connected to ${selected.name}")
-                updateDockState()
-                engine.refreshStatus()
-            } catch (e: ZincException) {
-                showGlobalError("Failed to select device: ${describe(e)}")
-            }
-        }
-    }
-
-    private fun addManualRenderer(location: String) {
-        lifecycleScope.launch {
-            try {
-                val r = engine.addRenderer(location)
-                showToast("Added ${r.name}")
-                selectRenderer(r)
-            } catch (e: ZincException) {
-                showGlobalError("Failed to add renderer: ${describe(e)}")
-            }
-        }
-    }
-
-    // =========================================================================
-    // Remote Control Sheet (P1–P6)
-    // =========================================================================
-
-    private fun openRemoteSheet() {
-        val selected = engine.selectedRenderer()
-        val status = engine.playbackStatus()
-
-        if (remoteSheet == null) {
-            remoteSheet = RemoteControlSheet(
-                context = this,
-                onPlayRequested = { runAction("Play") { engine.play() } },
-                onPauseRequested = { runAction("Pause") { engine.pause() } },
-                onStopRequested = { stopPlaybackWithUndo() },
-                onSeekRequested = { ms -> runAction("Seek") { engine.seek(ms.toULong()) } },
-                onVolumeRequested = { vol -> runAction("Volume") { engine.setVolume(vol.toUByte()) } },
-                onSwitchTvRequested = { openDeviceDiscoverySheet() },
-                onPlayLocalFallback = { url -> showToast("Resuming $url locally on phone") }
-            )
-        }
-        remoteSheet?.show()
-        remoteSheet?.updateStatus(selected, status)
-    }
-
-    private fun openVideoSnifferSheet(videos: List<SniffedVideo>) {
-        VideoSnifferSheet(
-            context = this,
-            videos = videos,
-            onCastSelected = { vid ->
-                castMedia(vid.url, vid.title)
-            }
-        ).show()
-    }
-
-    private fun openPageMenuSheet() {
-        val currentUrl = screenBrowser.getUrl().ifEmpty { "https://www.youtube.com" }
-        val currentTitle = screenBrowser.getTitle().ifEmpty { "Web Video" }
-        PageMenuSheet(
-            context = this,
-            currentUrl = currentUrl,
-            currentTitle = currentTitle,
-            onBookmarkAdded = { showToast("Bookmark saved: $currentTitle") },
-            onDesktopSiteToggled = { enabled ->
-                screenBrowser.setDesktopMode(enabled)
-                showToast("Desktop site: ${if (enabled) "Enabled" else "Disabled"}")
-            }
-        ).show()
-    }
-
-    // =========================================================================
-    // Reactive State & Events Binding
-    // =========================================================================
-
-    private fun restoreState() {
-        val renderers = engine.renderers()
-        val selected = engine.selectedRenderer()
-        val status = engine.playbackStatus()
-
-        screenHome.updateState(selected, status)
-        updateDockState()
-    }
-
-    private fun updateDockState() {
-        val renderers = engine.renderers()
-        val selected = engine.selectedRenderer()
-        val status = engine.playbackStatus()
-
-        if (status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED) {
-            val progressPct = if (status.durationMs != null && status.durationMs!! > 0uL) {
-                ((status.positionMs.toDouble() / status.durationMs!!.toDouble()) * 100).toInt()
-            } else 0
-            castDock.showMiniPlayer(
-                title = status.mediaTitle ?: "Casting Stream",
-                tvName = selected?.name ?: "Living Room TV",
-                state = status.state,
-                progressPercent = progressPct
-            )
+        if (app.isEngineReady) {
+            boot.skip() // warm start: never mount the loader
+            onReady()
+            afterLoader()
         } else {
-            castDock.showIdle(renderers.size)
+            startBoot()
         }
-        screenHome.updateState(selected, status)
     }
 
-    private fun observeEvents() {
+    // ================================================================ startup
+
+    private fun startBoot() {
+        boot.start(finished = { afterLoader() }, retry = { startBoot() })
+        lifecycleScope.launch {
+            try {
+                app.boot().await()
+                onReady() // bind real data before the outro, so Home fades in complete
+                boot.notifyBootSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "boot failed", e)
+                boot.notifyBootFailed("Zinc Cast couldn't start. Your library is safe.")
+            }
+        }
+    }
+
+    /** After the loader has gone: one-time coachmark, and the accessibility hand-off. */
+    private fun afterLoader() {
+        if (!ready) return
+        if (!app.prefs.coachmarkDone && !isRailMode()) nav.showCoachmark { app.prefs.coachmarkDone = true }
+        root.announceForAccessibility("Zinc Cast, Home")
+    }
+
+    private fun onReady() {
+        if (ready) return
+        ready = true
+        notifications = MediaNotificationManager(
+            this,
+            onPlayAction = { control { engine.play() } },
+            onPauseAction = { control { engine.pause() } },
+            onStopAction = { stopWithUndo() },
+            onSeekAction = { pos -> control { engine.seek(pos.toULong()) } },
+        )
+        nav.leftHanded = app.prefs.leftHanded
+        nav.listMode = app.prefs.listNavigation
+        app.stores.addListener { bindData() }
+        bindData()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                engine.events().collect { event ->
-                    handleEvent(event)
-                }
+                render()
+                engine.events().collect { handle(it) }
             }
+        }
+        startDiscovery() // unawaited, after the critical path (boot-loader contract)
+    }
+
+    // ================================================================ layout
+
+    private fun isRailMode(): Boolean {
+        val c = resources.configuration
+        return c.screenHeightDp < 600 || c.screenWidthDp >= 600
+    }
+
+    private fun buildLayout() {
+        root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.zinc_surface_0)) }
+        content = FrameLayout(this)
+        home = HomeScreen(this); browser = BrowserScreen(this); library = LibraryScreen(this)
+        live = LiveScreen(this); settings = SettingsScreen(this)
+        listOf(home, browser, library, live, settings).forEach { content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+
+        rail = NavRailView(this)
+        root.addView(rail, FrameLayout.LayoutParams(Zui.dp(this, 96), -1, Gravity.START))
+
+        stack = FrameLayout(this).apply { clipToPadding = false; clipChildren = false }
+        dock = CastDockView(this)
+        stack.addView(dock, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        root.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+
+        bannerText = Zui.text(this, ZType.BODY, R.color.zinc_text_primary)
+        banner = Zui.hbox(this).apply {
+            background = Zui.surface(this@MainActivity, R.color.zinc_surface_raised, Zui.R_LG, R.color.zinc_line_field)
+            setPadding(Zui.dp(context, 14), Zui.dp(context, 10), Zui.dp(context, 14), Zui.dp(context, 10))
+            addView(Zui.icon(context, R.drawable.ic_zinc_wifioff, 18, R.color.zinc_status_warning).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 10)
+            })
+            addView(bannerText, Zui.lp(0, -2, 1f))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+            elevation = Zui.dpf(context, 6f)
+        }
+        root.addView(banner, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
+            setMargins(Zui.dp(this@MainActivity, 12), 0, Zui.dp(this@MainActivity, 12), 0)
+        })
+
+        nav = QuarterDonutNavView(this)
+        root.addView(nav, FrameLayout.LayoutParams(-1, -1))
+        boot = BootLoaderView(this)
+        root.addView(boot, FrameLayout.LayoutParams(-1, -1))
+
+        navigation = NavigationManager(
+            mapOf(Screen.HOME to home, Screen.BROWSER to browser, Screen.LIBRARY to library, Screen.LIVE to live, Screen.SETTINGS to settings),
+            nav, rail, { browser.canGoBack() }, { browser.goBack() }, ::onScreenChanged,
+        )
+        applyMode()
+        root.viewTreeObserver.addOnGlobalLayoutListener { updateAnchor() }
+    }
+
+    private fun applyMode() {
+        val railMode = isRailMode()
+        rail.visibility = if (railMode) View.VISIBLE else View.GONE
+        nav.visibility = if (railMode) View.GONE else View.VISIBLE
+        if (railMode) { nav.cancelGesture(); nav.close(announce = false); nav.dismissCoach() }
+        val start = if (railMode) Zui.dp(this, 96) else 0
+        (content.layoutParams as FrameLayout.LayoutParams).marginStart = start
+        (stack.layoutParams as FrameLayout.LayoutParams).marginStart = start
+        content.requestLayout()
+        // Landscape: the chip moves to the bottom trailing corner.
+        (dock.layoutParams as FrameLayout.LayoutParams).apply {
+            width = if (railMode) Zui.dp(this@MainActivity, 420).coerceAtMost(resources.displayMetrics.widthPixels - start) else -1
+            gravity = if (railMode) Gravity.BOTTOM or Gravity.END else Gravity.BOTTOM
+        }
+        dock.requestLayout()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyMode()
+    }
+
+    private fun applyInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            insetTop = bars.top; insetStart = bars.left
+            imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            insetBottom = if (imeVisible) ime.bottom else bars.bottom
+            content.setPadding(0, insetTop, bars.right, 0)
+            rail.setPadding(bars.left, insetTop + Zui.dp(this, 16), 0, bars.bottom)
+            stack.setPadding(Zui.dp(this, Zui.S3), 0, Zui.dp(this, Zui.S3) + bars.right, bars.bottom + Zui.dp(this, Zui.S3))
+            (banner.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop + Zui.dp(this, 8)
+            browser.setBottomInset(insetBottom)
+            updateChrome()
+            insets
         }
     }
 
-    private fun handleEvent(event: EngineEvent) {
-        when (event) {
-            is EngineEvent.RendererDiscovered,
-            is EngineEvent.RendererUpdated,
-            is EngineEvent.RendererLost -> {
-                discoverySheet?.setDevices(engine.renderers(), scanJob?.isActive == true)
-                updateDockState()
+    /** Dock visibility per screen + keyboard (keyboard hides Dock and trigger, spec). */
+    private fun updateChrome() {
+        val s = navigation.current
+        val dockOn = !imeVisible && s != Screen.BROWSER && s != Screen.SETTINGS
+        stack.visibility = if (dockOn) View.VISIBLE else View.GONE
+        nav.setTriggerVisible(!imeVisible && s != Screen.SETTINGS && !isRailMode())
+        stack.post { updateAnchor(); updateScreenInsets() }
+    }
+
+    private fun updateScreenInsets() {
+        // Content scrolls clear of the Dock and of the corner trigger above it (12 gap + trigger + 12).
+        val triggerZone = if (isRailMode()) 0 else Zui.dp(this, 80)
+        val stackH = (if (stack.visibility == View.VISIBLE) stack.height else insetBottom) + triggerZone
+        home.setBottomInset(stackH)
+        library.setBottomInset(stackH)
+        live.setBottomInset(stackH)
+    }
+
+    /** Trigger centre = top of the topmost bottom control − 40 (12 gap + 28 radius). */
+    private fun updateAnchor() {
+        if (!::nav.isInitialized) return
+        val top: Float = when {
+            navigation.current == Screen.BROWSER -> yInRoot(browser.bar)
+            stack.visibility == View.VISIBLE -> yInRoot(stack) + dock.visibleTopInParent()
+            else -> (root.height - insetBottom).toFloat()
+        }
+        nav.setAnchorTop(top)
+    }
+
+    // ================================================================ wiring
+
+    private val locA = IntArray(2)
+    private val locB = IntArray(2)
+    private fun yInRoot(v: View): Float {
+        v.getLocationInWindow(locA); root.getLocationInWindow(locB)
+        return (locA[1] - locB[1]).toFloat()
+    }
+
+    private fun wireScreens() {
+        nav.onOpenList = { GoToSheet(this, nav.current) { d -> navigation.navigateTo(Screen.entries.first { it.destination == d }) }.show() }
+        nav.onFirstUse = { app.prefs.coachmarkDone = true }
+
+        home.onOpenSettings = { navigation.navigateTo(Screen.SETTINGS) }
+        home.onSearch = ::handleInput
+        home.onOpenUrl = { openInBrowser(it) }
+        home.onAddShortcut = { AddShortcutSheet(this, null, null) { app.stores.addShortcut(it) }.show() }
+        home.onEditShortcuts = { editShortcuts() }
+        home.onResumeOnTv = { r -> castMedia(r.url, r.title, r.positionMs) }
+        home.onFeaturedVisibilityChanged = { render() }
+        home.featured.onOpenRemote = { openRemote() }
+        home.featured.onTogglePlay = { togglePlay() }
+        home.featured.onReconnect = { reconnect() }
+        home.featured.onStop = { stopWithUndo() }
+        home.featured.onResumeOnTv = { r -> castMedia(r.url, r.title, r.positionMs) }
+        home.featured.onPlayOnPhone = { r -> playOnPhone(r.url, r.title) }
+
+        browser.onSearch = ::handleInput
+        browser.onAddShortcut = { AddShortcutSheet(this, null, null) { app.stores.addShortcut(it) }.show() }
+        browser.onVisited = { title, url -> app.stores.recordVisit(title, url) }
+        browser.desktopMode = app.prefs.desktopSite
+        browser.onCastButton = { videos ->
+            when {
+                ready && isCasting() -> openRemote()
+                videos.isNotEmpty() -> VideosSheet(this, videos, selectedName(), { castMedia(it.url, it.label) }, { playOnPhone(it.url, it.label) }).show()
+                browser.hasPage -> snack("No video found on this page yet. Start the video, then tap Cast again.")
+                else -> openDevices()
             }
-            is EngineEvent.RendererConflict -> {
-                showGlobalError("Device conflict detected: ${event.id}")
+        }
+        browser.onPageMenu = {
+            PageMenuSheet(this, browser.currentTitle ?: "New tab", browser.currentUrl, browser.canGoBack(), browser.canGoForward(),
+                browser.isLoading, app.prefs.desktopSite,
+                onBack = { browser.goBack() }, onForward = { browser.goForward() },
+                onReload = { if (browser.isLoading) browser.stopLoading() else browser.reload() },
+                onNewTab = { browser.showNewTab() },
+                onAddShortcut = { AddShortcutSheet(this, browser.currentTitle, browser.currentUrl) { app.stores.addShortcut(it) }.show() },
+                onShare = { browser.currentUrl?.let { u -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), "Share link")) } },
+                onDesktop = { on -> app.prefs.desktopSite = on; browser.desktopMode = on },
+            ).show()
+        }
+
+        library.onRequestPermission = { askVideos.launch(com.zinccast.app.core.LocalMedia.permission) }
+        library.onVideo = { v -> LocalVideoSheet(this, v) { playOnPhone(v.uri, v.title, v.mime) }.show() }
+
+        live.onImport = ::importPlaylist
+        live.onToggleFavorite = { app.stores.toggleFavorite(it) }
+        live.onChannel = { c ->
+            ChannelSheet(this, c, selectedName(), { castMedia(c.url, c.name) }, { playOnPhone(c.url, c.name) }, { app.stores.toggleFavorite(c) }).show()
+        }
+        live.onMenu = {
+            app.stores.playlist?.let { p ->
+                PlaylistMenuSheet(this, p.sourceUrl, p.channels.size, { importPlaylist(p.sourceUrl) },
+                    { live.showOnboarding(p.sourceUrl) }, { app.stores.savePlaylist(null); snack("Playlist removed") }).show()
             }
+        }
+
+        settings.onClose = { navigation.navigateTo(Screen.HOME) }
+        settings.onNavigationSettingsChanged = {
+            nav.leftHanded = app.prefs.leftHanded; nav.listMode = app.prefs.listNavigation
+        }
+        settings.onClearBrowsingData = {
+            app.stores.clearBrowsingData(); browser.clearBrowsingData(); snack("Browsing data cleared")
+        }
+
+        dock.onChipClick = { if (engineSelected() != null) openRemote() else openDevices() }
+        dock.onCancelConnecting = { castJob?.cancel(); connectingTv = null; render() }
+        dock.onOpenRemote = { openRemote() }
+        dock.onTogglePlay = { togglePlay() }
+        dock.onStop = { stopWithUndo() }
+    }
+
+    private fun onScreenChanged(s: Screen) {
+        updateChrome()
+        if (s == Screen.LIBRARY) library.refresh()
+        if (ready) render()
+    }
+
+    private fun bindData() {
+        val st = app.stores
+        home.bindShortcuts(st.shortcuts)
+        browser.bindNewTab(st.shortcuts, st.history)
+        live.bind(st.playlist)
+        if (ready) render()
+    }
+
+    private fun editShortcuts() = EditShortcutsSheet(this, app.stores.shortcuts, { app.stores.removeShortcut(it) }) {
+        AddShortcutSheet(this, null, null) { app.stores.addShortcut(it) }.show()
+    }.show()
+
+    private fun openInBrowser(url: String) {
+        navigation.navigateTo(Screen.BROWSER)
+        browser.open(url)
+    }
+
+    private fun handleInput(i: InputIntent) {
+        when (i) {
+            is InputIntent.OpenPage -> openInBrowser(i.url)
+            is InputIntent.Search -> openInBrowser(i.url)
+            is InputIntent.Media -> MediaLinkSheet(this, i.url, selectedName(),
+                onCast = { castMedia(i.url, Input.mediaTitle(i.url)) },
+                onPhone = { playOnPhone(i.url, Input.mediaTitle(i.url)) },
+                onOpenInBrowser = { openInBrowser(i.url) }).show()
+        }
+    }
+
+    // ================================================================ state → UI
+
+    private fun engineSelected(): Renderer? = if (ready) engine.selectedRenderer() else null
+    private fun selectedName(): String? = engineSelected()?.name
+    private fun isCasting(): Boolean {
+        val st = engine.playbackStatus()
+        return st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING
+    }
+
+    private fun render() {
+        if (!ready) return
+        val sel = engine.selectedRenderer()
+        val st = engine.playbackStatus()
+        val activeHere = sel != null && (st.rendererId == null || st.rendererId == sel.id)
+        val casting = activeHere && (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING)
+        val title = st.mediaTitle ?: st.mediaUrl?.let { Input.mediaTitle(it) } ?: "Video"
+        val dur = st.durationMs?.toLong()
+        val progress = if (dur != null && dur > 0) st.positionMs.toFloat() / dur else null
+        val buffering = st.state == PlaybackState.LOADING
+
+        val dockState = when {
+            connectingTv != null -> DockState.Connecting(connectingTv!!)
+            lost && sel != null -> DockState.Lost(sel.name)
+            casting -> DockState.Casting(title, sel!!.name, st.state == PlaybackState.PLAYING, buffering, progress,
+                asChip = navigation.current == Screen.HOME && home.isFeaturedVisible)
+            sel != null -> DockState.Connected(sel.name)
+            scanJob?.isActive == true -> DockState.Looking
+            else -> DockState.NoTv
+        }
+        dock.render(dockState)
+        home.featured.render(when {
+            lost && sel != null && st.mediaUrl != null -> Featured.Lost(title, sel.name)
+            casting -> Featured.Casting(title, sel!!.name, st.positionMs.toLong(), dur, st.state == PlaybackState.PLAYING, buffering)
+            else -> app.stores.resumeCandidate()?.let { Featured.Resume(it) } ?: Featured.Welcome
+        })
+        val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: st.mediaUrl
+        home.bindHistory(app.stores.casts.filter { it.isUnfinished }, featuredUrl)
+        browser.setCasting(casting)
+        remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost))
+        notifications?.updatePlayback(sel, st)
+        stack.post { updateAnchor() }
+    }
+
+    private fun handle(e: EngineEvent) {
+        when (e) {
+            is EngineEvent.RendererDiscovered, is EngineEvent.RendererUpdated, is EngineEvent.RendererLost -> {
+                if (e is EngineEvent.RendererLost && e.renderer.id == engineSelected()?.id && isCasting()) lost = true
+                updateDeviceSheet(); render()
+            }
+            is EngineEvent.RendererSelected -> render()
             is EngineEvent.PlaybackStateChanged -> {
-                updateDockState()
-                remoteSheet?.updateStatus(engine.selectedRenderer(), event.status)
-                mediaNotificationManager?.updatePlayback(engine.selectedRenderer(), event.status)
+                lost = false
+                if (e.status.state == PlaybackState.PLAYING) stalled = false
+                saveProgress(force = e.status.state != PlaybackState.PLAYING)
+                render()
             }
             is EngineEvent.PositionUpdated -> {
-                castDock.updatePosition(event.positionMs.toLong(), event.durationMs?.toLong())
-                remoteSheet?.updateStatus(engine.selectedRenderer(), engine.playbackStatus())
-                mediaNotificationManager?.updatePlayback(engine.selectedRenderer(), engine.playbackStatus())
-            }
-            is EngineEvent.CastFailed -> {
-                showGlobalError("Cast failed: ${event.error.message}")
-                updateDockState()
-                mediaNotificationManager?.dismiss()
+                lost = false
+                val dur = e.durationMs?.toLong()
+                dock.updateProgress(dur?.takeIf { it > 0 }?.let { e.positionMs.toFloat() / it })
+                home.featured.updatePosition(e.positionMs.toLong(), dur)
+                remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(selectedName() ?: "TV", engine.playbackStatus(), stalled, lost))
+                saveProgress(force = false)
             }
             is EngineEvent.PlaybackStalled -> {
-                showGlobalError("Playback stalled on TV (buffering >15s)")
-                MaterialAlertDialogBuilder(this)
-                    .setTitle("TV Playback Stalled")
-                    .setMessage("Your TV is having trouble buffering this media. Would you like to retry or resume on your phone?")
-                    .setPositiveButton("Play on Phone") { _, _ ->
-                        lastCastUrl?.let { u -> showToast("Playing $u on phone") }
-                        runAction("Stop") { engine.stop() }
-                    }
-                    .setNeutralButton("Retry") { _, _ ->
-                        val selected = engine.selectedRenderer()
-                        val u = lastCastUrl
-                        val t = lastCastTitle
-                        if (selected != null && u != null && t != null) {
-                            executeCast(u, t, selected)
-                        }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                stalled = true
+                Snackbar.make(root, "${selectedName() ?: "The TV"} has been buffering for a while.", Snackbar.LENGTH_LONG)
+                    .setAction("Options") { openRemote() }.setAnchorView(anchorForSnack()).show()
+                render()
+            }
+            is EngineEvent.CastFailed -> {
+                connectingTv = null
+                snack(ErrorText.describe(e.error.code, ErrorText.Action.CAST, selectedName()))
+                render()
+            }
+            is EngineEvent.MediaSupportAdvisory -> if (e.support == MediaSupport.NOT_ADVERTISED) {
+                snack("${selectedName() ?: "The TV"} doesn't list this format (${e.mime}). It may not play.")
             }
             is EngineEvent.NetworkChanged -> {
-                if (!event.available) {
-                    showGlobalError("Wi-Fi disconnected. Casting unavailable.")
-                } else {
-                    clearGlobalError()
-                }
+                wifi = e.available
+                banner.visibility = if (e.available) View.GONE else View.VISIBLE
+                bannerText.text = "Not connected to Wi-Fi. Casting is unavailable until you reconnect."
+                if (e.available) startDiscovery()
+                updateDeviceSheet()
             }
+            is EngineEvent.OperationCompleted -> if (e.operation == Operation.REFRESH_STATUS && e.error != null && isCasting()) {
+                val c = e.error!!.code
+                if (c == "timeout" || c == "renderer_unavailable" || c == "network_unavailable") { lost = true; render() }
+            }
+            is EngineEvent.EventsDropped -> render()
             else -> Unit
         }
     }
 
-    private fun runAction(name: String, action: suspend () -> Unit) {
-        lifecycleScope.launch {
+    // ================================================================ discovery & selection
+
+    private fun startDiscovery() {
+        if (!ready || scanJob?.isActive == true) return
+        scanJob = lifecycleScope.launch {
+            MulticastLockManager.acquire(this@MainActivity)
+            render(); updateDeviceSheet()
             try {
-                action()
-            } catch (e: CancellationException) {
-                throw e
+                engine.scan(SCAN_MS.toUInt())
             } catch (e: ZincException) {
-                showGlobalError("$name failed: ${describe(e)}")
+                if (errorCode(e) == "network_unavailable") wifi = false
+                Log.w(TAG, "scan: ${errorCode(e)}")
+            } finally {
+                MulticastLockManager.release()
+                scanJob = null
+                render(); updateDeviceSheet()
             }
         }
     }
 
-    private fun describe(e: ZincException): String = "${errorCode(e)}: ${e.message}"
-
-    private fun showGlobalError(message: String) {
-        textGlobalBanner.text = message
-        textGlobalBanner.visibility = View.VISIBLE
+    private fun openDevices() {
+        if (!ready) return
+        val sheet = deviceSheet?.takeIf { it.isShowing } ?: DeviceSheet(this, ::selectRenderer, { startDiscovery() }, ::addByAddress).also {
+            it.setOnCancelListener { pendingCast = null }
+            deviceSheet = it
+        }
+        sheet.show()
+        updateDeviceSheet()
+        startDiscovery()
     }
 
-    private fun clearGlobalError() {
-        textGlobalBanner.text = ""
-        textGlobalBanner.visibility = View.GONE
+    private fun updateDeviceSheet() {
+        if (!ready) return
+        deviceSheet?.takeIf { it.isShowing }?.update(engine.renderers(), engineSelected()?.id, scanJob?.isActive == true, wifi)
     }
 
-    private fun showToast(message: String) {
-        Snackbar.make(castDock, message, Snackbar.LENGTH_SHORT).show()
+    private fun selectRenderer(r: Renderer) {
+        deviceSheet?.setConnecting(r.id)
+        connectingTv = r.name; render()
+        lifecycleScope.launch {
+            try {
+                val chosen = engine.selectRenderer(r.id)
+                connectingTv = null; lost = false
+                deviceSheet?.setConnecting(null)
+                deviceSheet?.dismiss()
+                render()
+                pendingCast?.let { (u, t, at) -> pendingCast = null; castMedia(u, t, at) } ?: snack("Connected to ${chosen.name}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ZincException) {
+                connectingTv = null
+                deviceSheet?.setFailed(r.id, ErrorText.describe(errorCode(e), ErrorText.Action.CONNECT, r.name))
+                render()
+            }
+        }
+    }
+
+    private fun addByAddress(location: String) {
+        lifecycleScope.launch {
+            try {
+                val r = engine.addRenderer(location)
+                updateDeviceSheet(); selectRenderer(r)
+            } catch (e: ZincException) {
+                snack(ErrorText.describe(errorCode(e), ErrorText.Action.ADD, null))
+            }
+        }
+    }
+
+    // ================================================================ casting
+
+    private fun castMedia(url: String, title: String, startAtMs: Long = 0) {
+        if (!ready) return
+        val sel = engine.selectedRenderer()
+        if (sel == null) { pendingCast = Triple(url, title, startAtMs); openDevices(); return }
+        val st = engine.playbackStatus()
+        if (isCasting() && st.mediaUrl != null && st.mediaUrl != url) {
+            // ZC-UX-003: a second cast replaces the first only after an explicit confirmation.
+            val current = st.mediaTitle ?: Input.mediaTitle(st.mediaUrl!!)
+            Snackbar.make(root, "Replace “$current” on ${sel.name}?", 6000)
+                .setAction("Cast") { executeCast(url, title, sel, startAtMs) }
+                .setAnchorView(anchorForSnack()).show()
+            return
+        }
+        executeCast(url, title, sel, startAtMs)
+    }
+
+    private fun executeCast(url: String, title: String, r: Renderer, startAtMs: Long) {
+        castJob?.cancel()
+        connectingTv = r.name; stalled = false; lost = false
+        render()
+        askForNotificationsOnce()
+        castJob = lifecycleScope.launch {
+            try {
+                engine.cast(url, title)
+                connectingTv = null
+                app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name))
+                render()
+                if (startAtMs > 5_000) resumeAt(startAtMs)
+            } catch (e: CancellationException) {
+                connectingTv = null; render()
+                throw e
+            } catch (e: ZincException) {
+                connectingTv = null
+                snack(ErrorText.describe(errorCode(e), ErrorText.Action.CAST, r.name, e.message?.substringAfter(": ")?.take(60)))
+                render()
+            }
+        }
+    }
+
+    /** DLNA renderers reject Seek while TRANSITIONING; wait (≤ 10 s) for PLAYING, then seek. */
+    private suspend fun resumeAt(ms: Long) {
+        val playing = withTimeoutOrNull(10_000) {
+            while (engine.playbackStatus().state != PlaybackState.PLAYING) delay(300)
+            true
+        }
+        if (playing == true) runCatching { engine.seek(ms.toULong()) }
+    }
+
+    private fun saveProgress(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSavedAt < 15_000) return
+        val st = engine.playbackStatus()
+        val url = st.mediaUrl ?: return
+        if (st.positionMs.toLong() <= 0) return
+        lastSavedAt = now
+        app.stores.recordCast(CastRecord(url, st.mediaTitle ?: Input.mediaTitle(url), st.positionMs.toLong(),
+            st.durationMs?.toLong(), now, selectedName()))
+    }
+
+    private fun togglePlay() {
+        if (engine.playbackStatus().state == PlaybackState.PLAYING) control { engine.pause() } else control { engine.play() }
+    }
+
+    private fun stopWithUndo() {
+        val st = engine.playbackStatus()
+        val url = st.mediaUrl; val title = st.mediaTitle ?: url?.let { Input.mediaTitle(it) }; val pos = st.positionMs.toLong()
+        saveProgress(force = true)
+        control { engine.stop() }
+        if (url != null && title != null) {
+            // ZC-UX-009: 5-second undo
+            Snackbar.make(root, "Stopped casting", 5000).setAction("Undo") { castMedia(url, title, pos) }
+                .setAnchorView(anchorForSnack()).show()
+        }
+    }
+
+    private fun reconnect() {
+        val sel = engineSelected() ?: return openDevices()
+        lifecycleScope.launch {
+            try {
+                engine.selectRenderer(sel.id)
+                engine.refreshStatus()
+                lost = false; render()
+            } catch (e: ZincException) {
+                snack(ErrorText.describe(errorCode(e), ErrorText.Action.CONNECT, sel.name))
+            }
+        }
+    }
+
+    private fun control(block: suspend () -> Unit) {
+        lifecycleScope.launch {
+            try { block() } catch (e: CancellationException) { throw e } catch (e: ZincException) {
+                snack(ErrorText.describe(errorCode(e), ErrorText.Action.CONTROL, selectedName()))
+            }
+        }
+    }
+
+    private fun openRemote() {
+        if (!ready) return
+        val sel = engine.selectedRenderer() ?: return openDevices()
+        val sheet = RemoteSheet(this,
+            onPlay = { control { engine.play() } }, onPause = { control { engine.pause() } },
+            onSeek = { ms -> control { engine.seek(ms.toULong()) } },
+            onVolume = { v -> control { engine.setVolume(v.toUByte()) } },
+            onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
+            onPhone = { u, t -> control { engine.stop() }; playOnPhone(u, t) },
+            onReplay = {
+                val st = engine.playbackStatus()
+                st.mediaUrl?.let { executeCast(it, st.mediaTitle ?: Input.mediaTitle(it), sel, 0) }
+            },
+        )
+        remoteSheet = sheet
+        sheet.setOnDismissListener(null)
+        sheet.show()
+        sheet.bind(RemoteModel(sel.name, engine.playbackStatus(), stalled, lost))
+        lifecycleScope.launch {
+            val v = try { engine.volume().toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
+            if (sheet.isShowing) sheet.setVolume(v)
+        }
+    }
+
+    private fun playOnPhone(url: String, title: String?, mime: String? = null) {
+        if (!PhonePlayback.play(this, url, title, mime)) snack("No video player on this phone can open this link.")
+    }
+
+    // ================================================================ Live import
+
+    private fun importPlaylist(link: String) {
+        live.showImporting(link)
+        lifecycleScope.launch {
+            try {
+                val text = PlaylistFetcher.fetch(link)
+                val parsed = withContext(Dispatchers.Default) { M3u.parse(text) }
+                val favs = app.stores.playlist?.channels?.filter { it.favorite }?.map { it.url }?.toSet() ?: emptySet()
+                val channels = parsed.channels.map { if (it.url in favs) it.copy(favorite = true) else it }
+                withContext(Dispatchers.IO) { app.stores.savePlaylist(Playlist(link, channels, System.currentTimeMillis())) }
+                live.bind(app.stores.playlist)
+                snack("${channels.size} channels added" + if (parsed.skipped > 0) " · ${parsed.skipped} entries skipped" else "")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: M3u.NotAPlaylist) {
+                live.showOnboarding(link, e.message)
+            } catch (e: Exception) {
+                val why = when (e) {
+                    is java.net.UnknownHostException -> "Couldn't find ${Zui.displayHost(link)}. Check the link and your connection."
+                    is java.net.SocketTimeoutException -> "${Zui.displayHost(link)} took too long to answer. Try again."
+                    is javax.net.ssl.SSLException -> "The secure connection to ${Zui.displayHost(link)} failed."
+                    else -> e.message ?: "Couldn't download the playlist."
+                }
+                live.showOnboarding(link, why)
+            }
+        }
+    }
+
+    // ================================================================ misc
+
+    private fun askForNotificationsOnce() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !getSharedPreferences("zinc_prefs", MODE_PRIVATE).getBoolean("asked_notifications", false)
+        ) {
+            getSharedPreferences("zinc_prefs", MODE_PRIVATE).edit().putBoolean("asked_notifications", true).apply()
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun anchorForSnack(): View? = when {
+        navigation.current == Screen.BROWSER -> browser.bar
+        stack.visibility == View.VISIBLE -> dock
+        else -> null
+    }
+
+    private fun snack(msg: String) {
+        Snackbar.make(root, msg, Snackbar.LENGTH_LONG).setAnchorView(anchorForSnack()).apply {
+            view.findViewById<android.widget.TextView>(com.google.android.material.R.id.snackbar_text)?.maxLines = 4
+        }.show()
+    }
+
+    override fun onResume() { super.onResume(); browser.onHostResume() }
+
+    override fun onPause() {
+        super.onPause()
+        nav.cancelGesture() // backgrounding cancels a scrub
+        browser.onHostPause()
+        if (ready) saveProgress(force = true)
     }
 
     override fun onStop() {
         super.onStop()
+        scanJob?.cancel()
         MulticastLockManager.release()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mediaNotificationManager?.release()
+        if (SheetCoordinator.onSheetOpening != null) SheetCoordinator.onSheetOpening = null
+        notifications?.release()
+        browser.destroy()
+    }
+
+    private companion object {
+        const val TAG = "ZincMain"
+        const val SCAN_MS = 6_000
     }
 }
+

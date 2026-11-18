@@ -3,201 +3,215 @@ package com.zinccast.app.ui.components
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.util.AttributeSet
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.core.content.ContextCompat
+import android.widget.ProgressBar
 import com.zinccast.app.R
-import com.zinccast.app.model.SpeedDialShortcut
+import com.zinccast.app.core.Input
+import com.zinccast.app.core.InputIntent
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.zinc
 
 /**
- * Smart Search component implementing Decision #8 and New Tab frames (N1–N10).
- *
- * Privacy Invariants:
- * - No background polling.
- * - Clipboard checked strictly when user explicitly interacts or focuses.
- * - "Link that you copied" row displays domain + path only, with explicit dismiss button.
+ * "Search or type URL" (decision 8): no QR, no mic. The copied-link row is read only when the
+ * user focuses the field (no polling), shows domain + path only, has a visible dismiss, and a
+ * dismissed clip never reappears. Nothing navigates or casts without an explicit tap.
  */
-class SmartSearchView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+class SmartSearchView(context: Context, private val clipAbove: Boolean = false) : LinearLayout(context) {
 
-    private val inputBar: LinearLayout
-    private val editQuery: EditText
-    private val btnSearchAction: ImageView
+    var onSubmit: ((InputIntent) -> Unit)? = null
+    var onFocusChanged: ((Boolean) -> Unit)? = null
 
-    private val clipboardRow: LinearLayout
-    private val textClipboardTitle: TextView
-    private val btnClipboardAction: TextView
-    private val btnClipboardDismiss: ImageView
-
-    private var pendingClipboardUrl: String? = null
-
-    var onSearchSubmitted: ((String) -> Unit)? = null
-    var onCastUrlRequested: ((String) -> Unit)? = null
+    val field: LinearLayout = Zui.hbox(context)
+    val edit: EditText
+    private val leadIcon: ImageView
+    private val clear: ImageView
+    val trailing: LinearLayout = Zui.hbox(context)
+    private val clipRow: LinearLayout
+    private val clipPreview = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "", 1)
+    private var clipText: String? = null
+    /** 2 dp page-load line along the bottom of the field (B4). */
+    val loadLine: ProgressBar
+    /** Text shown while not focused (e.g. the page's domain in Browser). */
+    var idleDisplay: String? = null
+        set(v) { field = v; if (!edit.hasFocus()) edit.setText(v ?: "") }
 
     init {
         orientation = VERTICAL
-        val density = context.resources.displayMetrics.density
-
-        // 1. Search Bar
-        inputBar = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_field)
-            layoutParams = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                (48 * density).toInt()
-            )
-            setPadding((16 * density).toInt(), 0, (8 * density).toInt(), 0)
+        field.apply {
+            background = Zui.surface(context, R.color.zinc_surface_field, 24f, R.color.zinc_line_field)
+            minimumHeight = Zui.dp(context, 48)
+            setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 4), 0)
         }
-
-        val searchIcon = ImageView(context).apply {
-            layoutParams = LayoutParams((20 * density).toInt(), (20 * density).toInt()).apply {
-                marginEnd = (12 * density).toInt()
-            }
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_search))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
+        leadIcon = Zui.icon(context, R.drawable.ic_zinc_search, 18).apply {
+            (layoutParams as MarginLayoutParams).marginEnd = Zui.dp(context, 10)
         }
-        inputBar.addView(searchIcon)
-
-        editQuery = EditText(context).apply {
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1.0f)
+        field.addView(leadIcon)
+        edit = EditText(context).apply {
+            Zui.style(this, ZType.BODY)
             background = null
+            setPadding(0, 0, 0, 0)
             hint = "Search or type URL"
             setHintTextColor(context.getColor(R.color.zinc_text_secondary))
             setTextColor(context.getColor(R.color.zinc_text_primary))
-            textSize = 15f
-            imeOptions = EditorInfo.IME_ACTION_GO
             isSingleLine = true
-            setOnEditorActionListener { _, actionId, event ->
-                if (actionId == EditorInfo.IME_ACTION_GO ||
-                    (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
-                ) {
-                    val query = text.toString().trim()
-                    if (query.isNotEmpty()) onSearchSubmitted?.invoke(query)
-                    true
+            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI
+            layoutParams = Zui.lp(0, Zui.dp(context, 48), 1f)
+            contentDescription = "Search or type URL"
+            setOnEditorActionListener { _, id, ev ->
+                if (id == EditorInfo.IME_ACTION_GO || (ev?.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) {
+                    submit(text.toString()); true
                 } else false
             }
-            setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) checkClipboardSafe()
+            setOnFocusChangeListener { _, has ->
+                if (has) { setText(if (text.toString() == idleDisplay) currentFull ?: text else text); selectAll(); readClipboard() }
+                else { clipRow.visibility = GONE; if (idleDisplay != null) setText(idleDisplay) }
+                updateClear(); onFocusChanged?.invoke(has)
             }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = updateClear()
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
         }
-        inputBar.addView(editQuery)
-
-        btnSearchAction = ImageView(context).apply {
-            layoutParams = LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_chevright))
-            setColorFilter(context.getColor(R.color.zinc_brand_ember))
-            contentDescription = "Search or load URL"
-            setOnClickListener {
-                val query = editQuery.text.toString().trim()
-                if (query.isNotEmpty()) onSearchSubmitted?.invoke(query)
-            }
-        }
-        inputBar.addView(btnSearchAction)
-        addView(inputBar)
-
-        // 2. Clipboard Preview Row (N3/N4/N5/N6)
-        clipboardRow = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            layoutParams = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (8 * density).toInt()
-                minimumHeight = (48 * density).toInt()
-            }
-            setPadding((16 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+        field.addView(edit)
+        clear = Zui.iconButton(context, R.drawable.ic_zinc_x, "Clear text", R.color.zinc_text_secondary) { edit.setText("") }.apply {
             visibility = GONE
         }
+        field.addView(clear)
+        field.addView(trailing)
 
-        val clipIcon = ImageView(context).apply {
-            layoutParams = LayoutParams((20 * density).toInt(), (20 * density).toInt()).apply {
-                marginEnd = (10 * density).toInt()
+        loadLine = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, Zui.dp(context, 2)).apply {
+                marginStart = Zui.dp(context, 22); marginEnd = Zui.dp(context, 22); topMargin = -Zui.dp(context, 2)
             }
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_link))
-            setColorFilter(context.getColor(R.color.zinc_brand_ember))
+            visibility = GONE
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        clipboardRow.addView(clipIcon)
 
-        textClipboardTitle = TextView(context).apply {
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.0f)
-            textSize = 13.5f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        }
-        clipboardRow.addView(textClipboardTitle)
-
-        btnClipboardAction = TextView(context).apply {
-            text = "Cast"
-            textSize = 14f
-            setTextColor(context.getColor(R.color.zinc_brand_ember))
-            layoutParams = LayoutParams(
-                LayoutParams.WRAP_CONTENT,
-                (48 * density).toInt()
-            ).apply {
-                marginStart = (8 * density).toInt()
-                marginEnd = (4 * density).toInt()
-                minimumWidth = (48 * density).toInt()
-            }
-            gravity = Gravity.CENTER
+        clipRow = Zui.hbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_card, Zui.R_LG, R.color.zinc_line_field)
+            minimumHeight = Zui.dp(context, 56)
+            setPadding(Zui.dp(context, 14), Zui.dp(context, 6), Zui.dp(context, 4), Zui.dp(context, 6))
+            visibility = GONE
+            addView(Zui.icon(context, R.drawable.ic_zinc_link, 18, R.color.zinc_accent).apply {
+                (layoutParams as MarginLayoutParams).marginEnd = Zui.dp(context, 12)
+            })
+            val col = Zui.vbox(context).apply { layoutParams = Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+            col.addView(Zui.text(context, ZType.BODY_STRONG, value = "Link that you copied"))
+            col.addView(clipPreview)
+            addView(col)
+            addView(Zui.iconButton(context, R.drawable.ic_zinc_x, "Dismiss copied link", R.color.zinc_text_secondary) {
+                context.zinc.prefs.dismissedClip = clipText
+                clipText = null
+                this.visibility = GONE
+            })
+            Zui.pressable(this, Zui.R_LG)
             setOnClickListener {
-                pendingClipboardUrl?.let { url ->
-                    onCastUrlRequested?.invoke(url)
-                    clipboardRow.visibility = GONE
-                }
+                val t = clipText ?: return@setOnClickListener
+                visibility = GONE
+                edit.setText(t); edit.setSelection(t.length)
+                submit(t)
             }
         }
-        clipboardRow.addView(btnClipboardAction)
 
-        btnClipboardDismiss = ImageView(context).apply {
-            layoutParams = LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_x))
-            setColorFilter(context.getColor(R.color.zinc_text_secondary))
-            contentDescription = "Dismiss copied link"
-            setOnClickListener {
-                clipboardRow.visibility = GONE
-                pendingClipboardUrl = null
-            }
-        }
-        clipboardRow.addView(btnClipboardDismiss)
-
-        addView(clipboardRow)
+        if (clipAbove) { addView(clipRow, gap(bottom = true)); addView(field); addView(loadLine) }
+        else { addView(field); addView(loadLine); addView(clipRow, gap(bottom = false)) }
     }
 
-    fun setText(query: String) {
-        editQuery.setText(query)
-        editQuery.setSelection(query.length)
+    /** Full URL of the current page; shown when the user focuses the field. */
+    var currentFull: String? = null
+
+    private fun gap(bottom: Boolean) = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+        if (bottom) bottomMargin = Zui.dp(context, 8) else topMargin = Zui.dp(context, 8)
     }
 
-    fun checkClipboardSafe() {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        if (!clipboard.hasPrimaryClip()) return
-        val desc = clipboard.primaryClipDescription ?: return
+    private fun updateClear() {
+        clear.visibility = if (edit.hasFocus() && edit.text.isNotEmpty()) VISIBLE else GONE
+    }
+
+    fun setLeadIcon(res: Int, tint: Int = R.color.zinc_text_icon) {
+        leadIcon.setImageResource(res); leadIcon.setColorFilter(context.getColor(tint))
+    }
+
+    private fun submit(raw: String) {
+        val intent = Input.classify(raw) ?: return
+        dismissKeyboard()
+        onSubmit?.invoke(intent)
+    }
+
+    fun dismissKeyboard() {
+        edit.clearFocus()
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(edit.windowToken, 0)
+    }
+
+    private fun readClipboard() {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val desc = cm.primaryClipDescription ?: return
         if (!desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) && !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)) return
+        val text = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: return
+        if (text == context.zinc.prefs.dismissedClip) return
+        val preview = Input.redactForPreview(text) ?: return
+        clipText = text
+        clipPreview.text = preview
+        clipRow.visibility = VISIBLE
+    }
+}
 
-        val item = clipboard.primaryClip?.getItemAt(0) ?: return
-        val text = item.text?.toString()?.trim() ?: return
+/** Speed Dial tiles (Home row / New Tab grid): letter tile + label, plus an Add tile. */
+class ShortcutsView(context: Context, private val columns: Int) : LinearLayout(context) {
+    var onOpen: ((String) -> Unit)? = null
+    var onAdd: (() -> Unit)? = null
 
-        if (text.startsWith("http://") || text.startsWith("https://")) {
-            pendingClipboardUrl = text
-            textClipboardTitle.text = "Copied link: $text"
-            clipboardRow.visibility = VISIBLE
+    init { orientation = VERTICAL }
+
+    fun bind(items: List<com.zinccast.app.model.Shortcut>) {
+        removeAllViews()
+        val tiles = items.map { s -> tile(s.title, Zui.initials(s.title), false) { onOpen?.invoke(s.url) } } +
+            tile("Add", null, true) { onAdd?.invoke() }
+        tiles.chunked(columns).forEach { rowTiles ->
+            val row = Zui.hbox(context).apply { gravity = Gravity.TOP }
+            rowTiles.forEach { row.addView(it) }
+            repeat(columns - rowTiles.size) { row.addView(View(context).apply { layoutParams = Zui.lp(0, 1, 1f) }) }
+            addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = Zui.dp(context, 12) })
         }
+    }
+
+    private fun tile(label: String, letters: String?, isAdd: Boolean, click: () -> Unit): View = Zui.vbox(context).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        layoutParams = Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val disc = android.widget.FrameLayout(context).apply {
+            background = if (isAdd) Zui.rounded(context, 0, 26f, context.getColor(R.color.zinc_line_control), 1.2f)
+            else Zui.surface(context, R.color.zinc_surface_tile, 26f, R.color.zinc_line_field)
+            layoutParams = Zui.lp(Zui.dp(context, 52), Zui.dp(context, 52))
+            if (isAdd) addView(Zui.icon(context, R.drawable.ic_zinc_plus, 20, R.color.zinc_text_primary).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(Zui.dp(context, 20), Zui.dp(context, 20), Gravity.CENTER)
+            }) else addView(Zui.text(context, ZType.BODY_STRONG, value = letters ?: "").apply {
+                typeface = Zui.typeface(context, 700)
+                layoutParams = android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)
+            })
+        }
+        addView(disc)
+        addView(Zui.text(context, ZType.MICRO, R.color.zinc_text_secondary, label, 1).apply {
+            gravity = Gravity.CENTER; setPadding(Zui.dp(context, 2), Zui.dp(context, 6), Zui.dp(context, 2), 0)
+        })
+        contentDescription = if (isAdd) "Add shortcut" else "Open $label"
+        minimumHeight = Zui.dp(context, 76)
+        Zui.pressable(this, Zui.R_XL)
+        setOnClickListener { click() }
     }
 }

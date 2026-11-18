@@ -1,0 +1,220 @@
+package com.zinccast.app.ui.sheets
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import com.zinccast.app.R
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.margins
+import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.ui.kit.ZincSheet
+import com.zinccast.core.PlaybackState
+import com.zinccast.core.PlaybackStatus
+
+/** What the remote shows, derived by the activity from engine status and events. */
+data class RemoteModel(
+    val tv: String,
+    val status: PlaybackStatus,
+    val stalled: Boolean,
+    val lost: Boolean,
+)
+
+/**
+ * Remote (P1 playing, P2 connecting, P3 buffering, P4 lost, P5 limited renderer, P6 finished).
+ * Shows only controls the TV supports: seeking needs a reported duration; volume appears only
+ * after the TV answered GetVolume.
+ */
+class RemoteSheet(
+    context: Context,
+    private val onPlay: () -> Unit,
+    private val onPause: () -> Unit,
+    private val onSeek: (Long) -> Unit,
+    private val onVolume: (Int) -> Unit,
+    private val onStopCasting: () -> Unit,
+    private val onSwitchTv: () -> Unit,
+    private val onReconnect: () -> Unit,
+    private val onPhone: (String, String?) -> Unit,
+    private val onReplay: () -> Unit,
+) : ZincSheet(context, "Remote") {
+
+    private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent, "")
+    private val title = Zui.text(context, ZType.TITLE_L, value = "", lines = 2)
+    private val meta = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "", 1)
+    private val notice = Zui.vbox(context)
+    private val seekBox = Zui.vbox(context)
+    private val seek = SeekBar(context)
+    private val tNow = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
+    private val tEnd = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
+    private val limited = Zui.text(context, ZType.META, R.color.zinc_text_secondary,
+        "This TV doesn't report the length of this video, so seeking isn't available.")
+    private val transport = Zui.hbox(context)
+    private val back10: ImageView
+    private val fwd10: ImageView
+    private val play: ImageView
+    private val buffering = ProgressBar(context)
+    private val volumeRow = Zui.hbox(context)
+    private val volume = SeekBar(context)
+    private val volumeValue = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
+    private val actions = Zui.hbox(context)
+    private var model: RemoteModel? = null
+    private var dragging = false
+
+    init {
+        body.addView(eyebrow)
+        body.addView(title.margins(top = 6))
+        body.addView(meta.margins(top = 4))
+        body.addView(notice.margins(top = 12))
+
+        seek.max = 1000
+        tint(seek)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                if (fromUser) model?.status?.durationMs?.let { tNow.text = Zui.formatTime((it.toLong() * p) / 1000) }
+            }
+            override fun onStartTrackingTouch(s: SeekBar) { dragging = true }
+            override fun onStopTrackingTouch(s: SeekBar) {
+                dragging = false
+                val d = model?.status?.durationMs?.toLong() ?: return
+                onSeek(d * s.progress / 1000)
+            }
+        })
+        seek.contentDescription = "Playback position"
+        seekBox.addView(seek, Zui.lp(h = Zui.dp(context, 40)))
+        seekBox.addView(Zui.hbox(context).apply { addView(tNow); addView(Zui.flex(context)); addView(tEnd) }, Zui.lp().apply {
+            marginStart = Zui.dp(context, 16); marginEnd = Zui.dp(context, 16)
+        })
+        body.addView(seekBox.margins(top = 16))
+        body.addView(limited.margins(top = 16))
+
+        transport.gravity = Gravity.CENTER
+        back10 = Zui.iconButton(context, R.drawable.ic_zinc_back10, "Back 10 seconds", R.color.zinc_text_primary) { skip(-10_000) }
+        fwd10 = Zui.iconButton(context, R.drawable.ic_zinc_fwd10, "Forward 10 seconds", R.color.zinc_text_primary) { skip(10_000) }
+        play = ImageView(context).apply {
+            background = Zui.cta(context, 36f)
+            setImageResource(R.drawable.ic_zinc_pause)
+            imageTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_text_on_accent))
+            val p = Zui.dp(context, 22); setPadding(p, p, p, p)
+            Zui.pressable(this, 36f)
+            setOnClickListener { if (model?.status?.state == PlaybackState.PLAYING) onPause() else onPlay() }
+        }
+        buffering.indeterminateTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_text_on_accent))
+        val playFrame = FrameLayout(context).apply {
+            addView(play, FrameLayout.LayoutParams(Zui.dp(context, 72), Zui.dp(context, 72)))
+            addView(buffering, FrameLayout.LayoutParams(Zui.dp(context, 28), Zui.dp(context, 28), Gravity.CENTER))
+        }
+        transport.addView(back10)
+        transport.addView(playFrame, Zui.lp(Zui.dp(context, 72), Zui.dp(context, 72)).apply { marginStart = Zui.dp(context, 28); marginEnd = Zui.dp(context, 28) })
+        transport.addView(fwd10)
+        body.addView(transport.margins(top = 20))
+
+        volumeRow.visibility = View.GONE
+        volume.max = 100
+        tint(volume)
+        volume.contentDescription = "TV volume"
+        volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { volumeValue.text = "$p" }
+            override fun onStartTrackingTouch(s: SeekBar) = Unit
+            override fun onStopTrackingTouch(s: SeekBar) = onVolume(s.progress) // one SetVolume per gesture
+        })
+        volumeRow.addView(Zui.icon(context, R.drawable.ic_zinc_volume, 20))
+        volumeRow.addView(volume, Zui.lp(0, Zui.dp(context, 44), 1f))
+        volumeRow.addView(volumeValue, Zui.lp(Zui.dp(context, 32), -2))
+        body.addView(volumeRow.margins(top = 20))
+
+        actions.addView(Zui.secondaryButton(context, "Switch TV", R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }, Zui.lp(0, Zui.dp(context, 48), 1f))
+        actions.addView(Zui.secondaryButton(context, "Stop casting", R.drawable.ic_zinc_stop) { dismiss(); onStopCasting() }.apply {
+            setTextColor(context.getColor(R.color.zinc_status_danger))
+            compoundDrawablesRelative[0]?.setTint(context.getColor(R.color.zinc_status_danger))
+        }, Zui.lp(0, Zui.dp(context, 48), 1f).apply { marginStart = Zui.dp(context, 8) })
+        body.addView(actions.margins(top = 24))
+    }
+
+    private fun tint(s: SeekBar) {
+        val accent = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))
+        s.progressTintList = accent; s.thumbTintList = accent
+        s.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_track))
+    }
+
+    private fun skip(delta: Long) {
+        val st = model?.status ?: return
+        val d = st.durationMs?.toLong() ?: return
+        onSeek((st.positionMs.toLong() + delta).coerceIn(0, d))
+    }
+
+    fun setVolume(level: Int?) {
+        volumeRow.visibility = if (level == null) View.GONE else View.VISIBLE
+        if (level != null) { volume.progress = level; volumeValue.text = "$level" }
+    }
+
+    fun bind(m: RemoteModel) {
+        model = m
+        val st = m.status
+        titleView.text = m.tv
+        title.text = st.mediaTitle ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing"
+        meta.text = st.mediaUrl?.let { "${Zui.displayHost(it)} · ${com.zinccast.app.core.Input.mediaKind(it)}" } ?: ""
+        notice.removeAllViews()
+        val buffering = st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
+        val finished = st.state == PlaybackState.STOPPED || st.state == PlaybackState.IDLE
+        eyebrow.setTextColor(context.getColor(R.color.zinc_accent))
+        eyebrow.text = when {
+            m.lost -> "Connection lost"
+            buffering -> "/ Buffering on ${m.tv}…"
+            finished -> "Finished"
+            st.state == PlaybackState.PAUSED -> "Paused on ${m.tv}"
+            else -> "/ Playing on ${m.tv}"
+        }
+        if (m.lost || st.state == PlaybackState.PAUSED) eyebrow.setTextColor(context.getColor(R.color.zinc_status_warning))
+        val url = st.mediaUrl
+        when {
+            m.lost -> {
+                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. Is it switched on and on this Wi-Fi?", R.color.zinc_status_warning)
+                noticeActions("Reconnect" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
+            }
+            m.stalled -> {
+                notice(R.drawable.ic_zinc_warn, "${m.tv} has been buffering for a while. It may not support this video.", R.color.zinc_status_warning)
+                noticeActions("Try again" to { onReplay() }, url?.let { "Play on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
+            }
+            finished && url != null -> noticeActions("Play again" to { onReplay() }, null)
+        }
+        st.lastError?.let { if (!m.lost) notice(R.drawable.ic_zinc_alert, it.message, R.color.zinc_status_danger) }
+
+        val dur = st.durationMs?.toLong() ?: 0L
+        val seekable = dur > 0 && !finished && !m.lost
+        seekBox.visibility = if (seekable) View.VISIBLE else View.GONE
+        limited.visibility = if (!seekable && !finished && !m.lost && !buffering) View.VISIBLE else View.GONE
+        back10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
+        fwd10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
+        if (seekable && !dragging) {
+            seek.progress = ((st.positionMs.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
+            tNow.text = Zui.formatTime(st.positionMs.toLong()); tEnd.text = Zui.formatTime(dur)
+        }
+        transport.visibility = if (finished || m.lost) View.GONE else View.VISIBLE
+        this.buffering.visibility = if (buffering) View.VISIBLE else View.GONE
+        play.setImageResource(if (st.state == PlaybackState.PLAYING) R.drawable.ic_zinc_pause else R.drawable.ic_zinc_play)
+        play.imageAlpha = if (buffering) 0 else 255
+        play.contentDescription = if (buffering) "Loading" else if (st.state == PlaybackState.PLAYING) "Pause" else "Play"
+    }
+
+    private fun notice(icon: Int, text: String, color: Int) {
+        notice.addView(Zui.hbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_raised, Zui.R_LG)
+            setPadding(Zui.dp(context, 14), Zui.dp(context, 12), Zui.dp(context, 14), Zui.dp(context, 12))
+            gravity = Gravity.TOP
+            addView(Zui.icon(context, icon, 18, color).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 10) })
+            addView(Zui.text(context, ZType.BODY, R.color.zinc_text_primary, text), Zui.lp(0, -2, 1f))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }, Zui.lp().apply { bottomMargin = Zui.dp(context, 8) })
+    }
+
+    private fun noticeActions(primary: Pair<String, () -> Unit>, secondary: Pair<String, () -> Unit>?) {
+        notice.addView(Zui.hbox(context).apply {
+            addView(Zui.primaryButton(context, primary.first) { primary.second() }, Zui.lp(-2, Zui.dp(context, 48)))
+            secondary?.let { s -> addView(Zui.secondaryButton(context, s.first, R.drawable.ic_zinc_phone) { s.second() }, Zui.lp(-2, Zui.dp(context, 48)).apply { marginStart = Zui.dp(context, 8) }) }
+        })
+    }
+}

@@ -1,0 +1,11 @@
+<resources>
+    <!-- K1 (approved): the Android 12+ system splash is background-only brand ink. The boot loader
+         (Lottie) then draws the mark from nothing on the same colour, so the logo appears once and
+         there is no second loading screen. -->
+    <style name="Theme.ZincCast" parent="Base.Theme.ZincCast">
+        <item name="android:windowSplashScreenBackground">@color/zinc_surface_0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/zinc_surface_0</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

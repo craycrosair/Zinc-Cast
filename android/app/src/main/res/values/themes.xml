@@ -1,26 +1,59 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.ZincCast" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Primary Brand & Accent -->
+    <style name="Base.Theme.ZincCast" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">@color/zinc_brand_ember</item>
         <item name="colorPrimaryVariant">@color/zinc_cta_top</item>
         <item name="colorOnPrimary">@color/zinc_brand_pearl</item>
-        <item name="colorSecondary">@color/zinc_brand_flame</item>
+        <item name="colorSecondary">@color/zinc_brand_ember</item>
         <item name="colorOnSecondary">@color/zinc_text_on_accent</item>
-
-        <!-- Canvas Background -->
+        <item name="colorAccent">@color/zinc_accent</item>
         <item name="android:windowBackground">@color/zinc_surface_0</item>
         <item name="android:colorBackground">@color/zinc_surface_0</item>
-        <item name="colorSurface">@color/zinc_surface_card</item>
+        <item name="colorSurface">@color/zinc_surface_overlay</item>
         <item name="colorOnSurface">@color/zinc_text_primary</item>
-
-        <!-- System Bars -->
+        <item name="android:textColorPrimary">@color/zinc_text_primary</item>
+        <item name="android:textColorSecondary">@color/zinc_text_secondary</item>
+        <item name="android:textColorHint">@color/zinc_text_tertiary</item>
         <item name="android:statusBarColor">@color/zinc_surface_0</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">@color/zinc_surface_0</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
-
-        <!-- Typography -->
         <item name="fontFamily">@font/inter</item>
         <item name="android:fontFamily">@font/inter</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.ZincCast.BottomSheet</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.ZincCast.Dialog</item>
+        <item name="snackbarStyle">@style/Widget.ZincCast.Snackbar</item>
+    </style>
+
+    <style name="Theme.ZincCast" parent="Base.Theme.ZincCast" />
+
+    <style name="ThemeOverlay.ZincCast.BottomSheet" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.ZincCast.BottomSheet</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:navigationBarColor">@color/zinc_surface_overlay</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:backgroundDimAmount">0.66</item>
+    </style>
+
+    <style name="Widget.ZincCast.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:background">@android:color/transparent</item>
+    </style>
+
+    <style name="ThemeOverlay.ZincCast.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">@color/zinc_surface_overlay</item>
+        <item name="colorPrimary">@color/zinc_accent</item>
+        <item name="android:textColorPrimary">@color/zinc_text_primary</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.ZincCast.Dialog</item>
+    </style>
+
+    <style name="ShapeAppearance.ZincCast.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+
+    <style name="Widget.ZincCast.Snackbar" parent="Widget.MaterialComponents.Snackbar">
+        <item name="backgroundTint">@color/zinc_surface_overlay</item>
+        <item name="actionTextColorAlpha">1</item>
     </style>
 </resources>

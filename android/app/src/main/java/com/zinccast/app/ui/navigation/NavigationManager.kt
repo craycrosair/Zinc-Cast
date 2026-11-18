@@ -1,122 +1,75 @@
 package com.zinccast.app.ui.navigation
 
 import android.view.View
-import com.zinccast.app.ui.components.BottomTabBarView
-import com.zinccast.app.ui.components.NavDestination
-import com.zinccast.app.ui.components.QuarterDonutNavView
-import com.zinccast.app.ui.screens.BrowserScreen
-import com.zinccast.app.ui.screens.HomeScreen
-import com.zinccast.app.ui.screens.LibraryScreen
-import com.zinccast.app.ui.screens.LiveScreen
-import com.zinccast.app.ui.screens.SettingsScreen
+import com.zinccast.app.core.ZincMotion
 
-enum class ScreenType {
-    HOME,
-    BROWSER,
-    LIBRARY,
-    LIVE,
-    SETTINGS
+enum class Screen(val destination: Destination?) {
+    HOME(Destination.HOME),
+    BROWSER(Destination.BROWSER),
+    LIBRARY(Destination.LIBRARY),
+    LIVE(Destination.LIVE),
+    SETTINGS(null),
+}
+
+enum class BackAction { CLOSE_RING, BROWSER_HISTORY, GO_HOME, EXIT }
+
+/**
+ * Back order (ZC-UX-018, nav spec "Back order"): keyboard → sheet → navigation → screen history.
+ * The keyboard and sheets consume Back before the activity sees it; this decides the rest.
+ */
+object BackPolicy {
+    fun decide(ringOpen: Boolean, screen: Screen, browserCanGoBack: Boolean): BackAction = when {
+        ringOpen -> BackAction.CLOSE_RING
+        screen == Screen.BROWSER && browserCanGoBack -> BackAction.BROWSER_HISTORY
+        screen != Screen.HOME -> BackAction.GO_HOME
+        else -> BackAction.EXIT
+    }
 }
 
 /**
- * Coordinates screen navigation, tab bar synchronization, Quarter-Donut V3 mode,
- * and predictable back-stack behavior (remediating ZC-UX-018).
+ * Switches screens without destroying them, so each destination keeps its state (scroll,
+ * browser page) and casting is never interrupted. One navigation system: the Quarter-Donut ring
+ * in portrait, the rail in landscape/tablet (same destinations, adaptive form).
  */
 class NavigationManager(
-    private val homeScreen: HomeScreen,
-    private val browserScreen: BrowserScreen,
-    private val libraryScreen: LibraryScreen,
-    private val liveScreen: LiveScreen,
-    private val settingsScreen: SettingsScreen,
-    private val bottomTabBar: BottomTabBarView,
-    private val quarterDonutNav: QuarterDonutNavView
+    private val screens: Map<Screen, View>,
+    private val nav: QuarterDonutNavView,
+    private val rail: NavRailView,
+    private val browserCanGoBack: () -> Boolean,
+    private val browserGoBack: () -> Unit,
+    private val onScreenChanged: (Screen) -> Unit,
 ) {
-    var currentScreen = ScreenType.HOME
+    var current = Screen.HOME
         private set
 
-    private var isQuarterDonutMode = false
-
     init {
-        bottomTabBar.onTabSelected = { dest ->
-            when (dest) {
-                NavDestination.HOME -> navigateTo(ScreenType.HOME)
-                NavDestination.BROWSER -> navigateTo(ScreenType.BROWSER)
-                NavDestination.LIBRARY -> navigateTo(ScreenType.LIBRARY)
-                NavDestination.LIVE -> navigateTo(ScreenType.LIVE)
-            }
-        }
-
-        quarterDonutNav.onDestinationSelected = { sector ->
-            when (sector) {
-                0 -> navigateTo(ScreenType.HOME)
-                1 -> navigateTo(ScreenType.BROWSER)
-                2 -> navigateTo(ScreenType.LIBRARY)
-                3 -> navigateTo(ScreenType.LIVE)
-            }
-        }
+        nav.onNavigate = { navigateTo(screenOf(it)) }
+        rail.onNavigate = { navigateTo(screenOf(it)) }
+        screens.forEach { (s, v) -> v.visibility = if (s == current) View.VISIBLE else View.GONE }
     }
 
-    fun navigateTo(screen: ScreenType) {
-        currentScreen = screen
+    private fun screenOf(d: Destination) = Screen.entries.first { it.destination == d }
 
-        homeScreen.visibility = if (screen == ScreenType.HOME) View.VISIBLE else View.GONE
-        browserScreen.visibility = if (screen == ScreenType.BROWSER) View.VISIBLE else View.GONE
-        libraryScreen.visibility = if (screen == ScreenType.LIBRARY) View.VISIBLE else View.GONE
-        liveScreen.visibility = if (screen == ScreenType.LIVE) View.VISIBLE else View.GONE
-        settingsScreen.visibility = if (screen == ScreenType.SETTINGS) View.VISIBLE else View.GONE
-
-        // Update TabBar selected state if it's one of the 4 main tabs
-        when (screen) {
-            ScreenType.HOME -> bottomTabBar.setSelected(NavDestination.HOME, notify = false)
-            ScreenType.BROWSER -> bottomTabBar.setSelected(NavDestination.BROWSER, notify = false)
-            ScreenType.LIBRARY -> bottomTabBar.setSelected(NavDestination.LIBRARY, notify = false)
-            ScreenType.LIVE -> bottomTabBar.setSelected(NavDestination.LIVE, notify = false)
-            ScreenType.SETTINGS -> Unit
-        }
+    fun navigateTo(screen: Screen) {
+        if (screen == current) return
+        val out = screens.getValue(current)
+        val incoming = screens.getValue(screen)
+        current = screen
+        val dur = if (ZincMotion.reduced(out.context)) 150L else 280L
+        out.animate().cancel(); incoming.animate().cancel()
+        out.animate().alpha(0f).setDuration(dur / 2).withEndAction { out.visibility = View.GONE; out.alpha = 1f }.start()
+        incoming.alpha = 0f
+        incoming.visibility = View.VISIBLE
+        incoming.animate().alpha(1f).setDuration(dur).start()
+        screen.destination?.let { nav.current = it; rail.setCurrent(it) }
+        onScreenChanged(screen)
     }
 
-    fun setQuarterDonutEnabled(enabled: Boolean) {
-        isQuarterDonutMode = enabled
-        if (enabled) {
-            bottomTabBar.visibility = View.GONE
-            quarterDonutNav.visibility = View.VISIBLE
-        } else {
-            bottomTabBar.visibility = View.VISIBLE
-            quarterDonutNav.visibility = View.GONE
-            quarterDonutNav.closeRing()
-        }
-    }
-
-    /**
-     * Remediates ZC-UX-018: Strict 4-tier Back Navigation Priority.
-     * Returns true if the back event was handled internally.
-     */
-    fun handleBackPressed(): Boolean {
-        // Priority 1: Quarter Donut ring open -> close it
-        if (quarterDonutNav.isOpen) {
-            quarterDonutNav.closeRing()
-            return true
-        }
-
-        // Priority 2: In Settings -> return to Home
-        if (currentScreen == ScreenType.SETTINGS) {
-            navigateTo(ScreenType.HOME)
-            return true
-        }
-
-        // Priority 3: In Browser and can go back in web history -> go back
-        if (currentScreen == ScreenType.BROWSER && browserScreen.canGoBack()) {
-            browserScreen.goBack()
-            return true
-        }
-
-        // Priority 4: On non-Home tab -> return to Home
-        if (currentScreen != ScreenType.HOME) {
-            navigateTo(ScreenType.HOME)
-            return true
-        }
-
-        // Home screen -> let Activity finish
-        return false
+    /** Returns true if Back was handled inside the app. */
+    fun handleBack(): Boolean = when (BackPolicy.decide(nav.isOpen, current, browserCanGoBack())) {
+        BackAction.CLOSE_RING -> nav.handleBack()
+        BackAction.BROWSER_HISTORY -> { browserGoBack(); true }
+        BackAction.GO_HOME -> { navigateTo(Screen.HOME); true }
+        BackAction.EXIT -> false
     }
 }

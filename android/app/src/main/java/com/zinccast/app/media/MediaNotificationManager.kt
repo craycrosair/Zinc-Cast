@@ -114,8 +114,8 @@ class MediaNotificationManager(
         }
 
         val isPlaying = status.state == PlaybackState.PLAYING
-        val title = status.mediaTitle ?: "Casting Stream"
-        val tvName = renderer?.name ?: "Living Room TV"
+        val title = status.mediaTitle ?: status.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Casting"
+        val tvName = renderer?.name ?: "your TV"
         val positionMs = status.positionMs.toLong()
         val durationMs = status.durationMs?.toLong() ?: 0L
 
@@ -138,7 +138,7 @@ class MediaNotificationManager(
         // Update MediaMetadata
         val metadata = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Casting to $tvName")
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "On $tvName")
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
             .build()
         mediaSession.setMetadata(metadata)
@@ -172,8 +172,9 @@ class MediaNotificationManager(
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_zinc_tv)
+            .setSilent(true)
             .setContentTitle(title)
-            .setContentText("Casting to $tvName")
+            .setContentText("On $tvName")
             .setSubText("Zinc Cast")
             .setContentIntent(contentIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

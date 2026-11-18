@@ -1,272 +1,180 @@
 package com.zinccast.app.ui.screens
 
 import android.content.Context
-import android.util.AttributeSet
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.util.LruCache
+import android.util.Size
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.zinccast.app.R
-import com.zinccast.app.model.MediaItem
-import com.zinccast.app.model.MediaType
-import com.zinccast.app.ui.components.SegmentedControlView
+import com.zinccast.app.core.LocalMedia
+import com.zinccast.app.model.LocalVideo
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.ZType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Library Screen implementing frames L1–L8 and remediating:
- * - ZC-UX-013: Search/filter bar at top of Library.
- * - ZC-UX-014: Full support for Video, Audio (music), and Playlists.
- * - ZC-UX-025: Neutral secondary color for paused downloads.
+ * Library › Local media (L1–L3): the videos on this phone from MediaStore. Downloads and
+ * Playlists (L4–L6) are not shown because no download manager or playlist store exists yet;
+ * showing them would mean showing invented items (docs/ZINC_CAST_DEFECT_REMEDIATION_REPORT.md).
  */
-class LibraryScreen @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : ScrollView(context, attrs, defStyleAttr) {
+class LibraryScreen(context: Context) : FrameLayout(context) {
 
-    private val container: LinearLayout
-    private val segmentedControl: SegmentedControlView
-    private val editFilter: EditText
-    private val itemsContainer: LinearLayout
-    private val emptyContainer: LinearLayout
+    var onRequestPermission: (() -> Unit)? = null
+    var onVideo: ((LocalVideo) -> Unit)? = null
 
-    var onMediaSelected: ((MediaItem) -> Unit)? = null
-    var onMediaMenuRequested: ((MediaItem) -> Unit)? = null
-
-    private val allLocalItems = listOf(
-        MediaItem("l1", "Big Buck Bunny (1080p)", "MP4 • 158 MB", "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4", durationMs = 596000),
-        MediaItem("l2", "Tears of Steel (4K Remaster)", "MP4 • 320 MB", "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4", durationMs = 734000),
-        MediaItem("l3", "Sintel (Open Movie)", "MKV • 210 MB", "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4", durationMs = 888000),
-        MediaItem("l4", "Ambient Rain Sounds", "OGG • 14 MB", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", mediaType = MediaType.AUDIO, durationMs = 300000)
-    )
-
-    private var currentTabItems: List<MediaItem> = allLocalItems
+    private val title = Zui.text(context, ZType.DISPLAY, value = "Library")
+    private val count = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "")
+    private val list = RecyclerView(context)
+    private val state = FrameLayout(context)
+    private val adapter = VideoAdapter()
+    private var scanJob: Job? = null
+    private var loaded = false
+    private var bottomInset = 0
 
     init {
-        isFillViewport = true
-        val density = context.resources.displayMetrics.density
-
-        container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
-        }
-
-        // Header Title (Display 30sp)
-        val textTitle = TextView(context).apply {
-            text = "Library"
-            textSize = 30f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            setPadding(0, 0, 0, (12 * density).toInt())
-        }
-        container.addView(textTitle)
-
-        // Filter / Search Bar (ZC-UX-013)
-        val filterBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_field)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (44 * density).toInt()
-            ).apply {
-                bottomMargin = (14 * density).toInt()
-            }
-            setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
-        }
-        val searchIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((18 * density).toInt(), (18 * density).toInt()).apply {
-                marginEnd = (8 * density).toInt()
-            }
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_search))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-        }
-        filterBar.addView(searchIcon)
-
-        editFilter = EditText(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f)
-            background = null
-            hint = "Filter media items..."
-            setHintTextColor(context.getColor(R.color.zinc_text_secondary))
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            textSize = 14f
-            isSingleLine = true
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    filterItems(s.toString())
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
-        }
-        filterBar.addView(editFilter)
-        container.addView(filterBar)
-
-        // Segmented Control (Local Media · Downloads · Playlists)
-        segmentedControl = SegmentedControlView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = (16 * density).toInt()
-            }
-            setSegments(listOf("Local Media", "Downloads", "Playlists"), initialIndex = 0)
-            onSegmentSelected = { idx -> switchTab(idx) }
-        }
-        container.addView(segmentedControl)
-
-        // Items Container
-        itemsContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        container.addView(itemsContainer)
-
-        // Empty State Container (L5)
-        emptyContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(0, (48 * density).toInt(), 0, (48 * density).toInt())
-            visibility = View.GONE
-        }
-        val emptyIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((56 * density).toInt(), (56 * density).toInt()).apply {
-                bottomMargin = (12 * density).toInt()
-            }
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_folder))
-            setColorFilter(context.getColor(R.color.zinc_text_secondary))
-        }
-        emptyContainer.addView(emptyIcon)
-
-        val emptyText = TextView(context).apply {
-            text = "No media files found\nAdd folders or download videos to get started"
-            textSize = 14f
-            setTextColor(context.getColor(R.color.zinc_text_secondary))
-            gravity = Gravity.CENTER
-        }
-        emptyContainer.addView(emptyText)
-        container.addView(emptyContainer)
-
-        addView(container)
-
-        renderItems(allLocalItems)
+        setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+        val col = Zui.vbox(context)
+        col.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 16), Zui.dp(context, Zui.S5), 0)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(title, true)
+        col.addView(title)
+        col.addView(count.apply { setPadding(0, Zui.dp(context, 4), 0, Zui.dp(context, 12)) })
+        addView(col, LayoutParams(-1, -2))
+        val span = if (resources.configuration.screenWidthDp >= 840) 4 else if (resources.configuration.screenWidthDp >= 600) 3 else 2
+        list.layoutManager = GridLayoutManager(context, span)
+        list.adapter = adapter
+        list.clipToPadding = false
+        list.setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 14), Zui.dp(context, 120))
+        addView(list, LayoutParams(-1, -1).apply { topMargin = Zui.dp(context, 84) })
+        addView(state, LayoutParams(-1, -1).apply { topMargin = Zui.dp(context, 84) })
     }
 
-    private fun switchTab(tabIndex: Int) {
-        when (tabIndex) {
-            0 -> {
-                currentTabItems = allLocalItems
-                renderItems(currentTabItems)
+    fun setBottomInset(px: Int) {
+        bottomInset = px
+        list.setPadding(list.paddingLeft, 0, list.paddingRight, px + Zui.dp(context, Zui.S6))
+        state.setPadding(0, 0, 0, px)
+    }
+
+    /** Called when the screen becomes visible and after a permission result. */
+    fun refresh(force: Boolean = false) {
+        if (!LocalMedia.hasPermission(context)) { showPermission(); return }
+        if (loaded && !force) return
+        scanJob?.cancel()
+        showScanning()
+        val owner = findViewTreeLifecycleOwner() ?: return
+        scanJob = owner.lifecycleScope.launch {
+            val items = runCatching { LocalMedia.scan(context) }.getOrElse { emptyList() }
+            loaded = true
+            adapter.submit(items)
+            count.text = if (items.isEmpty()) "" else "${items.size} video${if (items.size == 1) "" else "s"} on this phone"
+            if (items.isEmpty()) showEmpty() else { state.visibility = GONE; list.visibility = VISIBLE }
+        }
+    }
+
+    private fun showState(v: View) {
+        list.visibility = GONE
+        state.removeAllViews()
+        state.addView(v, LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+        state.visibility = VISIBLE
+    }
+
+    private fun showPermission() {
+        count.text = ""
+        showState(Zui.emptyState(context, R.drawable.ic_zinc_folder, "Allow access to your videos",
+            "Zinc Cast lists the videos stored on this phone so you can play them. Nothing leaves your phone.",
+            "Allow access", R.drawable.ic_zinc_check) { onRequestPermission?.invoke() })
+    }
+
+    private fun showScanning() {
+        count.text = "Finding videos…"
+        showState(ProgressBar(context).apply {
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))
+            contentDescription = "Finding videos"
+        })
+    }
+
+    private fun showEmpty() = showState(Zui.emptyState(context, R.drawable.ic_zinc_folder, "No videos on this phone yet",
+        "Videos you record or save appear here.", "Search again", R.drawable.ic_zinc_refresh) { refresh(force = true) })
+
+    // ---------------------------------------------------------------- grid
+    private val thumbs = LruCache<Long, Bitmap>(60)
+
+    private inner class VideoAdapter : RecyclerView.Adapter<VideoAdapter.VH>() {
+        private var items: List<LocalVideo> = emptyList()
+        fun submit(list: List<LocalVideo>) { items = list; notifyDataSetChanged() }
+        override fun getItemCount() = items.size
+
+        inner class VH(val root: LinearLayout, val art: ImageView, val dur: TextView, val name: TextView, val meta: TextView) :
+            RecyclerView.ViewHolder(root) { var job: Job? = null }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val ctx = parent.context
+            val art = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            val dur = Zui.text(ctx, ZType.NUMERIC, R.color.zinc_text_primary).apply {
+                background = Zui.rounded(ctx, 0xB308080C.toInt(), Zui.R_XS)
+                setPadding(Zui.dp(ctx, 6), Zui.dp(ctx, 2), Zui.dp(ctx, 6), Zui.dp(ctx, 2))
             }
-            1 -> {
-                // Downloads Tab: includes paused downloads with neutral styling (ZC-UX-025)
-                currentTabItems = listOf(
-                    MediaItem("d1", "Cosmos Documentary Ep 1", "Completed • 450 MB", "http://example.com/d1.mp4"),
-                    MediaItem("d2", "Open Source Podcast #42", "Paused (User) • 42 MB", "http://example.com/d2.mp3", mediaType = MediaType.AUDIO)
-                )
-                renderItems(currentTabItems)
+            val frame = FrameLayout(ctx).apply {
+                background = Zui.surface(ctx, R.color.zinc_surface_tile, Zui.R_MD, R.color.zinc_line_field)
+                clipToOutline = true
+                addView(Zui.icon(ctx, R.drawable.ic_zinc_play, 22).apply { layoutParams = LayoutParams(Zui.dp(ctx, 22), Zui.dp(ctx, 22), Gravity.CENTER) })
+                addView(art, LayoutParams(-1, -1))
+                addView(dur, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, Zui.dp(ctx, 6), Zui.dp(ctx, 6)) })
             }
-            2 -> {
-                // Playlists Tab
-                currentTabItems = listOf(
-                    MediaItem("p1", "Favorites Reel", "3 items • 42 mins", "http://example.com/p1"),
-                    MediaItem("p2", "Cinema Demos", "2 items • 24 mins", "http://example.com/p2")
-                )
-                renderItems(currentTabItems)
+            val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
+            val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 1)
+            val root = Zui.vbox(ctx).apply {
+                setPadding(Zui.dp(ctx, 6), Zui.dp(ctx, 6), Zui.dp(ctx, 6), Zui.dp(ctx, 10))
+                addView(frame, Zui.lp(h = Zui.dp(ctx, 96)))
+                addView(name.apply { setPadding(0, Zui.dp(ctx, 8), 0, 0) })
+                addView(meta.apply { setPadding(0, Zui.dp(ctx, 2), 0, 0) })
+                layoutParams = RecyclerView.LayoutParams(-1, -2)
+                Zui.pressable(this, Zui.R_MD)
+            }
+            return VH(root, art, dur, name, meta)
+        }
+
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val v = items[position]
+            h.root.tag = v.id
+            h.name.text = v.title
+            h.meta.text = listOfNotNull(v.mime?.substringAfter('/')?.uppercase(), formatSize(v.sizeBytes)).joinToString(" · ")
+            h.dur.text = Zui.formatTime(v.durationMs)
+            h.dur.visibility = if (v.durationMs > 0) View.VISIBLE else View.GONE
+            h.root.contentDescription = "${v.title}, ${Zui.formatTime(v.durationMs)}"
+            h.root.setOnClickListener { onVideo?.invoke(v) }
+            h.art.setImageBitmap(thumbs.get(v.id))
+            h.job?.cancel()
+            if (thumbs.get(v.id) == null && Build.VERSION.SDK_INT >= 29) {
+                val owner = findViewTreeLifecycleOwner() ?: return
+                h.job = owner.lifecycleScope.launch {
+                    val bmp = withContext(Dispatchers.IO) {
+                        runCatching { context.contentResolver.loadThumbnail(Uri.parse(v.uri), Size(360, 200), null) }.getOrNull()
+                    }
+                    if (bmp != null) { thumbs.put(v.id, bmp); if (h.root.tag == v.id) h.art.setImageBitmap(bmp) }
+                }
             }
         }
     }
 
-    private fun filterItems(query: String) {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) {
-            renderItems(currentTabItems)
-            return
-        }
-        val filtered = currentTabItems.filter { it.title.lowercase().contains(q) }
-        renderItems(filtered)
-    }
-
-    private fun renderItems(items: List<MediaItem>) {
-        itemsContainer.removeAllViews()
-        val density = context.resources.displayMetrics.density
-
-        if (items.isEmpty()) {
-            emptyContainer.visibility = View.VISIBLE
-            itemsContainer.visibility = View.GONE
-            return
-        }
-        emptyContainer.visibility = View.GONE
-        itemsContainer.visibility = View.VISIBLE
-
-        items.forEach { item ->
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = (8 * density).toInt()
-                    minimumHeight = (64 * density).toInt() // Remediates ZC-UX-005 & ZC-UX-012
-                }
-                setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onMediaSelected?.invoke(item) }
-            }
-
-            // Thumbnail / Type Well (Remediates ZC-UX-025: neutral color for paused downloads)
-            val thumb = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt()).apply {
-                    marginEnd = (12 * density).toInt()
-                }
-                background = ContextCompat.getDrawable(context, R.drawable.zinc_control_well)
-                val iconRes = if (item.mediaType == MediaType.AUDIO) R.drawable.ic_zinc_speaker else R.drawable.ic_zinc_play
-                setImageDrawable(ContextCompat.getDrawable(context, iconRes))
-                val isPaused = item.subtitle?.contains("Paused") == true
-                val tintColor = if (isPaused) context.getColor(R.color.zinc_text_secondary) else context.getColor(R.color.zinc_brand_ember)
-                setColorFilter(tintColor)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }
-            row.addView(thumb)
-
-            val textCol = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-            }
-            val title = TextView(context).apply {
-                text = item.title
-                textSize = 14.5f
-                setTextColor(context.getColor(R.color.zinc_text_primary))
-                maxLines = 2 // Remediates ZC-UX-030: 2-line title wrapping
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            textCol.addView(title)
-
-            val subtitle = TextView(context).apply {
-                text = item.subtitle ?: "Media"
-                textSize = 12f
-                setTextColor(context.getColor(R.color.zinc_text_secondary))
-            }
-            textCol.addView(subtitle)
-            row.addView(textCol)
-
-            // 3-dot Menu Icon (48dp touch target, ZC-UX-005)
-            val btnMenu = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-                setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-                setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_more))
-                setColorFilter(context.getColor(R.color.zinc_text_icon))
-                contentDescription = "Options for ${item.title}"
-                setOnClickListener { onMediaMenuRequested?.invoke(item) }
-            }
-            row.addView(btnMenu)
-
-            itemsContainer.addView(row)
-        }
+    private fun formatSize(b: Long): String? = when {
+        b <= 0 -> null
+        b >= 1_000_000_000 -> "%.1f GB".format(b / 1e9)
+        else -> "${(b / 1_000_000).coerceAtLeast(1)} MB"
     }
 }

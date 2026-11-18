@@ -1,312 +1,135 @@
 package com.zinccast.app.ui.screens
 
 import android.content.Context
-import android.util.AttributeSet
-import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
-import androidx.core.content.ContextCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.widget.NestedScrollView
 import com.zinccast.app.R
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.margins
+import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.zinc
 import com.zinccast.core.coreVersion
 
 /**
- * Settings Screen implementing frames S1–S7 and remediating:
- * - ZC-UX-007: Toggles are not nested inside links; rows expose proper switch semantics.
- * - ZC-UX-020: Approval gate toggle for Quarter-Donut V3 navigation.
- * - ZC-UX-027: Unreleased features are not presented without clear status.
+ * Settings (from the gear on Home). Deliberately small — see
+ * docs/ZINC_CAST_SETTINGS_SIMPLIFICATION.md for what was removed and why.
  */
-class SettingsScreen @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : ScrollView(context, attrs, defStyleAttr) {
+class SettingsScreen(context: Context) : NestedScrollView(context) {
 
-    private val container: LinearLayout
+    var onClose: (() -> Unit)? = null
+    var onClearBrowsingData: (() -> Unit)? = null
+    var onNavigationSettingsChanged: (() -> Unit)? = null
 
-    var onQuarterDonutToggled: ((Boolean) -> Unit)? = null
-    var onLeftHandedToggled: ((Boolean) -> Unit)? = null
-    var onReducedMotionToggled: ((Boolean) -> Unit)? = null
-    var onCloseSettings: (() -> Unit)? = null
-    var onOpenDeviceDiscovery: (() -> Unit)? = null
-
-    private var isQuarterDonutEnabled = false
-    private var isLeftHandedEnabled = false
-    private var isReducedMotionEnabled = false
+    private val column = Zui.vbox(context)
+    private val prefs = context.zinc.prefs
 
     init {
+        setBackgroundColor(context.getColor(R.color.zinc_surface_0))
         isFillViewport = true
-        val density = context.resources.displayMetrics.density
+        column.setPadding(Zui.dp(context, 8), Zui.dp(context, 8), Zui.dp(context, Zui.S5), Zui.dp(context, 48))
+        column.addView(Zui.hbox(context).apply {
+            minimumHeight = Zui.dp(context, 56)
+            addView(Zui.iconButton(context, R.drawable.ic_zinc_back, "Back") { onClose?.invoke() })
+            addView(Zui.text(context, ZType.TITLE_M, value = "Settings").apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) })
+        })
+        val inner = Zui.vbox(context).apply { setPadding(Zui.dp(context, 12), 0, 0, 0) }
+        column.addView(inner)
 
-        container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
-        }
+        inner.addView(section("Navigation and accessibility"))
+        inner.addView(group(
+            switchRow("Left-handed", "Put the navigation button in the bottom-left corner.", prefs.leftHanded) {
+                prefs.leftHanded = it; onNavigationSettingsChanged?.invoke()
+            },
+            switchRow("List navigation", "Open a list of destinations instead of the corner ring. Useful with switch access or if dragging is hard.", prefs.listNavigation) {
+                prefs.listNavigation = it; onNavigationSettingsChanged?.invoke()
+            },
+            switchRow("Reduce motion", "Use simple fades instead of movement. Android's “Remove animations” also turns this on.", prefs.reduceMotion) {
+                prefs.reduceMotion = it
+            },
+        ))
 
-        // Header with Back / Close Button (48dp touch target)
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (48 * density).toInt()
-            ).apply {
-                bottomMargin = (12 * density).toInt()
-            }
-        }
-        val btnBack = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_back))
-            setColorFilter(context.getColor(R.color.zinc_text_primary))
-            contentDescription = "Close Settings"
-            setOnClickListener { onCloseSettings?.invoke() }
-        }
-        header.addView(btnBack)
+        inner.addView(section("Privacy"))
+        inner.addView(group(
+            Zui.listRow(context, R.drawable.ic_zinc_trash, "Clear browsing data",
+                "History, cookies, site data, cache and what you cast. Your shortcuts and playlist stay.") {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                    .setTitle("Clear browsing data?")
+                    .setMessage("This removes your history, cookies, site data, cache and the list of what you cast. Your shortcuts and playlist stay.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ -> onClearBrowsingData?.invoke() }
+                    .show()
+            }.apply { background = null },
+        ))
 
-        val headerTitle = TextView(context).apply {
-            text = "Settings"
-            textSize = 22f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            setPadding((8 * density).toInt(), 0, 0, 0)
-        }
-        header.addView(headerTitle)
-        container.addView(header)
-
-        // --- Section 1: Navigation & Accessibility (Approval Gate) ---
-        addSectionHeader("Navigation & Accessibility")
-
-        // Quarter-Donut V3 Toggle (Approval Gate)
-        addSwitchRow(
-            title = "Quarter-Donut V3 Navigation",
-            subtitle = "Experimental radial corner navigation prototype (requires review)",
-            initialState = isQuarterDonutEnabled
-        ) { isChecked ->
-            isQuarterDonutEnabled = isChecked
-            onQuarterDonutToggled?.invoke(isChecked)
-        }
-
-        // Left-Handed Mode Toggle
-        addSwitchRow(
-            title = "Left-Handed Corner Mode",
-            subtitle = "Anchors Quarter-Donut trigger in bottom-left corner",
-            initialState = isLeftHandedEnabled
-        ) { isChecked ->
-            isLeftHandedEnabled = isChecked
-            onLeftHandedToggled?.invoke(isChecked)
-        }
-
-        // Reduced Motion Toggle
-        addSwitchRow(
-            title = "Reduced Motion",
-            subtitle = "Disables radial scales and continuous spinners; uses calm opacity fades",
-            initialState = isReducedMotionEnabled
-        ) { isChecked ->
-            isReducedMotionEnabled = isChecked
-            onReducedMotionToggled?.invoke(isChecked)
-        }
-
-        // --- Section 2: Casting & Device Management ---
-        addSectionHeader("Casting & Devices")
-
-        addActionRow("Default Renderer", "None selected (Auto-discover)") {
-            onOpenDeviceDiscovery?.invoke()
-        }
-
-        addActionRow("SSDP Discovery Window", "3 seconds (Standard battery-safe)") {
-            val options = arrayOf("1 second (Fast)", "3 seconds (Standard battery-safe)", "5 seconds (Thorough)")
-            MaterialAlertDialogBuilder(context)
-                .setTitle("SSDP Discovery Window")
-                .setItems(options) { _, which ->
-                    android.widget.Toast.makeText(context, "Selected: ${options[which]}", android.widget.Toast.LENGTH_SHORT).show()
-                }
-                .show()
-        }
-
-        // --- Section 3: Privacy & Data ---
-        addSectionHeader("Privacy & Data")
-
-        addActionRow("Clear Search History & Cache", "Removes temporary previews and recent searches") {
-            MaterialAlertDialogBuilder(context)
-                .setTitle("Clear Data")
-                .setMessage("Are you sure you want to clear your local search history and web cache?")
-                .setPositiveButton("Clear") { _, _ ->
-                    android.webkit.WebView(context).clearCache(true)
-                    android.widget.Toast.makeText(context, "Search history and web cache cleared", android.widget.Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
-
-        // --- Section 4: About Zinc Cast ---
-        addSectionHeader("About Zinc Cast")
-
-        val aboutCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = (16 * density).toInt()
-            }
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt())
-        }
-
-        val appNameVer = TextView(context).apply {
-            text = "Zinc Cast v0.3.0"
-            textSize = 15f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-        }
-        aboutCard.addView(appNameVer)
-
-        val rustCoreVer = TextView(context).apply {
-            text = "Rust Core Version: ${coreVersion()}\nBridge: UniFFI (libzinc_ffi.so)\nSecurity: Android System Trust Store TLS"
-            textSize = 12.5f
-            setTextColor(context.getColor(R.color.zinc_text_secondary))
-            setPadding(0, (6 * density).toInt(), 0, 0)
-        }
-        aboutCard.addView(rustCoreVer)
-        container.addView(aboutCard)
-
-        addView(container)
+        inner.addView(section("About"))
+        val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+        inner.addView(group(
+            Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version",
+                "Works with DLNA / UPnP TVs on your Wi-Fi. Chromecast and AirPlay aren't supported yet.\nEngine ${coreVersion()}").apply {
+                background = null; isFocusable = true
+            },
+        ))
+        addView(column)
     }
 
-    private fun addSectionHeader(title: String) {
-        val density = context.resources.displayMetrics.density
-        val text = TextView(context).apply {
-            this.text = title
-            textSize = 15f
-            setTextColor(context.getColor(R.color.zinc_brand_ember))
-            setPadding(0, (16 * density).toInt(), 0, (8 * density).toInt())
+    private fun section(title: String) = Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, title.uppercase()).apply {
+        letterSpacing = 0.06f
+        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        contentDescription = title
+    }.margins(top = Zui.S6, bottom = 8)
+
+    private fun group(vararg rows: View) = Zui.vbox(context).apply {
+        background = Zui.surface(context, R.color.zinc_surface_card, Zui.R_LG)
+        clipToOutline = true
+        rows.forEachIndexed { i, r ->
+            if (i > 0) addView(View(context).apply {
+                setBackgroundColor(context.getColor(R.color.zinc_line_subtle))
+                layoutParams = Zui.lp(h = 1).apply { marginStart = Zui.dp(context, 16) }
+            })
+            addView(r)
         }
-        container.addView(text)
     }
 
-    private fun addSwitchRow(
-        title: String,
-        subtitle: String,
-        initialState: Boolean,
-        onToggle: (Boolean) -> Unit
-    ) {
-        val density = context.resources.displayMetrics.density
-
-        // Remediates ZC-UX-007: entire row acts as a single toggle target with Switch role
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = (8 * density).toInt()
-                minimumHeight = (64 * density).toInt()
+    /** One target per row; announced as a switch with its state (ZC-UX-007). */
+    private fun switchRow(title: String, summary: String, initial: Boolean, onChange: (Boolean) -> Unit): View {
+        val sw = SwitchCompat(context).apply {
+            isChecked = initial; isClickable = false; isFocusable = false
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(context.getColor(R.color.zinc_text_on_accent), context.getColor(R.color.zinc_text_secondary)))
+            trackTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(context.getColor(R.color.zinc_cta_top), context.getColor(R.color.zinc_surface_selected)))
+        }
+        val row = Zui.hbox(context).apply {
+            minimumHeight = Zui.dp(context, 64)
+            setPadding(Zui.dp(context, 16), Zui.dp(context, 12), Zui.dp(context, 12), Zui.dp(context, 12))
+            addView(Zui.vbox(context).apply {
+                layoutParams = Zui.lp(0, -2, 1f).apply { marginEnd = Zui.dp(context, 12) }
+                addView(Zui.text(context, ZType.BODY_STRONG, value = title))
+                addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, summary).margins(top = 2))
+            })
+            addView(sw)
+            Zui.pressable(this, Zui.R_LG)
+            setOnClickListener {
+                sw.isChecked = !sw.isChecked
+                onChange(sw.isChecked)
+                sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED)
             }
-            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (12 * density).toInt())
-            isClickable = true
-            isFocusable = true
         }
-
-        val textCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-        }
-        val tView = TextView(context).apply {
-            text = title
-            textSize = 14.5f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-        }
-        textCol.addView(tView)
-
-        val sView = TextView(context).apply {
-            text = subtitle
-            textSize = 12f
-            setTextColor(context.getColor(R.color.zinc_text_secondary))
-            setPadding(0, (2 * density).toInt(), 0, 0)
-        }
-        textCol.addView(sView)
-        row.addView(textCol)
-
-        val switchWidget = SwitchCompat(context).apply {
-            isChecked = initialState
-            isClickable = false // Row handles click to avoid nested conflicts
-            isFocusable = false
-        }
-        row.addView(switchWidget)
-
-        androidx.core.view.ViewCompat.setAccessibilityDelegate(row, object : androidx.core.view.AccessibilityDelegateCompat() {
-            override fun onInitializeAccessibilityNodeInfo(
-                host: View,
-                info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat
-            ) {
+        ViewCompat.setAccessibilityDelegate(row, object : androidx.core.view.AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.className = "android.widget.Switch"
                 info.isCheckable = true
-                info.isChecked = switchWidget.isChecked
+                info.isChecked = sw.isChecked
             }
         })
-
-        row.setOnClickListener {
-            val newState = !switchWidget.isChecked
-            switchWidget.isChecked = newState
-            row.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED)
-            onToggle(newState)
-        }
-
-        container.addView(row)
-    }
-
-    private fun addActionRow(title: String, subtitle: String, onClick: () -> Unit) {
-        val density = context.resources.displayMetrics.density
-
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = (8 * density).toInt()
-                minimumHeight = (60 * density).toInt()
-            }
-            setPadding((16 * density).toInt(), (10 * density).toInt(), (16 * density).toInt(), (10 * density).toInt())
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-        }
-
-        val textCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-        }
-        val tView = TextView(context).apply {
-            text = title
-            textSize = 14.5f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-        }
-        textCol.addView(tView)
-
-        val sView = TextView(context).apply {
-            text = subtitle
-            textSize = 12f
-            setTextColor(context.getColor(R.color.zinc_text_secondary))
-        }
-        textCol.addView(sView)
-        row.addView(textCol)
-
-        val chev = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((20 * density).toInt(), (20 * density).toInt())
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_chevright))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-        }
-        row.addView(chev)
-        container.addView(row)
+        return row
     }
 }
+

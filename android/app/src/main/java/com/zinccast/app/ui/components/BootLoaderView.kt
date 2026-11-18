@@ -3,226 +3,227 @@ package com.zinccast.app.ui.components
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
-import android.graphics.Color
-import android.provider.Settings
 import android.util.AttributeSet
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.airbnb.lottie.LottieAnimationView
-import com.google.android.material.button.MaterialButton
+import com.airbnb.lottie.LottieDrawable
 import com.zinccast.app.R
+import com.zinccast.app.core.ZincMotion
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.ZType
 
 /**
- * Native Android implementation of the Zinc Cast Boot Loader.
+ * The single branded startup experience (K1–K6, loading-animations/boot-loader.md).
  *
- * Adheres strictly to the specification in `loading-animations/boot-loader.md`:
- * - Uses the 21.7 KB vector Lottie asset: `assets/lottie/zinc-cast-loader.json`.
- * - Three markers: intro (0–48), loop (48–168), outro (168–198) at 60 fps.
- * - Fast launch (<0.8s): intro -> outro (total 1.3s, no loop).
- * - Mid-loop finish: speeds up rest of loop iteration, then plays outro.
- * - Failure state: halts on calm frame, reveals error line and Retry button.
- * - Reduced motion: static logo with 150ms calm opacity fade.
+ * The system splash (API 31+) is background-only brand ink, identical to this view's background,
+ * so the hand-off is invisible and the mark is drawn exactly once, by the Lottie intro.
+ *
+ * Contract:
+ * - intro 0–48 → (boot done? outro : loop 48–168) → outro 168–198 → 280 ms fade → [onFinished] once.
+ * - Boot done mid-loop: the current loop iteration finishes at 3× speed, then the outro plays.
+ * - Failure: stop on the calm frame 48, one line + "Try again". The only text the loader shows.
+ * - Reduced motion: static frame 48, then a 220 ms opacity fade.
+ * - Broken asset: skip straight to [onFinished]; nobody is trapped.
+ * - Not shown at all on warm start (MainActivity hides it before the first frame).
  */
 class BootLoaderView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
+    defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private val lottieView: LottieAnimationView
-    private val errorContainer: LinearLayout
-    private val textError: TextView
-    private val btnRetry: MaterialButton
+    private enum class Phase { IDLE, INTRO, LOOP, OUTRO, FAILED, DONE }
 
-    private var isBootComplete = false
-    private var isFailed = false
-    private var hasCompleted = false
-    private var reducedMotionRunnable: Runnable? = null
-    private var onBootFinished: (() -> Unit)? = null
-    private var onRetryRequested: (() -> Unit)? = null
+    private val lottie: LottieAnimationView
+    private val errorBox: LinearLayout
+    private val errorText = Zui.text(context, ZType.BODY, R.color.zinc_text_primary)
+
+    private var phase = Phase.IDLE
+    private var bootComplete = false
+    private var onFinished: (() -> Unit)? = null
+    private var onRetry: (() -> Unit)? = null
+    private var holdPending = false
+    private val reducedHold = Runnable {
+        holdPending = false
+        if (bootComplete && phase != Phase.FAILED) finish(REDUCED_FADE_MS)
+    }
 
     init {
         setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+        isClickable = true // swallow touches while visible
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        contentDescription = "Zinc Cast"
 
-        lottieView = LottieAnimationView(context).apply {
-            layoutParams = LayoutParams(
-                (300 * context.resources.displayMetrics.density).toInt(),
-                (300 * context.resources.displayMetrics.density).toInt(),
-                Gravity.CENTER
-            )
+        val size = Zui.dp(context, 240)
+        lottie = LottieAnimationView(context).apply {
+            layoutParams = LayoutParams(size, size, Gravity.CENTER)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setFailureListener { e ->
+                Log.e(TAG, "Boot loader asset failed; skipping to the app", e)
+                bootComplete = true
+                finish(0)
+            }
             setAnimation("lottie/zinc-cast-loader.json")
             repeatCount = 0
         }
-        addView(lottieView)
+        addView(lottie)
 
-        // Error Container (hidden during normal boot)
-        errorContainer = LinearLayout(context).apply {
+        errorBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                bottomMargin = (48 * context.resources.displayMetrics.density).toInt()
-                leftMargin = (24 * context.resources.displayMetrics.density).toInt()
-                rightMargin = (24 * context.resources.displayMetrics.density).toInt()
+            visibility = GONE
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+                val m = Zui.dp(context, 24); setMargins(m, 0, m, Zui.dp(context, 72))
             }
-            visibility = View.GONE
+            errorText.gravity = Gravity.CENTER
+            errorText.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+            addView(errorText)
+            addView(Zui.secondaryButton(context, "Try again", R.drawable.ic_zinc_refresh) {
+                errorBox.visibility = GONE
+                onRetry?.invoke()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48)).apply {
+                    topMargin = Zui.dp(context, 16)
+                }
+            })
         }
-
-        textError = TextView(context).apply {
-            textSize = 14f
-            setTextColor(context.getColor(R.color.zinc_status_danger))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, (12 * context.resources.displayMetrics.density).toInt())
-        }
-        errorContainer.addView(textError)
-
-        btnRetry = MaterialButton(context).apply {
-            text = "Retry"
-            setBackgroundColor(context.getColor(R.color.zinc_surface_control))
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            cornerRadius = (22 * context.resources.displayMetrics.density).toInt()
-            minHeight = (48 * context.resources.displayMetrics.density).toInt()
-            setOnClickListener {
-                errorContainer.visibility = View.GONE
-                onRetryRequested?.invoke()
-            }
-        }
-        errorContainer.addView(btnRetry)
-        addView(errorContainer)
+        addView(errorBox)
     }
 
-    fun startBoot(
-        onFinished: () -> Unit,
-        onRetry: () -> Unit
-    ) {
-        this.onBootFinished = onFinished
-        this.onRetryRequested = onRetry
-        this.isBootComplete = false
-        this.isFailed = false
-        this.hasCompleted = false
+    /** Begin a cold-start boot. [retry] re-runs the critical path after a failure. */
+    fun start(finished: () -> Unit, retry: () -> Unit) {
+        onFinished = finished
+        onRetry = retry
+        bootComplete = false
+        alpha = 1f
+        visibility = VISIBLE
+        errorBox.visibility = GONE
+        removeCallbacks(reducedHold)
+        lottie.removeAllAnimatorListeners()
+        lottie.speed = 1f
 
-        reducedMotionRunnable?.let { removeCallbacks(it) }
-        reducedMotionRunnable = null
-
-        if (isReducedMotionEnabled()) {
-            // Under reduced motion: static display for 800ms then smooth crossfade
-            lottieView.frame = 48
-            val runnable = Runnable {
-                if (isBootComplete && !isFailed) {
-                    fadeOutAndComplete()
-                }
-            }
-            reducedMotionRunnable = runnable
-            postDelayed(runnable, 800)
+        if (ZincMotion.reduced(context)) {
+            phase = Phase.LOOP
+            lottie.setMinAndMaxFrame(0, 198)
+            lottie.frame = CALM_FRAME
+            holdPending = true
+            postDelayed(reducedHold, REDUCED_MIN_MS)
             return
         }
+        playIntro()
+    }
 
-        // Segment 1: Intro (frames 0 to 48)
-        lottieView.setMinAndMaxFrame(0, 48)
-        lottieView.removeAllAnimatorListeners()
-        lottieView.addAnimatorListener(object : AnimatorListenerAdapter() {
+    private fun playIntro() {
+        phase = Phase.INTRO
+        lottie.repeatCount = 0
+        lottie.setMinAndMaxFrame(0, CALM_FRAME)
+        lottie.removeAllAnimatorListeners()
+        lottie.addAnimatorListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                if (isFailed) return
-                if (isBootComplete) {
-                    playOutro()
-                } else {
-                    playLoop()
-                }
+                if (phase != Phase.INTRO) return
+                if (bootComplete) playOutro() else playLoop()
             }
         })
-        lottieView.playAnimation()
+        lottie.playAnimation()
     }
 
     private fun playLoop() {
-        if (isFailed) return
-        lottieView.setMinAndMaxFrame(48, 168)
-        lottieView.repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
-        lottieView.removeAllAnimatorListeners()
-        lottieView.addAnimatorListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationRepeat(animation: Animator) {
-                if (isBootComplete) {
-                    lottieView.repeatCount = 0
-                    lottieView.speed = 2.0f // 2x speedup for smooth exit
-                    playOutro()
-                }
+        phase = Phase.LOOP
+        lottie.removeAllAnimatorListeners()
+        lottie.setMinAndMaxFrame(CALM_FRAME, LOOP_END)
+        lottie.repeatCount = LottieDrawable.INFINITE
+        lottie.addAnimatorListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (phase == Phase.LOOP && bootComplete) playOutro()
             }
         })
-        lottieView.playAnimation()
+        lottie.playAnimation()
     }
 
     private fun playOutro() {
-        if (isFailed) return
-        lottieView.speed = 1.0f
-        lottieView.repeatCount = 0
-        lottieView.setMinAndMaxFrame(168, 198)
-        lottieView.removeAllAnimatorListeners()
-        lottieView.addAnimatorListener(object : AnimatorListenerAdapter() {
+        phase = Phase.OUTRO
+        lottie.removeAllAnimatorListeners()
+        lottie.speed = 1f
+        lottie.repeatCount = 0
+        lottie.setMinAndMaxFrame(LOOP_END, LAST_FRAME)
+        lottie.addAnimatorListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                fadeOutAndComplete()
+                if (phase == Phase.OUTRO) finish(FADE_MS)
             }
         })
-        lottieView.playAnimation()
+        lottie.playAnimation()
     }
 
+    /** The boot critical path finished. Idempotent. */
     fun notifyBootSuccess() {
-        isBootComplete = true
-        if (isReducedMotionEnabled()) {
-            fadeOutAndComplete()
-            return
+        if (bootComplete || phase == Phase.DONE) return
+        bootComplete = true
+        when {
+            ZincMotion.reduced(context) -> if (!holdPending) finish(REDUCED_FADE_MS)
+            phase == Phase.LOOP -> {
+                // Finish the current iteration quickly; frame 168 == outro start, so no pop.
+                lottie.speed = EXIT_SPEEDUP
+                lottie.repeatCount = 0
+            }
+            // INTRO: its end listener branches to the outro.
+            else -> Unit
         }
-        // If still in intro, intro listener will branch to playOutro automatically
-        // If in loop, next repeat will exit loop and play outro
     }
 
-    fun notifyBootFailed(errorMessage: String) {
-        isFailed = true
-        lottieView.pauseAnimation()
-        lottieView.frame = 48 // Calm resting frame
-        textError.text = errorMessage
-        errorContainer.visibility = View.VISIBLE
+    fun notifyBootFailed(message: String) {
+        phase = Phase.FAILED
+        removeCallbacks(reducedHold)
+        lottie.removeAllAnimatorListeners()
+        lottie.pauseAnimation()
+        lottie.setMinAndMaxFrame(0, LAST_FRAME)
+        lottie.frame = CALM_FRAME
+        errorText.text = message
+        errorBox.visibility = VISIBLE
     }
 
-    private fun fadeOutAndComplete() {
-        if (hasCompleted) return
-        hasCompleted = true
-        reducedMotionRunnable?.let { removeCallbacks(it) }
-        reducedMotionRunnable = null
+    private fun finish(fadeMs: Long) {
+        if (phase == Phase.DONE) return
+        phase = Phase.DONE
+        removeCallbacks(reducedHold)
+        lottie.removeAllAnimatorListeners()
+        val done = onFinished
+        onFinished = null
+        animate().alpha(0f).setDuration(fadeMs).setListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                visibility = GONE
+                lottie.cancelAnimation()
+                done?.invoke()
+            }
+        }).start()
+    }
 
-        animate()
-            .alpha(0f)
-            .setDuration(280)
-            .setListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    visibility = View.GONE
-                    onBootFinished?.invoke()
-                }
-            })
-            .start()
+    /** Warm start: never mount the loader. */
+    fun skip() {
+        phase = Phase.DONE
+        lottie.cancelAnimation()
+        visibility = GONE
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        reducedMotionRunnable?.let { removeCallbacks(it) }
-        lottieView.removeAllAnimatorListeners()
-        lottieView.cancelAnimation()
+        removeCallbacks(reducedHold)
+        lottie.removeAllAnimatorListeners()
+        lottie.cancelAnimation()
+        animate().cancel()
     }
 
-    private fun isReducedMotionEnabled(): Boolean {
-        return try {
-            val scale = Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1.0f
-            )
-            scale == 0f
-        } catch (_: Exception) {
-            false
-        }
+    private companion object {
+        const val TAG = "BootLoader"
+        const val CALM_FRAME = 48
+        const val LOOP_END = 168
+        const val LAST_FRAME = 198
+        const val EXIT_SPEEDUP = 3f
+        const val FADE_MS = 280L
+        const val REDUCED_FADE_MS = 220L
+        const val REDUCED_MIN_MS = 600L
     }
 }

@@ -1,379 +1,261 @@
 package com.zinccast.app.ui.screens
 
 import android.content.Context
-import android.util.AttributeSet
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.zinccast.app.R
-import com.zinccast.app.model.LiveChannel
-import com.zinccast.app.ui.components.SegmentedControlView
+import com.zinccast.app.core.Input
+import com.zinccast.app.model.Channel
+import com.zinccast.app.model.Playlist
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.margins
+import com.zinccast.app.ui.kit.ZType
 
 /**
- * Live TV Screen implementing frames V1–V7 and remediating:
- * - ZC-UX-006: Disambiguated field labels for M3U Playlist vs XMLTV EPG Guide.
- * - ZC-UX-026: Helpful inline validation copy instead of silent disabled state.
- * - ZC-UX-031: Clear "Live TV" title and semantics.
+ * Live (V1–V5, V7): the user's own IPTV playlist. Zinc Cast supplies no channels. Guide data
+ * (XMLTV) is not implemented, so no programme names are shown — never invented.
  */
-class LiveScreen @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : ScrollView(context, attrs, defStyleAttr) {
+class LiveScreen(context: Context) : FrameLayout(context) {
 
-    private val container: LinearLayout
-    private val segmentedControl: SegmentedControlView
-    private val editFilter: EditText
-    private val channelsContainer: LinearLayout
+    var onImport: ((String) -> Unit)? = null
+    var onChannel: ((Channel) -> Unit)? = null
+    var onToggleFavorite: ((Channel) -> Unit)? = null
+    var onMenu: (() -> Unit)? = null
 
-    private val emptyOnboardingCard: LinearLayout
-    private val editM3uUrl: EditText
-    private val editEpgUrl: EditText
-    private val textValidationMsg: TextView
-    private val btnAddPlaylist: MaterialButton
-
-    var onChannelSelected: ((LiveChannel) -> Unit)? = null
-
-    private val sampleChannels = mutableListOf(
-        LiveChannel("c1", "Bloomberg TV Global", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", currentProgram = "Markets Wrap Live", nextProgram = "The Close (18:00)", isFavorite = true),
-        LiveChannel("c2", "NASA TV HD", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", currentProgram = "ISS Live Stream", nextProgram = "Space Station Science"),
-        LiveChannel("c3", "France 24 English", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", currentProgram = "International News", nextProgram = "World Business")
-    )
+    private val header = Zui.hbox(context)
+    private val menuButton: View
+    private val content = FrameLayout(context)
+    private val listColumn = Zui.vbox(context)
+    private val chipsRow = Zui.hbox(context)
+    private val filter: EditText
+    private val list = RecyclerView(context)
+    private val adapter = ChannelAdapter()
+    private val noMatch = Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, "No channels match.")
+    private var playlist: Playlist? = null
+    private var group: String? = null   // null = All, "\u0000fav" = Favourites
+    private var query = ""
+    private var bottomInset = 0
+    private var lastLink = ""
 
     init {
-        isFillViewport = true
-        val density = context.resources.displayMetrics.density
+        setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+        header.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 16), Zui.dp(context, 8), Zui.dp(context, 8))
+        header.addView(Zui.text(context, ZType.DISPLAY, value = "Live").apply {
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true); layoutParams = Zui.lp(0, -2, 1f)
+        })
+        menuButton = Zui.iconButton(context, R.drawable.ic_zinc_list, "Playlist options") { onMenu?.invoke() }
+        header.addView(menuButton)
+        addView(header, LayoutParams(-1, -2))
 
-        container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
-        }
-
-        // Header Title (Display 30sp) - Remediates ZC-UX-031
-        val textTitle = TextView(context).apply {
-            text = "Live TV"
-            textSize = 30f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            setPadding(0, 0, 0, (12 * density).toInt())
-        }
-        container.addView(textTitle)
-
-        // Filter / Search Bar (ZC-UX-013)
-        val filterBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_field)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (44 * density).toInt()
-            ).apply {
-                bottomMargin = (14 * density).toInt()
-            }
-            setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
-        }
-        val searchIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((18 * density).toInt(), (18 * density).toInt()).apply {
-                marginEnd = (8 * density).toInt()
-            }
-            setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_search))
-            setColorFilter(context.getColor(R.color.zinc_text_icon))
-        }
-        filterBar.addView(searchIcon)
-
-        editFilter = EditText(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f)
+        filter = EditText(context).apply {
+            Zui.style(this, ZType.BODY)
             background = null
-            hint = "Search channels or guide..."
+            hint = "Search channels"
             setHintTextColor(context.getColor(R.color.zinc_text_secondary))
             setTextColor(context.getColor(R.color.zinc_text_primary))
-            textSize = 14f
             isSingleLine = true
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    filterChannels(s.toString())
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            layoutParams = Zui.lp(0, Zui.dp(context, 44), 1f)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { query = s.toString(); apply() }
+                override fun afterTextChanged(s: Editable?) = Unit
             })
         }
-        filterBar.addView(editFilter)
-        container.addView(filterBar)
-
-        // Segmented Control (Channels · Guide · Playlists)
-        segmentedControl = SegmentedControlView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = (16 * density).toInt()
-            }
-            setSegments(listOf("Channels", "Guide", "Playlists"), initialIndex = 0)
-            onSegmentSelected = { idx ->
-                when (idx) {
-                    0 -> {
-                        channelsContainer.visibility = View.VISIBLE
-                        emptyOnboardingCard.visibility = View.GONE
-                        filterChannels(editFilter.text.toString())
-                    }
-                    1 -> {
-                        channelsContainer.visibility = View.VISIBLE
-                        emptyOnboardingCard.visibility = View.GONE
-                        renderGuide()
-                    }
-                    2 -> {
-                        channelsContainer.visibility = View.GONE
-                        emptyOnboardingCard.visibility = View.VISIBLE
-                    }
-                }
-            }
-        }
-        container.addView(segmentedControl)
-
-        // Channel List Container
-        channelsContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        container.addView(channelsContainer)
-
-        // --- Empty Onboarding Card (V1) ---
-        emptyOnboardingCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (16 * density).toInt()
-            }
-            setPadding((20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt())
-            visibility = View.GONE
-        }
-
-        val cardTitle = TextView(context).apply {
-            text = "Add an IPTV Playlist"
-            textSize = 18f
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            setPadding(0, 0, 0, (8 * density).toInt())
-        }
-        emptyOnboardingCard.addView(cardTitle)
-
-        val cardDesc = TextView(context).apply {
-            text = "Enter your M3U / M3U8 streaming playlist URL and optional XMLTV guide URL to watch live channels."
-            textSize = 13.5f
-            setTextColor(context.getColor(R.color.zinc_text_secondary))
-            setPadding(0, 0, 0, (16 * density).toInt())
-        }
-        emptyOnboardingCard.addView(cardDesc)
-
-        // Field 1: M3U Playlist (ZC-UX-006: explicit unique label)
-        val lblM3u = TextView(context).apply {
-            text = "IPTV Playlist URL (M3U or M3U8)"
-            textSize = 12.5f
-            setTextColor(context.getColor(R.color.zinc_brand_ember))
-            setPadding(0, 0, 0, (4 * density).toInt())
-        }
-        emptyOnboardingCard.addView(lblM3u)
-
-        editM3uUrl = EditText(context).apply {
-            hint = "https://example.com/playlist.m3u"
-            setHintTextColor(context.getColor(R.color.zinc_text_secondary))
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            textSize = 14f
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_field)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (48 * density).toInt()
-            ).apply {
-                bottomMargin = (12 * density).toInt()
-            }
-            setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
-        }
-        emptyOnboardingCard.addView(editM3uUrl)
-
-        // Field 2: EPG Guide (ZC-UX-006: explicit unique label)
-        val lblEpg = TextView(context).apply {
-            text = "Electronic Program Guide URL (Optional XMLTV)"
-            textSize = 12.5f
-            setTextColor(context.getColor(R.color.zinc_text_secondary))
-            setPadding(0, 0, 0, (4 * density).toInt())
-        }
-        emptyOnboardingCard.addView(lblEpg)
-
-        editEpgUrl = EditText(context).apply {
-            hint = "https://example.com/epg.xml"
-            setHintTextColor(context.getColor(R.color.zinc_text_secondary))
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            textSize = 14f
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_field)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (48 * density).toInt()
-            ).apply {
-                bottomMargin = (8 * density).toInt()
-            }
-            setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
-        }
-        emptyOnboardingCard.addView(editEpgUrl)
-
-        // Validation Helper Line (ZC-UX-026)
-        textValidationMsg = TextView(context).apply {
-            text = "Enter a valid HTTP or HTTPS M3U playlist URL"
-            textSize = 12f
-            setTextColor(context.getColor(R.color.zinc_text_tertiary))
-            setPadding(0, 0, 0, (12 * density).toInt())
-        }
-        emptyOnboardingCard.addView(textValidationMsg)
-
-        btnAddPlaylist = MaterialButton(context).apply {
-            text = "Add Playlist"
-            textSize = 14.5f
-            isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (48 * density).toInt()
-            ).apply {
-                minimumHeight = (48 * density).toInt()
-            }
-            background = ContextCompat.getDrawable(context, R.drawable.zinc_cta_gradient)
-            setTextColor(context.getColor(R.color.zinc_text_on_accent))
-            setOnClickListener {
-                val url = editM3uUrl.text.toString().trim()
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    val newChannel = LiveChannel(
-                        id = "user_${System.currentTimeMillis()}",
-                        name = "Custom IPTV Stream",
-                        streamUrl = url,
-                        currentProgram = "Direct M3U Stream",
-                        nextProgram = null
-                    )
-                    sampleChannels.add(0, newChannel)
-                    emptyOnboardingCard.visibility = View.GONE
-                    channelsContainer.visibility = View.VISIBLE
-                    segmentedControl.selectIndex(0)
-                    renderChannels(sampleChannels)
-                    editM3uUrl.setText("")
-                    editEpgUrl.setText("")
-                } else {
-                    textValidationMsg.text = "Please enter a valid HTTP or HTTPS URL starting with http:// or https://"
-                    textValidationMsg.setTextColor(context.getColor(R.color.zinc_status_danger))
-                }
-            }
-        }
-        emptyOnboardingCard.addView(btnAddPlaylist)
-        container.addView(emptyOnboardingCard)
-
-        addView(container)
-
-        // Render initial channels
-        renderChannels(sampleChannels)
+        listColumn.addView(Zui.hbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_field, 22f, R.color.zinc_line_field)
+            setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 8), 0)
+            addView(Zui.icon(context, R.drawable.ic_zinc_search, 18).apply { (layoutParams as MarginLayoutParams).marginEnd = Zui.dp(context, 10) })
+            addView(filter)
+        }, Zui.lp().apply { setMargins(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), Zui.dp(context, 10)) })
+        listColumn.addView(HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false; clipToPadding = false
+            setPadding(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), 0)
+            addView(chipsRow)
+        }, Zui.lp().apply { bottomMargin = Zui.dp(context, 8) })
+        list.layoutManager = LinearLayoutManager(context)
+        list.adapter = adapter
+        list.clipToPadding = false
+        listColumn.addView(FrameLayout(context).apply {
+            addView(list, LayoutParams(-1, -1))
+            addView(noMatch.apply { visibility = GONE; gravity = Gravity.CENTER }, LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = Zui.dp(context, 40) })
+        }, Zui.lp(h = 0, weight = 1f))
+        content.addView(listColumn, LayoutParams(-1, -1))
+        addView(content, LayoutParams(-1, -1).apply { topMargin = Zui.dp(context, 72) })
+        showOnboarding()
     }
 
-    private fun filterChannels(query: String) {
+    fun setBottomInset(px: Int) {
+        bottomInset = px
+        list.setPadding(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), px + Zui.dp(context, Zui.S6))
+        content.setPadding(0, 0, 0, 0)
+    }
+
+    fun bind(p: Playlist?) {
+        playlist = p
+        if (p == null) { showOnboarding(); return }
+        menuButton.visibility = VISIBLE
+        content.getChildAt(0).let { if (it !== listColumn) { content.removeAllViews(); content.addView(listColumn, LayoutParams(-1, -1)) } }
+        buildChips(p)
+        apply()
+    }
+
+    private fun buildChips(p: Playlist) {
+        chipsRow.removeAllViews()
+        val groups = p.channels.mapNotNull { it.group }.distinct().take(30)
+        val entries = listOf<Pair<String, String?>>("All" to null, "Favourites" to FAV) + groups.map { it to it }
+        if (group != null && entries.none { it.second == group }) group = null
+        entries.forEach { (label, key) ->
+            chipsRow.addView(Zui.chip(context, label, key == group) { group = key; buildChips(p); apply() }.apply {
+                layoutParams = Zui.lp(-2, Zui.dp(context, 40)).apply { marginEnd = Zui.dp(context, 8) }
+            })
+        }
+    }
+
+    private fun apply() {
+        val p = playlist ?: return
         val q = query.trim().lowercase()
-        if (q.isEmpty()) {
-            renderChannels(sampleChannels)
-            return
+        val shown = p.channels.filter { c ->
+            (group == null || (group == FAV && c.favorite) || c.group == group) &&
+                (q.isEmpty() || c.name.lowercase().contains(q) || c.group?.lowercase()?.contains(q) == true)
         }
-        val filtered = sampleChannels.filter {
-            it.name.lowercase().contains(q) ||
-            (it.currentProgram?.lowercase()?.contains(q) == true) ||
-            (it.nextProgram?.lowercase()?.contains(q) == true)
-        }
-        renderChannels(filtered)
+        adapter.submit(shown)
+        noMatch.text = if (group == FAV && q.isEmpty()) "No favourites yet. Tap the star on a channel to add it." else "No channels match."
+        noMatch.visibility = if (shown.isEmpty()) VISIBLE else GONE
     }
 
-    private fun renderGuide() {
-        renderChannels(sampleChannels)
+    // ---------------------------------------------------------------- V1 / V2 / V5
+    fun showOnboarding(prefill: String = lastLink, error: String? = null) {
+        menuButton.visibility = if (playlist != null) VISIBLE else GONE
+        val ctx = context
+        val col = Zui.vbox(ctx).apply { setPadding(Zui.dp(ctx, Zui.S5), Zui.dp(ctx, 8), Zui.dp(ctx, Zui.S5), 0) }
+        col.addView(FrameLayout(ctx).apply {
+            background = Zui.rounded(ctx, ctx.getColor(R.color.zinc_surface_control), 26f)
+            layoutParams = Zui.lp(Zui.dp(ctx, 52), Zui.dp(ctx, 52)).apply { bottomMargin = Zui.dp(ctx, Zui.S4) }
+            addView(Zui.icon(ctx, R.drawable.ic_zinc_live, 24).apply { layoutParams = LayoutParams(Zui.dp(ctx, 24), Zui.dp(ctx, 24), Gravity.CENTER) })
+        })
+        col.addView(Zui.text(ctx, ZType.TITLE_S, value = if (error != null) "Couldn't import the playlist" else "Add your IPTV playlist").apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) })
+        col.addView(Zui.text(ctx, ZType.BODY, R.color.zinc_text_secondary,
+            error ?: "Paste an M3U playlist link from your provider. Zinc Cast doesn't supply channels; it plays the ones you add.").apply {
+            setPadding(0, Zui.dp(ctx, 6), 0, Zui.dp(ctx, Zui.S5))
+            if (error != null) { setTextColor(ctx.getColor(R.color.zinc_status_danger)); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+        })
+        val label = Zui.text(ctx, ZType.EYEBROW, R.color.zinc_text_secondary, "Playlist link (M3U)")
+        col.addView(label)
+        val field = EditText(ctx).apply {
+            Zui.style(this, ZType.BODY)
+            setText(prefill)
+            hint = "https://"
+            setHintTextColor(ctx.getColor(R.color.zinc_text_tertiary))
+            setTextColor(ctx.getColor(R.color.zinc_text_primary))
+            background = Zui.surface(ctx, R.color.zinc_surface_field, Zui.R_LG, R.color.zinc_line_field)
+            setPadding(Zui.dp(ctx, 14), 0, Zui.dp(ctx, 14), 0)
+            isSingleLine = true
+            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            contentDescription = "Playlist link (M3U)"
+            layoutParams = Zui.lp(h = Zui.dp(ctx, 48)).apply { topMargin = Zui.dp(ctx, 6) }
+        }
+        col.addView(field)
+        val hint = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "Use the https link your provider gave you.").apply {
+            setPadding(0, Zui.dp(ctx, 6), 0, 0)
+        }
+        col.addView(hint)
+        val submit = {
+            val link = field.text.toString().trim()
+            lastLink = link
+            when {
+                link.isEmpty() -> hint.showError("Paste your playlist link first.")
+                link.startsWith("http://", true) -> hint.showError("This link isn't secure (http). Ask your provider for an https link.")
+                !Input.isValidHttpUrl(link) -> hint.showError("That doesn't look like a web link. It should start with https://")
+                else -> onImport?.invoke(link)
+            }
+        }
+        field.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { submit(); true } else false }
+        col.addView(Zui.primaryButton(ctx, if (error != null) "Try again" else "Add playlist", if (error != null) R.drawable.ic_zinc_refresh else R.drawable.ic_zinc_plus) { submit() }.apply {
+            layoutParams = Zui.lp(h = Zui.dp(ctx, 48)).apply { topMargin = Zui.dp(ctx, Zui.S5) }
+        })
+        if (playlist != null) col.addView(Zui.ghostButton(ctx, "Back to channels", null, R.color.zinc_text_secondary) { bind(playlist) }.margins(top = 8))
+        content.removeAllViews()
+        content.addView(androidx.core.widget.NestedScrollView(ctx).apply { addView(col) }, LayoutParams(-1, -1))
     }
 
-    private fun renderChannels(channels: List<LiveChannel>) {
-        channelsContainer.removeAllViews()
-        val density = context.resources.displayMetrics.density
+    private fun TextView.showError(msg: String) {
+        text = msg; setTextColor(context.getColor(R.color.zinc_status_danger))
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
 
-        channels.forEach { ch ->
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_card)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = (8 * density).toInt()
-                    minimumHeight = (68 * density).toInt()
-                }
-                setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onChannelSelected?.invoke(ch) }
-            }
+    fun showImporting(link: String) {
+        val ctx = context
+        content.removeAllViews()
+        content.addView(Zui.vbox(ctx).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(Zui.dp(ctx, Zui.S6), Zui.dp(ctx, 48), Zui.dp(ctx, Zui.S6), 0)
+            addView(ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+                isIndeterminate = true
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.zinc_accent))
+                layoutParams = Zui.lp(Zui.dp(ctx, 160), Zui.dp(ctx, 4))
+            })
+            addView(Zui.text(ctx, ZType.BODY_STRONG, value = "Importing playlist…").margins(top = 16))
+            addView(Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, Zui.displayHost(link)).margins(top = 4))
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        }, LayoutParams(-1, -2))
+    }
 
-            // Live TV Icon Well
-            val well = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt()).apply {
-                    marginEnd = (12 * density).toInt()
-                }
-                background = ContextCompat.getDrawable(context, R.drawable.zinc_control_well)
-                setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_live))
-                setColorFilter(context.getColor(R.color.zinc_status_live))
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }
-            row.addView(well)
+    // ---------------------------------------------------------------- rows
+    private inner class ChannelAdapter : RecyclerView.Adapter<ChannelAdapter.VH>() {
+        private var items: List<Channel> = emptyList()
+        fun submit(l: List<Channel>) { items = l; notifyDataSetChanged() }
+        override fun getItemCount() = items.size
+        inner class VH(val row: LinearLayout, val letters: TextView, val name: TextView, val meta: TextView, val star: android.widget.ImageView) : RecyclerView.ViewHolder(row)
 
-            val textCol = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val ctx = parent.context
+            val letters = Zui.text(ctx, ZType.LABEL, R.color.zinc_text_primary).apply {
+                gravity = Gravity.CENTER
+                background = Zui.surface(ctx, R.color.zinc_surface_tile, Zui.R_SM, R.color.zinc_line_field)
+                layoutParams = Zui.lp(Zui.dp(ctx, 52), Zui.dp(ctx, 40)).apply { marginEnd = Zui.dp(ctx, 12) }
             }
+            val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
+            val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 1)
+            val star = Zui.iconButton(ctx, R.drawable.ic_zinc_star, "Favourite") {}
+            val row = Zui.hbox(ctx).apply {
+                minimumHeight = Zui.dp(ctx, 64)
+                setPadding(0, Zui.dp(ctx, 6), 0, Zui.dp(ctx, 6))
+                addView(letters)
+                addView(Zui.vbox(ctx).apply { layoutParams = Zui.lp(0, -2, 1f); addView(name); addView(meta.apply { setPadding(0, Zui.dp(ctx, 2), 0, 0) }) })
+                addView(star)
+                layoutParams = RecyclerView.LayoutParams(-1, -2)
+                Zui.pressable(this, Zui.R_LG)
+            }
+            return VH(row, letters, name, meta, star)
+        }
 
-            val titleRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val title = TextView(context).apply {
-                text = ch.name
-                textSize = 15f
-                setTextColor(context.getColor(R.color.zinc_text_primary))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-            }
-            titleRow.addView(title)
-
-            // LIVE Pill Badge
-            val liveBadge = TextView(context).apply {
-                text = "LIVE"
-                textSize = 10f
-                isAllCaps = true
-                setTextColor(context.getColor(R.color.zinc_text_on_accent))
-                background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_tag_live)
-                setPadding((6 * density).toInt(), (2 * density).toInt(), (6 * density).toInt(), (2 * density).toInt())
-            }
-            titleRow.addView(liveBadge)
-            textCol.addView(titleRow)
-
-            val prog = TextView(context).apply {
-                text = ch.currentProgram ?: "Live Broadcast"
-                textSize = 13f
-                setTextColor(context.getColor(R.color.zinc_text_secondary))
-            }
-            textCol.addView(prog)
-
-            if (ch.nextProgram != null) {
-                val next = TextView(context).apply {
-                    text = "Next: ${ch.nextProgram}"
-                    textSize = 11.5f
-                    setTextColor(context.getColor(R.color.zinc_text_tertiary))
-                }
-                textCol.addView(next)
-            }
-
-            row.addView(textCol)
-            channelsContainer.addView(row)
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val c = items[position]
+            h.letters.text = Zui.initials(c.name).take(2)
+            h.name.text = c.name
+            h.meta.text = c.group ?: "No group"
+            h.star.setImageResource(if (c.favorite) R.drawable.ic_zinc_starfill else R.drawable.ic_zinc_star)
+            h.star.setColorFilter(context.getColor(if (c.favorite) R.color.zinc_accent else R.color.zinc_text_icon))
+            h.star.contentDescription = if (c.favorite) "Remove ${c.name} from favourites" else "Add ${c.name} to favourites"
+            h.star.setOnClickListener { onToggleFavorite?.invoke(c) }
+            h.row.contentDescription = "${c.name}. ${c.group ?: ""}"
+            h.row.setOnClickListener { onChannel?.invoke(c) }
         }
     }
+
+    private companion object { const val FAV = "\u0000fav" }
 }
