@@ -95,8 +95,8 @@ class SmartSearchView @JvmOverloads constructor(
         inputBar.addView(editQuery)
 
         btnSearchAction = ImageView(context).apply {
-            layoutParams = LayoutParams((44 * density).toInt(), (44 * density).toInt())
-            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            layoutParams = LayoutParams((48 * density).toInt(), (48 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_chevright))
             setColorFilter(context.getColor(R.color.zinc_brand_ember))
             contentDescription = "Search or load URL"
@@ -148,10 +148,11 @@ class SmartSearchView @JvmOverloads constructor(
             setTextColor(context.getColor(R.color.zinc_brand_ember))
             layoutParams = LayoutParams(
                 LayoutParams.WRAP_CONTENT,
-                (44 * density).toInt()
+                (48 * density).toInt()
             ).apply {
                 marginStart = (8 * density).toInt()
                 marginEnd = (4 * density).toInt()
+                minimumWidth = (48 * density).toInt()
             }
             gravity = Gravity.CENTER
             setOnClickListener {
@@ -164,7 +165,7 @@ class SmartSearchView @JvmOverloads constructor(
         clipboardRow.addView(btnClipboardAction)
 
         btnClipboardDismiss = ImageView(context).apply {
-            layoutParams = LayoutParams((44 * density).toInt(), (44 * density).toInt())
+            layoutParams = LayoutParams((48 * density).toInt(), (48 * density).toInt())
             setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_x))
             setColorFilter(context.getColor(R.color.zinc_text_secondary))

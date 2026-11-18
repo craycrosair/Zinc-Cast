@@ -62,7 +62,7 @@ class HomeScreen @JvmOverloads constructor(
 
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (90 * density).toInt())
+            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
         }
 
         // --- 1. App Header ---

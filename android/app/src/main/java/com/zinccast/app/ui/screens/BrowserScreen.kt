@@ -63,7 +63,7 @@ class BrowserScreen @JvmOverloads constructor(
         // --- 1. WebView ---
         webView = WebView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-                bottomMargin = (56 * density).toInt()
+                bottomMargin = (176 * density).toInt()
             }
             settings.apply {
                 javaScriptEnabled = true
@@ -73,6 +73,8 @@ class BrowserScreen @JvmOverloads constructor(
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 cacheMode = WebSettings.LOAD_DEFAULT
+                allowFileAccess = false
+                allowContentAccess = false
             }
             setBackgroundColor(context.getColor(R.color.zinc_surface_0))
         }
@@ -135,7 +137,7 @@ class BrowserScreen @JvmOverloads constructor(
                 (44 * density).toInt(),
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
-                bottomMargin = (68 * density).toInt()
+                bottomMargin = (184 * density).toInt()
                 minimumHeight = (48 * density).toInt()
             }
             setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
@@ -166,7 +168,13 @@ class BrowserScreen @JvmOverloads constructor(
         // --- 4. Bottom Address Bar Container (B1–B8) ---
         val addressBarContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+            layoutParams = LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            ).apply {
+                bottomMargin = (120 * density).toInt()
+            }
             setBackgroundColor(context.getColor(R.color.zinc_surface_field))
         }
 
@@ -183,14 +191,14 @@ class BrowserScreen @JvmOverloads constructor(
         addressBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (52 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt())
             setPadding((4 * density).toInt(), 0, (4 * density).toInt(), 0)
         }
 
-        // Back Button (ZC-UX-002)
+        // Back Button (ZC-UX-002, ZC-UX-005)
         btnBack = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt())
-            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_back))
             setColorFilter(context.getColor(R.color.zinc_text_icon))
             contentDescription = "Back page"
@@ -200,10 +208,10 @@ class BrowserScreen @JvmOverloads constructor(
         }
         addressBar.addView(btnBack)
 
-        // Forward Button (ZC-UX-002)
+        // Forward Button (ZC-UX-002, ZC-UX-005)
         btnForward = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt())
-            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_chevright))
             setColorFilter(context.getColor(R.color.zinc_text_icon))
             contentDescription = "Forward page"
@@ -213,10 +221,10 @@ class BrowserScreen @JvmOverloads constructor(
         }
         addressBar.addView(btnForward)
 
-        // Reload / Stop Button (ZC-UX-029)
+        // Reload / Stop Button (ZC-UX-029, ZC-UX-005)
         btnReloadStop = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt())
-            setPadding((11 * density).toInt(), (11 * density).toInt(), (11 * density).toInt(), (11 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_refresh))
             setColorFilter(context.getColor(R.color.zinc_text_icon))
             contentDescription = "Reload page"
@@ -256,10 +264,10 @@ class BrowserScreen @JvmOverloads constructor(
         }
         addressBar.addView(editUrl)
 
-        // In-Field Cast Button (B7)
+        // In-Field Cast Button (B7, ZC-UX-005)
         btnCast = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt())
-            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_tv))
             setColorFilter(context.getColor(R.color.zinc_brand_ember))
             contentDescription = "Cast detected video from this page"
@@ -275,10 +283,10 @@ class BrowserScreen @JvmOverloads constructor(
         }
         addressBar.addView(btnCast)
 
-        // Page Menu Button (ZC-UX-002)
+        // Page Menu Button (ZC-UX-002, ZC-UX-005)
         btnPageMenu = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt())
-            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_zinc_more))
             setColorFilter(context.getColor(R.color.zinc_text_icon))
             contentDescription = "Page menu and bookmarks"
@@ -369,8 +377,16 @@ class BrowserScreen @JvmOverloads constructor(
                 var videos = document.getElementsByTagName('video');
                 var found = [];
                 for (var i = 0; i < videos.length; i++) {
-                    var src = videos[i].src || (videos[i].currentSrc);
-                    if (src && src.length > 0) found.push(src);
+                    var src = videos[i].src || videos[i].currentSrc;
+                    if (src && src.length > 0) {
+                        found.push(src);
+                    } else {
+                        var sources = videos[i].getElementsByTagName('source');
+                        for (var j = 0; j < sources.length; j++) {
+                            var sSrc = sources[j].src;
+                            if (sSrc && sSrc.length > 0) found.push(sSrc);
+                        }
+                    }
                 }
                 return found.join('|||');
             })();
@@ -409,6 +425,18 @@ class BrowserScreen @JvmOverloads constructor(
         }
         editUrl.setText(url)
         webView.loadUrl(url)
+    }
+
+    fun getUrl(): String = webView.url ?: editUrl.text.toString().trim()
+    fun getTitle(): String = webView.title ?: "Web Video"
+
+    fun setDesktopMode(enabled: Boolean) {
+        webView.settings.userAgentString = if (enabled) {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        } else {
+            null
+        }
+        webView.reload()
     }
 
     fun canGoBack(): Boolean = webView.canGoBack()

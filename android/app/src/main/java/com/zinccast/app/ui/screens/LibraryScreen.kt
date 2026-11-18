@@ -44,13 +44,15 @@ class LibraryScreen @JvmOverloads constructor(
         MediaItem("l4", "Ambient Rain Sounds", "OGG • 14 MB", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", mediaType = MediaType.AUDIO, durationMs = 300000)
     )
 
+    private var currentTabItems: List<MediaItem> = allLocalItems
+
     init {
         isFillViewport = true
         val density = context.resources.displayMetrics.density
 
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (90 * density).toInt())
+            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
         }
 
         // Header Title (Display 30sp)
@@ -154,22 +156,25 @@ class LibraryScreen @JvmOverloads constructor(
 
     private fun switchTab(tabIndex: Int) {
         when (tabIndex) {
-            0 -> renderItems(allLocalItems)
+            0 -> {
+                currentTabItems = allLocalItems
+                renderItems(currentTabItems)
+            }
             1 -> {
                 // Downloads Tab: includes paused downloads with neutral styling (ZC-UX-025)
-                val downloads = listOf(
+                currentTabItems = listOf(
                     MediaItem("d1", "Cosmos Documentary Ep 1", "Completed • 450 MB", "http://example.com/d1.mp4"),
                     MediaItem("d2", "Open Source Podcast #42", "Paused (User) • 42 MB", "http://example.com/d2.mp3", mediaType = MediaType.AUDIO)
                 )
-                renderItems(downloads)
+                renderItems(currentTabItems)
             }
             2 -> {
                 // Playlists Tab
-                val playlists = listOf(
+                currentTabItems = listOf(
                     MediaItem("p1", "Favorites Reel", "3 items • 42 mins", "http://example.com/p1"),
                     MediaItem("p2", "Cinema Demos", "2 items • 24 mins", "http://example.com/p2")
                 )
-                renderItems(playlists)
+                renderItems(currentTabItems)
             }
         }
     }
@@ -177,10 +182,10 @@ class LibraryScreen @JvmOverloads constructor(
     private fun filterItems(query: String) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) {
-            renderItems(allLocalItems)
+            renderItems(currentTabItems)
             return
         }
-        val filtered = allLocalItems.filter { it.title.lowercase().contains(q) }
+        val filtered = currentTabItems.filter { it.title.lowercase().contains(q) }
         renderItems(filtered)
     }
 
@@ -214,7 +219,7 @@ class LibraryScreen @JvmOverloads constructor(
                 setOnClickListener { onMediaSelected?.invoke(item) }
             }
 
-            // Thumbnail / Type Well
+            // Thumbnail / Type Well (Remediates ZC-UX-025: neutral color for paused downloads)
             val thumb = ImageView(context).apply {
                 layoutParams = LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt()).apply {
                     marginEnd = (12 * density).toInt()
@@ -222,7 +227,9 @@ class LibraryScreen @JvmOverloads constructor(
                 background = ContextCompat.getDrawable(context, R.drawable.zinc_control_well)
                 val iconRes = if (item.mediaType == MediaType.AUDIO) R.drawable.ic_zinc_speaker else R.drawable.ic_zinc_play
                 setImageDrawable(ContextCompat.getDrawable(context, iconRes))
-                setColorFilter(context.getColor(R.color.zinc_brand_ember))
+                val isPaused = item.subtitle?.contains("Paused") == true
+                val tintColor = if (isPaused) context.getColor(R.color.zinc_text_secondary) else context.getColor(R.color.zinc_brand_ember)
+                setColorFilter(tintColor)
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
             }
             row.addView(thumb)

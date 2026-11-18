@@ -345,4 +345,10 @@ class QuarterDonutNavView @JvmOverloads constructor(
             false
         }
     }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        openAnimator?.cancel()
+        openAnimator = null
+    }
 }

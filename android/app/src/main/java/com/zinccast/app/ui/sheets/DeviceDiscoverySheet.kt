@@ -35,6 +35,9 @@ class DeviceDiscoverySheet(
     private val textScanStatus: TextView
     private val emptyStateContainer: LinearLayout
 
+    private val discoveryHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var slowScanRunnable: Runnable? = null
+
     init {
         val density = context.resources.displayMetrics.density
         val root = LinearLayout(context).apply {
@@ -115,7 +118,14 @@ class DeviceDiscoverySheet(
             text = "Rescan"
             textSize = 13.5f
             setTextColor(context.getColor(R.color.zinc_brand_ember))
-            setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (48 * density).toInt()
+            ).apply {
+                minimumWidth = (48 * density).toInt()
+            }
+            setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
             setOnClickListener { onRescanRequested() }
         }
         scanningHeader.addView(btnRescan)
@@ -159,7 +169,7 @@ class DeviceDiscoverySheet(
         emptyStateContainer.addView(emptyText)
         root.addView(emptyStateContainer)
 
-        // --- 5. Manual IP Addition Button ---
+        // --- 5. Manual IP Addition Button (ZC-UX-005: 48dp min touch target) ---
         val btnManualIp = TextView(context).apply {
             text = "+ Add TV by IP address"
             textSize = 14f
@@ -167,9 +177,10 @@ class DeviceDiscoverySheet(
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (44 * density).toInt()
+                (48 * density).toInt()
             ).apply {
                 topMargin = (12 * density).toInt()
+                minimumHeight = (48 * density).toInt()
             }
             setOnClickListener {
                 showManualIpDialog(context)
@@ -181,8 +192,19 @@ class DeviceDiscoverySheet(
     }
 
     fun setDevices(devices: List<Renderer>, isScanning: Boolean) {
+        slowScanRunnable?.let { discoveryHandler.removeCallbacks(it) }
         progressScanning.visibility = if (isScanning) View.VISIBLE else View.GONE
         textScanStatus.text = if (isScanning) "Searching for TVs..." else "${devices.size} TV${if (devices.size > 1) "s" else ""} found"
+
+        if (isScanning) {
+            // Remediates ZC-UX-017: 5s slow discovery feedback prompt
+            slowScanRunnable = Runnable {
+                if (isShowing && containerList.childCount == 0) {
+                    textScanStatus.text = "Still searching for TVs... Check TV Wi-Fi"
+                }
+            }
+            discoveryHandler.postDelayed(slowScanRunnable!!, 5000)
+        }
 
         containerList.removeAllViews()
         val density = context.resources.displayMetrics.density
@@ -275,5 +297,10 @@ class DeviceDiscoverySheet(
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        slowScanRunnable?.let { discoveryHandler.removeCallbacks(it) }
     }
 }

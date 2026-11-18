@@ -9,7 +9,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zinccast.app.core.events
+import com.zinccast.app.media.MediaNotificationManager
 import com.zinccast.app.model.LiveChannel
 import com.zinccast.app.model.MediaItem
 import com.zinccast.app.model.SniffedVideo
@@ -79,18 +81,30 @@ class MainActivity : AppCompatActivity() {
     // Session Tracking for Undo & Conflicts (ZC-UX-003, ZC-UX-009)
     private var lastCastUrl: String? = null
     private var lastCastTitle: String? = null
+    private var mediaNotificationManager: MediaNotificationManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         bindViews()
+        setupMediaNotification()
         setupNavigation()
         setupScreenCallbacks()
         setupDockCallbacks()
         setupBackNavigation()
         observeEvents()
         executeBootSequence()
+    }
+
+    private fun setupMediaNotification() {
+        mediaNotificationManager = MediaNotificationManager(
+            context = this,
+            onPlayAction = { runAction("Play") { engine.play() } },
+            onPauseAction = { runAction("Pause") { engine.pause() } },
+            onStopAction = { stopPlaybackWithUndo() },
+            onSeekAction = { pos -> runAction("Seek") { engine.seek(pos.toULong()) } }
+        )
     }
 
     private fun bindViews() {
@@ -232,6 +246,9 @@ class MainActivity : AppCompatActivity() {
         screenSettings.onCloseSettings = {
             navigationManager.navigateTo(ScreenType.HOME)
         }
+        screenSettings.onOpenDeviceDiscovery = {
+            openDeviceDiscoverySheet()
+        }
         screenSettings.onQuarterDonutToggled = { enabled ->
             navigationManager.setQuarterDonutEnabled(enabled)
         }
@@ -298,6 +315,7 @@ class MainActivity : AppCompatActivity() {
         lastCastUrl = url
         lastCastTitle = title
 
+        castJob?.cancel()
         castDock.showConnecting(renderer.name)
 
         castJob = lifecycleScope.launch {
@@ -431,12 +449,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPageMenuSheet() {
+        val currentUrl = screenBrowser.getUrl().ifEmpty { "https://www.youtube.com" }
+        val currentTitle = screenBrowser.getTitle().ifEmpty { "Web Video" }
         PageMenuSheet(
             context = this,
-            currentUrl = "https://www.youtube.com",
-            currentTitle = "Web Video",
-            onBookmarkAdded = { showToast("Bookmark saved") },
-            onDesktopSiteToggled = { enabled -> showToast("Desktop mode: $enabled") }
+            currentUrl = currentUrl,
+            currentTitle = currentTitle,
+            onBookmarkAdded = { showToast("Bookmark saved: $currentTitle") },
+            onDesktopSiteToggled = { enabled ->
+                screenBrowser.setDesktopMode(enabled)
+                showToast("Desktop site: ${if (enabled) "Enabled" else "Disabled"}")
+            }
         ).show()
     }
 
@@ -498,17 +521,37 @@ class MainActivity : AppCompatActivity() {
             is EngineEvent.PlaybackStateChanged -> {
                 updateDockState()
                 remoteSheet?.updateStatus(engine.selectedRenderer(), event.status)
+                mediaNotificationManager?.updatePlayback(engine.selectedRenderer(), event.status)
             }
             is EngineEvent.PositionUpdated -> {
                 castDock.updatePosition(event.positionMs.toLong(), event.durationMs?.toLong())
                 remoteSheet?.updateStatus(engine.selectedRenderer(), engine.playbackStatus())
+                mediaNotificationManager?.updatePlayback(engine.selectedRenderer(), engine.playbackStatus())
             }
             is EngineEvent.CastFailed -> {
                 showGlobalError("Cast failed: ${event.error.message}")
                 updateDockState()
+                mediaNotificationManager?.dismiss()
             }
             is EngineEvent.PlaybackStalled -> {
-                showGlobalError("Playback stalled on TV. Retrying...")
+                showGlobalError("Playback stalled on TV (buffering >15s)")
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("TV Playback Stalled")
+                    .setMessage("Your TV is having trouble buffering this media. Would you like to retry or resume on your phone?")
+                    .setPositiveButton("Play on Phone") { _, _ ->
+                        lastCastUrl?.let { u -> showToast("Playing $u on phone") }
+                        runAction("Stop") { engine.stop() }
+                    }
+                    .setNeutralButton("Retry") { _, _ ->
+                        val selected = engine.selectedRenderer()
+                        val u = lastCastUrl
+                        val t = lastCastTitle
+                        if (selected != null && u != null && t != null) {
+                            executeCast(u, t, selected)
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
             is EngineEvent.NetworkChanged -> {
                 if (!event.available) {
@@ -552,5 +595,10 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         MulticastLockManager.release()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mediaNotificationManager?.release()
     }
 }

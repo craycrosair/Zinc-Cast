@@ -41,7 +41,7 @@ class LiveScreen @JvmOverloads constructor(
 
     var onChannelSelected: ((LiveChannel) -> Unit)? = null
 
-    private val sampleChannels = listOf(
+    private val sampleChannels = mutableListOf(
         LiveChannel("c1", "Bloomberg TV Global", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", currentProgram = "Markets Wrap Live", nextProgram = "The Close (18:00)", isFavorite = true),
         LiveChannel("c2", "NASA TV HD", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", currentProgram = "ISS Live Stream", nextProgram = "Space Station Science"),
         LiveChannel("c3", "France 24 English", "https://actions.google.com/sounds/v1/water/rain_heavy.ogg", currentProgram = "International News", nextProgram = "World Business")
@@ -53,7 +53,7 @@ class LiveScreen @JvmOverloads constructor(
 
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (90 * density).toInt())
+            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
         }
 
         // Header Title (Display 30sp) - Remediates ZC-UX-031
@@ -65,7 +65,7 @@ class LiveScreen @JvmOverloads constructor(
         }
         container.addView(textTitle)
 
-        // Filter / Search Bar
+        // Filter / Search Bar (ZC-UX-013)
         val filterBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -95,6 +95,13 @@ class LiveScreen @JvmOverloads constructor(
             setTextColor(context.getColor(R.color.zinc_text_primary))
             textSize = 14f
             isSingleLine = true
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    filterChannels(s.toString())
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
         }
         filterBar.addView(editFilter)
         container.addView(filterBar)
@@ -108,6 +115,24 @@ class LiveScreen @JvmOverloads constructor(
                 bottomMargin = (16 * density).toInt()
             }
             setSegments(listOf("Channels", "Guide", "Playlists"), initialIndex = 0)
+            onSegmentSelected = { idx ->
+                when (idx) {
+                    0 -> {
+                        channelsContainer.visibility = View.VISIBLE
+                        emptyOnboardingCard.visibility = View.GONE
+                        filterChannels(editFilter.text.toString())
+                    }
+                    1 -> {
+                        channelsContainer.visibility = View.VISIBLE
+                        emptyOnboardingCard.visibility = View.GONE
+                        renderGuide()
+                    }
+                    2 -> {
+                        channelsContainer.visibility = View.GONE
+                        emptyOnboardingCard.visibility = View.VISIBLE
+                    }
+                }
+            }
         }
         container.addView(segmentedControl)
 
@@ -128,6 +153,7 @@ class LiveScreen @JvmOverloads constructor(
                 topMargin = (16 * density).toInt()
             }
             setPadding((20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt())
+            visibility = View.GONE
         }
 
         val cardTitle = TextView(context).apply {
@@ -211,7 +237,7 @@ class LiveScreen @JvmOverloads constructor(
             isAllCaps = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (44 * density).toInt()
+                (48 * density).toInt()
             ).apply {
                 minimumHeight = (48 * density).toInt()
             }
@@ -220,8 +246,20 @@ class LiveScreen @JvmOverloads constructor(
             setOnClickListener {
                 val url = editM3uUrl.text.toString().trim()
                 if (url.startsWith("http://") || url.startsWith("https://")) {
+                    val newChannel = LiveChannel(
+                        id = "user_${System.currentTimeMillis()}",
+                        name = "Custom IPTV Stream",
+                        streamUrl = url,
+                        currentProgram = "Direct M3U Stream",
+                        nextProgram = null
+                    )
+                    sampleChannels.add(0, newChannel)
                     emptyOnboardingCard.visibility = View.GONE
+                    channelsContainer.visibility = View.VISIBLE
+                    segmentedControl.selectIndex(0)
                     renderChannels(sampleChannels)
+                    editM3uUrl.setText("")
+                    editEpgUrl.setText("")
                 } else {
                     textValidationMsg.text = "Please enter a valid HTTP or HTTPS URL starting with http:// or https://"
                     textValidationMsg.setTextColor(context.getColor(R.color.zinc_status_danger))
@@ -234,6 +272,24 @@ class LiveScreen @JvmOverloads constructor(
         addView(container)
 
         // Render initial channels
+        renderChannels(sampleChannels)
+    }
+
+    private fun filterChannels(query: String) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) {
+            renderChannels(sampleChannels)
+            return
+        }
+        val filtered = sampleChannels.filter {
+            it.name.lowercase().contains(q) ||
+            (it.currentProgram?.lowercase()?.contains(q) == true) ||
+            (it.nextProgram?.lowercase()?.contains(q) == true)
+        }
+        renderChannels(filtered)
+    }
+
+    private fun renderGuide() {
         renderChannels(sampleChannels)
     }
 

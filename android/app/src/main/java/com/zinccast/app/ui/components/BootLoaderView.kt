@@ -39,6 +39,8 @@ class BootLoaderView @JvmOverloads constructor(
 
     private var isBootComplete = false
     private var isFailed = false
+    private var hasCompleted = false
+    private var reducedMotionRunnable: Runnable? = null
     private var onBootFinished: (() -> Unit)? = null
     private var onRetryRequested: (() -> Unit)? = null
 
@@ -85,6 +87,7 @@ class BootLoaderView @JvmOverloads constructor(
             setBackgroundColor(context.getColor(R.color.zinc_surface_control))
             setTextColor(context.getColor(R.color.zinc_text_primary))
             cornerRadius = (22 * context.resources.displayMetrics.density).toInt()
+            minHeight = (48 * context.resources.displayMetrics.density).toInt()
             setOnClickListener {
                 errorContainer.visibility = View.GONE
                 onRetryRequested?.invoke()
@@ -102,15 +105,21 @@ class BootLoaderView @JvmOverloads constructor(
         this.onRetryRequested = onRetry
         this.isBootComplete = false
         this.isFailed = false
+        this.hasCompleted = false
+
+        reducedMotionRunnable?.let { removeCallbacks(it) }
+        reducedMotionRunnable = null
 
         if (isReducedMotionEnabled()) {
             // Under reduced motion: static display for 800ms then smooth crossfade
             lottieView.frame = 48
-            postDelayed({
+            val runnable = Runnable {
                 if (isBootComplete && !isFailed) {
                     fadeOutAndComplete()
                 }
-            }, 800)
+            }
+            reducedMotionRunnable = runnable
+            postDelayed(runnable, 800)
             return
         }
 
@@ -180,6 +189,11 @@ class BootLoaderView @JvmOverloads constructor(
     }
 
     private fun fadeOutAndComplete() {
+        if (hasCompleted) return
+        hasCompleted = true
+        reducedMotionRunnable?.let { removeCallbacks(it) }
+        reducedMotionRunnable = null
+
         animate()
             .alpha(0f)
             .setDuration(280)
@@ -190,6 +204,13 @@ class BootLoaderView @JvmOverloads constructor(
                 }
             })
             .start()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        reducedMotionRunnable?.let { removeCallbacks(it) }
+        lottieView.removeAllAnimatorListeners()
+        lottieView.cancelAnimation()
     }
 
     private fun isReducedMotionEnabled(): Boolean {

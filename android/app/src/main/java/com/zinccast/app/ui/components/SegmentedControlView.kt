@@ -38,7 +38,7 @@ class SegmentedControlView @JvmOverloads constructor(
             background = ContextCompat.getDrawable(context, R.drawable.zinc_bg_surface_field)
             layoutParams = LayoutParams(
                 LayoutParams.MATCH_PARENT,
-                (44 * density).toInt()
+                (48 * density).toInt()
             ).apply {
                 minimumHeight = (48 * density).toInt()
             }
@@ -58,7 +58,7 @@ class SegmentedControlView @JvmOverloads constructor(
                 textSize = 14f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f).apply {
-                    minimumHeight = (44 * density).toInt()
+                    minimumHeight = (48 * density).toInt()
                 }
                 setOnClickListener { selectIndex(index) }
             }

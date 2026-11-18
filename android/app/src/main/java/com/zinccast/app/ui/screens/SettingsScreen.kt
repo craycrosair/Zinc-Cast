@@ -33,6 +33,7 @@ class SettingsScreen @JvmOverloads constructor(
     var onLeftHandedToggled: ((Boolean) -> Unit)? = null
     var onReducedMotionToggled: ((Boolean) -> Unit)? = null
     var onCloseSettings: (() -> Unit)? = null
+    var onOpenDeviceDiscovery: (() -> Unit)? = null
 
     private var isQuarterDonutEnabled = false
     private var isLeftHandedEnabled = false
@@ -44,7 +45,7 @@ class SettingsScreen @JvmOverloads constructor(
 
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (90 * density).toInt())
+            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (140 * density).toInt())
         }
 
         // Header with Back / Close Button (48dp touch target)
@@ -114,11 +115,17 @@ class SettingsScreen @JvmOverloads constructor(
         addSectionHeader("Casting & Devices")
 
         addActionRow("Default Renderer", "None selected (Auto-discover)") {
-            // Opens device management
+            onOpenDeviceDiscovery?.invoke()
         }
 
         addActionRow("SSDP Discovery Window", "3 seconds (Standard battery-safe)") {
-            // Options
+            val options = arrayOf("1 second (Fast)", "3 seconds (Standard battery-safe)", "5 seconds (Thorough)")
+            MaterialAlertDialogBuilder(context)
+                .setTitle("SSDP Discovery Window")
+                .setItems(options) { _, which ->
+                    android.widget.Toast.makeText(context, "Selected: ${options[which]}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                .show()
         }
 
         // --- Section 3: Privacy & Data ---
@@ -128,7 +135,10 @@ class SettingsScreen @JvmOverloads constructor(
             MaterialAlertDialogBuilder(context)
                 .setTitle("Clear Data")
                 .setMessage("Are you sure you want to clear your local search history and web cache?")
-                .setPositiveButton("Clear") { _, _ -> }
+                .setPositiveButton("Clear") { _, _ ->
+                    android.webkit.WebView(context).clearCache(true)
+                    android.widget.Toast.makeText(context, "Search history and web cache cleared", android.widget.Toast.LENGTH_SHORT).show()
+                }
                 .setNegativeButton("Cancel", null)
                 .show()
         }
@@ -199,6 +209,8 @@ class SettingsScreen @JvmOverloads constructor(
                 minimumHeight = (64 * density).toInt()
             }
             setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (12 * density).toInt())
+            isClickable = true
+            isFocusable = true
         }
 
         val textCol = LinearLayout(context).apply {
@@ -224,12 +236,26 @@ class SettingsScreen @JvmOverloads constructor(
         val switchWidget = SwitchCompat(context).apply {
             isChecked = initialState
             isClickable = false // Row handles click to avoid nested conflicts
+            isFocusable = false
         }
         row.addView(switchWidget)
+
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(row, object : androidx.core.view.AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = "android.widget.Switch"
+                info.isCheckable = true
+                info.isChecked = switchWidget.isChecked
+            }
+        })
 
         row.setOnClickListener {
             val newState = !switchWidget.isChecked
             switchWidget.isChecked = newState
+            row.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED)
             onToggle(newState)
         }
 

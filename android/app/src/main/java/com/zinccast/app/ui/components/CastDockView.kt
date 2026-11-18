@@ -116,9 +116,11 @@ class CastDockView @JvmOverloads constructor(
             setTextColor(context.getColor(R.color.zinc_status_danger))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                (44 * density).toInt()
+                (48 * density).toInt()
             ).apply {
                 marginStart = (12 * density).toInt()
+                minimumHeight = (48 * density).toInt()
+                minimumWidth = (48 * density).toInt()
             }
             gravity = Gravity.CENTER
             visibility = View.GONE
@@ -318,5 +320,10 @@ class CastDockView @JvmOverloads constructor(
         pulseAnimator?.cancel()
         pulseAnimator = null
         containerChip.alpha = 1.0f
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        stopPulse()
     }
 }

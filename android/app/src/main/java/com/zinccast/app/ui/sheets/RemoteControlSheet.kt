@@ -304,18 +304,19 @@ class RemoteControlSheet(
         volumeRow.addView(textVolumeValue)
         root.addView(volumeRow)
 
-        // --- Bottom Actions: Stop & Switch TV (ZC-UX-003, ZC-UX-009) ---
+        // --- Bottom Actions: Stop & Switch TV (ZC-UX-003, ZC-UX-005, ZC-UX-009) ---
         val actionsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (44 * density).toInt()
+                (48 * density).toInt()
             )
         }
 
         btnSwitchTv = MaterialButton(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f).apply {
                 marginEnd = (8 * density).toInt()
+                minimumHeight = (48 * density).toInt()
             }
             text = "Switch TV"
             textSize = 13.5f
@@ -333,6 +334,7 @@ class RemoteControlSheet(
         btnStop = MaterialButton(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f).apply {
                 marginStart = (8 * density).toInt()
+                minimumHeight = (48 * density).toInt()
             }
             text = "Stop Casting"
             textSize = 13.5f

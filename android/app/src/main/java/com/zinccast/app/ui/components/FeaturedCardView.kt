@@ -88,9 +88,12 @@ class FeaturedCardView @JvmOverloads constructor(
         }
         containerCard.addView(textSubtitle)
 
-        // Actions Row
+        // Actions Row - Remediates ZC-UX-011 & ZC-UX-012 with dynamic flex reflow
+        val config = context.resources.configuration
+        val isNarrowOrLargeText = config.screenWidthDp < 360 || config.fontScale > 1.3f
+
         actionsContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (isNarrowOrLargeText) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -99,12 +102,15 @@ class FeaturedCardView @JvmOverloads constructor(
         }
 
         btnPrimary = MaterialButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                (44 * density).toInt(),
-                1.0f
-            ).apply {
-                marginEnd = (8 * density).toInt()
+            layoutParams = (if (isNarrowOrLargeText) {
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (48 * density).toInt()).apply {
+                    bottomMargin = (8 * density).toInt()
+                }
+            } else {
+                LinearLayout.LayoutParams(0, (48 * density).toInt(), 1.0f).apply {
+                    marginEnd = (8 * density).toInt()
+                }
+            }).apply {
                 minimumHeight = (48 * density).toInt()
             }
             background = ContextCompat.getDrawable(context, R.drawable.zinc_cta_gradient)
@@ -120,12 +126,13 @@ class FeaturedCardView @JvmOverloads constructor(
         actionsContainer.addView(btnPrimary)
 
         btnSecondary = MaterialButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                (44 * density).toInt(),
-                1.0f
-            ).apply {
-                marginStart = (8 * density).toInt()
+            layoutParams = (if (isNarrowOrLargeText) {
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (48 * density).toInt())
+            } else {
+                LinearLayout.LayoutParams(0, (48 * density).toInt(), 1.0f).apply {
+                    marginStart = (8 * density).toInt()
+                }
+            }).apply {
                 minimumHeight = (48 * density).toInt()
             }
             background = ContextCompat.getDrawable(context, R.drawable.zinc_btn_secondary)
