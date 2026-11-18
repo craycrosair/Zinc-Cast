@@ -315,10 +315,11 @@ class QuarterDonutNavView @JvmOverloads constructor(
             if (!open) return false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (pressed >= 0) return true // a selection is confirming; don't cancel it
                     val k = sectorAt(e.x, e.y)
-                    if (k >= 0 && pressed < 0) { hot = k; invalidate(); return true }
-                    gatePointer = e.getPointerId(0)
+                    if (k >= 0) { hot = k; invalidate(); return true }
                     close()
+                    gatePointer = e.getPointerId(0) // after close(), which resets it
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val k = sectorAt(e.x, e.y).let { if (it >= 0) it else -1 }
@@ -514,6 +515,8 @@ class QuarterDonutNavView @JvmOverloads constructor(
             style = Paint.Style.STROKE; strokeWidth = 2f * density; color = ctx.getColor(R.color.zinc_accent)
         }
         private val rimRect = RectF()
+        // Separate instances: the ring fades its own icons, which must never dim the trigger.
+        private val triggerIcons = Destination.entries.map { ContextCompat.getDrawable(ctx, it.icon)!!.mutate() }
 
         init {
             isClickable = true
@@ -562,7 +565,8 @@ class QuarterDonutNavView @JvmOverloads constructor(
                 val start = RadialGeometry.startAngle(k, leftHanded) + 3f
                 canvas.drawArc(rimRect, start, RadialGeometry.SPAN_DEG.toFloat() - 6f, false, pRim)
             }
-            val d = icons[current.ordinal].constantState!!.newDrawable().mutate()
+            val d = triggerIcons[current.ordinal]
+            d.alpha = 255
             val s = (if (largeText) 28 else 22) * density
             d.setTint(ctx().getColor(R.color.zinc_accent))
             d.setBounds((c - s / 2).toInt(), (c - s / 2).toInt(), (c + s / 2).toInt(), (c + s / 2).toInt())

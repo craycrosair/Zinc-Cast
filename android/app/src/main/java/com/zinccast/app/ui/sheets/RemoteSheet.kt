@@ -159,13 +159,14 @@ class RemoteSheet(
         meta.text = st.mediaUrl?.let { "${Zui.displayHost(it)} · ${com.zinccast.app.core.Input.mediaKind(it)}" } ?: ""
         notice.removeAllViews()
         val buffering = st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
-        val finished = st.state == PlaybackState.STOPPED || st.state == PlaybackState.IDLE
+        val finished = !m.lost && (st.state == PlaybackState.STOPPED || st.state == PlaybackState.IDLE)
         eyebrow.setTextColor(context.getColor(R.color.zinc_accent))
         eyebrow.text = when {
             m.lost -> "Connection lost"
             buffering -> "/ Buffering on ${m.tv}…"
             finished -> "Finished"
             st.state == PlaybackState.PAUSED -> "Paused on ${m.tv}"
+            st.state == PlaybackState.UNKNOWN -> "Waiting for ${m.tv}…"
             else -> "/ Playing on ${m.tv}"
         }
         if (m.lost || st.state == PlaybackState.PAUSED) eyebrow.setTextColor(context.getColor(R.color.zinc_status_warning))

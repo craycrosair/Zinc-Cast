@@ -86,10 +86,13 @@ open class ZincSheet(
         }
         setContentView(root)
         setOnShowListener { SheetCoordinator.opened() }
-        setOnDismissListener { SheetCoordinator.closed(); onDismissed() }
+        setOnDismissListener { SheetCoordinator.closed(); onDismissed(); afterDismiss?.invoke() }
     }
 
     protected open fun onDismissed() = Unit
+
+    /** Runs after any dismissal (Close, Back, outside tap, programmatic). */
+    var afterDismiss: (() -> Unit)? = null
 
     fun setSubtitle(text: String?) {
         subtitleView.text = text ?: ""

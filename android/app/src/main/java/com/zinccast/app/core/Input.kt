@@ -38,6 +38,12 @@ object Input {
         return MEDIA_EXT.any { path.endsWith(it) }
     }
 
+    /** Streaming segments that should never be listed as castable videos. */
+    fun isSegment(url: String): Boolean {
+        val path = runCatching { URI(url).path }.getOrNull()?.lowercase() ?: return false
+        return path.endsWith(".ts") || path.endsWith(".m4s") || path.endsWith(".aac") && path.contains("seg")
+    }
+
     fun mediaKind(url: String): String {
         val path = runCatching { URI(url).path }.getOrNull()?.lowercase() ?: ""
         return when {

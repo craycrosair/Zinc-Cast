@@ -59,6 +59,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private val castBadge = Zui.text(context, ZType.MICRO, R.color.zinc_text_on_accent, "")
     private val videos = mutableListOf<SniffedVideo>()
     private var loading = false
+    private var clearOnBlank = false
+    private var pageFailed = false
     private var casting = false
     var desktopMode = false
         set(v) { field = v; web?.let { applyUserAgent(it); if (it.url != null) it.reload() } }
@@ -185,29 +187,37 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         }
         w.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (url.startsWith("about:")) return
                 loading = true
+                pageFailed = false
                 if (videos.isNotEmpty()) { videos.clear(); updateCastButton() }
                 showAddress(url)
                 errorView.visibility = GONE
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (url.startsWith("about:")) {
+                    if (clearOnBlank) { view.clearHistory(); clearOnBlank = false } // New tab: no way back to the old page
+                    return
+                }
                 loading = false
                 search.loadLine.visibility = GONE
                 showAddress(url)
-                onVisited?.invoke(view.title ?: url, url)
+                if (!pageFailed) onVisited?.invoke(view.title ?: url, url) // never record error pages
                 collectPageVideos(view)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (!request.isForMainFrame) return
+                pageFailed = true
                 loading = false
                 showError(request.url.toString(), error.description?.toString())
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url.toString()
-                if (Input.isMediaUrl(u)) post { addVideo(u) } // background thread → main
+                // HLS/DASH segments (.ts/.m4s) are parts of a stream, not videos to offer.
+                if (Input.isMediaUrl(u) && !Input.isSegment(u)) post { addVideo(u) } // background thread → main
                 return null
             }
 
@@ -267,7 +277,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     }
 
     fun showNewTab() {
-        web?.let { it.stopLoading(); it.loadUrl("about:blank"); it.clearHistory(); it.visibility = GONE }
+        web?.let { clearOnBlank = true; it.stopLoading(); it.loadUrl("about:blank"); it.visibility = GONE }
         videos.clear(); updateCastButton()
         errorView.visibility = GONE
         newTab.visibility = VISIBLE

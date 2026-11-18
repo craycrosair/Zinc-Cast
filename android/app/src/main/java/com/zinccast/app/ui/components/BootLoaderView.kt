@@ -183,6 +183,10 @@ class BootLoaderView @JvmOverloads constructor(
         lottie.frame = CALM_FRAME
         errorText.text = message
         errorBox.visibility = VISIBLE
+        // The loader may already have been hidden (broken asset skip): the error must still be seen.
+        animate().cancel()
+        alpha = 1f
+        visibility = VISIBLE
     }
 
     private fun finish(fadeMs: Long) {

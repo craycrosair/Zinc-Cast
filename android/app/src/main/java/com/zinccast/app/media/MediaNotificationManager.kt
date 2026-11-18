@@ -156,14 +156,14 @@ class MediaNotificationManager(
         val playPauseIntent = PendingIntent.getBroadcast(
             context,
             1,
-            Intent(if (isPlaying) ACTION_PAUSE else ACTION_PLAY),
+            Intent(if (isPlaying) ACTION_PAUSE else ACTION_PLAY).setPackage(context.packageName),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val stopIntent = PendingIntent.getBroadcast(
             context,
             2,
-            Intent(ACTION_STOP),
+            Intent(ACTION_STOP).setPackage(context.packageName),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 

@@ -41,6 +41,7 @@ class Stores(context: Context) {
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** Listeners update views, so they always run on the main thread, whoever saved. */

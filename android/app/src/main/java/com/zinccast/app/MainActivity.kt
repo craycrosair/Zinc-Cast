@@ -119,6 +119,11 @@ class MainActivity : AppCompatActivity() {
     private var insetBottom = 0
     private var insetStart = 0
     private var lastSavedAt = 0L
+    private val storesListener: () -> Unit = { bindData() }
+    private var lastPlaylist: Any? = Unit
+    private var selectJob: Job? = null
+    private var userCancelledAt = 0L
+    private var resumePending = false
     private var railStart = 0
 
     private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
@@ -185,9 +190,10 @@ class MainActivity : AppCompatActivity() {
             onStopAction = { stopWithUndo() },
             onSeekAction = { pos -> control { engine.seek(pos.toULong()) } },
         )
+        settings.showEngineVersion(com.zinccast.core.coreVersion())
         nav.leftHanded = app.prefs.leftHanded
         nav.listMode = app.prefs.listNavigation
-        app.stores.addListener { bindData() }
+        app.stores.addListener(storesListener)
         bindData()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -406,7 +412,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         dock.onChipClick = { if (ready && (isCasting() || lost)) openRemote() else openDevices() }
-        dock.onCancelConnecting = { castJob?.cancel(); connectingTv = null; render() }
+        dock.onCancelConnecting = {
+            // Stops waiting for the TV. A cast the TV already accepted is stopped too.
+            val wasCasting = castJob?.isActive == true
+            castJob?.cancel(); selectJob?.cancel(); pendingCast = null
+            connectingTv = null; userCancelledAt = System.currentTimeMillis()
+            if (wasCasting) lifecycleScope.launch { runCatching { engine.stop() } }
+            render()
+        }
         dock.onOpenRemote = { openRemote() }
         dock.onTogglePlay = { togglePlay() }
         dock.onStop = { stopWithUndo() }
@@ -422,7 +435,7 @@ class MainActivity : AppCompatActivity() {
         val st = app.stores
         home.bindShortcuts(st.shortcuts)
         browser.bindNewTab(st.shortcuts, st.history)
-        live.bind(st.playlist)
+        if (st.playlist !== lastPlaylist) { lastPlaylist = st.playlist; live.bind(st.playlist) }
         if (ready) render()
     }
 
@@ -455,10 +468,14 @@ class MainActivity : AppCompatActivity() {
         return st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING
     }
 
+    private fun isLostStatus(st: com.zinccast.core.PlaybackStatus) =
+        st.state == PlaybackState.UNKNOWN && st.lastError != null && st.mediaUrl != null
+
     private fun render() {
         if (!ready) return
         val sel = engine.selectedRenderer()
         val st = engine.playbackStatus()
+        if (isLostStatus(st) && sel != null) lost = true
         val activeHere = sel != null && (st.rendererId == null || st.rendererId == sel.id)
         val casting = activeHere && (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING)
         val title = st.mediaTitle ?: st.mediaUrl?.let { Input.mediaTitle(it) } ?: "Video"
@@ -497,7 +514,12 @@ class MainActivity : AppCompatActivity() {
             }
             is EngineEvent.RendererSelected -> render()
             is EngineEvent.PlaybackStateChanged -> {
-                lost = false
+                // The engine publishes Unknown + last_error after repeated poll failures: that is "lost".
+                when (e.status.state) {
+                    PlaybackState.UNKNOWN -> if (isLostStatus(e.status)) lost = true
+                    PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.LOADING, PlaybackState.STOPPED -> lost = false
+                    else -> Unit
+                }
                 if (e.status.state == PlaybackState.PLAYING) stalled = false
                 saveProgress(force = e.status.state != PlaybackState.PLAYING)
                 render()
@@ -518,7 +540,8 @@ class MainActivity : AppCompatActivity() {
             }
             is EngineEvent.CastFailed -> {
                 Log.w(TAG, "CastFailed event: ${e.error.code}: ${e.error.message}")
-                if (castJob?.isActive != true) { // the cast call reports its own failure; never two messages
+                val cancelledRecently = System.currentTimeMillis() - userCancelledAt < 30_000
+                if (castJob?.isActive != true && !cancelledRecently) { // one message per failure; none after Cancel
                     connectingTv = null
                     snack(ErrorText.describe(e.error.code, ErrorText.Action.CAST, selectedName(), e.error.message))
                 }
@@ -566,7 +589,7 @@ class MainActivity : AppCompatActivity() {
     private fun openDevices() {
         if (!ready) return
         val sheet = deviceSheet?.takeIf { it.isShowing } ?: DeviceSheet(this, ::selectRenderer, { startDiscovery() }, ::addByAddress).also {
-            it.setOnCancelListener { pendingCast = null }
+            it.afterDismiss = { pendingCast = null } // X, Back or outside tap: a later connect must not cast
             deviceSheet = it
         }
         sheet.show()
@@ -582,15 +605,19 @@ class MainActivity : AppCompatActivity() {
     private fun selectRenderer(r: Renderer) {
         deviceSheet?.setConnecting(r.id)
         connectingTv = r.name; render()
-        lifecycleScope.launch {
+        selectJob?.cancel()
+        selectJob = lifecycleScope.launch {
             try {
                 val chosen = engine.selectRenderer(r.id)
                 connectingTv = null; lost = false
+                val pending = pendingCast
+                pendingCast = null
                 deviceSheet?.setConnecting(null)
                 deviceSheet?.dismiss()
                 render()
-                pendingCast?.let { (u, t, at) -> pendingCast = null; castMedia(u, t, at) } ?: snack("Connected to ${chosen.name}")
+                pending?.let { (u, t, at) -> castMedia(u, t, at) } ?: snack("Connected to ${chosen.name}")
             } catch (e: CancellationException) {
+                deviceSheet?.setConnecting(null)
                 throw e
             } catch (e: ZincException) {
                 connectingTv = null
@@ -640,7 +667,7 @@ class MainActivity : AppCompatActivity() {
                 connectingTv = null
                 app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name))
                 render()
-                if (startAtMs > 5_000) resumeAt(startAtMs)
+                if (startAtMs > 5_000) { resumePending = true; resumeAt(startAtMs) }
             } catch (e: CancellationException) {
                 connectingTv = null; render()
                 throw e
@@ -659,11 +686,19 @@ class MainActivity : AppCompatActivity() {
             while (engine.playbackStatus().state != PlaybackState.PLAYING) delay(300)
             true
         }
-        if (playing == true) runCatching { engine.seek(ms.toULong()) }
+        try {
+            if (playing == true) engine.seek(ms.toULong())
+            else snack("${selectedName() ?: "The TV"} started from the beginning. It wasn't ready to jump to ${Zui.formatTime(ms)}.")
+        } catch (e: ZincException) {
+            snack("${selectedName() ?: "The TV"} couldn't jump to ${Zui.formatTime(ms)}. It's playing from the beginning.")
+        } finally {
+            resumePending = false
+        }
     }
 
     private fun saveProgress(force: Boolean) {
         val now = System.currentTimeMillis()
+        if (resumePending) return // don't overwrite the resume point before the seek lands
         if (!force && now - lastSavedAt < 15_000) return
         val st = engine.playbackStatus()
         val url = st.mediaUrl ?: return
@@ -693,11 +728,14 @@ class MainActivity : AppCompatActivity() {
         val sel = engineSelected() ?: return openDevices()
         lifecycleScope.launch {
             try {
-                engine.selectRenderer(sel.id)
-                engine.refreshStatus()
+                engine.refreshStatus() // the session still exists; ask the TV again
                 lost = false; render()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: ZincException) {
+                // Not answering, or dropped from the network: search again so it can be chosen when back.
                 snack(ErrorText.describe(errorCode(e), ErrorText.Action.CONNECT, sel.name))
+                startDiscovery()
             }
         }
     }
@@ -725,7 +763,6 @@ class MainActivity : AppCompatActivity() {
             },
         )
         remoteSheet = sheet
-        sheet.setOnDismissListener(null)
         sheet.show()
         sheet.bind(RemoteModel(sel.name, engine.playbackStatus(), stalled, lost))
         lifecycleScope.launch {
@@ -749,7 +786,7 @@ class MainActivity : AppCompatActivity() {
                 val favs = app.stores.playlist?.channels?.filter { it.favorite }?.map { it.url }?.toSet() ?: emptySet()
                 val channels = parsed.channels.map { if (it.url in favs) it.copy(favorite = true) else it }
                 withContext(Dispatchers.IO) { app.stores.savePlaylist(Playlist(link, channels, System.currentTimeMillis())) }
-                live.bind(app.stores.playlist)
+                lastPlaylist = app.stores.playlist; live.bind(app.stores.playlist)
                 snack("${channels.size} channels added" + if (parsed.skipped > 0) " · ${parsed.skipped} entries skipped" else "")
             } catch (e: CancellationException) {
                 throw e
@@ -813,6 +850,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        app.stores.removeListener(storesListener)
         if (SheetCoordinator.onSheetOpening != null) SheetCoordinator.onSheetOpening = null
         notifications?.release()
         browser.destroy()

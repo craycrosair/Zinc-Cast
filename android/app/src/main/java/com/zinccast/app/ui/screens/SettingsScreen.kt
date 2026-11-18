@@ -11,7 +11,6 @@ import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.zinc
-import com.zinccast.core.coreVersion
 
 /**
  * Settings (from the gear on Home). Deliberately small — see
@@ -25,6 +24,12 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
 
     private val column = Zui.vbox(context)
     private val prefs = context.zinc.prefs
+    // Filled after boot: reading it calls into the native library, which must not load on the main thread first.
+    private val engineLine = Zui.text(context, ZType.META, R.color.zinc_text_tertiary, "").apply {
+        setPadding(Zui.dp(context, 72), 0, Zui.dp(context, 16), Zui.dp(context, 12))
+    }
+
+    fun showEngineVersion(v: String) { engineLine.text = "Engine $v" }
 
     init {
         setBackgroundColor(context.getColor(R.color.zinc_surface_0))
@@ -68,9 +73,10 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
         inner.addView(group(
             Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version",
-                "Works with DLNA / UPnP TVs on your Wi-Fi. Chromecast and AirPlay aren't supported yet.\nEngine ${coreVersion()}").apply {
+                "Works with DLNA / UPnP TVs on your Wi-Fi. Chromecast and AirPlay aren't supported yet.").apply {
                 background = null; isFocusable = true
             },
+            engineLine,
         ))
         addView(column)
     }

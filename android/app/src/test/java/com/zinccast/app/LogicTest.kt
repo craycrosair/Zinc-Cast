@@ -112,3 +112,12 @@ class InitialsTest {
         assertEquals("C", com.zinccast.app.ui.kit.Zui.initials("&& C"))
     }
 }
+
+class SegmentTest {
+    @Test fun streamSegmentsAreNotOfferedAsVideos() {
+        assertTrue(Input.isSegment("https://cdn.example/live/seg_00123.ts"))
+        assertTrue(Input.isSegment("https://cdn.example/dash/chunk-5.m4s?x=1"))
+        assertFalse(Input.isSegment("https://cdn.example/film.mp4"))
+        assertFalse(Input.isSegment("https://cdn.example/live/index.m3u8"))
+    }
+}
