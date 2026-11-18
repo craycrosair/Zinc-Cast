@@ -304,6 +304,11 @@ uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast(uint64_t ptr, RustBuffer url,
 int8_t uniffi_zinc_ffi_fn_method_zincengine_is_discovering(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_IS_SHARING
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_IS_SHARING
+int8_t uniffi_zinc_ffi_fn_method_zincengine_is_sharing(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_IS_SHUT_DOWN
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_IS_SHUT_DOWN
 int8_t uniffi_zinc_ffi_fn_method_zincengine_is_shut_down(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -364,6 +369,11 @@ RustBuffer uniffi_zinc_ffi_fn_method_zincengine_selected_renderer(uint64_t ptr, 
 uint64_t uniffi_zinc_ffi_fn_method_zincengine_set_volume(uint64_t ptr, uint8_t volume
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_share_local_media(uint64_t ptr, int32_t fd, RustBuffer mime, RustBuffer file_name
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHUTDOWN
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHUTDOWN
 void uniffi_zinc_ffi_fn_method_zincengine_shutdown(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -382,6 +392,11 @@ uint64_t uniffi_zinc_ffi_fn_method_zincengine_stop(uint64_t ptr
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP_DISCOVERY
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP_DISCOVERY
 void uniffi_zinc_ffi_fn_method_zincengine_stop_discovery(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP_SHARING
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP_SHARING
+void uniffi_zinc_ffi_fn_method_zincengine_stop_sharing(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SUBSCRIBE
@@ -730,6 +745,12 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_is_discovering(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_IS_SHARING
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_IS_SHARING
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_is_sharing(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_IS_SHUT_DOWN
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_IS_SHUT_DOWN
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down(void
@@ -802,6 +823,12 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_set_volume(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_share_local_media(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHUTDOWN
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHUTDOWN
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_shutdown(void
@@ -823,6 +850,12 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_stop(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_STOP_DISCOVERY
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_STOP_DISCOVERY
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_stop_discovery(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_STOP_SHARING
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_STOP_SHARING
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing(void
     
 );
 #endif

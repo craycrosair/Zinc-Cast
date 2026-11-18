@@ -95,6 +95,7 @@ struct Inner {
     discovery: Mutex<Option<DiscoveryTask>>,
     interface: Mutex<Option<Ipv4Addr>>,
     network_changed: Notify,
+    media: crate::serve::MediaServer,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -137,6 +138,9 @@ impl Engine {
             .map_err(|e| CoreError::internal(format!("Tokio runtime: {e}")))?;
         let (events, _) = broadcast::channel(config.event_capacity.max(16));
         let (status, _) = watch::channel(PlaybackStatus::default());
+        let shutdown = CancellationToken::new();
+        let media =
+            crate::serve::MediaServer::new(shutdown.clone(), config.dlna.policy.allow_loopback);
         Ok(Self {
             handle: runtime.handle().clone(),
             runtime: Mutex::new(Some(runtime)),
@@ -145,11 +149,12 @@ impl Engine {
                 backends,
                 events,
                 status: Arc::new(status),
-                shutdown: CancellationToken::new(),
+                shutdown,
                 session: Mutex::new(None),
                 discovery: Mutex::new(None),
                 interface: Mutex::new(None),
                 network_changed: Notify::new(),
+                media,
             }),
         })
     }
@@ -419,6 +424,54 @@ impl Engine {
         self.inner.status.borrow().clone()
     }
 
+    // ---------------------------------------------------------------- local media
+
+    /// Shares a file on this device with the selected renderer and returns the URL to pass to
+    /// [`Engine::cast`]. Only that renderer may fetch it; any previous share is revoked. See
+    /// [`crate::serve`] for the security model.
+    ///
+    /// # Errors
+    /// [`CoreError::NoRendererSelected`], [`CoreError::NetworkUnavailable`] (no route to the
+    /// renderer), [`CoreError::UnsupportedMedia`] (unreadable or empty file).
+    pub async fn share_file(
+        &self,
+        file: std::fs::File,
+        mime: Option<String>,
+        file_name: String,
+    ) -> Result<String> {
+        self.ensure_running()?;
+        let renderer = self
+            .selected_renderer()
+            .ok_or(CoreError::NoRendererSelected)?;
+        let peer = renderer.address;
+        let local = match *lock(&self.inner.interface) {
+            Some(ip) => ip,
+            None => crate::serve::local_address_towards(peer)?,
+        };
+        let mime = mime
+            .filter(|m| m.contains('/'))
+            .unwrap_or_else(|| crate::media::detect_mime_type(&file_name).to_string());
+        let server = self.inner.media.clone();
+        let handle = self.handle.clone();
+        self.run(async move {
+            server
+                .share(&handle, file, &mime, &file_name, peer, local)
+                .await
+        })
+        .await
+    }
+
+    /// Revokes the shared file and closes the media server. Idempotent.
+    pub fn stop_sharing(&self) {
+        self.inner.media.stop();
+    }
+
+    /// Whether a file on this device is currently shared.
+    #[must_use]
+    pub fn is_sharing(&self) -> bool {
+        self.inner.media.is_sharing()
+    }
+
     // ---------------------------------------------------------------- platform signals
 
     /// Informs the engine of a network change. `interface` is the local IPv4 address to use
@@ -452,6 +505,7 @@ impl Engine {
         };
         self.inner.emit(EngineEvent::EngineShutDown);
         self.inner.shutdown.cancel();
+        self.inner.media.stop();
         self.stop_discovery_inner();
         if let Some(s) = lock(&self.inner.session).take() {
             s.cancel.cancel();

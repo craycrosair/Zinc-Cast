@@ -113,6 +113,15 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     // ---------------------------------------------------------------- grid
     private val thumbs = LruCache<Long, Bitmap>(60)
+    private var castingUri: String? = null
+    private var castingTv: String? = null
+
+    /** Marks the item being cast (L1: "/ On <TV>"). */
+    fun setCasting(uri: String?, tv: String?) {
+        if (uri == castingUri && tv == castingTv) return
+        castingUri = uri; castingTv = tv
+        adapter.notifyDataSetChanged()
+    }
 
     private inner class VideoAdapter : RecyclerView.Adapter<VideoAdapter.VH>() {
         private var items: List<LocalVideo> = emptyList()
@@ -153,10 +162,13 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
             val v = items[position]
             h.root.tag = v.id
             h.name.text = v.title
-            h.meta.text = listOfNotNull(v.mime?.substringAfter('/')?.uppercase(), formatSize(v.sizeBytes)).joinToString(" · ")
+            val onTv = v.uri == castingUri
+            h.meta.text = if (onTv) "/ On ${castingTv ?: "TV"}"
+            else listOfNotNull(v.mime?.substringAfter('/')?.uppercase(), formatSize(v.sizeBytes)).joinToString(" · ")
+            h.meta.setTextColor(context.getColor(if (onTv) R.color.zinc_accent else R.color.zinc_text_secondary))
             h.dur.text = Zui.formatTime(v.durationMs)
             h.dur.visibility = if (v.durationMs > 0) View.VISIBLE else View.GONE
-            h.root.contentDescription = "${v.title}, ${Zui.formatTime(v.durationMs)}"
+            h.root.contentDescription = "${v.title}, ${Zui.formatTime(v.durationMs)}" + if (onTv) ", playing on ${castingTv ?: "TV"}" else ""
             h.root.setOnClickListener { onVideo?.invoke(v) }
             h.art.setImageBitmap(thumbs.get(v.id))
             h.job?.cancel()

@@ -2133,6 +2133,7 @@ dependencies = [
  "quick-xml",
  "rcgen",
  "reqwest",
+ "ring",
  "rustls",
  "rustls-platform-verifier",
  "socket2",

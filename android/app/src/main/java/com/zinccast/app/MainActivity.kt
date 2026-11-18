@@ -29,6 +29,7 @@ import com.zinccast.app.core.M3u
 import com.zinccast.app.core.PhonePlayback
 import com.zinccast.app.core.PlaylistFetcher
 import com.zinccast.app.core.events
+import com.zinccast.app.media.LocalCastService
 import com.zinccast.app.media.MediaNotificationManager
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.model.Playlist
@@ -124,6 +125,12 @@ class MainActivity : AppCompatActivity() {
     private var selectJob: Job? = null
     private var userCancelledAt = 0L
     private var resumePending = false
+    /** The file currently shared from this phone: served URL (one-time token) → stable content:// URI. */
+    private var localShare: Pair<String, String>? = null
+
+    /** Engine URLs for phone files are revocable; history, Undo and resume use the content:// URI. */
+    private fun stableUrl(url: String?): String? =
+        if (url != null && localShare?.first == url) localShare!!.second else url
     private var railStart = 0
 
     private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
@@ -389,7 +396,10 @@ class MainActivity : AppCompatActivity() {
                 askVideos.launch(perm)
             }
         }
-        library.onVideo = { v -> LocalVideoSheet(this, v) { playOnPhone(v.uri, v.title, v.mime) }.show() }
+        library.onVideo = { v ->
+            LocalVideoSheet(this, v, selectedName(), onCast = { castMedia(v.uri, v.title) },
+                onPhone = { playOnPhone(v.uri, v.title, v.mime) }).show()
+        }
 
         live.onImport = ::importPlaylist
         live.onToggleFavorite = { app.stores.toggleFavorite(it) }
@@ -498,10 +508,11 @@ class MainActivity : AppCompatActivity() {
             casting -> Featured.Casting(title, sel!!.name, st.positionMs.toLong(), dur, st.state == PlaybackState.PLAYING, buffering)
             else -> app.stores.resumeCandidate()?.let { Featured.Resume(it) } ?: Featured.Welcome
         })
-        val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: st.mediaUrl
+        val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: stableUrl(st.mediaUrl)
+        library.setCasting(if (casting) stableUrl(st.mediaUrl) else null, sel?.name)
         home.bindHistory(app.stores.casts.filter { it.isUnfinished }, featuredUrl)
         browser.setCasting(casting, sel?.name)
-        remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost))
+        remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost, isLocal(st.mediaUrl)))
         notifications?.updatePlayback(sel, st)
         stack.post { updateAnchor() }
     }
@@ -529,7 +540,7 @@ class MainActivity : AppCompatActivity() {
                 val dur = e.durationMs?.toLong()
                 dock.updateProgress(dur?.takeIf { it > 0 }?.let { e.positionMs.toFloat() / it })
                 home.featured.updatePosition(e.positionMs.toLong(), dur)
-                remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(selectedName() ?: "TV", engine.playbackStatus(), stalled, lost))
+                remoteSheet?.takeIf { it.isShowing }?.bind(engine.playbackStatus().let { RemoteModel(selectedName() ?: "TV", it, stalled, lost, isLocal(it.mediaUrl)) })
                 saveProgress(force = false)
             }
             is EngineEvent.PlaybackStalled -> {
@@ -645,7 +656,7 @@ class MainActivity : AppCompatActivity() {
         val sel = engine.selectedRenderer()
         if (sel == null) { pendingCast = Triple(url, title, startAtMs); openDevices(); return }
         val st = engine.playbackStatus()
-        if (isCasting() && st.mediaUrl != null && st.mediaUrl != url) {
+        if (isCasting() && st.mediaUrl != null && stableUrl(st.mediaUrl) != url) {
             // ZC-UX-003: a second cast replaces the first only after an explicit confirmation.
             val current = st.mediaTitle ?: Input.mediaTitle(st.mediaUrl!!)
             Snackbar.make(root, "Replace “$current” on ${sel.name}?", 6000)
@@ -663,7 +674,12 @@ class MainActivity : AppCompatActivity() {
         askForNotificationsOnce()
         castJob = lifecycleScope.launch {
             try {
-                engine.cast(url, title)
+                val target = if (url.startsWith("content://")) shareFromPhone(url, title) else {
+                    if (engine.isSharing()) { engine.stopSharing(); localShare = null; LocalCastService.stop(this@MainActivity) }
+                    url
+                }
+                engine.cast(target, title)
+                if (url.startsWith("content://")) LocalCastService.start(this@MainActivity)
                 connectingTv = null
                 app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name))
                 render()
@@ -671,6 +687,12 @@ class MainActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 connectingTv = null; render()
                 throw e
+            } catch (e: java.io.IOException) {
+                connectingTv = null; render()
+                snack("This video can't be opened. It may have been moved or deleted.")
+            } catch (e: SecurityException) {
+                connectingTv = null; render()
+                snack("Zinc Cast no longer has access to this video.")
             } catch (e: ZincException) {
                 connectingTv = null
                 Log.w(TAG, "cast failed: ${errorCode(e)}: ${e.message}")
@@ -678,6 +700,24 @@ class MainActivity : AppCompatActivity() {
                 render()
             }
         }
+    }
+
+    private fun isLocal(url: String?) = url != null && localShare?.first == url
+
+    /**
+     * Opens a phone file and shares it with the selected TV through the engine's local media
+     * server. The descriptor's ownership moves to the engine (it closes it when the share ends).
+     */
+    private suspend fun shareFromPhone(contentUri: String, title: String): String {
+        val uri = android.net.Uri.parse(contentUri)
+        val (fd, mime) = withContext(Dispatchers.IO) {
+            val pfd = contentResolver.openFileDescriptor(uri, "r")
+                ?: throw ZincException.UnsupportedMedia("This video can't be opened.")
+            pfd.detachFd() to contentResolver.getType(uri)
+        }
+        val served = engine.shareLocalMedia(fd, mime, title)
+        localShare = served to contentUri
+        return served
     }
 
     /** DLNA renderers reject Seek while TRANSITIONING; wait (≤ 10 s) for PLAYING, then seek. */
@@ -701,7 +741,7 @@ class MainActivity : AppCompatActivity() {
         if (resumePending) return // don't overwrite the resume point before the seek lands
         if (!force && now - lastSavedAt < 15_000) return
         val st = engine.playbackStatus()
-        val url = st.mediaUrl ?: return
+        val url = stableUrl(st.mediaUrl) ?: return
         if (st.positionMs.toLong() <= 0) return
         lastSavedAt = now
         app.stores.recordCast(CastRecord(url, st.mediaTitle ?: Input.mediaTitle(url), st.positionMs.toLong(),
@@ -714,9 +754,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopWithUndo() {
         val st = engine.playbackStatus()
-        val url = st.mediaUrl; val title = st.mediaTitle ?: url?.let { Input.mediaTitle(it) }; val pos = st.positionMs.toLong()
+        val url = stableUrl(st.mediaUrl); val title = st.mediaTitle ?: url?.let { Input.mediaTitle(it) }; val pos = st.positionMs.toLong()
         saveProgress(force = true)
-        control { engine.stop() }
+        control {
+            engine.stop()
+            if (localShare != null) { engine.stopSharing(); localShare = null; LocalCastService.stop(this) }
+        }
         if (url != null && title != null) {
             // ZC-UX-009: 5-second undo
             Snackbar.make(root, "Stopped casting", 5000).setAction("Undo") { castMedia(url, title, pos) }
@@ -756,7 +799,7 @@ class MainActivity : AppCompatActivity() {
             onSeek = { ms -> control { engine.seek(ms.toULong()) } },
             onVolume = { v -> control { engine.setVolume(v.toUByte()) } },
             onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
-            onPhone = { u, t -> control { engine.stop() }; playOnPhone(u, t) },
+            onPhone = { u, t -> control { engine.stop() }; playOnPhone(stableUrl(u) ?: u, t) },
             onReplay = {
                 val st = engine.playbackStatus()
                 st.mediaUrl?.let { executeCast(it, st.mediaTitle ?: Input.mediaTitle(it), sel, 0) }
@@ -764,7 +807,7 @@ class MainActivity : AppCompatActivity() {
         )
         remoteSheet = sheet
         sheet.show()
-        sheet.bind(RemoteModel(sel.name, engine.playbackStatus(), stalled, lost))
+        sheet.bind(engine.playbackStatus().let { RemoteModel(sel.name, it, stalled, lost, isLocal(it.mediaUrl)) })
         lifecycleScope.launch {
             val v = try { engine.volume().toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
             if (sheet.isShowing) sheet.setVolume(v)

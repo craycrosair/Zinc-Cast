@@ -10,6 +10,7 @@
 //! * [`net`]: endpoint policy, hardened HTTP and TLS. Rust traffic is not covered by Android
 //!   NSC, so destination rules are enforced here.
 //! * [`media`]: media URL validation and DIDL-Lite.
+//! * [`serve`]: the local media server for casting files that live on this device.
 
 pub mod cast;
 pub mod dlna;
@@ -17,6 +18,7 @@ pub mod engine;
 pub mod error;
 pub mod media;
 pub mod net;
+pub mod serve;
 
 pub use cast::{PlaybackState, Protocol, RendererInfo};
 pub use engine::{

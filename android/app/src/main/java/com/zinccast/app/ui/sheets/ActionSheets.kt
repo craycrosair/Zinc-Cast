@@ -105,20 +105,14 @@ class MediaLinkSheet(
     }
 }
 
-/** L7 for a file on this phone. Casting local files needs a media server the engine doesn't have yet. */
-class LocalVideoSheet(context: Context, v: LocalVideo, onPhone: () -> Unit) :
+/** L7 for a file on this phone: cast it (served to the TV from this phone) or play it here. */
+class LocalVideoSheet(context: Context, v: LocalVideo, tv: String?, onCast: () -> Unit, onPhone: () -> Unit) :
     ZincSheet(context, v.title, listOfNotNull(Zui.formatTime(v.durationMs).takeIf { v.durationMs > 0 }, v.mime).joinToString(" · ")) {
     init {
-        body.addView(Zui.primaryButton(context, "Play on this phone", R.drawable.ic_zinc_phone) { dismiss(); onPhone() }, Zui.lp(h = Zui.dp(context, 52)))
-        body.addView(Zui.hbox(context).apply {
-            setPadding(0, Zui.dp(context, 14), 0, 0)
-            gravity = android.view.Gravity.TOP
-            addView(Zui.icon(context, R.drawable.ic_zinc_info, 16, R.color.zinc_text_secondary).apply {
-                (layoutParams as android.widget.LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 8)
-            })
-            addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
-                "Casting videos stored on this phone isn't available yet. You can cast videos from websites and your Live playlist."), Zui.lp(0, -2, 1f))
-        })
+        tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone)
+        body.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
+            "The video streams from this phone over your Wi-Fi. Keep Zinc Cast running and the phone on the same Wi-Fi while it plays.")
+            .apply { setPadding(0, Zui.dp(context, 14), 0, 0) })
     }
 }
 

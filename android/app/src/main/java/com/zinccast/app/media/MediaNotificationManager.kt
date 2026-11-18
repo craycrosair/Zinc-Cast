@@ -37,6 +37,18 @@ class MediaNotificationManager(
 ) {
 
     companion object {
+        /** The channel must exist before a foreground service posts into it. */
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Zinc Cast Playback", NotificationManager.IMPORTANCE_LOW).apply {
+                        description = "Casting media transport controls"; setShowBadge(false)
+                    })
+                }
+            }
+        }
+
         const val CHANNEL_ID = "zinc_cast_playback_channel"
         const val NOTIFICATION_ID = 1001
 

@@ -391,6 +391,21 @@ impl From<zc::Operation> for Operation {
     }
 }
 
+/// Takes ownership of a raw file descriptor handed over by the platform.
+#[cfg(unix)]
+fn file_from_fd(fd: i32) -> std::fs::File {
+    use std::os::fd::FromRawFd;
+    // SAFETY: the caller (`share_local_media`) receives a descriptor that the platform has
+    // detached and no longer owns (Android `ParcelFileDescriptor.detachFd()`), so the File
+    // becomes its sole owner and closes it exactly once.
+    unsafe { std::fs::File::from_raw_fd(fd) }
+}
+
+#[cfg(not(unix))]
+fn file_from_fd(_fd: i32) -> std::fs::File {
+    unreachable!("file descriptors are only passed on unix platforms")
+}
+
 /// Engine options.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EngineOptions {
@@ -593,6 +608,38 @@ impl ZincEngine {
     #[must_use]
     pub fn subscriber_count(&self) -> u32 {
         u32::try_from(self.inner.subscriber_count()).unwrap_or(u32::MAX)
+    }
+    /// Shares a file on this device with the selected TV and returns the URL to cast.
+    ///
+    /// `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+    /// Ownership moves to the engine, which closes it when the share ends. Only the selected
+    /// TV may fetch the file; any previous share is revoked.
+    ///
+    /// # Errors
+    /// `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
+    pub async fn share_local_media(
+        &self,
+        fd: i32,
+        mime: Option<String>,
+        file_name: String,
+    ) -> FfiResult<String> {
+        if fd < 0 {
+            return Err(ZincError::UnsupportedMedia {
+                detail: "invalid file descriptor".into(),
+            });
+        }
+        let file = file_from_fd(fd);
+        Ok(self.inner.share_file(file, mime, file_name).await?)
+    }
+
+    /// Revokes the shared file and closes the local media server. Idempotent.
+    pub fn stop_sharing(&self) {
+        self.inner.stop_sharing();
+    }
+
+    /// Whether a file on this device is currently shared.
+    pub fn is_sharing(&self) -> bool {
+        self.inner.is_sharing()
     }
 
     /// Reports network availability and the local IPv4 address to discover from.

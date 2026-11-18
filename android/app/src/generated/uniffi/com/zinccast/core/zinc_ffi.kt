@@ -702,6 +702,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_is_discovering(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_is_sharing(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_notify_network_changed(
@@ -726,6 +728,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_set_volume(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_share_local_media(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_shutdown(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_start_discovery(
@@ -733,6 +737,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_stop(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_stop_discovery(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_subscribe(
     ): Int
@@ -788,6 +794,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_is_discovering(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_zinc_ffi_fn_method_zincengine_is_sharing(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_zinc_ffi_fn_method_zincengine_is_shut_down(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_zinc_ffi_fn_method_zincengine_notify_network_changed(`ptr`: Long,`available`: Byte,`interfaceAddress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -812,6 +820,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_method_zincengine_set_volume(`ptr`: Long,`volume`: Byte,
     ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_share_local_media(`ptr`: Long,`fd`: Int,`mime`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_shutdown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_zinc_ffi_fn_method_zincengine_start_discovery(`ptr`: Long,`scanDurationMs`: Int,`intervalMs`: Int,uniffi_out_err: UniffiRustCallStatus, 
@@ -819,6 +829,8 @@ internal object UniffiLib {
     external fun uniffi_zinc_ffi_fn_method_zincengine_stop(`ptr`: Long,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_stop_discovery(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_method_zincengine_stop_sharing(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_zinc_ffi_fn_method_zincengine_subscribe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -978,6 +990,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_is_discovering() and 0xFFFF) != 55267) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_is_sharing() and 0xFFFF) != 50754) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down() and 0xFFFF) != 36944) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1014,6 +1029,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_set_volume() and 0xFFFF) != 52531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_share_local_media() and 0xFFFF) != 43953) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_shutdown() and 0xFFFF) != 17727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1024,6 +1042,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_stop_discovery() and 0xFFFF) != 3786) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing() and 0xFFFF) != 22471) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_subscribe() and 0xFFFF) != 57969) {
@@ -1285,6 +1306,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
     }
 }
 
@@ -1823,6 +1867,11 @@ public interface ZincEngineInterface {
     
     fun `isDiscovering`(): kotlin.Boolean
     
+    /**
+     * Whether a file on this device is currently shared.
+     */
+    fun `isSharing`(): kotlin.Boolean
+    
     fun `isShutDown`(): kotlin.Boolean
     
     /**
@@ -1891,6 +1940,18 @@ public interface ZincEngineInterface {
     suspend fun `setVolume`(`volume`: kotlin.UByte)
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine, which closes it when the share ends. Only the selected
+     * TV may fetch the file; any previous share is revoked.
+     *
+     * # Errors
+     * `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
+     */
+    suspend fun `shareLocalMedia`(`fd`: kotlin.Int, `mime`: kotlin.String?, `fileName`: kotlin.String): kotlin.String
+    
+    /**
      * Shuts down (idempotent). Later calls fail with `ShutDown`.
      */
     fun `shutdown`()
@@ -1910,6 +1971,11 @@ public interface ZincEngineInterface {
     suspend fun `stop`()
     
     fun `stopDiscovery`()
+    
+    /**
+     * Revokes the shared file and closes the local media server. Idempotent.
+     */
+    fun `stopSharing`()
     
     /**
      * Subscribes to events.
@@ -2110,6 +2176,22 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_is_discovering(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether a file on this device is currently shared.
+     */override fun `isSharing`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_is_sharing(
         it,
         _status)
 }
@@ -2385,6 +2467,40 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
 
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine, which closes it when the share ends. Only the selected
+     * TV may fetch the file; any previous share is revoked.
+     *
+     * # Errors
+     * `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `shareLocalMedia`(`fd`: kotlin.Int, `mime`: kotlin.String?, `fileName`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_share_local_media(
+                uniffiHandle,
+                
+        FfiConverterInt.lower(`fd`),
+        FfiConverterOptionalString.lower(`mime`),
+        FfiConverterString.lower(`fileName`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Shuts down (idempotent). Later calls fail with `ShutDown`.
      */override fun `shutdown`()
         = 
@@ -2450,6 +2566,21 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_stop_discovery(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Revokes the shared file and closes the local media server. Idempotent.
+     */override fun `stopSharing`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_stop_sharing(
         it,
         _status)
 }

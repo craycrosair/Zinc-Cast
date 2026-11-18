@@ -22,6 +22,7 @@ data class RemoteModel(
     val status: PlaybackStatus,
     val stalled: Boolean,
     val lost: Boolean,
+    val fromPhone: Boolean = false,
 )
 
 /**
@@ -156,7 +157,10 @@ class RemoteSheet(
         val st = m.status
         titleView.text = m.tv
         title.text = st.mediaTitle ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing"
-        meta.text = st.mediaUrl?.let { "${Zui.displayHost(it)} · ${com.zinccast.app.core.Input.mediaKind(it)}" } ?: ""
+        meta.text = st.mediaUrl?.let {
+            val source = if (m.fromPhone) "From this phone" else Zui.displayHost(it)
+            "$source · ${com.zinccast.app.core.Input.mediaKind(it)}"
+        } ?: ""
         notice.removeAllViews()
         val buffering = st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
         val finished = !m.lost && (st.state == PlaybackState.STOPPED || st.state == PlaybackState.IDLE)

@@ -497,6 +497,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -774,6 +790,11 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     
     func isDiscovering()  -> Bool
     
+    /**
+     * Whether a file on this device is currently shared.
+     */
+    func isSharing()  -> Bool
+    
     func isShutDown()  -> Bool
     
     /**
@@ -842,6 +863,18 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func setVolume(volume: UInt8) async throws 
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine, which closes it when the share ends. Only the selected
+     * TV may fetch the file; any previous share is revoked.
+     *
+     * # Errors
+     * `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
+     */
+    func shareLocalMedia(fd: Int32, mime: String?, fileName: String) async throws  -> String
+    
+    /**
      * Shuts down (idempotent). Later calls fail with `ShutDown`.
      */
     func shutdown() 
@@ -861,6 +894,11 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func stop() async throws 
     
     func stopDiscovery() 
+    
+    /**
+     * Revokes the shared file and closes the local media server. Idempotent.
+     */
+    func stopSharing() 
     
     /**
      * Subscribes to events.
@@ -1011,6 +1049,18 @@ open func isDiscovering() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_zinc_ffi_fn_method_zincengine_is_discovering(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whether a file on this device is currently shared.
+     */
+open func isSharing() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_zincengine_is_sharing(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1218,6 +1268,32 @@ open func setVolume(volume: UInt8)async throws   {
 }
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine, which closes it when the share ends. Only the selected
+     * TV may fetch the file; any previous share is revoked.
+     *
+     * # Errors
+     * `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
+     */
+open func shareLocalMedia(fd: Int32, mime: String?, fileName: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_share_local_media(
+                        self.uniffiCloneHandle(),FfiConverterInt32.lower(fd),FfiConverterOptionString.lower(mime),FfiConverterString.lower(fileName)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
      * Shuts down (idempotent). Later calls fail with `ShutDown`.
      */
 open func shutdown()  {try! rustCall() {
@@ -1267,6 +1343,17 @@ open func stop()async throws   {
 open func stopDiscovery()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_zinc_ffi_fn_method_zincengine_stop_discovery(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Revokes the shared file and closes the local media server. Idempotent.
+     */
+open func stopSharing()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_zincengine_stop_sharing(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
@@ -2737,6 +2824,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_zincengine_is_discovering() != 55267) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_is_sharing() != 50754) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down() != 36944) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2773,6 +2863,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_zincengine_set_volume() != 52531) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_share_local_media() != 43953) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_zincengine_shutdown() != 17727) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2783,6 +2876,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_stop_discovery() != 3786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing() != 22471) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_subscribe() != 57969) {
