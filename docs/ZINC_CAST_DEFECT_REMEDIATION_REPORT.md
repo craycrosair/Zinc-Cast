@@ -11,8 +11,7 @@ All five user-reported issues are fixed, and the fixes were verified in the runn
 (Android 14). The core casting journey was verified against a real LG webOS TV. Every S1 defect is
 resolved.
 
-The limitations are listed in §5. They are features with no data source or backend yet (local-file
-casting, downloads, XMLTV guide, browser tabs, in-app phone player), plus checks that need hardware
+The limitations are listed in §5. They are features with no data source or backend yet (downloads, XMLTV guide, browser tabs, in-app phone player), plus checks that need hardware
 or services the emulator lacks (TalkBack speech, Switch Access, physical keyboard, haptics,
 physical-device performance). None of them shows fabricated content or a dead control.
 
@@ -152,7 +151,7 @@ link, so the Wi-Fi-off banner is verified only by code path.
 
 | Area | Limitation |
 |---|---|
-| Local media | Files on the phone cannot be cast. That needs a local HTTP media server in the engine, which is a security-sensitive LAN surface, so it was not added ad hoc. Play on this phone works. |
+| Local media | **Implemented in `cabae55`** (see §6). Remaining: seeking is served from the TV's buffer for small files (a post-seek range request was not observed with the 5.7 MB test file); a ≥ 60 s file and long-session behaviour (P0-13 re-run items) are still untested; only one file can be shared at a time; photos and audio-only files are not listed in Library. |
 | Browser | http pages are refused by the existing network security config. Whether a browser should allow cleartext with a "Not secure" indicator is an **open product/security decision** for an ADR. Tabs (B6), private tab (N10), scroll-collapse strip (B2), DRM notice (B8), Find in page, and the N5 link-check HEAD request are not implemented. Search uses DuckDuckGo (no search-engine setting). |
 | Library | Downloads (L4/L5) and Playlists (L6) are not implemented, so they are not shown. |
 | Live | No XMLTV guide (no programme names are shown). http playlists are refused (https only). The playlist is not auto-refreshed. |
@@ -160,3 +159,27 @@ link, so the Wi-Fi-off banner is verified only by code path.
 | Accessibility | TalkBack speech, Switch Access scanning, external keyboard, predictive Back animation and haptic feel were not verified (emulator). The V3 usability study (5 per variant) has not been run. |
 | Platform | Android 15 edge-to-edge is handled in code but was not run on an API 35 device. Not tested on small (360 × 640 is the emulator size) versus large physical phones, or on tablets. |
 | Brand | The brief cites a 1250 px PNG. Only a 1024 px PNG exists, so the SVG's 2000 px embedded master was used. |
+
+## 6. Addendum — local media casting (`cabae55`)
+
+Videos stored on the phone can now be cast. The engine serves them to the TV from a small HTTP
+range server in `zinc-core` (`serve.rs`), as the architecture review assigned (Tokio runtime, Wi-Fi
+address only). Android supplies the MediaStore file descriptor and keeps serving alive with a
+`mediaPlayback` foreground service.
+
+| Requirement | How it is met |
+|---|---|
+| P0-13: HEAD must succeed; Content-Length/Type, Accept-Ranges, 206 Content-Range | Implemented. The TV probed with `HEAD 200` and streamed with `GET 206` (device log) |
+| P0-13 §7 / P0-24: no hard-coded tokens; bounded lifetime; revocation | 128-bit CSPRNG token per file; revoked on Stop, a new share, shutdown, 60 s after playback ends, and at most 12 h |
+| Blueprint §3: bind to Wi-Fi only | The listener binds to the local address that routes to the TV (`192.168.1.38`), never `0.0.0.0` |
+| Only the TV may fetch | Peer-IP allowlist. Requests from another LAN host (this Kali machine) all got 404, including path traversal and POST |
+| Survive screen-off / background | Foreground service (type `mediaPlayback`) plus a Wi-Fi lock; one shared notification |
+| No new dependencies | Hand-written strict HTTP/1.1 subset; `ring` was already in the lock file |
+
+Verification:
+- 8 new Rust tests (75 total), clippy clean.
+- On LDPlayer → LG webOS:
+  - Library → Cast to TV → playing, with "/ On <TV>" in Library and "From this phone" in the Remote.
+  - Stop revoked the share and closed the server; Undo re-shared on a fresh port and token.
+  - Idle shutdown happened after the grace period.
+- Evidence: `evidence/2026-11-18/after/l7_item.png`, `l1_local_casting.png`, `p1_remote_local.png`.
