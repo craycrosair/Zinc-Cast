@@ -103,15 +103,26 @@ object Zui {
         intArrayOf(ctx.getColor(R.color.zinc_cta_top), ctx.getColor(R.color.zinc_cta_bottom)),
     ).apply { cornerRadius = dpf(ctx, radiusDp) }
 
-    /** Pressed = opacity 0.85 (valid with and without reduced motion); focused = 2 dp accent ring. */
-    fun pressable(v: View, radiusDp: Float = R_LG) {
+    /**
+     * Interaction states for every control. Pressed = scale 0.96 + opacity 0.85 (opacity only
+     * under reduced motion, read when the control is built); disabled = 0.45 opacity, still
+     * readable; focused = 2 dp ember ring ([focusRing]). [scale] = false for large surfaces
+     * (rows, cards) where shrinking would move content.
+     */
+    fun pressable(v: View, radiusDp: Float = R_LG, scale: Boolean = true) {
         val ctx = v.context
         v.isClickable = true
         v.isFocusable = true
+        val motion = scale && !com.zinccast.app.core.ZincMotion.reduced(ctx)
+        fun to(alpha: Float, s: Float, ms: Long): android.animation.Animator = android.animation.AnimatorSet().apply {
+            val parts = mutableListOf<android.animation.Animator>(ObjectAnimator.ofFloat(v, View.ALPHA, alpha))
+            if (motion) { parts += ObjectAnimator.ofFloat(v, View.SCALE_X, s); parts += ObjectAnimator.ofFloat(v, View.SCALE_Y, s) }
+            playTogether(parts); duration = ms
+        }
         v.stateListAnimator = StateListAnimator().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), ObjectAnimator.ofFloat(v, View.ALPHA, 0.85f).setDuration(60))
-            addState(intArrayOf(android.R.attr.state_enabled), ObjectAnimator.ofFloat(v, View.ALPHA, 1f).setDuration(90))
-            addState(intArrayOf(), ObjectAnimator.ofFloat(v, View.ALPHA, 0.45f).setDuration(0))
+            addState(intArrayOf(android.R.attr.state_pressed), to(0.85f, 0.96f, 70))
+            addState(intArrayOf(android.R.attr.state_enabled), to(1f, 1f, 120))
+            addState(intArrayOf(), to(0.45f, 1f, 0))
         }
         v.foreground = focusRing(ctx, radiusDp)
     }
@@ -168,14 +179,15 @@ object Zui {
     fun secondaryButton(ctx: Context, label: String, @DrawableRes icon: Int? = null, onClick: (View) -> Unit) =
         button(ctx, label, icon, surface(ctx, R.color.zinc_surface_control, 24f), R.color.zinc_text_primary, onClick)
 
-    fun ghostButton(ctx: Context, label: String, @DrawableRes icon: Int? = null, @ColorRes fg: Int = R.color.zinc_accent, onClick: (View) -> Unit) =
+    fun ghostButton(ctx: Context, label: String, @DrawableRes icon: Int? = null, @ColorRes fg: Int = R.color.zinc_accent_text, onClick: (View) -> Unit) =
         button(ctx, label, icon, rounded(ctx, 0, 24f), fg, onClick).apply { setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0) }
 
     fun chip(ctx: Context, label: String, selected: Boolean, onClick: (View) -> Unit): TextView = TextView(ctx).apply {
         style(this, ZType.LABEL)
         text = label
         gravity = Gravity.CENTER
-        minHeight = dp(ctx, 40)
+        // 40 dp visual chip inside a 48 dp touch target (inset background).
+        minHeight = dp(ctx, 48)
         setPadding(dp(ctx, 16), 0, dp(ctx, 16), 0)
         setChipSelected(this, selected)
         pressable(this, 20f)
@@ -185,8 +197,11 @@ object Zui {
     fun setChipSelected(chip: TextView, selected: Boolean) {
         val ctx = chip.context
         chip.isSelected = selected
-        chip.background = if (selected) surface(ctx, R.color.zinc_surface_selected, 20f)
-        else surface(ctx, R.color.zinc_surface_control, 20f)
+        val pad = intArrayOf(chip.paddingLeft, chip.paddingTop, chip.paddingRight, chip.paddingBottom)
+        chip.background = android.graphics.drawable.InsetDrawable(
+            if (selected) surface(ctx, R.color.zinc_surface_selected, 20f, R.color.zinc_line_control)
+            else surface(ctx, R.color.zinc_surface_control, 20f), 0, dp(ctx, 4), 0, dp(ctx, 4))
+        chip.setPadding(pad[0], pad[1], pad[2], pad[3]) // a background with insets would replace the padding
         chip.setTextColor(ctx.getColor(if (selected) R.color.zinc_text_primary else R.color.zinc_text_secondary))
     }
 
@@ -211,15 +226,15 @@ object Zui {
     /** Section header: title-s on the left, optional text action on the right. */
     fun sectionHeader(ctx: Context, title: String, action: String? = null, onAction: ((View) -> Unit)? = null): LinearLayout =
         hbox(ctx).apply {
-            layoutParams = lp().apply { bottomMargin = dp(ctx, S3) }
-            minimumHeight = dp(ctx, 40)
+            layoutParams = lp().apply { bottomMargin = dp(ctx, if (action != null) S1 else S3) }
+            minimumHeight = dp(ctx, if (action != null) 48 else 28)
             addView(text(ctx, ZType.TITLE_S, value = title).apply {
                 layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 isFocusable = false
                 androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             })
             if (action != null && onAction != null) {
-                addView(ghostButton(ctx, action, null, R.color.zinc_text_secondary, onAction).apply { minHeight = dp(ctx, 40) })
+                addView(ghostButton(ctx, action, null, R.color.zinc_accent_text, onAction).apply { minHeight = dp(ctx, 48) })
             }
         }
 
@@ -256,7 +271,7 @@ object Zui {
             })
         })
         if (trailing != null) addView(trailing)
-        if (onClick != null) { pressable(this, R_LG); setOnClickListener(onClick) }
+        if (onClick != null) { pressable(this, R_LG, scale = false); setOnClickListener(onClick) }
     }
 
     /** Empty / error state: icon in a well, title, body, optional primary action. */
@@ -291,6 +306,145 @@ object Zui {
         }
     }
 
+    /**
+     * Inline notice (offline, slow, failure, info): icon, title, body and up to one action.
+     * Announced politely by accessibility services. Solid surface; it sits in content.
+     */
+    fun notice(
+        ctx: Context,
+        @DrawableRes iconRes: Int,
+        title: String,
+        body: String? = null,
+        @ColorRes tint: Int = R.color.zinc_status_warning,
+        action: String? = null,
+        onAction: ((View) -> Unit)? = null,
+    ): LinearLayout = hbox(ctx).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = surface(ctx, R.color.zinc_surface_raised, R_LG, R.color.zinc_line_field)
+        setPadding(dp(ctx, S4), dp(ctx, S3), dp(ctx, if (action != null) 4 else S4), dp(ctx, S3))
+        addView(icon(ctx, iconRes, 20, tint).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, S3) })
+        addView(vbox(ctx).apply {
+            layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(text(ctx, ZType.BODY_STRONG, value = title))
+            if (!body.isNullOrEmpty()) addView(text(ctx, ZType.META, R.color.zinc_text_secondary, body).apply { setPadding(0, dp(ctx, 2), 0, 0) })
+        })
+        if (action != null && onAction != null) addView(ghostButton(ctx, action, null, R.color.zinc_accent_text, onAction).apply { minHeight = dp(ctx, 48) })
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+
+    /**
+     * Skeleton list: [rows] placeholder rows (tile + two lines). A slow opacity breathe, static
+     * under reduced motion. Announced once as [label].
+     */
+    fun skeleton(ctx: Context, rows: Int, label: String, tileDp: Int = 40): LinearLayout = PulsingBox(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        contentDescription = label
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        val fill = ctx.getColor(R.color.zinc_skeleton)
+        repeat(rows) { i ->
+            addView(hbox(ctx).apply {
+                minimumHeight = dp(ctx, 64)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                addView(View(ctx).apply {
+                    background = rounded(ctx, fill, R_SM)
+                    layoutParams = lp(dp(ctx, tileDp), dp(ctx, tileDp)).apply { marginEnd = dp(ctx, S3) }
+                })
+                addView(vbox(ctx).apply {
+                    layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(View(ctx).apply { background = rounded(ctx, fill, 6f); layoutParams = lp(dp(ctx, if (i % 2 == 0) 168 else 132), dp(ctx, 12)) })
+                    addView(View(ctx).apply { background = rounded(ctx, fill, 6f); layoutParams = lp(dp(ctx, if (i % 2 == 0) 96 else 120), dp(ctx, 10)).apply { topMargin = dp(ctx, 8) } })
+                })
+            })
+        }
+        if (!com.zinccast.app.core.ZincMotion.reduced(ctx)) {
+            pulse = ObjectAnimator.ofFloat(this, View.ALPHA, 1f, 0.55f, 1f).apply {
+                duration = 1400; repeatCount = android.animation.ValueAnimator.INFINITE
+            }
+        }
+    }
+
+    /**
+     * Pulses only while the person can see it. Tied to attach/detach alone, a skeleton left in a
+     * hidden container (Library keeps its loading state view after the videos arrive) pulsed
+     * forever: a frame every vsync on every screen, each one also re-blurring the Cast Dock.
+     * [onVisibilityAggregated] covers this view, every ancestor and the window (as ProgressBar).
+     */
+    private class PulsingBox(ctx: Context) : LinearLayout(ctx) {
+        var pulse: ObjectAnimator? = null
+
+        override fun onVisibilityAggregated(isVisible: Boolean) {
+            super.onVisibilityAggregated(isVisible)
+            val a = pulse ?: return
+            if (isVisible) { if (!a.isStarted) a.start() } else { a.cancel(); alpha = 1f }
+        }
+
+        // Belt and braces (as ProgressBar does): a detached view never keeps the animator running.
+        override fun onDetachedFromWindow() {
+            pulse?.cancel(); alpha = 1f
+            super.onDetachedFromWindow()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            pulse?.let { if (isShown && !it.isStarted) it.start() }
+        }
+    }
+
+    /** 48 dp round icon control on a glass material (player chrome, artwork). */
+    fun glassIconButton(ctx: Context, @DrawableRes res: Int, desc: String, material: GlassMaterial = GlassMaterial.CLEAR,
+                        @ColorRes tint: Int = R.color.zinc_on_media, sizeDp: Int = 48, onClick: (View) -> Unit): ImageView =
+        iconButton(ctx, res, desc, tint, onClick).apply {
+            background = ZincGlass.background(ctx, material, sizeDp / 2f, translucent = material == GlassMaterial.CLEAR)
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp))
+            val p = dp(ctx, (sizeDp - 24) / 2); setPadding(p, p, p, p)
+        }
+
+    /** Small indeterminate spinner in the accent colour (decorative; pair it with text). */
+    fun spinner(ctx: Context, sizeDp: Int = 18, @ColorRes tint: Int = R.color.zinc_accent): android.widget.ProgressBar =
+        android.widget.ProgressBar(ctx, null, if (sizeDp <= 20) android.R.attr.progressBarStyleSmall else android.R.attr.progressBarStyle).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(ctx.getColor(tint))
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+    /** Short, human label for a MIME type ("video/x-matroska" → "MKV"). */
+    fun formatLabel(mime: String?): String? {
+        val sub = mime?.substringAfter('/')?.lowercase() ?: return null
+        return when (sub) {
+            "x-matroska", "matroska" -> "MKV"
+            "quicktime" -> "MOV"
+            "x-msvideo" -> "AVI"
+            "3gpp" -> "3GP"
+            "mp2t" -> "TS"
+            "x-flv" -> "FLV"
+            "x-ms-wmv" -> "WMV"
+            else -> sub.removePrefix("x-").uppercase()
+        }
+    }
+
+    /** File names read better with word breaks: "Big_Buck_Bunny_720" → "Big Buck Bunny 720". */
+    fun readableName(name: String): String = name.replace('_', ' ').replace(Regex(" {2,}"), " ").trim()
+
+    /**
+     * Keeps a content column readable on wide windows: horizontal padding grows so the content
+     * is at most [maxDp] wide and centred, never less than [baseDp]. Call from onSizeChanged.
+     */
+    fun constrainWidth(v: View, totalWidthPx: Int, maxDp: Int = 720, baseDp: Int = S5) {
+        val ctx = v.context
+        // Phones keep their designed padding; only wider windows are centred.
+        if (totalWidthPx <= dp(ctx, maxDp + 2 * baseDp)) return
+        val pad = (totalWidthPx - dp(ctx, maxDp)) / 2
+        if (v.paddingLeft != pad || v.paddingRight != pad) v.post { v.setPadding(pad, v.paddingTop, pad, v.paddingBottom) }
+    }
+
+    /**
+     * Where a cast record's media lives, for people: "On this phone" for local files, else the host only.
+     * Never the URL itself (cast history keeps playlist stream URLs, which may carry credentials).
+     */
+    fun sourceLabel(url: String): String = if (url.startsWith("content://") || url.startsWith("file:")) "On this phone" else com.zinccast.app.core.UrlRedaction.playlistLabel(url)
+
     /** Domain without "www." for display. */
     fun displayHost(url: String): String =
         runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: url
@@ -302,6 +456,18 @@ object Zui {
             words.size >= 2 -> "${words[0][0]}${words[1][0]}".uppercase()
             words.isNotEmpty() -> words[0].take(1).uppercase()
             else -> "?"
+        }
+    }
+
+    /** "just now", "12 min ago", "2 h ago", "yesterday", "3 days ago" (for real timestamps only). */
+    fun relativeTime(at: Long, now: Long = System.currentTimeMillis()): String {
+        val m = ((now - at) / 60_000).coerceAtLeast(0)
+        return when {
+            m < 1 -> "just now"
+            m < 60 -> "$m min ago"
+            m < 24 * 60 -> "${m / 60} h ago"
+            m < 48 * 60 -> "yesterday"
+            else -> "${m / (24 * 60)} days ago"
         }
     }
 

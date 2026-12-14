@@ -481,6 +481,22 @@ fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
+    typealias FfiType = UInt16
+    typealias SwiftType = UInt16
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -766,6 +782,355 @@ public func FfiConverterTypeEventStream_lower(_ value: EventStream) -> UInt64 {
 
 
 /**
+ * An open file on this device, owned by the engine from the moment it is adopted (DL-23,
+ * ADR-0002 §2). Ownership rules: adopt right after `ParcelFileDescriptor.detachFd()` (no
+ * suspension in between); a share takes the file exactly once and the server closes it when
+ * the share ends; otherwise `discard()` or dropping the last reference closes it. Never twice.
+ * (Named `discard`, not `close`: UniFFI objects already have `close()`, which frees the handle.)
+ */
+public protocol OwnedFileProtocol: AnyObject, Sendable {
+    
+    /**
+     * Closes the descriptor now unless a share took it. Idempotent.
+     */
+    func discard() 
+    
+    /**
+     * Whether the descriptor is still held here (not shared, not closed).
+     */
+    func isOpen()  -> Bool
+    
+}
+/**
+ * An open file on this device, owned by the engine from the moment it is adopted (DL-23,
+ * ADR-0002 §2). Ownership rules: adopt right after `ParcelFileDescriptor.detachFd()` (no
+ * suspension in between); a share takes the file exactly once and the server closes it when
+ * the share ends; otherwise `discard()` or dropping the last reference closes it. Never twice.
+ * (Named `discard`, not `close`: UniFFI objects already have `close()`, which frees the handle.)
+ */
+open class OwnedFile: OwnedFileProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zinc_ffi_fn_clone_ownedfile(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_zinc_ffi_fn_free_ownedfile(handle, $0) }
+    }
+
+    
+    /**
+     * Takes ownership of `fd` now (synchronously).
+     *
+     * # Errors
+     * `UnsupportedMedia` for a negative descriptor (nothing is taken).
+     */
+public static func adopt(fd: Int32)throws  -> OwnedFile  {
+    return try  FfiConverterTypeOwnedFile_lift(try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_constructor_ownedfile_adopt(
+        FfiConverterInt32.lower(fd),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * Closes the descriptor now unless a share took it. Idempotent.
+     */
+open func discard()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_ownedfile_discard(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether the descriptor is still held here (not shared, not closed).
+     */
+open func isOpen() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_ownedfile_is_open(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnedFile: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = OwnedFile
+
+    public static func lift(_ handle: UInt64) throws -> OwnedFile {
+        return OwnedFile(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: OwnedFile) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnedFile {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: OwnedFile, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnedFile_lift(_ handle: UInt64) throws -> OwnedFile {
+    return try FfiConverterTypeOwnedFile.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnedFile_lower(_ value: OwnedFile) -> UInt64 {
+    return FfiConverterTypeOwnedFile.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A running playlist fetch. Poll [`PlaylistFetch::progress`]; await [`PlaylistFetch::result`] once; call
+ * [`PlaylistFetch::cancel`] to stop. Destroying the object also stops it. No partial result is ever returned.
+ */
+public protocol PlaylistFetchProtocol: AnyObject, Sendable {
+    
+    /**
+     * Stops the fetch; a fetch still running then fails with `OperationCancelled`. A fetch that had
+     * already finished keeps its result, so a caller that cancelled must ignore a later result.
+     * Idempotent.
+     */
+    func cancel() 
+    
+    /**
+     * Current progress (cheap; safe to poll from the UI thread).
+     */
+    func progress()  -> PlaylistProgress
+    
+    /**
+     * Waits for the result (call once). Cancelling the awaiting coroutine/task cancels the fetch.
+     *
+     * # Errors
+     * As `ZincEngine::fetch_playlist`, plus `OperationCancelled` after `cancel`.
+     */
+    func result() async throws  -> PlaylistFetchOutcome
+    
+}
+/**
+ * A running playlist fetch. Poll [`PlaylistFetch::progress`]; await [`PlaylistFetch::result`] once; call
+ * [`PlaylistFetch::cancel`] to stop. Destroying the object also stops it. No partial result is ever returned.
+ */
+open class PlaylistFetch: PlaylistFetchProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zinc_ffi_fn_clone_playlistfetch(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_zinc_ffi_fn_free_playlistfetch(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Stops the fetch; a fetch still running then fails with `OperationCancelled`. A fetch that had
+     * already finished keeps its result, so a caller that cancelled must ignore a later result.
+     * Idempotent.
+     */
+open func cancel()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_playlistfetch_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Current progress (cheap; safe to poll from the UI thread).
+     */
+open func progress() -> PlaylistProgress  {
+    return try!  FfiConverterTypePlaylistProgress_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_playlistfetch_progress(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Waits for the result (call once). Cancelling the awaiting coroutine/task cancels the fetch.
+     *
+     * # Errors
+     * As `ZincEngine::fetch_playlist`, plus `OperationCancelled` after `cancel`.
+     */
+open func result()async throws  -> PlaylistFetchOutcome  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_playlistfetch_result(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistFetchOutcome_lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistFetch: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PlaylistFetch
+
+    public static func lift(_ handle: UInt64) throws -> PlaylistFetch {
+        return PlaylistFetch(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PlaylistFetch) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistFetch {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PlaylistFetch, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistFetch_lift(_ handle: UInt64) throws -> PlaylistFetch {
+    return try FfiConverterTypePlaylistFetch.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistFetch_lower(_ value: PlaylistFetch) -> UInt64 {
+    return FfiConverterTypePlaylistFetch.lower(value)
+}
+
+
+
+
+
+
+/**
  * The engine. Create one per process and call `shutdown()` when finished. `shutdown()` may
  * block for up to the configured shutdown timeout (2 s by default), so call it off the main
  * thread.
@@ -787,6 +1152,39 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
      * `UnsupportedMedia`, `NoRendererSelected`, renderer errors.
      */
     func cast(url: String, title: String?) async throws 
+    
+    /**
+     * Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
+     * with them (public HLS through the relay, public https through the proxy). Empty headers
+     * behave like `cast`.
+     *
+     * # Errors
+     * `UnsupportedMedia` for invalid headers or a headered source the phone can't carry; the
+     * errors of `cast`.
+     */
+    func castWithHeaders(url: String, title: String?, headers: StreamHeaders) async throws 
+    
+    /**
+     * Checks whether a media URL found on a web page can be cast, without casting it. It
+     * fetches exactly what casting would (one byte of a file, or the HLS playlists) under the
+     * public-stream policy, without cookies or forged headers. Cancelling the calling
+     * coroutine/task aborts the check.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a URL that is not http(s); `ShutDown`.
+     */
+    func checkMedia(url: String) async throws  -> MediaCheck
+    
+    /**
+     * Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
+     * calling coroutine/task aborts the download.
+     *
+     * # Errors
+     * `InvalidEndpoint` (URL refused, TLS failure, redirect), `SourceUnavailable`
+     * (unreachable or HTTP error status), `Timeout`, `ResponseTooLarge`,
+     * `InvalidPlaylist`, `ShutDown`.
+     */
+    func fetchPlaylist(url: String) async throws  -> Playlist
     
     func isDiscovering()  -> Bool
     
@@ -863,7 +1261,31 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func setVolume(volume: UInt8) async throws 
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast. The file
+     * is taken out of `file` (see [`OwnedFile`]); only the selected TV may fetch it; any
+     * previous share is revoked.
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `NoRendererSelected`,
+     * `NetworkUnavailable`.
+     */
+    func shareFile(file: OwnedFile, mime: String?, fileName: String) async throws  -> String
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast) and
+     * returns the URL for it to load. The file is taken out of `file` (see [`OwnedFile`]).
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `InvalidEndpoint` (not a LAN unicast
+     * IPv4 address), `NetworkUnavailable`.
+     */
+    func shareFileTo(file: OwnedFile, mime: String?, fileName: String, peerAddress: String) async throws  -> String
+    
+    /**
      * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * Deprecated (DL-23): the descriptor is only owned once the call's future first runs, so
+     * a call cancelled before that leaks it. Use [`OwnedFile::adopt`] + `share_file`.
      *
      * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
      * Ownership moves to the engine, which closes it when the share ends. Only the selected
@@ -873,6 +1295,23 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
      * `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
      */
     func shareLocalMedia(fd: Int32, mime: String?, fileName: String) async throws  -> String
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast found by
+     * the app's Google Cast session) and returns the URL for that receiver to load.
+     *
+     * Deprecated (DL-23): use [`OwnedFile::adopt`] + `share_file_to`.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine first, so the descriptor is closed on every error. Only
+     * `peer_address` may fetch the file; any previous share is revoked. The selected DLNA TV
+     * is not involved.
+     *
+     * # Errors
+     * `InvalidEndpoint` (not a LAN unicast IPv4 address), `NetworkUnavailable`,
+     * `UnsupportedMedia`.
+     */
+    func shareLocalMediaTo(fd: Int32, mime: String?, fileName: String, peerAddress: String) async throws  -> String
     
     /**
      * Shuts down (idempotent). Later calls fail with `ShutDown`.
@@ -886,6 +1325,15 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
      * `ShutDown`.
      */
     func startDiscovery(scanDurationMs: UInt32, intervalMs: UInt32) throws 
+    
+    /**
+     * Starts a playlist download with stages, progress and cancellation. With `validators` (from a previous result)
+     * the request is conditional and may end in `NotModified`. Same network rules as `fetch_playlist`.
+     *
+     * # Errors
+     * `InvalidEndpoint` if the URL is refused; `ShutDown`; `Internal`. Download errors arrive through `result`.
+     */
+    func startPlaylistFetch(url: String, validators: PlaylistValidators?) throws  -> PlaylistFetch
     
     /**
      * # Errors
@@ -1041,6 +1489,81 @@ open func cast(url: String, title: String?)async throws   {
             completeFunc: ffi_zinc_ffi_rust_future_complete_void,
             freeFunc: ffi_zinc_ffi_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
+     * with them (public HLS through the relay, public https through the proxy). Empty headers
+     * behave like `cast`.
+     *
+     * # Errors
+     * `UnsupportedMedia` for invalid headers or a headered source the phone can't carry; the
+     * errors of `cast`.
+     */
+open func castWithHeaders(url: String, title: String?, headers: StreamHeaders)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url),FfiConverterOptionString.lower(title),FfiConverterTypeStreamHeaders_lower(headers)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_void,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_void,
+            freeFunc: ffi_zinc_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Checks whether a media URL found on a web page can be cast, without casting it. It
+     * fetches exactly what casting would (one byte of a file, or the HLS playlists) under the
+     * public-stream policy, without cookies or forged headers. Cancelling the calling
+     * coroutine/task aborts the check.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a URL that is not http(s); `ShutDown`.
+     */
+open func checkMedia(url: String)async throws  -> MediaCheck  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_check_media(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeMediaCheck_lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
+     * calling coroutine/task aborts the download.
+     *
+     * # Errors
+     * `InvalidEndpoint` (URL refused, TLS failure, redirect), `SourceUnavailable`
+     * (unreachable or HTTP error status), `Timeout`, `ResponseTooLarge`,
+     * `InvalidPlaylist`, `ShutDown`.
+     */
+open func fetchPlaylist(url: String)async throws  -> Playlist  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_fetch_playlist(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylist_lift,
             errorHandler: FfiConverterTypeZincError_lift
         )
 }
@@ -1268,7 +1791,59 @@ open func setVolume(volume: UInt8)async throws   {
 }
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast. The file
+     * is taken out of `file` (see [`OwnedFile`]); only the selected TV may fetch it; any
+     * previous share is revoked.
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `NoRendererSelected`,
+     * `NetworkUnavailable`.
+     */
+open func shareFile(file: OwnedFile, mime: String?, fileName: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_share_file(
+                        self.uniffiCloneHandle(),FfiConverterTypeOwnedFile_lower(file),FfiConverterOptionString.lower(mime),FfiConverterString.lower(fileName)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast) and
+     * returns the URL for it to load. The file is taken out of `file` (see [`OwnedFile`]).
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `InvalidEndpoint` (not a LAN unicast
+     * IPv4 address), `NetworkUnavailable`.
+     */
+open func shareFileTo(file: OwnedFile, mime: String?, fileName: String, peerAddress: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_share_file_to(
+                        self.uniffiCloneHandle(),FfiConverterTypeOwnedFile_lower(file),FfiConverterOptionString.lower(mime),FfiConverterString.lower(fileName),FfiConverterString.lower(peerAddress)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
      * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * Deprecated (DL-23): the descriptor is only owned once the call's future first runs, so
+     * a call cancelled before that leaks it. Use [`OwnedFile::adopt`] + `share_file`.
      *
      * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
      * Ownership moves to the engine, which closes it when the share ends. Only the selected
@@ -1283,6 +1858,37 @@ open func shareLocalMedia(fd: Int32, mime: String?, fileName: String)async throw
             rustFutureFunc: {
                 uniffi_zinc_ffi_fn_method_zincengine_share_local_media(
                         self.uniffiCloneHandle(),FfiConverterInt32.lower(fd),FfiConverterOptionString.lower(mime),FfiConverterString.lower(fileName)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast found by
+     * the app's Google Cast session) and returns the URL for that receiver to load.
+     *
+     * Deprecated (DL-23): use [`OwnedFile::adopt`] + `share_file_to`.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine first, so the descriptor is closed on every error. Only
+     * `peer_address` may fetch the file; any previous share is revoked. The selected DLNA TV
+     * is not involved.
+     *
+     * # Errors
+     * `InvalidEndpoint` (not a LAN unicast IPv4 address), `NetworkUnavailable`,
+     * `UnsupportedMedia`.
+     */
+open func shareLocalMediaTo(fd: Int32, mime: String?, fileName: String, peerAddress: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_share_local_media_to(
+                        self.uniffiCloneHandle(),FfiConverterInt32.lower(fd),FfiConverterOptionString.lower(mime),FfiConverterString.lower(fileName),FfiConverterString.lower(peerAddress)
                 )
             },
             pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
@@ -1318,6 +1924,24 @@ open func startDiscovery(scanDurationMs: UInt32, intervalMs: UInt32)throws   {tr
         FfiConverterUInt32.lower(intervalMs),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Starts a playlist download with stages, progress and cancellation. With `validators` (from a previous result)
+     * the request is conditional and may end in `NotModified`. Same network rules as `fetch_playlist`.
+     *
+     * # Errors
+     * `InvalidEndpoint` if the URL is refused; `ShutDown`; `Internal`. Download errors arrive through `result`.
+     */
+open func startPlaylistFetch(url: String, validators: PlaylistValidators?)throws  -> PlaylistFetch  {
+    return try  FfiConverterTypePlaylistFetch_lift(try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_zincengine_start_playlist_fetch(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterOptionTypePlaylistValidators.lower(validators),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -1456,8 +2080,9 @@ public struct EngineOptions: Equatable, Hashable {
     public var statusPollIntervalMs: UInt64
     public var stallThresholdMs: UInt64
     /**
-     * Accept loopback renderer addresses. **Testing only.** Production builds must leave
-     * this `false`: it would let LAN replies target services on the phone itself.
+     * Accept loopback renderer addresses and `http://127.x` playlist sources. **Testing
+     * only.** Production builds must leave this `false`: it would let LAN replies target
+     * services on the phone itself.
      */
     public var allowLoopback: Bool
 
@@ -1465,8 +2090,9 @@ public struct EngineOptions: Equatable, Hashable {
     // declare one manually.
     public init(workerThreads: UInt32, statusPollIntervalMs: UInt64, stallThresholdMs: UInt64, 
         /**
-         * Accept loopback renderer addresses. **Testing only.** Production builds must leave
-         * this `false`: it would let LAN replies target services on the phone itself.
+         * Accept loopback renderer addresses and `http://127.x` playlist sources. **Testing
+         * only.** Production builds must leave this `false`: it would let LAN replies target
+         * services on the phone itself.
          */allowLoopback: Bool) {
         self.workerThreads = workerThreads
         self.statusPollIntervalMs = statusPollIntervalMs
@@ -1584,6 +2210,89 @@ public func FfiConverterTypeErrorInfo_lower(_ value: ErrorInfo) -> RustBuffer {
 }
 
 
+/**
+ * Result of `ZincEngine.checkMedia`.
+ */
+public struct MediaCheck: Equatable, Hashable {
+    public var verdict: CastVerdict
+    public var kind: SourceKind
+    public var mime: String?
+    public var httpStatus: UInt16?
+    public var sizeBytes: UInt64?
+    public var seekable: Bool
+    /**
+     * Plain-language reason for anything but `Ready` (lower case, no trailing period).
+     */
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(verdict: CastVerdict, kind: SourceKind, mime: String?, httpStatus: UInt16?, sizeBytes: UInt64?, seekable: Bool, 
+        /**
+         * Plain-language reason for anything but `Ready` (lower case, no trailing period).
+         */detail: String) {
+        self.verdict = verdict
+        self.kind = kind
+        self.mime = mime
+        self.httpStatus = httpStatus
+        self.sizeBytes = sizeBytes
+        self.seekable = seekable
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MediaCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMediaCheck: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MediaCheck {
+        return
+            try MediaCheck(
+                verdict: FfiConverterTypeCastVerdict.read(from: &buf), 
+                kind: FfiConverterTypeSourceKind.read(from: &buf), 
+                mime: FfiConverterOptionString.read(from: &buf), 
+                httpStatus: FfiConverterOptionUInt16.read(from: &buf), 
+                sizeBytes: FfiConverterOptionUInt64.read(from: &buf), 
+                seekable: FfiConverterBool.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MediaCheck, into buf: inout [UInt8]) {
+        FfiConverterTypeCastVerdict.write(value.verdict, into: &buf)
+        FfiConverterTypeSourceKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.mime, into: &buf)
+        FfiConverterOptionUInt16.write(value.httpStatus, into: &buf)
+        FfiConverterOptionUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterBool.write(value.seekable, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMediaCheck_lift(_ buf: RustBuffer) throws -> MediaCheck {
+    return try FfiConverterTypeMediaCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMediaCheck_lower(_ value: MediaCheck) -> RustBuffer {
+    return FfiConverterTypeMediaCheck.lower(value)
+}
+
+
 public struct PlaybackStatus: Equatable, Hashable {
     public var rendererId: String?
     public var state: PlaybackState
@@ -1659,6 +2368,296 @@ public func FfiConverterTypePlaybackStatus_lift(_ buf: RustBuffer) throws -> Pla
 #endif
 public func FfiConverterTypePlaybackStatus_lower(_ value: PlaybackStatus) -> RustBuffer {
     return FfiConverterTypePlaybackStatus.lower(value)
+}
+
+
+/**
+ * A parsed playlist.
+ */
+public struct Playlist: Equatable, Hashable {
+    public var channels: [PlaylistChannel]
+    /**
+     * Entries that were present but unusable (no URL, unsupported scheme such as `rtmp` or
+     * `srt`, malformed URL).
+     */
+    public var skippedEntries: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(channels: [PlaylistChannel], 
+        /**
+         * Entries that were present but unusable (no URL, unsupported scheme such as `rtmp` or
+         * `srt`, malformed URL).
+         */skippedEntries: UInt32) {
+        self.channels = channels
+        self.skippedEntries = skippedEntries
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Playlist: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylist: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Playlist {
+        return
+            try Playlist(
+                channels: FfiConverterSequenceTypePlaylistChannel.read(from: &buf), 
+                skippedEntries: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Playlist, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePlaylistChannel.write(value.channels, into: &buf)
+        FfiConverterUInt32.write(value.skippedEntries, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylist_lift(_ buf: RustBuffer) throws -> Playlist {
+    return try FfiConverterTypePlaylist.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylist_lower(_ value: Playlist) -> RustBuffer {
+    return FfiConverterTypePlaylist.lower(value)
+}
+
+
+/**
+ * One playable channel from an M3U playlist. Untrusted text: display it as plain text only.
+ */
+public struct PlaylistChannel: Equatable, Hashable {
+    public var name: String
+    /**
+     * The stream URL exactly as listed (`http`/`https`; query preserved). Pass it unchanged
+     * to `cast` or to the phone player.
+     */
+    public var streamUrl: String
+    public var group: String?
+    public var logoUrl: String?
+    public var tvgId: String?
+    /**
+     * The playlist asks for custom request headers or DRM properties that a TV or an
+     * external player will not send, so playback may fail.
+     */
+    public var needsHeaders: Bool
+    /**
+     * The valid request headers the entry asked for (DL-06): pass them to the phone player
+     * and to `cast_with_headers`. `None` when there are none (or all were invalid).
+     */
+    public var requestHeaders: StreamHeaders?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * The stream URL exactly as listed (`http`/`https`; query preserved). Pass it unchanged
+         * to `cast` or to the phone player.
+         */streamUrl: String, group: String?, logoUrl: String?, tvgId: String?, 
+        /**
+         * The playlist asks for custom request headers or DRM properties that a TV or an
+         * external player will not send, so playback may fail.
+         */needsHeaders: Bool, 
+        /**
+         * The valid request headers the entry asked for (DL-06): pass them to the phone player
+         * and to `cast_with_headers`. `None` when there are none (or all were invalid).
+         */requestHeaders: StreamHeaders? = nil) {
+        self.name = name
+        self.streamUrl = streamUrl
+        self.group = group
+        self.logoUrl = logoUrl
+        self.tvgId = tvgId
+        self.needsHeaders = needsHeaders
+        self.requestHeaders = requestHeaders
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistChannel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistChannel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistChannel {
+        return
+            try PlaylistChannel(
+                name: FfiConverterString.read(from: &buf), 
+                streamUrl: FfiConverterString.read(from: &buf), 
+                group: FfiConverterOptionString.read(from: &buf), 
+                logoUrl: FfiConverterOptionString.read(from: &buf), 
+                tvgId: FfiConverterOptionString.read(from: &buf), 
+                needsHeaders: FfiConverterBool.read(from: &buf), 
+                requestHeaders: FfiConverterOptionTypeStreamHeaders.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistChannel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.streamUrl, into: &buf)
+        FfiConverterOptionString.write(value.group, into: &buf)
+        FfiConverterOptionString.write(value.logoUrl, into: &buf)
+        FfiConverterOptionString.write(value.tvgId, into: &buf)
+        FfiConverterBool.write(value.needsHeaders, into: &buf)
+        FfiConverterOptionTypeStreamHeaders.write(value.requestHeaders, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistChannel_lift(_ buf: RustBuffer) throws -> PlaylistChannel {
+    return try FfiConverterTypePlaylistChannel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistChannel_lower(_ value: PlaylistChannel) -> RustBuffer {
+    return FfiConverterTypePlaylistChannel.lower(value)
+}
+
+
+/**
+ * Progress snapshot of a playlist fetch. `bytes_received` counts decoded bytes; `bytes_total` is known only for
+ * uncompressed bodies with a `Content-Length`; `channels` = channels read so far.
+ */
+public struct PlaylistProgress: Equatable, Hashable {
+    public var stage: PlaylistStage
+    public var bytesReceived: UInt64
+    public var bytesTotal: UInt64?
+    public var channels: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stage: PlaylistStage, bytesReceived: UInt64, bytesTotal: UInt64?, channels: UInt32) {
+        self.stage = stage
+        self.bytesReceived = bytesReceived
+        self.bytesTotal = bytesTotal
+        self.channels = channels
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistProgress: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistProgress: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistProgress {
+        return
+            try PlaylistProgress(
+                stage: FfiConverterTypePlaylistStage.read(from: &buf), 
+                bytesReceived: FfiConverterUInt64.read(from: &buf), 
+                bytesTotal: FfiConverterOptionUInt64.read(from: &buf), 
+                channels: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistProgress, into buf: inout [UInt8]) {
+        FfiConverterTypePlaylistStage.write(value.stage, into: &buf)
+        FfiConverterUInt64.write(value.bytesReceived, into: &buf)
+        FfiConverterOptionUInt64.write(value.bytesTotal, into: &buf)
+        FfiConverterUInt32.write(value.channels, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistProgress_lift(_ buf: RustBuffer) throws -> PlaylistProgress {
+    return try FfiConverterTypePlaylistProgress.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistProgress_lower(_ value: PlaylistProgress) -> RustBuffer {
+    return FfiConverterTypePlaylistProgress.lower(value)
+}
+
+
+/**
+ * HTTP cache validators stored with a saved playlist (`ETag`, `Last-Modified`). Opaque to the app: store and pass
+ * back unchanged. Invalid values are dropped by the core.
+ */
+public struct PlaylistValidators: Equatable, Hashable {
+    public var etag: String?
+    public var lastModified: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(etag: String?, lastModified: String?) {
+        self.etag = etag
+        self.lastModified = lastModified
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaylistValidators: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistValidators: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistValidators {
+        return
+            try PlaylistValidators(
+                etag: FfiConverterOptionString.read(from: &buf), 
+                lastModified: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaylistValidators, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.etag, into: &buf)
+        FfiConverterOptionString.write(value.lastModified, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistValidators_lift(_ buf: RustBuffer) throws -> PlaylistValidators {
+    return try FfiConverterTypePlaylistValidators.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistValidators_lower(_ value: PlaylistValidators) -> RustBuffer {
+    return FfiConverterTypePlaylistValidators.lower(value)
 }
 
 
@@ -1738,6 +2737,68 @@ public func FfiConverterTypeRenderer_lower(_ value: Renderer) -> RustBuffer {
 }
 
 
+/**
+ * Request headers a playlist stream needs (DL-06, ADR-0002). Only these three exist; values
+ * are short visible ASCII, `referer` an http(s) URL, `origin` `scheme://host[:port]`.
+ */
+public struct StreamHeaders: Equatable, Hashable {
+    public var userAgent: String?
+    public var referer: String?
+    public var origin: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(userAgent: String?, referer: String?, origin: String?) {
+        self.userAgent = userAgent
+        self.referer = referer
+        self.origin = origin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamHeaders: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamHeaders: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamHeaders {
+        return
+            try StreamHeaders(
+                userAgent: FfiConverterOptionString.read(from: &buf), 
+                referer: FfiConverterOptionString.read(from: &buf), 
+                origin: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamHeaders, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.userAgent, into: &buf)
+        FfiConverterOptionString.write(value.referer, into: &buf)
+        FfiConverterOptionString.write(value.origin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamHeaders_lift(_ buf: RustBuffer) throws -> StreamHeaders {
+    return try FfiConverterTypeStreamHeaders.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamHeaders_lower(_ value: StreamHeaders) -> RustBuffer {
+    return FfiConverterTypeStreamHeaders.lower(value)
+}
+
+
 
 public enum CastProtocol: Equatable, Hashable {
     
@@ -1793,6 +2854,111 @@ public func FfiConverterTypeCastProtocol_lift(_ buf: RustBuffer) throws -> CastP
 #endif
 public func FfiConverterTypeCastProtocol_lower(_ value: CastProtocol) -> RustBuffer {
     return FfiConverterTypeCastProtocol.lower(value)
+}
+
+
+
+/**
+ * Whether a media source can be cast (see `ZincEngine.checkMedia`).
+ */
+
+public enum CastVerdict: Equatable, Hashable {
+    
+    /**
+     * The TV path can load it.
+     */
+    case ready
+    /**
+     * The provider refuses it outside its own player (HTTP 401/403/451).
+     */
+    case restricted
+    /**
+     * Gone, offline or not answering.
+     */
+    case unavailable
+    /**
+     * Not something a TV can play (web page, image, DASH, encrypted stream, …).
+     */
+    case unsupported
+    /**
+     * On the local network; the TV loads it directly (not checked from the phone).
+     */
+    case localNetwork
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CastVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCastVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = CastVerdict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CastVerdict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ready
+        
+        case 2: return .restricted
+        
+        case 3: return .unavailable
+        
+        case 4: return .unsupported
+        
+        case 5: return .localNetwork
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CastVerdict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ready:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .restricted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unavailable:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unsupported:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .localNetwork:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCastVerdict_lift(_ buf: RustBuffer) throws -> CastVerdict {
+    return try FfiConverterTypeCastVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCastVerdict_lower(_ value: CastVerdict) -> RustBuffer {
+    return FfiConverterTypeCastVerdict.lower(value)
 }
 
 
@@ -2314,6 +3480,247 @@ public func FfiConverterTypePlaybackState_lower(_ value: PlaybackState) -> RustB
 
 
 /**
+ * Result of a playlist fetch.
+ */
+
+public enum PlaylistFetchOutcome: Equatable, Hashable {
+    
+    /**
+     * HTTP 304 to the given validators: the saved copy is current. Store the (possibly refreshed) validators.
+     */
+    case notModified(validators: PlaylistValidators
+    )
+    /**
+     * A new playlist and the validators to store with it.
+     */
+    case fetched(playlist: Playlist, validators: PlaylistValidators
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaylistFetchOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistFetchOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistFetchOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistFetchOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notModified(validators: try FfiConverterTypePlaylistValidators.read(from: &buf)
+        )
+        
+        case 2: return .fetched(playlist: try FfiConverterTypePlaylist.read(from: &buf), validators: try FfiConverterTypePlaylistValidators.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaylistFetchOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .notModified(validators):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypePlaylistValidators.write(validators, into: &buf)
+            
+        
+        case let .fetched(playlist,validators):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypePlaylist.write(playlist, into: &buf)
+            FfiConverterTypePlaylistValidators.write(validators, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistFetchOutcome_lift(_ buf: RustBuffer) throws -> PlaylistFetchOutcome {
+    return try FfiConverterTypePlaylistFetchOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistFetchOutcome_lower(_ value: PlaylistFetchOutcome) -> RustBuffer {
+    return FfiConverterTypePlaylistFetchOutcome.lower(value)
+}
+
+
+
+/**
+ * Stage of a playlist fetch.
+ */
+
+public enum PlaylistStage: Equatable, Hashable {
+    
+    case connecting
+    case downloading
+    case reading
+    case done
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaylistStage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaylistStage: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistStage
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaylistStage {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .connecting
+        
+        case 2: return .downloading
+        
+        case 3: return .reading
+        
+        case 4: return .done
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaylistStage, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .connecting:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .downloading:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .reading:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistStage_lift(_ buf: RustBuffer) throws -> PlaylistStage {
+    return try FfiConverterTypePlaylistStage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaylistStage_lower(_ value: PlaylistStage) -> RustBuffer {
+    return FfiConverterTypePlaylistStage.lower(value)
+}
+
+
+
+/**
+ * How a media source is delivered.
+ */
+
+public enum SourceKind: Equatable, Hashable {
+    
+    case progressive
+    case hls
+    case dash
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SourceKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSourceKind: FfiConverterRustBuffer {
+    typealias SwiftType = SourceKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SourceKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .progressive
+        
+        case 2: return .hls
+        
+        case 3: return .dash
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SourceKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .progressive:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .hls:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .dash:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSourceKind_lift(_ buf: RustBuffer) throws -> SourceKind {
+    return try FfiConverterTypeSourceKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSourceKind_lower(_ value: SourceKind) -> RustBuffer {
+    return FfiConverterTypeSourceKind.lower(value)
+}
+
+
+
+/**
  * Stable error categories. Variant names and `code` strings are a compatibility contract.
  */
 public 
@@ -2349,6 +3756,10 @@ enum ZincError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case OperationCancelled
     case ShutDown
     case Internal(detail: String
+    )
+    case InvalidPlaylist(detail: String
+    )
+    case SourceUnavailable(detail: String, httpStatus: UInt16?
     )
 
     
@@ -2423,6 +3834,13 @@ public struct FfiConverterTypeZincError: FfiConverterRustBuffer {
         case 15: return .ShutDown
         case 16: return .Internal(
             detail: try FfiConverterString.read(from: &buf)
+            )
+        case 17: return .InvalidPlaylist(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 18: return .SourceUnavailable(
+            detail: try FfiConverterString.read(from: &buf), 
+            httpStatus: try FfiConverterOptionUInt16.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -2515,6 +3933,17 @@ public struct FfiConverterTypeZincError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(16))
             FfiConverterString.write(detail, into: &buf)
             
+        
+        case let .InvalidPlaylist(detail):
+            writeInt(&buf, Int32(17))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .SourceUnavailable(detail,httpStatus):
+            writeInt(&buf, Int32(18))
+            FfiConverterString.write(detail, into: &buf)
+            FfiConverterOptionUInt16.write(httpStatus, into: &buf)
+            
         }
     }
 }
@@ -2532,6 +3961,30 @@ public func FfiConverterTypeZincError_lift(_ buf: RustBuffer) throws -> ZincErro
 #endif
 public func FfiConverterTypeZincError_lower(_ value: ZincError) -> RustBuffer {
     return FfiConverterTypeZincError.lower(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt16: FfiConverterRustBuffer {
+    typealias SwiftType = UInt16?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt16.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt16.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
 }
 
 #if swift(>=5.8)
@@ -2633,6 +4086,30 @@ fileprivate struct FfiConverterOptionTypeErrorInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePlaylistValidators: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistValidators?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaylistValidators.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaylistValidators.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRenderer: FfiConverterRustBuffer {
     typealias SwiftType = Renderer?
 
@@ -2649,6 +4126,30 @@ fileprivate struct FfiConverterOptionTypeRenderer: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeRenderer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeStreamHeaders: FfiConverterRustBuffer {
+    typealias SwiftType = StreamHeaders?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStreamHeaders.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStreamHeaders.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2675,6 +4176,31 @@ fileprivate struct FfiConverterOptionTypeEngineEvent: FfiConverterRustBuffer {
         case 1: return try FfiConverterTypeEngineEvent.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePlaylistChannel: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaylistChannel]
+
+    public static func write(_ value: [PlaylistChannel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaylistChannel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaylistChannel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaylistChannel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaylistChannel.read(from: &buf))
+        }
+        return seq
     }
 }
 
@@ -2781,6 +4307,20 @@ public func errorCode(error: ZincError) -> String  {
     )
 })
 }
+/**
+ * Parses M3U playlist text with the same parser `fetch_playlist` uses (no network).
+ *
+ * # Errors
+ * `InvalidPlaylist`.
+ */
+public func parsePlaylist(text: String)throws  -> Playlist  {
+    return try  FfiConverterTypePlaylist_lift(try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_func_parse_playlist(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -2806,6 +4346,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_func_error_code() != 17365) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_func_parse_playlist() != 16426) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_eventstream_is_closed() != 51236) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2815,10 +4358,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_eventstream_unsubscribe() != 24916) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_ownedfile_discard() != 5773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_ownedfile_is_open() != 13960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_playlistfetch_cancel() != 44770) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_playlistfetch_progress() != 26954) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_playlistfetch_result() != 23541) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_zincengine_add_renderer() != 21463) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_cast() != 60564) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers() != 60319) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_check_media() != 27051) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist() != 5795) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_is_discovering() != 55267) {
@@ -2863,13 +4430,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_zincengine_set_volume() != 52531) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zinc_ffi_checksum_method_zincengine_share_local_media() != 43953) {
+    if (uniffi_zinc_ffi_checksum_method_zincengine_share_file() != 36203) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_share_file_to() != 19804) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_share_local_media() != 39632) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_share_local_media_to() != 60246) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_shutdown() != 17727) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_start_discovery() != 42136) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_start_playlist_fetch() != 10960) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_stop() != 62095) {
@@ -2888,6 +4467,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_volume() != 5685) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() != 37662) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_constructor_zincengine_new() != 20510) {

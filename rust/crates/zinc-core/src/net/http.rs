@@ -91,6 +91,7 @@ impl LanHttpClient {
             .connect_timeout(CONNECT_TIMEOUT)
             .pool_idle_timeout(Duration::from_secs(30))
             .http1_only()
+            .no_gzip()
             .user_agent(USER_AGENT)
             .tls_backend_preconfigured(tls)
             .build()
@@ -157,37 +158,10 @@ impl LanHttpClient {
                     redact_url(url)
                 )));
             }
-            if let Some(len) = resp.content_length() {
-                if len > limit {
-                    return Err(CoreError::ResponseTooLarge { limit_bytes: limit });
-                }
-            }
-            let cap = usize::try_from(limit).unwrap_or(usize::MAX);
-            let initial = resp
-                .content_length()
-                .and_then(|l| usize::try_from(l).ok())
-                .unwrap_or(4096)
-                .min(cap);
-            let mut body = Vec::with_capacity(initial);
-            loop {
-                match resp.chunk().await {
-                    Ok(Some(chunk)) => {
-                        if body.len().saturating_add(chunk.len()) > cap {
-                            return Err(CoreError::ResponseTooLarge { limit_bytes: limit });
-                        }
-                        body.extend_from_slice(&chunk);
-                    }
-                    Ok(None) => break,
-                    Err(e) => {
-                        return Err(CoreError::RendererUnavailable {
-                            detail: format!(
-                                "response body from {} interrupted: {e}",
-                                redact_url(url)
-                            ),
-                        });
-                    }
-                }
-            }
+            let body = read_bounded(&mut resp, limit, |e| CoreError::RendererUnavailable {
+                detail: format!("response body from {} interrupted: {e}", redact_url(url)),
+            })
+            .await?;
             Ok(BoundedResponse {
                 status: status.as_u16(),
                 body,
@@ -201,6 +175,85 @@ impl LanHttpClient {
             }),
         }
     }
+}
+
+/// Streams the body to `each` without exceeding `limit` decoded bytes in total: a `Content-Length` above the limit
+/// is refused before reading; every chunk is counted and refused BEFORE `each` sees it if the total would pass the
+/// limit; with `idle`, every chunk must arrive within it (else `on_idle(idle)`). An error from `each` stops reading.
+pub(crate) async fn read_bounded_each(
+    resp: &mut reqwest::Response,
+    limit: u64,
+    idle: Option<Duration>,
+    interrupted: impl Fn(&reqwest::Error) -> CoreError,
+    on_idle: impl Fn(Duration) -> CoreError,
+    mut each: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
+    if let Some(len) = resp.content_length() {
+        if len > limit {
+            return Err(CoreError::ResponseTooLarge { limit_bytes: limit });
+        }
+    }
+    let mut total: u64 = 0;
+    loop {
+        let chunk_res = match idle {
+            Some(d) => match tokio::time::timeout(d, resp.chunk()).await {
+                Ok(r) => r,
+                Err(_) => return Err(on_idle(d)),
+            },
+            None => resp.chunk().await,
+        };
+        match chunk_res {
+            Ok(Some(chunk)) => {
+                let chunk_len = u64::try_from(chunk.len()).unwrap_or(u64::MAX);
+                if total.saturating_add(chunk_len) > limit {
+                    return Err(CoreError::ResponseTooLarge { limit_bytes: limit });
+                }
+                total = total.saturating_add(chunk_len);
+                each(&chunk)?;
+            }
+            Ok(None) => return Ok(()),
+            Err(e) => return Err(interrupted(&e)),
+        }
+    }
+}
+
+/// Reads the body up to `limit` bytes (counted on the bytes the caller receives, i.e. **decoded** bytes when
+/// the client decompresses). `idle`: if set, every chunk must arrive within it, else `on_idle(idle)` is returned.
+pub(crate) async fn read_bounded_idle(
+    resp: &mut reqwest::Response,
+    limit: u64,
+    idle: Option<Duration>,
+    interrupted: impl Fn(&reqwest::Error) -> CoreError,
+    on_idle: impl Fn(Duration) -> CoreError,
+) -> Result<Vec<u8>> {
+    let cap = usize::try_from(limit).unwrap_or(usize::MAX);
+    let initial = resp
+        .content_length()
+        .and_then(|l| usize::try_from(l).ok())
+        .unwrap_or(4096)
+        .min(cap);
+    let mut body = Vec::with_capacity(initial);
+    read_bounded_each(resp, limit, idle, interrupted, on_idle, |chunk| {
+        body.extend_from_slice(chunk);
+        Ok(())
+    })
+    .await?;
+    Ok(body)
+}
+
+/// Reads a response body without exceeding `limit` bytes. A `Content-Length` above the limit is
+/// refused before reading. Bodies without a length are read chunk by chunk and abandoned as
+/// soon as the limit is crossed. `interrupted` maps a transport failure mid-body.
+pub(crate) async fn read_bounded(
+    resp: &mut reqwest::Response,
+    limit: u64,
+    interrupted: impl Fn(&reqwest::Error) -> CoreError,
+) -> Result<Vec<u8>> {
+    read_bounded_idle(resp, limit, None, interrupted, |d| CoreError::Timeout {
+        operation: "body read".into(),
+        after: d,
+    })
+    .await
 }
 
 fn map_send_error(e: &reqwest::Error, url: &Url) -> CoreError {
@@ -223,7 +276,7 @@ fn map_send_error(e: &reqwest::Error, url: &Url) -> CoreError {
     }
 }
 
-fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
     let mut cur: &(dyn std::error::Error + 'static) = e;
     while let Some(next) = cur.source() {
         cur = next;
@@ -231,7 +284,7 @@ fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
     cur.to_string()
 }
 
-fn is_tls_error(e: &reqwest::Error) -> bool {
+pub(crate) fn is_tls_error(e: &reqwest::Error) -> bool {
     contains_rustls_error(e)
 }
 
@@ -381,6 +434,103 @@ mod tls_tests {
         );
     }
 
+    /// An expired certificate from a trusted issuer is rejected (validity period is checked).
+    #[tokio::test]
+    async fn expired_certificate_is_rejected() {
+        let pki = pki();
+        let key = KeyPair::generate().unwrap();
+        let mut params = CertificateParams::new(vec!["127.0.0.1".to_string()]).unwrap();
+        params.not_before = rcgen::date_time_ymd(2020, 1, 1);
+        params.not_after = rcgen::date_time_ymd(2021, 1, 1);
+        let cert = params.signed_by(&key, &pki.issuer).unwrap();
+        let url = serve(
+            vec![cert.der().clone()],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+        )
+        .await;
+        let e = client(vec![pki.ca_der.clone()])
+            .get(&url, 1024, Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&e, CoreError::InvalidEndpoint { detail } if detail.contains("TLS")),
+            "{e}"
+        );
+    }
+
+    // ---- The public playlist client (Live playlists) shares the same verifier path.
+
+    fn public_client(extra: Vec<CertificateDer<'static>>) -> crate::net::public::PublicHttpClient {
+        crate::net::public::PublicHttpClient::with_tls(
+            crate::net::public::PublicPolicy {
+                allow_loopback: true,
+                ..crate::net::public::PublicPolicy::strict()
+            },
+            super::super::tls::build(extra).unwrap(),
+        )
+        .unwrap()
+    }
+
+    async fn public_get(
+        sans: &[&str],
+        signed: bool,
+        expired: bool,
+    ) -> Result<crate::net::public::PublicResponse> {
+        let pki = pki();
+        let key = KeyPair::generate().unwrap();
+        let mut params =
+            CertificateParams::new(sans.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
+                .unwrap();
+        if expired {
+            params.not_before = rcgen::date_time_ymd(2020, 1, 1);
+            params.not_after = rcgen::date_time_ymd(2021, 1, 1);
+        }
+        let cert = if signed {
+            params.signed_by(&key, &pki.issuer).unwrap()
+        } else {
+            params.self_signed(&key).unwrap()
+        };
+        let url = serve(
+            vec![cert.der().clone()],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+        )
+        .await;
+        public_client(vec![pki.ca_der.clone()])
+            .get(&url, 1024, Duration::from_secs(5))
+            .await
+    }
+
+    fn assert_tls_refused(r: Result<crate::net::public::PublicResponse>) {
+        match r {
+            Err(CoreError::InvalidEndpoint { detail }) => {
+                assert!(detail.contains("TLS"), "{detail}")
+            }
+            Err(e) => panic!("expected TLS refusal, got {e}"),
+            Ok(_) => panic!("expected TLS refusal, got a response"),
+        }
+    }
+
+    #[tokio::test]
+    async fn public_client_accepts_a_valid_https_source() {
+        let r = public_get(&["127.0.0.1"], true, false).await.unwrap();
+        assert_eq!(r.body.as_slice(), b"ok".as_slice());
+    }
+
+    #[tokio::test]
+    async fn public_client_rejects_untrusted_certificate() {
+        assert_tls_refused(public_get(&["127.0.0.1"], false, false).await);
+    }
+
+    #[tokio::test]
+    async fn public_client_rejects_hostname_mismatch() {
+        assert_tls_refused(public_get(&["10.9.9.9", "tv.example"], true, false).await);
+    }
+
+    #[tokio::test]
+    async fn public_client_rejects_expired_certificate() {
+        assert_tls_refused(public_get(&["127.0.0.1"], true, true).await);
+    }
+
     /// The production constructor (system trust only) builds and rejects the test CA.
     #[tokio::test]
     async fn production_client_does_not_trust_test_ca() {
@@ -406,5 +556,64 @@ mod timeout_tests {
         assert_eq!(soap_timeout_for("Pause"), SOAP_TIMEOUT);
         assert_eq!(soap_timeout_for("Seek"), SOAP_TIMEOUT);
         assert!(SOAP_SET_URI_TIMEOUT > SOAP_TIMEOUT);
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    const GZ: &[u8] = include_bytes!("../../tests/fixtures/small.m3u.gz");
+
+    #[tokio::test]
+    async fn lan_client_sends_no_accept_encoding_and_keeps_bytes() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 1024];
+                loop {
+                    let n = stream.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let head = String::from_utf8_lossy(&buf).to_string();
+                let _ = tx.send(head);
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    GZ.len()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+                let _ = stream.write_all(GZ).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+
+        let policy = EndpointPolicy {
+            allow_loopback: true,
+        };
+        let client =
+            LanHttpClient::with_tls(policy, super::super::tls::build(vec![]).unwrap()).unwrap();
+        let url = Url::parse(&format!("http://{addr}/desc.xml")).unwrap();
+        let res = client
+            .get(&url, 4096, Duration::from_secs(5))
+            .await
+            .unwrap();
+
+        assert_eq!(res.body, GZ);
+        let head = rx.await.unwrap().to_ascii_lowercase();
+        assert!(
+            !head.contains("accept-encoding"),
+            "lan client must not send accept-encoding: {head}"
+        );
     }
 }

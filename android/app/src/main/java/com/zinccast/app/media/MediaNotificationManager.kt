@@ -18,7 +18,6 @@ import com.zinccast.app.MainActivity
 import com.zinccast.app.R
 import com.zinccast.core.PlaybackState
 import com.zinccast.core.PlaybackStatus
-import com.zinccast.core.Renderer
 
 /**
  * Manages Android MediaSessionCompat and foreground casting notification controls (ZC-UX-016).
@@ -33,7 +32,9 @@ class MediaNotificationManager(
     private val onPlayAction: () -> Unit,
     private val onPauseAction: () -> Unit,
     private val onStopAction: () -> Unit,
-    private val onSeekAction: (Long) -> Unit
+    private val onSeekAction: (Long) -> Unit,
+    /** Relative skip in ms (negative = back); notification buttons, headset and car keys. */
+    private val onSkipAction: (Long) -> Unit,
 ) {
 
     companion object {
@@ -55,6 +56,9 @@ class MediaNotificationManager(
         const val ACTION_PLAY = "com.zinccast.app.ACTION_PLAY"
         const val ACTION_PAUSE = "com.zinccast.app.ACTION_PAUSE"
         const val ACTION_STOP = "com.zinccast.app.ACTION_STOP"
+        const val ACTION_BACK = "com.zinccast.app.ACTION_BACK10"
+        const val ACTION_FORWARD = "com.zinccast.app.ACTION_FWD10"
+        const val SKIP_MS = 10_000L
     }
 
     private val notificationManager =
@@ -67,6 +71,11 @@ class MediaNotificationManager(
             override fun onPause() { onPauseAction() }
             override fun onStop() { onStopAction() }
             override fun onSeekTo(pos: Long) { onSeekAction(pos) }
+            override fun onFastForward() { onSkipAction(SKIP_MS) }
+            override fun onRewind() { onSkipAction(-SKIP_MS) }
+            // One video, no queue: next/previous on headsets and cars mean "skip" here.
+            override fun onSkipToNext() { onSkipAction(SKIP_MS) }
+            override fun onSkipToPrevious() { onSkipAction(-SKIP_MS) }
         })
     }
 
@@ -76,11 +85,16 @@ class MediaNotificationManager(
                 ACTION_PLAY -> onPlayAction()
                 ACTION_PAUSE -> onPauseAction()
                 ACTION_STOP -> onStopAction()
+                ACTION_BACK -> onSkipAction(-SKIP_MS)
+                ACTION_FORWARD -> onSkipAction(SKIP_MS)
             }
         }
     }
 
     private var isReceiverRegistered = false
+    /** A notification or a non-stopped session state may be out there (true at start: unknown). */
+    private var active = true
+    private var lastMetadata: Triple<String, String, Long>? = null
 
     init {
         createNotificationChannel()
@@ -107,6 +121,8 @@ class MediaNotificationManager(
                 addAction(ACTION_PLAY)
                 addAction(ACTION_PAUSE)
                 addAction(ACTION_STOP)
+                addAction(ACTION_BACK)
+                addAction(ACTION_FORWARD)
             }
             ContextCompat.registerReceiver(
                 context,
@@ -118,27 +134,31 @@ class MediaNotificationManager(
         }
     }
 
-    fun updatePlayback(renderer: Renderer?, status: PlaybackStatus) {
+    /** [tvName] is the active cast target's name (DLNA TV or Chromecast). */
+    fun updatePlayback(tvName: String?, status: PlaybackStatus) {
         val isCasting = status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
         if (!isCasting) {
-            dismiss()
+            // Called on every engine event (e.g. each TV found during discovery). Once dismissed,
+            // repeating cancel() and the STOPPED state is two no-op IPCs per event: skip them.
+            if (active) dismiss()
             return
         }
 
         val isPlaying = status.state == PlaybackState.PLAYING
         val title = status.mediaTitle ?: status.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Casting"
-        val tvName = renderer?.name ?: "your TV"
+        val tvLabel = tvName ?: "your TV"
         val positionMs = status.positionMs.toLong()
         val durationMs = status.durationMs?.toLong() ?: 0L
+        val seekable = durationMs > 0 // same rule as the remote: no duration, no seeking
 
         // Update MediaSession State
+        val transport = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
+            PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP
+        val seeking = PlaybackStateCompat.ACTION_SEEK_TO or PlaybackStateCompat.ACTION_FAST_FORWARD or
+            PlaybackStateCompat.ACTION_REWIND or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
         val playbackState = PlaybackStateCompat.Builder()
-            .setActions(
-                PlaybackStateCompat.ACTION_PLAY or
-                PlaybackStateCompat.ACTION_PAUSE or
-                PlaybackStateCompat.ACTION_STOP or
-                PlaybackStateCompat.ACTION_SEEK_TO
-            )
+            .setActions(if (seekable) transport or seeking else transport)
             .setState(
                 if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
                 positionMs,
@@ -146,21 +166,27 @@ class MediaNotificationManager(
             )
             .build()
         mediaSession.setPlaybackState(playbackState)
+        active = true
 
-        // Update MediaMetadata
-        val metadata = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "On $tvName")
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
-            .build()
-        mediaSession.setMetadata(metadata)
+        // Update MediaMetadata (only when it changed: the same metadata again is a no-op IPC)
+        val meta = Triple(title, tvLabel, durationMs)
+        if (meta != lastMetadata) {
+            val metadata = MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "On $tvLabel")
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
+                .build()
+            mediaSession.setMetadata(metadata)
+            lastMetadata = meta
+        }
 
         // Build System Notification
         val contentIntent = PendingIntent.getActivity(
             context,
             0,
             Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                // CLEAR_TOP: reuse the one MainActivity even when the player is on top (LDPlayer R1 F3).
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -182,21 +208,37 @@ class MediaNotificationManager(
         val playPauseIcon = if (isPlaying) R.drawable.ic_zinc_pause else R.drawable.ic_zinc_play
         val playPauseTitle = if (isPlaying) "Pause" else "Play"
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(
+            context, code, Intent(action).setPackage(context.packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_zinc_tv)
             .setSilent(true)
             .setContentTitle(title)
-            .setContentText("On $tvName")
+            .setContentText("On $tvLabel")
             .setSubText("Zinc Cast")
             .setContentIntent(contentIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(isPlaying)
-            .addAction(playPauseIcon, playPauseTitle, playPauseIntent)
-            .addAction(R.drawable.ic_zinc_stop, "Stop", stopIntent)
+        // Compact view: [-10] [play/pause] [+10] when seekable, else [play/pause] [stop].
+        val compact = if (seekable) {
+            builder.addAction(R.drawable.ic_zinc_back10, "Back 10 seconds", broadcast(3, ACTION_BACK))
+            builder.addAction(playPauseIcon, playPauseTitle, playPauseIntent)
+            builder.addAction(R.drawable.ic_zinc_fwd10, "Forward 10 seconds", broadcast(4, ACTION_FORWARD))
+            builder.addAction(R.drawable.ic_zinc_stop, "Stop", stopIntent)
+            intArrayOf(0, 1, 2)
+        } else {
+            builder.addAction(playPauseIcon, playPauseTitle, playPauseIntent)
+            builder.addAction(R.drawable.ic_zinc_stop, "Stop", stopIntent)
+            intArrayOf(0, 1)
+        }
+        val notification = builder
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)
-                    .setShowActionsInCompactView(0, 1)
+                    .setShowActionsInCompactView(*compact)
             )
             .build()
 
@@ -208,6 +250,7 @@ class MediaNotificationManager(
     }
 
     fun dismiss() {
+        active = false
         notificationManager.cancel(NOTIFICATION_ID)
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()

@@ -1,0 +1,8 @@
+
+com.zinccast.app.PlayerUiTest:.....
+
+Time: 21.21
+
+OK (5 tests)
+
+

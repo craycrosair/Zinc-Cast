@@ -4,12 +4,15 @@ import com.sun.net.httpserver.HttpServer
 import com.zinccast.app.core.events
 import com.zinccast.core.EngineEvent
 import com.zinccast.core.EngineOptions
+import com.zinccast.core.OwnedFile
 import com.zinccast.core.PlaybackState
+import com.zinccast.core.StreamHeaders
 import com.zinccast.core.ZincEngine
 import com.zinccast.core.ZincException
 import com.zinccast.core.coreVersion
 import com.zinccast.core.defaultEngineOptions
 import com.zinccast.core.errorCode
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -36,7 +39,8 @@ import java.util.concurrent.atomic.AtomicLong
  * served by the JDK HTTP server on 127.0.0.1.
  *
  * Covered: binding load, suspend calls, typed errors and codes, event delivery as a Flow,
- * coroutine cancellation reaching Rust, listener removal, and engine shutdown.
+ * coroutine cancellation reaching Rust, listener removal, engine shutdown, and the peer-targeted
+ * local media share used for Chromecast (served bytes, revocation, peer refusal).
  */
 class ZincBridgeTest {
 
@@ -102,7 +106,12 @@ class ZincBridgeTest {
 
     @Test
     fun bindingLoadsAndReportsVersion() {
-        assertEquals("0.3.0", coreVersion())
+        // The loaded native library reports the product's MAJOR.MINOR.PATCH (single source: version.properties;
+        // the Rust crates carry no pre-release suffix, see VersionPolicyTest).
+        val props = java.util.Properties().apply {
+            java.io.File("../version.properties").inputStream().use { load(it) }
+        }
+        assertEquals(props.getProperty("VERSION_NAME").trim().substringBefore('-'), coreVersion())
     }
 
     @Test
@@ -141,6 +150,180 @@ class ZincBridgeTest {
         } catch (e: ZincException) {
             // No renderer is selected yet, so either category is acceptable here.
             assertTrue(errorCode(e) in setOf("unsupported_media", "no_renderer_selected"))
+        }
+    }
+
+    /** libc through JNA: the JVM has no public way to get a raw descriptor to hand to Rust. */
+    private interface LibC : com.sun.jna.Library {
+        fun open(path: String, flags: Int): Int
+        fun close(fd: Int): Int
+    }
+    private val libc: LibC by lazy { com.sun.jna.Native.load("c", LibC::class.java) }
+
+    private fun openReadOnly(file: java.io.File): Int =
+        libc.open(file.path, 0 /* O_RDONLY */).also { assertTrue("open ${file.name}", it >= 0) }
+
+    @Test
+    fun shareLocalMediaToServesTheGivenPeerUntilStopped() = runBlocking {
+        val bytes = ByteArray(64 * 1024) { (it % 251).toByte() }
+        val file = java.io.File.createTempFile("zc-share", ".mp4").apply { deleteOnExit(); writeBytes(bytes) }
+        // The test engine allows loopback, so this JVM (127.0.0.1) is the receiver.
+        val url = engine.shareLocalMediaTo(openReadOnly(file), "video/mp4", "clip.mp4", "127.0.0.1")
+        assertTrue(url, url.startsWith("http://127.0.0.1:") && url.contains("/media/"))
+        assertTrue(engine.isSharing())
+
+        val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+        try {
+            assertEquals(200, conn.responseCode)
+            assertEquals("video/mp4", conn.contentType)
+            assertTrue(bytes.contentEquals(conn.inputStream.use { it.readBytes() }))
+        } finally {
+            conn.disconnect()
+        }
+
+        engine.stopSharing()
+        assertFalse(engine.isSharing())
+        val after = runCatching {
+            val c = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+            try { c.responseCode } finally { c.disconnect() }
+        }.getOrNull()
+        assertTrue("revoked share still served: $after", after == null || after == 404)
+    }
+
+    /** Whether descriptor [fd] of this process is still open on [file] (robust to fd reuse). */
+    private fun openOn(fd: Int, file: java.io.File): Boolean = runCatching {
+        java.nio.file.Files.readSymbolicLink(java.nio.file.Paths.get("/proc/self/fd/$fd")).toString() == file.canonicalPath
+    }.getOrDefault(false)
+
+    @Test
+    fun ownedFileDiscardIsIdempotentAndDropClosesAnUnsharedDescriptor() {
+        val file = java.io.File.createTempFile("zc-owned", ".mp4").apply { deleteOnExit(); writeBytes(ByteArray(16)) }
+        val fd = openReadOnly(file)
+        val owned = OwnedFile.adopt(fd)
+        assertTrue(owned.isOpen())
+        assertTrue(openOn(fd, file))
+        owned.discard()
+        assertFalse(owned.isOpen())
+        assertFalse("discard() must close the descriptor", openOn(fd, file))
+        owned.discard() // idempotent: no double close
+        owned.destroy()
+
+        // Never shared, never closed: dropping the last reference closes it (DL-23).
+        val fd2 = openReadOnly(file)
+        OwnedFile.adopt(fd2).destroy()
+        assertFalse("Drop must close the descriptor", openOn(fd2, file))
+
+        try {
+            OwnedFile.adopt(-1)
+            fail("expected UnsupportedMedia for a bad descriptor")
+        } catch (e: ZincException.UnsupportedMedia) {
+            assertEquals("unsupported_media", errorCode(e))
+        }
+    }
+
+    @Test
+    fun cancelledBeforeTheShareRanTheDescriptorIsClosed() = runBlocking {
+        // DL-23: the coroutine is cancelled before the Rust future is ever polled. The adopted
+        // descriptor is not leaked: the caller's finally (discard) releases it.
+        val file = java.io.File.createTempFile("zc-cancel", ".mp4").apply { deleteOnExit(); writeBytes(ByteArray(16)) }
+        val fd = openReadOnly(file)
+        val owned = OwnedFile.adopt(fd)
+        val share = async(start = CoroutineStart.LAZY) { engine.shareFileTo(owned, "video/mp4", "clip.mp4", "127.0.0.1") }
+        share.cancel()
+        try { share.await(); fail("expected cancellation") } catch (_: kotlinx.coroutines.CancellationException) {}
+        assertTrue(owned.isOpen())
+        owned.discard(); owned.destroy()
+        assertFalse(openOn(fd, file))
+        assertFalse(engine.isSharing())
+    }
+
+    @Test
+    fun aShareRefusedAfterTakingTheFileClosesItOnceInRust() = runBlocking {
+        // The share takes the descriptor, then the engine refuses the peer: Rust closes it, and
+        // the caller's discard() in finally is a no-op (no double close of a reused number).
+        val file = java.io.File.createTempFile("zc-taken", ".mp4").apply { deleteOnExit(); writeBytes(ByteArray(16)) }
+        val fd = openReadOnly(file)
+        val owned = OwnedFile.adopt(fd)
+        try {
+            engine.shareFileTo(owned, "video/mp4", "clip.mp4", "8.8.8.8")
+            fail("expected InvalidEndpoint for a non-LAN peer")
+        } catch (e: ZincException.InvalidEndpoint) {
+            assertEquals("invalid_endpoint", errorCode(e))
+        }
+        assertFalse("the refused share still took the descriptor", owned.isOpen())
+        assertFalse("Rust closed the taken descriptor", openOn(fd, file))
+        // A descriptor opened now may reuse the number; discard() must not touch it.
+        val reused = openReadOnly(file)
+        owned.discard(); owned.destroy()
+        assertTrue("discard() closed an unrelated descriptor", openOn(reused, file))
+        libc.close(reused)
+        assertFalse(engine.isSharing())
+    }
+
+    @Test
+    fun shareFileToTakesTheDescriptorExactlyOnce() = runBlocking {
+        val bytes = ByteArray(4096) { (it % 251).toByte() }
+        val file = java.io.File.createTempFile("zc-once", ".mp4").apply { deleteOnExit(); writeBytes(bytes) }
+        val owned = OwnedFile.adopt(openReadOnly(file))
+        val url = engine.shareFileTo(owned, "video/mp4", "clip.mp4", "127.0.0.1")
+        assertFalse("the share took the descriptor", owned.isOpen())
+        owned.discard() // no effect on the share
+        val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+        try {
+            assertEquals(200, conn.responseCode)
+            assertTrue(bytes.contentEquals(conn.inputStream.use { it.readBytes() }))
+        } finally {
+            conn.disconnect()
+        }
+        try {
+            engine.shareFileTo(owned, "video/mp4", "clip.mp4", "127.0.0.1")
+            fail("expected UnsupportedMedia for a second share of one file")
+        } catch (e: ZincException.UnsupportedMedia) {
+            assertEquals("unsupported_media", errorCode(e))
+        }
+        owned.destroy()
+        engine.stopSharing()
+        assertFalse(engine.isSharing())
+    }
+
+    @Test
+    fun castWithHeadersRefusesInvalidHeadersAndSourcesTheTvCantGetThrough() = runBlocking {
+        val r = engine.addRenderer(location)
+        engine.selectRenderer(r.id)
+        val injected = StreamHeaders("a\r\nX-Injected: 1", null, null)
+        try {
+            engine.castWithHeaders("https://cdn.example/a.m3u8", null, injected)
+            fail("expected UnsupportedMedia for an injected header")
+        } catch (e: ZincException.UnsupportedMedia) {
+            assertEquals("unsupported_media", errorCode(e))
+        }
+        // A LAN source with headers can't be relayed (public sources only): refused, not sent.
+        try {
+            engine.castWithHeaders("http://192.168.1.42/a.mp4", null, StreamHeaders("VLC/3.0", null, null))
+            fail("expected UnsupportedMedia for a headered LAN source")
+        } catch (e: ZincException.UnsupportedMedia) {
+            assertEquals("unsupported_media", errorCode(e))
+        }
+        assertFalse("nothing was sent to the TV", actions.any { it.contains("SetAVTransportURI") })
+    }
+
+    @Test
+    fun shareLocalMediaToRefusesNonLanPeers() = runBlocking {
+        val file = java.io.File.createTempFile("zc-share", ".jpg").apply { deleteOnExit(); writeBytes(ByteArray(16)) }
+        for (peer in listOf("8.8.8.8", "::1", "fe80::1", "224.0.0.251", "not-an-address", "")) {
+            try {
+                engine.shareLocalMediaTo(openReadOnly(file), "image/jpeg", "Photo 1", peer)
+                fail("expected InvalidEndpoint for '$peer'")
+            } catch (e: ZincException.InvalidEndpoint) {
+                assertEquals("invalid_endpoint", errorCode(e))
+            }
+            assertFalse(engine.isSharing())
+        }
+        try {
+            engine.shareLocalMediaTo(-1, "image/jpeg", "Photo 1", "127.0.0.1")
+            fail("expected UnsupportedMedia for a bad descriptor")
+        } catch (e: ZincException.UnsupportedMedia) {
+            assertEquals("unsupported_media", errorCode(e))
         }
     }
 

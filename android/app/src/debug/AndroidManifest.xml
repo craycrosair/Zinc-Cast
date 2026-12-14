@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the design gallery (component states with sample data). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.zinccast.app.debug.DesignGalleryActivity"
+            android:exported="true"
+            android:label="Zinc design gallery"
+            android:theme="@style/Theme.ZincCast" />
+    </application>
+</manifest>

@@ -2,16 +2,14 @@ package com.zinccast.app.core
 
 import android.content.Context
 import com.zinccast.app.model.CastRecord
-import com.zinccast.app.model.Channel
-import com.zinccast.app.model.Playlist
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.model.Visit
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /**
- * The user's own data: shortcuts, recently visited pages, cast history and the IPTV playlist.
+ * The user's own data: shortcuts, recently visited pages and cast history. Live playlists live in
+ * `LiveStorage` (UserPlaylists.kt).
  * Nothing here is bundled content except the four first-launch website shortcuts approved for
  * Home/New Tab (decision 1). Loaded once off the main thread during boot ([warmUp]); mutated on
  * the main thread afterwards.
@@ -19,13 +17,11 @@ import java.io.File
 class Stores(context: Context) {
     private val app = context.applicationContext
     private val sp = app.getSharedPreferences("zinc_stores", Context.MODE_PRIVATE)
-    private val playlistFile = File(app.filesDir, "playlist.json")
     private val listeners = mutableListOf<() -> Unit>()
 
     @Volatile var shortcuts: List<Shortcut> = emptyList(); private set
     @Volatile var history: List<Visit> = emptyList(); private set
     @Volatile var casts: List<CastRecord> = emptyList(); private set
-    @Volatile var playlist: Playlist? = null; private set
 
     fun warmUp() {
         shortcuts = if (sp.contains(K_SHORTCUTS)) readShortcuts() else DEFAULT_SHORTCUTS
@@ -37,7 +33,6 @@ class Stores(context: Context) {
                 tvName = it.optString("tv").ifEmpty { null },
             )
         }
-        playlist = runCatching { readPlaylist() }.getOrNull()
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -87,43 +82,70 @@ class Stores(context: Context) {
     fun resumeCandidate(now: Long = System.currentTimeMillis()): CastRecord? =
         casts.firstOrNull { it.isUnfinished && now - it.at <= 48L * 3600_000L }
 
-    // ------------------------------------------------------------------ playlist
-    fun savePlaylist(p: Playlist?) {
-        playlist = p
-        if (p == null) { playlistFile.delete(); changed(); return }
-        val a = JSONArray()
-        p.channels.forEach {
-            val o = JSONObject().put("n", it.name).put("u", it.url).put("f", it.favorite)
-            it.group?.let { g -> o.put("g", g) }; it.logo?.let { l -> o.put("l", l) }
-            a.put(o)
-        }
-        val tmp = File(playlistFile.path + ".tmp")
-        tmp.writeText(JSONObject().put("src", p.sourceUrl).put("at", p.importedAt).put("ch", a).toString())
-        tmp.renameTo(playlistFile)
+    // ------------------------------------------------------------------ privacy
+    /**
+     * Clears visited-sites history in memory, notifies listeners, and returns the previous history
+     * snapshot so callers can restore it with [restoreHistory] if [commitClearedHistory] fails.
+     * Unlike [clearBrowsingData], this leaves cast history, shortcuts, playlists, cookies and
+     * WebView data untouched. Main thread only; performs no disk write (pair with
+     * [commitClearedHistory] on a worker thread).
+     */
+    fun clearHistory(): List<Visit> {
+        val previous = history
+        history = emptyList()
+        changed()
+        return previous
+    }
+
+    /**
+     * Restores a previously captured visited-sites history snapshot on the main thread after
+     * [commitClearedHistory] fails, keeping any newer visits ahead of [previous] and capping at
+     * [MAX_HISTORY], then notifies listeners. Performs no disk write because the failed commit
+     * left the existing history on disk.
+     */
+    fun restoreHistory(previous: List<Visit>) {
+        history = (history + previous).distinctBy { it.url }.take(MAX_HISTORY)
         changed()
     }
 
-    fun toggleFavorite(c: Channel) {
-        val p = playlist ?: return
-        savePlaylist(p.copy(channels = p.channels.map { if (it.url == c.url && it.name == c.name) it.copy(favorite = !it.favorite) else it }))
-    }
+    /**
+     * Persists the cleared visited-sites history to SharedPreferences using `commit()` for
+     * durability, leaving cast history ([K_CASTS]) and shortcuts untouched. Unlike
+     * [commitClearedBrowsingData], only [K_HISTORY] is removed. Call on a worker thread.
+     */
+    fun commitClearedHistory(): Boolean = sp.edit().remove(K_HISTORY).commit()
 
-    private fun readPlaylist(): Playlist? {
-        if (!playlistFile.exists()) return null
-        val o = JSONObject(playlistFile.readText()); val a = o.getJSONArray("ch")
-        val list = (0 until a.length()).map { i ->
-            val c = a.getJSONObject(i)
-            Channel(c.getString("n"), c.getString("u"), c.optString("g").ifEmpty { null }, c.optString("l").ifEmpty { null }, c.optBoolean("f"))
-        }
-        return Playlist(o.getString("src"), list, o.getLong("at"))
-    }
-
-    // ------------------------------------------------------------------ privacy
-    /** Clears browsing history and cast history. Shortcuts and the playlist are the user's setup and stay. */
+    /**
+     * Clears both visited-sites history and cast history in memory and notifies listeners (for
+     * Settings › Clear browsing data; pair with WebView clearing and [commitClearedBrowsingData]).
+     * Shortcuts and playlists are the user's setup and stay. Unlike [clearHistory], this also
+     * wipes cast history. Main thread only; performs no disk write.
+     */
     fun clearBrowsingData() {
         history = emptyList(); casts = emptyList()
-        sp.edit().remove(K_HISTORY).remove(K_CASTS).apply(); changed()
+        changed()
     }
+
+    /**
+     * Persists the cleared browsing history and cast history to SharedPreferences using `commit()`
+     * for durability (unlike [commitClearedHistory], which removes only [K_HISTORY]). Call on a
+     * worker thread.
+     */
+    fun commitClearedBrowsingData(): Boolean =
+        sp.edit().remove(K_HISTORY).remove(K_CASTS).commit()
+
+    /** Whether a browsing-data clear started and has not yet completed durably. */
+    val isClearPending: Boolean
+        get() = sp.getBoolean(K_CLEAR_PENDING, false)
+
+    /**
+     * Persists or removes the clear-pending marker using `commit()` for durability (removes the key
+     * when [pending] is false). Call on a worker thread.
+     */
+    fun setClearPending(pending: Boolean): Boolean =
+        sp.edit().apply {
+            if (pending) putBoolean(K_CLEAR_PENDING, true) else remove(K_CLEAR_PENDING)
+        }.commit()
 
     private fun <T> readArray(key: String, f: (JSONObject) -> T): List<T> = runCatching {
         val a = JSONArray(sp.getString(key, "[]")); (0 until a.length()).map { f(a.getJSONObject(it)) }
@@ -133,12 +155,12 @@ class Stores(context: Context) {
         private const val K_SHORTCUTS = "shortcuts"
         private const val K_HISTORY = "history"
         private const val K_CASTS = "casts"
+        private const val K_CLEAR_PENDING = "clearPending"
         private const val MAX_HISTORY = 50
         private const val MAX_CASTS = 20
 
         /** First-launch website shortcuts drawn on the approved H1/H5/N1 frames. Editable. */
         val DEFAULT_SHORTCUTS = listOf(
-            Shortcut("YouTube", "https://m.youtube.com"),
             Shortcut("Vimeo", "https://vimeo.com"),
             Shortcut("Internet Archive", "https://archive.org/details/movies"),
             Shortcut("Dailymotion", "https://www.dailymotion.com"),

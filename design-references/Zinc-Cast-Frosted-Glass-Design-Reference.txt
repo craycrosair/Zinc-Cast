@@ -1,0 +1,234 @@
+ZINC CAST — FROSTED GLASS UI DESIGN REFERENCE
+Status: Proposed visual exploration — 19 November 2026
+Purpose: Companion specification for the supplied “Zinc Cast — Frosted Glass UI.html” prototype.
+
+IMPORTANT STATUS AND USAGE
+- This document and the accompanying HTML are design references, not approved replacements for the existing Zinc Cast production design system or navigation architecture.
+- Use them to guide visual treatment, layout quality, component states and interaction design.
+- Adapt the reference to the existing native Android application and its actual capabilities.
+- Do not import the HTML/JavaScript prototype into the Android app, introduce Flutter, or use a WebView to reproduce native interfaces.
+- Do not treat prototype links or simulated states as implemented product functionality.
+- Where this proposal conflicts with approved Zinc Cast decisions, preserve the approved production decision unless the owner explicitly approves a change.
+
+1. DESIGN DIRECTION
+The proposed direction is premium dark-first Material 3 with restrained frosted-glass control surfaces, precise typography, solid content surfaces and polished interactions.
+
+Core principles:
+- Frosted glass is primarily for the control and navigation layer.
+- Media artwork, content cards and lists remain solid for legibility and visual stability.
+- Use transparency, blur, highlights and borders sparingly.
+- Maintain a clear hierarchy between content and controls.
+- Avoid excessive card containers, heavy shadows, decorative gradients and glass effects without a usability purpose.
+- Preserve Zinc Cast’s existing identity, logo artwork and ember accent.
+- No slogan, tagline or additional visible app-name wordmark beside the existing header logo.
+- Design both dark and light themes; dark is the primary direction in this exploration.
+
+2. PROPOSED MATERIAL TOKENS
+These are starting values from the exploration. They must be validated in the real app for contrast, rendering and performance; they are not automatically approved canonical tokens.
+
+GLASS-CHROME
+- Base: #14151B at approximately 78% opacity.
+- Blur: approximately 30.
+- Saturation: approximately 180%.
+- 1px top highlight and subtle 0.5px rim.
+- Intended uses: Browser address/navigation surface, bottom navigation, Cast Dock, mini-player and selected feedback surfaces.
+
+GLASS-SHEET
+- Base: #14151B at approximately 86% opacity.
+- Blur: approximately 40.
+- Intended uses: sheets, menus and dialogs.
+
+GLASS-FIELD
+- Base: #14151B at approximately 70% opacity.
+- Blur: approximately 24.
+- No unnecessary shadow.
+- Intended uses: search fields, address inputs, segmented controls and pickers.
+- Do not place translucent fields directly over arbitrary webpage content when contrast cannot be guaranteed; use a solid fallback.
+
+GLASS-CLEAR
+- Base: #08080C at approximately 42% opacity.
+- Blur: approximately 16.
+- Intended uses: selected icon buttons over artwork or player backgrounds.
+- Use for icons and short labels only, and validate each placement.
+
+TEXT-SECONDARY-GLASS
+- Proposed colour: #C9C3D0.
+- Avoid lower-contrast secondary text such as #ABA5B3 over variable glass backgrounds.
+
+ACCENT
+- Preserve the existing Zinc Cast ember accent.
+- Ember may be used for icons, progress, selected states and focus indicators.
+- Do not use ember for body text over glass unless the measured contrast is sufficient.
+- Do not introduce generic purple or blue gradients.
+
+SURFACES AND SHAPES
+- Prefer Material 3 tonal surface elevation and subtle outlineVariant hairlines to heavy shadows.
+- Proposed corner radii: 28dp for sheets/dialogs, 16–20dp for content cards, 12dp for input fields and pill shapes for appropriate buttons/chips.
+- Treat these as guidance, not a mandate to override established components without reason.
+
+3. GLASS PERFORMANCE AND ACCESSIBILITY
+- The exploration limits the screen to at most three blurred layers at once.
+- Avoid nested blur and unnecessary off-screen rendering.
+- Clip blur surfaces correctly and keep scrolling and motion responsive.
+- Provide solid fallbacks on older Android versions or less capable GPUs.
+- Never blur webpage content just for decoration.
+- Provide a Reduce Transparency setting and honour relevant operating-system accessibility preferences where available.
+- Proposed solid fallbacks: #1A1B22 for main glass surfaces and #1C1D25 for sheets.
+- Support reduced motion; avoid scale/opacity effects that conflict with the user’s motion preference.
+- The HTML exploration uses Flutter BackdropFilter in its descriptive notes. This is not an implementation requirement for Zinc Cast. The actual app is native Android and must use an appropriate native implementation.
+
+4. TYPOGRAPHY, SPACING AND LAYOUT
+- Prefer the existing licensed Inter font assets if available and suitable.
+- Inspect available font weights before adding new font files.
+- Use a consistent hierarchy for display, headline, title, body and label styles.
+- Use tabular numerals for timers, playback positions and durations.
+- Support large font scaling and readable line heights.
+- The exploration references an established 4px spacing base, 20px screen margins and common 12/14px gaps.
+- Preserve Zinc Cast’s existing spacing tokens unless an observed layout problem justifies a change; do not create competing spacing systems.
+- Keep alignment, margins, component dimensions and section spacing consistent across screens.
+
+5. PHONE HOME ARTBOARD
+Reference canvas: approximately 412 × 915.
+Proposed hierarchy:
+- Ambient glow: at most one per screen, restrained and behind content.
+- Content column: approximately 20px side margin and 24px between major sections.
+- Header: logo slot (accessible name only) and Settings action.
+- Smart Search.
+- Featured content card with solid artwork and a glass information/control panel; proposed details include an eyebrow, title, progress and primary Resume action plus an On phone alternative.
+- On now rail when real content is available.
+- Four shortcuts.
+- Cast Dock near the bottom.
+- Floating capsule bottom navigation.
+
+Use one clear primary action for the current state. Show Resume only when actual recent-viewing history exists. Do not fabricate content or connection state.
+
+6. BROWSER ARTBOARD
+The proposed Browser toolbar is a single coherent address/navigation capsule above the bottom navigation. It may contain:
+- Tabs control.
+- Current domain or address field.
+- Page menu.
+- Cast video action when a supported playable source is genuinely detected.
+
+Avoid three stacked toolbar rows. Keep the webpage as the main visual focus. Do not confuse a webpage URL, iframe container, advertisement or poster image with a playable media source. The Cast action and source label must reflect actual detection and engine capability.
+
+The keyboard, address field, bottom navigation and Cast Dock must not overlap. Browser loading, loaded, offline, invalid URL, navigation failure, video detected, unsupported source and casting states should be clearly represented.
+
+The design reference does not prove that tabs, private browsing, downloads, suggestions or video extraction are implemented. Show controls only for capabilities that actually exist.
+
+7. CAST SHEET ARTBOARD
+The proposed “Cast to a TV” sheet includes:
+- Clear destination/device information.
+- Discovery and connection status.
+- A connecting state with a Cancel action.
+- Device rows that can be selected.
+- Play on phone where supported.
+
+The user must understand whether content is playing on the phone or a remote device. Do not show connection success until the real casting engine confirms it. Only expose controls supported by the selected device/protocol.
+
+8. NOW PLAYING ARTBOARD
+The proposed remote-player view includes:
+- Playback status and primary play/pause control.
+- Seek timeline.
+- 10-second backward and forward actions.
+- TV volume where supported.
+- Subtitle selection where supported.
+- Up Next when real queue data exists.
+- Stop casting with Undo feedback where feasible.
+
+Only show controls that are supported by the actual device and media session. Do not present nonfunctional or simulated controls.
+
+9. LIBRARY ARTBOARD
+The reference shows a Downloads-oriented Library with:
+- Downloading state.
+- Paused state.
+- Failed state with Retry.
+- Completed state.
+- Empty Playlists state.
+
+For Zinc Cast, Library remains responsible for its existing local-media/library content. Live TV playlist categories belong under Live, not Library. Do not move Live playlists into Library to match a mockup.
+
+10. LIVE ARTBOARD
+The reference shows:
+- Channel list.
+- Filter chips.
+- Guide-missing state.
+- Mini-player while casting.
+
+Keep Live content-first and make loading, offline, refresh, playback failure and unavailable guide states clear. Preserve the actual playlist categories and provider selection under the Live destination.
+
+11. TABLET ARTBOARD
+Reference canvas: approximately 1194 × 834.
+Proposed treatment:
+- Glass side rail.
+- Two-column Home layout.
+- Better use of horizontal space.
+- Adapted Browser controls and responsive sheets.
+
+Do not stretch the phone layout across a tablet. Adapt using the existing native responsive architecture. The exploration does not establish desktop as a target platform.
+
+12. COMPONENT INTERACTION STATES
+The exploration defines these states for interactive components:
+- Rest.
+- Pressed.
+- Focused.
+- Disabled.
+- Loading.
+- Hover only where pointer/keyboard interaction makes it relevant.
+
+Proposed pressed feedback: scale around 0.96 and opacity around 0.85. Under reduced motion, prefer opacity-only feedback.
+
+Proposed focus treatment: 2px ember ring with 3px offset. Validate contrast against the actual surface.
+
+Disabled controls should remain readable. Loading controls should show a spinner and a verb label without unnecessary width changes.
+
+Feedback patterns include skeleton loading, concise empty states with one relevant action, actionable error messages, offline banners, success feedback and Undo snackbars for destructive actions where appropriate.
+
+13. CAST DOCK STATES
+The proposed state progression is:
+- Idle.
+- Looking/discovering.
+- Connecting (with Cancel).
+- Connected.
+- Playing (mini-player with only supported controls).
+- Disconnected (visible warning and label).
+- Error (cause and Try again action where retry is meaningful).
+
+Represent actual engine state. Do not infer connection or playback success from a button press.
+
+14. SEARCH STATES
+The exploration describes:
+- Rest.
+- Focused.
+- Copied-link row, revealed only after an explicit user action.
+- Inline validation with a one-tap correction where possible.
+
+Never reveal or announce copied private URLs unexpectedly. Make the purpose of each action clear.
+
+15. RESPONSIVENESS AND ACCESSIBILITY
+- Design for Android phone first and adapt to tablet.
+- Minimum interactive touch target: 48dp where practical.
+- Support TalkBack, keyboard and D-pad focus order.
+- Support dynamic text and at least 1.5x font scaling without clipping.
+- Do not rely on colour alone for status.
+- Verify text and non-text contrast on actual materials and backgrounds.
+- Support reduced motion and reduced transparency.
+- Ensure keyboard and system insets do not cover inputs or important actions.
+- Accessibility claims require actual measurement and testing; screenshots alone do not establish compliance.
+
+16. DESIGN RATIONALE
+The exploration is based on these principles:
+1. One primary action per state.
+2. User control: clear close/cancel actions, reversible destructive actions where feasible, and collapsible player controls.
+3. Error prevention: identify the TV and phone targets clearly; explain invalid input and provide a correction where possible.
+4. Low cognitive load: avoid duplicate actions, redundant Settings entries and unnecessary navigation rows.
+5. Responsive layouts: adapt navigation and content density to phone and tablet.
+
+17. OPEN / UNVERIFIED ITEMS
+- The HTML canvas is a proposed exploration and does not replace the approved production design reference.
+- The prototype artboards are not evidence that all listed interactions exist in the application.
+- Logo placement in the prototype was a placeholder; use the actual approved Zinc Cast logo asset already used by the app. Do not invent or alter brand artwork.
+- Contrast over real webpages, wallpapers and media content needs validation.
+- TalkBack, large text, reduced transparency, reduced motion and tablet behaviour require implementation and testing.
+- The visual previews of states and interactions must not be reported as production validation.
+
+END OF DESIGN REFERENCE

@@ -53,13 +53,16 @@ object Input {
         }
     }
 
-    /** Readable name for a media URL: last path segment without extension, or the host. */
+    /**
+     * Readable name for a media URL: last path segment without extension, or the host. Never the URL
+     * itself: an unparseable URL (for example a Kodi-style `…|User-Agent=` stream) yields its host only.
+     */
     fun mediaTitle(url: String): String {
-        val u = runCatching { URI(url) }.getOrNull() ?: return url
+        val u = runCatching { URI(url) }.getOrNull() ?: return UrlRedaction.playlistLabel(url)
         val seg = u.path?.trimEnd('/')?.substringAfterLast('/')?.substringBeforeLast('.')
             ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
             ?.replace('_', ' ')?.replace('-', ' ')?.trim()
-        return if (!seg.isNullOrEmpty()) seg else (u.host ?: url)
+        return if (!seg.isNullOrEmpty()) seg else UrlRedaction.playlistLabel(url)
     }
 
     /**

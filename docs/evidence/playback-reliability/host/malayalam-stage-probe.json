@@ -1,0 +1,2339 @@
+[
+ {
+  "name": "24 News (576p)",
+  "url": "https://mumt07.tangotv.in/zHjX9OFlTWENTYFOURNEWS/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 282,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2520000,
+    "codecs": "avc1.42001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 259,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "7",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 496320,
+  "segment_ms": 1262,
+  "throughput_kbps": 4333,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Amrita TV (720p)",
+  "url": "https://ddash74r36xqp.cloudfront.net/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 205,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2217600,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 954800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 203104,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 452320,
+    "codecs": "avc1.4d400d,mp4a.40.2",
+    "res": "384x216",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 175,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "10",
+  "segments_listed": 10,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 282000,
+  "segment_ms": 404,
+  "throughput_kbps": 13179,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Anand TV (United Kingdom) (720p) [Not 24/7]",
+  "url": "https://live-anandtv.anandmedia.net/anandtvapp/anandtv/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 128,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2510000,
+    "codecs": "avc1.640020,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 111,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "10",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 380,
+  "throughput_kbps": 50889,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Asianet HD (1080p)",
+  "url": "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 316,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": false,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 8,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1376348,
+  "segment_ms": 772,
+  "throughput_kbps": 25060,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Asianet Middle East (576p)",
+  "url": "https://fta.ektv.in/live/697/master.m3u8",
+  "scheme": "https",
+  "declared_ua": true,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 176,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2824502,
+    "codecs": "avc1.64001e,mp4a.40.2",
+    "res": "720x576",
+    "audio": "group_aac"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 171,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 757,
+  "throughput_kbps": 25842,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Asianet Movies (396p)",
+  "url": "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:asianetmovies.smil/chunklist_b1928000.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 174,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": false,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 8,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 836976,
+  "segment_ms": 553,
+  "throughput_kbps": 26714,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Asianet News (1080p)",
+  "url": "https://amg13737-amg13737c1-amgplt0016.playout.now3.amagi.tv/playlist/amg13737-amg13737c1-amgplt0016/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 297,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2239050,
+    "codecs": "avc1.4D401E,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 4127609,
+    "codecs": "avc1.4D401F,mp4a.40.2",
+    "res": "1024x576",
+    "audio": null
+   },
+   {
+    "bw": 6767609,
+    "codecs": "avc1.4D401F,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 10727640,
+    "codecs": "avc1.4D4028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 314,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 10,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 723048,
+  "segment_ms": 828,
+  "throughput_kbps": 119999,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)",
+   "SCTE-35",
+   "ID3 metadata"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Big TV 24x7 (1080p)",
+  "url": "https://stream.ottlive.co.in/bigtvmalayalam/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 106,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1420000,
+    "codecs": "avc1.4d001f,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 2320000,
+    "codecs": "avc1.4d001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 3120000,
+    "codecs": "avc1.4d001f,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 87,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 712896,
+  "segment_ms": 657,
+  "throughput_kbps": 15570,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "C Malayalam TV (1080p)",
+  "url": "https://2-fss-2.streamhoster.com/pl_120/206508-3261972-1/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 380,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 5631226,
+    "codecs": "avc1.100.32,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 392,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 577,
+  "throughput_kbps": 48830,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Cartoon Network HD+ (1080p)",
+  "url": "http://103.135.253.32:8080/CN-NETWORK/index.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 57,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "connection refused"
+ },
+ {
+  "name": "CCV (480p)",
+  "url": "https://5a1178b42cc03.streamlock.net/8212/8212/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1019,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1889090,
+    "codecs": "avc1.42c01f,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 1020,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "12",
+  "segments_listed": 3,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 5239,
+  "throughput_kbps": 2729,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Darshana TV (576p)",
+  "url": "https://cdn.pishow.tv/ott/live/1453/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 126,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 94,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 262824,
+  "segment_ms": 210,
+  "throughput_kbps": 20278,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "DD Malayalam (576p)",
+  "url": "https://fta.ektv.in/live/680/master.m3u8",
+  "scheme": "https",
+  "declared_ua": true,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 175,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3162738,
+    "codecs": ",mp4a.40.2",
+    "res": "720x576",
+    "audio": "group_aac"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 175,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 686,
+  "throughput_kbps": 27001,
+  "streams": [
+   "MPEG-2 video"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Discovery Channel (India) HD (1080p)",
+  "url": "http://103.135.253.32:8080/DISCOVERY/index.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 53,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "connection refused"
+ },
+ {
+  "name": "Flowers TV USA (396p)",
+  "url": "https://yuppmedtaorire.akamaized.net/v1/master/a0d007312bfd99c47f76b77ae26b1ccdaae76cb1/flowers_nim_https/050522/flowers/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 4248,
+  "downgrade_redirect": false,
+  "ctype": "application/x-mpegURL",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1647398,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "704x396",
+    "audio": null
+   },
+   {
+    "bw": 1386261,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 764927,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "512x288",
+    "audio": null
+   },
+   {
+    "bw": 527580,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "384x216",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 239,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 8,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 267712,
+  "segment_ms": 422,
+  "throughput_kbps": 16537,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Garshom TV (360p) [Not 24/7]",
+  "url": "https://og2qd3aal7an-hls-live.5centscdn.com/garshomtv/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 399,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "TLS: unable to get local issuer certificate"
+ },
+ {
+  "name": "Goodness TV (576p)",
+  "url": "https://fta.ektv.in/live/704/master.m3u8",
+  "scheme": "https",
+  "declared_ua": true,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 204,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1826121,
+    "codecs": "avc1.4d401e,mp4a.40.2",
+    "res": "720x576",
+    "audio": "group_aac"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 2559,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1081376,
+  "segment_ms": 540,
+  "throughput_kbps": 28793,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Harvest TV (1080p)",
+  "url": "https://mumbai-edge.smartplaytv.in/HarvestTV/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 456,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "HTTP 404"
+ },
+ {
+  "name": "Harvest TV Keralam (720p)",
+  "url": "https://7mbd4ogkr3gx-hls-live.wmncdn.net/harvestenglish/d1796a22d24e8696c7d5d0b5c349fdd2.sdp/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1300,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1476897,
+    "codecs": "avc1.64001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 722,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "8",
+  "segments_listed": 6,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 943948,
+  "segment_ms": 3391,
+  "throughput_kbps": 7164,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Jaihind TV (576p)",
+  "url": "https://fta.ektv.in/live/700/master.m3u8",
+  "scheme": "https",
+  "declared_ua": true,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 2474,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2128738,
+    "codecs": "avc1.4d401e,mp4a.40.2",
+    "res": "720x576",
+    "audio": "group_aac"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 185,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1101492,
+  "segment_ms": 659,
+  "throughput_kbps": 20939,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Janam TV (576p)",
+  "url": "https://mumt03.tangotv.in/Dsly5z3HJANAMTV/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 295,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2640000,
+    "codecs": "avc1.42001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 259,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 828,
+  "throughput_kbps": 26305,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Jeevan TV (576p)",
+  "url": "https://raw.githubusercontent.com/amazeyourself/adaptive-streams/refs/heads/main/streams/in/YuppTV/JeevanTV.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 160,
+  "downgrade_redirect": false,
+  "ctype": "text/plain; charset=utf-8",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 696000,
+    "codecs": null,
+    "res": "512x288",
+    "audio": null
+   },
+   {
+    "bw": 1928000,
+    "codecs": null,
+    "res": "704x396",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 1297,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 8,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 413412,
+  "segment_ms": 449,
+  "throughput_kbps": 19642,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kairali Arabia (576p)",
+  "url": "https://mumt03.tangotv.in/Dsly5z3HKAIRALIARABIA/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 574,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2640000,
+    "codecs": "avc1.42001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 257,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1485952,
+  "segment_ms": 856,
+  "throughput_kbps": 23407,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kairali News (720p)",
+  "url": "https://cdn.pishow.tv/ott/live/1469/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1131,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 105,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 267712,
+  "segment_ms": 483,
+  "throughput_kbps": 19506,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kairali TV (576p)",
+  "url": "https://mumt01.tangotv.in/O5aw8Zn3KAIRALI/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 288,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2010000,
+    "codecs": "avc1.42001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 281,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "7",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1422784,
+  "segment_ms": 899,
+  "throughput_kbps": 21005,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kairali We (576p)",
+  "url": "https://mumt01.tangotv.in/O5aw8Zn3WETV/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 280,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2330000,
+    "codecs": "avc1.42001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 271,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "7",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 1104,
+  "throughput_kbps": 16095,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kalika TV (576p)",
+  "url": "http://server.applelive.in/kalikatv/kalikatv.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 83,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": false,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 6,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 1247,
+  "throughput_kbps": 10300,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kappa TV (576p)",
+  "url": "https://d1msejlow1t3l4.cloudfront.net/fta/kappatv/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 161,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2174318,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "704x396",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 150,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 32,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 946768,
+  "segment_ms": 413,
+  "throughput_kbps": 29021,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "KCL TV (720p)",
+  "url": "https://kcltv.livebox.co.in/kclhls/live.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1001,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": false,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 600,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1391200,
+  "segment_ms": 7316,
+  "throughput_kbps": 1744,
+  "streams": [
+   "H.264",
+   "MP1/2 audio"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kerala Vision (576p)",
+  "url": "https://cdn.pishow.tv/ott/live/243/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 135,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 109,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 269780,
+  "segment_ms": 243,
+  "throughput_kbps": 16112,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Kite Victers (720p) [Not 24/7]",
+  "url": "https://932y4x26ljv8-hls-live.5centscdn.com/victers/tv.stream/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 194,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3231165,
+    "codecs": "avc1.42002a,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 179,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "7",
+  "segments_listed": 6,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 479,
+  "throughput_kbps": 46312,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Magnavision TV (720p)",
+  "url": "https://manatv.akamaized.net/120723/smil:magnavision.smil/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 409,
+  "downgrade_redirect": false,
+  "ctype": "application/x-mpegURL",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 896000,
+    "codecs": null,
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 2628000,
+    "codecs": null,
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 360,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 8,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 429768,
+  "segment_ms": 2522,
+  "throughput_kbps": 2274,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Manorama News (1080p)",
+  "url": "https://mmtvlive3.akamaized.net/v1/master/673630b269b766886555eebfddd4f27f3de3ab50/mmtvAdCampaign3/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 244,
+  "downgrade_redirect": false,
+  "ctype": "application/x-mpegURL",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3088250,
+    "codecs": "avc1.4D400D,mp4a.40.2",
+    "res": "384x216",
+    "audio": null
+   },
+   {
+    "bw": 3583250,
+    "codecs": "avc1.4D401E,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 4188250,
+    "codecs": "avc1.4D401F,mp4a.40.2",
+    "res": "896x540",
+    "audio": null
+   },
+   {
+    "bw": 4793250,
+    "codecs": "avc1.4D401F,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 119,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 315276,
+  "segment_ms": 73,
+  "throughput_kbps": 115091,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)",
+   "SCTE-35"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Mathrubhumi News (720p)",
+  "url": "https://dn5yap910rvbg.cloudfront.net/live/mbnews/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 257,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3440800,
+    "codecs": "avc1.4d4028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   },
+   {
+    "bw": 2010800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 1205600,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "896x504",
+    "audio": null
+   },
+   {
+    "bw": 765600,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 345400,
+    "codecs": "avc1.4d400d,mp4a.40.2",
+    "res": "384x216",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 231,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "8",
+  "segments_listed": 10,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 335768,
+  "segment_ms": 409,
+  "throughput_kbps": 19048,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)",
+   "SCTE-35"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Mazhavil Manorama (576p)",
+  "url": "https://cdn.pishow.tv/ott/live/1479/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 100,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 97,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 254364,
+  "segment_ms": 280,
+  "throughput_kbps": 16666,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Mazhavil Manorama HD (1080p)",
+  "url": "https://fta.ektv.in/live/245/master.m3u8",
+  "scheme": "https",
+  "declared_ua": true,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 179,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 5479129,
+    "codecs": "avc1.640028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": "group_aac"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 206,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 593,
+  "throughput_kbps": 32757,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Media One (720p)",
+  "url": "https://cdn.pishow.tv/ott/live/1481/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 114,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 100,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 250604,
+  "segment_ms": 242,
+  "throughput_kbps": 16095,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "meWATCH LIVE 1 (1080p)",
+  "url": "https://tglmp04.akamaized.net/out/v1/898b1cbac7c747e3b1f3deb460e9b67e/manifest.mpd",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 136,
+  "downgrade_redirect": false,
+  "ctype": "application/dash+xml",
+  "manifest_kind": "unknown",
+  "stage": "manifest",
+  "error": "not an HLS playlist (unknown)"
+ },
+ {
+  "name": "MTA7 Asia (1080p)",
+  "url": "https://livemtaasia.akamaized.net/hls/live/2039224/mtaasia2/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 241,
+  "downgrade_redirect": false,
+  "ctype": "application/x-mpegURL",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 4879600,
+    "codecs": "avc1.640029,mp4a.40.2,mp4a.40.5",
+    "res": "1920x1080",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 3537600,
+    "codecs": "avc1.4d4028,mp4a.40.2,mp4a.40.5",
+    "res": "1920x1080",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 2684000,
+    "codecs": "avc1.4d401f,mp4a.40.2,mp4a.40.5",
+    "res": "1280x720",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 2081200,
+    "codecs": "avc1.4d401f,mp4a.40.2,mp4a.40.5",
+    "res": "1280x720",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 1306800,
+    "codecs": "avc1.77.30,mp4a.40.2,mp4a.40.5",
+    "res": "854x480",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 943800,
+    "codecs": "avc1.66.30,mp4a.40.2,mp4a.40.5",
+    "res": "640x360",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 576400,
+    "codecs": "avc1.42c015,mp4a.40.2,mp4a.40.5",
+    "res": "480x270",
+    "audio": "aac_audio"
+   },
+   {
+    "bw": 360800,
+    "codecs": "avc1.42c015,mp4a.40.2,mp4a.40.5",
+    "res": "426x240",
+    "audio": "aac_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 774,
+  "stage": "variant playlist",
+  "error": "HTTP 404"
+ },
+ {
+  "name": "News18 Kerala (1080p)",
+  "url": "https://n18syndication.akamaized.net/bpk-tv/News18_Kerala_NW18_MOB/output01/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 131,
+  "downgrade_redirect": false,
+  "ctype": "application/x-mpegURL",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 212000,
+    "codecs": "mp4a.40.2,avc1.42E00D",
+    "res": "320x180",
+    "audio": null
+   },
+   {
+    "bw": 467000,
+    "codecs": "mp4a.40.2,avc1.42E01E",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 884000,
+    "codecs": "mp4a.40.2,avc1.4D401F",
+    "res": "960x540",
+    "audio": null
+   },
+   {
+    "bw": 1599000,
+    "codecs": "mp4a.40.2,avc1.4D401F",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 2790000,
+    "codecs": "mp4a.40.2,avc1.640028",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 86,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "9",
+  "segments_listed": 99,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 114680,
+  "segment_ms": 252,
+  "throughput_kbps": 10659,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264",
+   "ID3 metadata"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "News Malayalam 24x7 (1080p)",
+  "url": "https://vglivessai.akamaized.net/ptnr-lg/title-News_Malayalam_LGIndia/us/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/23b1b63f-0419-4eb7-8816-d502a77d3f50/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 909,
+  "downgrade_redirect": false,
+  "ctype": "application/x-mpegURL",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1270000,
+    "codecs": "avc1.4d001f,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   },
+   {
+    "bw": 2880000,
+    "codecs": "avc1.4d001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   },
+   {
+    "bw": 4650000,
+    "codecs": "avc1.4d001f,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 192,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 10,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 806144,
+  "segment_ms": 490,
+  "throughput_kbps": 30819,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Nickelodeon (India) (576p)",
+  "url": "http://103.135.253.32:8080/NICK/index.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 61,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "connection refused"
+ },
+ {
+  "name": "Pogo (576p)",
+  "url": "http://103.135.253.32:8080/POGO/index.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 55,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "connection refused"
+ },
+ {
+  "name": "Potta-Divine TV USA (480p)",
+  "url": "https://playout7multirtmp.tulix.tv/live21/Stream1/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1737,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1097374,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "640x360",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 1672,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "19",
+  "segments_listed": 3,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 813852,
+  "segment_ms": 3568,
+  "throughput_kbps": 3221,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Powervision TV (720p)",
+  "url": "https://mumbai-edge.smartplaytv.in/PowerVision/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 182,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2510000,
+    "codecs": "avc1.640028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 186,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 468,
+  "throughput_kbps": 53190,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Pravasi Channel (1080p)",
+  "url": "https://m6gdavepdn93-hls-live.5centscdn.com/pravasi/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 424,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1502782,
+    "codecs": "avc1.640028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 175,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1018584,
+  "segment_ms": 463,
+  "throughput_kbps": 35359,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Pulari TV (576p)",
+  "url": "https://mumbai-edge.smartplaytv.in/PulariTV/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 187,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 5610000,
+    "codecs": "avc1.640028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 239,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 484,
+  "throughput_kbps": 51330,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Raj Musix Malayalam (576p)",
+  "url": "https://cdn.pishow.tv/ott/live/1073/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 94,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 125,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 261132,
+  "segment_ms": 228,
+  "throughput_kbps": 17243,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Raj News Malayalam (576p)",
+  "url": "https://mumt04.tangotv.in/m18aqlK4RAJNEWSMALAYALAM/index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 279,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2530000,
+    "codecs": "avc1.42001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 276,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "7",
+  "segments_listed": 4,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 931,
+  "throughput_kbps": 21053,
+  "streams": [
+   "AAC (ADTS)",
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Real News Kerala (1080p) [Not 24/7]",
+  "url": "https://bk7l298nyx53-hls-live.5centscdn.com/realnews/e7dee419f91aa9e65939d3677fb9c4f5.sdp/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1508,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3702637,
+    "codecs": "avc1.640028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 790,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 6,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 2033,
+  "throughput_kbps": 9998,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Reporter TV (576p)",
+  "url": "https://cdn.pishow.tv/ott/live/1510/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 107,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1024x576",
+    "audio": "group_audio"
+   },
+   {
+    "bw": 690800,
+    "codecs": "avc1.4d4015,mp4a.40.2",
+    "res": "424x240",
+    "audio": "group_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 103,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 254176,
+  "segment_ms": 219,
+  "throughput_kbps": 17161,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Safari TV (576p)",
+  "url": "https://fta.ektv.in/live/410/master.m3u8",
+  "scheme": "https",
+  "declared_ua": true,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 228,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1579199,
+    "codecs": "avc1.64001e,mp4a.40.2",
+    "res": "720x576",
+    "audio": "group_aac"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 186,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "5",
+  "segments_listed": 5,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 932480,
+  "segment_ms": 599,
+  "throughput_kbps": 21170,
+  "streams": [
+   "H.264"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Shalom (1080p)",
+  "url": "https://d2c4zqo2rb5uf1.cloudfront.net/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 183,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3000800,
+    "codecs": "avc1.4d4028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": "program_audio"
+   },
+   {
+    "bw": 1856800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": "program_audio"
+   },
+   {
+    "bw": 1113200,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "854x480",
+    "audio": "program_audio"
+   },
+   {
+    "bw": 598400,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "640x360",
+    "audio": "program_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 194,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 10,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 394612,
+  "segment_ms": 367,
+  "throughput_kbps": 17877,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Shalom Global (1080p)",
+  "url": "https://d28xtgmk9tfk6b.cloudfront.net/master.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 173,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 4716800,
+    "codecs": "avc1.4d4028,mp4a.40.2",
+    "res": "1920x1080",
+    "audio": "program_audio"
+   },
+   {
+    "bw": 3000800,
+    "codecs": "avc1.4d401f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": "program_audio"
+   },
+   {
+    "bw": 2428800,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "854x480",
+    "audio": "program_audio"
+   },
+   {
+    "bw": 1856800,
+    "codecs": "avc1.77.30,mp4a.40.2",
+    "res": "640x360",
+    "audio": "program_audio"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 207,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 10,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1239108,
+  "segment_ms": 578,
+  "throughput_kbps": 30311,
+  "streams": [
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Shalom America (720p) [Not 24/7]",
+  "url": "https://livestreamcdn.net:444/ShalomTV/ShalomTV/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1405,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "TLS: Hostname mismatch, certificate is not valid for 'livestreamcdn.net'."
+ },
+ {
+  "name": "Shekinah TV (1080p)",
+  "url": "https://livetv.timeiptv.in/ShekinahNewsIndia/955ad3298db330b5ee880c2c9e6f23a0.sdp/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 128,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "TLS: Hostname mismatch, certificate is not valid for 'livetv.timeiptv.in'."
+ },
+ {
+  "name": "Sonic (576p)",
+  "url": "http://103.185.24.134:3001/SONIC/index.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 15015,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "timeout"
+ },
+ {
+  "name": "Sony Yay! (1080p)",
+  "url": "https://r2.amml.in/sony-yay/live.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 632,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": false,
+  "encryption": [
+   "AES-128"
+  ],
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "4",
+  "segments_listed": 21,
+  "segment_kind": "unknown",
+  "segment_bytes": 1500000,
+  "segment_ms": 834,
+  "throughput_kbps": 31949,
+  "stage": "segment",
+  "error": "segment is not media (unknown)"
+ },
+ {
+  "name": "Starnet (480p)",
+  "url": "https://5a1178b42cc03.streamlock.net/8220/8220/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1025,
+  "downgrade_redirect": false,
+  "stage": "manifest",
+  "error": "HTTP 404"
+ },
+ {
+  "name": "Sun Surya HD (1080p)",
+  "url": "https://d3dt6rg724ecr3.cloudfront.net/SuryaTv/SuryaTV-HDR10-IN-index.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 187,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2340800,
+    "codecs": "mp4a.40.2,hev1.2.4.L93.B0",
+    "res": "1280x720",
+    "audio": "audio_0"
+   },
+   {
+    "bw": 4540800,
+    "codecs": "mp4a.40.2,hev1.2.4.L120.B0",
+    "res": "1920x1080",
+    "audio": "audio_0"
+   }
+  ],
+  "alt_audio": true,
+  "media_ms": 176,
+  "encryption": null,
+  "fmp4_map": true,
+  "endlist": false,
+  "target_duration": "6",
+  "segments_listed": 20,
+  "segment_kind": "fmp4",
+  "segment_bytes": 1327063,
+  "segment_ms": 459,
+  "throughput_kbps": 42725,
+  "stage": "ok"
+ },
+ {
+  "name": "UTV Palakkad (1080p)",
+  "url": "https://em4qj6nedyvg-hls-live.wmncdn.net/liveunit/89b1e919eed04e59383cf820d644c20e.sdp/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1254,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 3441314,
+    "codecs": "avc1.64001e,mp4a.40.34",
+    "res": "720x576",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 754,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "8",
+  "segments_listed": 6,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 1808,
+  "throughput_kbps": 11434,
+  "streams": [
+   "H.264",
+   "MP2 audio"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "VCV (720p) [Not 24/7]",
+  "url": "https://5a1178b42cc03.streamlock.net/8210/8210/playlist.m3u8",
+  "scheme": "https",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 1034,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 1708694,
+    "codecs": "avc1.64001f,mp4a.40.2",
+    "res": "1280x720",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 1037,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "20",
+  "segments_listed": 3,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 5263,
+  "throughput_kbps": 2708,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ },
+ {
+  "name": "Vision (India) (576p)",
+  "url": "http://103.85.204.205:1935/VISIONMEDIA/live/playlist.m3u8",
+  "scheme": "http",
+  "declared_ua": false,
+  "declared_referrer": false,
+  "ua_used": "app",
+  "hops": [],
+  "manifest_ms": 105,
+  "downgrade_redirect": false,
+  "ctype": "application/vnd.apple.mpegurl",
+  "manifest_kind": "m3u8",
+  "master": true,
+  "variants": [
+   {
+    "bw": 2725926,
+    "codecs": "avc1.100.30,mp4a.40.2",
+    "res": "1024x576",
+    "audio": null
+   }
+  ],
+  "alt_audio": false,
+  "media_ms": 120,
+  "encryption": null,
+  "fmp4_map": false,
+  "endlist": false,
+  "target_duration": "11",
+  "segments_listed": 3,
+  "segment_kind": "mpeg-ts",
+  "segment_bytes": 1500000,
+  "segment_ms": 877,
+  "throughput_kbps": 14970,
+  "streams": [
+   "ID3 metadata",
+   "H.264",
+   "AAC (ADTS)"
+  ],
+  "stage": "ok"
+ }
+]

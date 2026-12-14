@@ -1,0 +1,30 @@
+# Zinc Cast — changelog
+
+Versioning policy (approved 2026-11-30; DL-36 resolved 2026-12-01): SemVer in `android/version.properties`; versionCode =
+MAJOR·1 000 000 + MINOR·10 000 + PATCH·100 + BUILD. BUILD by stage: a pre-release's BUILD is fixed by its name (alpha.N = N,
+beta.N = 29+N, rc.N = 59+N), a final takes 90-99, so a final is always above its pre-releases. Every build that leaves this machine is recorded in `android/version-history.txt`;
+codes there are unique and strictly increasing, and the build refuses a version that isn't above the last record. PATCH = fixes, MINOR = features,
+MAJOR = first public release (1.0.0) and later breaking data/format changes. One entry per version.
+Status words follow AGENTS.md: nothing here is device-verified unless it says so.
+
+## 0.4.0-alpha.1 (versionCode 40001; first LDPlayer test build, debug only)
+- Chromecast casting alongside DLNA/UPnP (Google Cast Sender SDK): remote links, Live TV, and files on this phone
+  (Videos, Music, Photos, TV slideshow). Host-tested; not run on a Cast device.
+- Casting reliability: a phone file's share ends only when the cast that created it is done; replay and Undo after a
+  share ended re-share the file; a failed DLNA cast of a phone file ends its share.
+- Security: only the in-app player can hand a cast to the main screen; browser video reports are bound to the frame
+  that sent them and size-limited; HLS playlists capped at 8 MiB; Gradle repository content filters; merged-manifest
+  permission check.
+- Memory: caches give memory back under pressure; photo cast copies use the one-at-a-time decode gate and are
+  deleted once the TV has them.
+- Browser: clearing browsing data can no longer leave the browser locked; open tabs survive two quick rotations.
+- Videos: files without a folder are labelled "No folder"; auto-refresh waits at most 3 s during bursts of changes.
+- Debug builds are `com.zinccast.app.debug` with a `-debug` version suffix.
+- Live TV channels that need request headers (User-Agent, Referer, Origin) play on the phone and on DLNA TVs (the phone
+  passes them on); a Chromecast refuses them with a message. Phone files are handed to the engine without a descriptor leak.
+- DLNA volume follows the TV's own volume range.
+- Version ledger and stage ranges (DL-36); Rust toolchain pinned to 1.100.0; OpenSSL/native-tls banned in cargo-deny.
+- Removed unused code and resources (old M3U parser, unused screen, 20 icons, 51 colour/size tokens).
+
+## 0.3.0 (versionCode 2)
+- State before the versioning policy (Phases 0–2, WP-1…WP-11, Batches A Music and B Photos).

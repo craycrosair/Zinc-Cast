@@ -8,17 +8,28 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
+import com.zinccast.app.core.AndroidDirSync
+import com.zinccast.app.core.FilePlaylistFs
+import com.zinccast.app.core.LegacyMigrator
+import com.zinccast.app.core.LiveStorage
+import com.zinccast.app.core.MigrationOutcome
+import com.zinccast.app.core.PlaylistStore
+import com.zinccast.app.core.RustUrlNormalizer
 import com.zinccast.app.core.Stores
 import com.zinccast.app.core.ZincPlatform
 import com.zinccast.app.core.ZincPrefs
+import com.zinccast.app.core.queue.QueueRepository
+import com.zinccast.app.media.MusicPlayback
 import com.zinccast.core.ZincEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.Inet4Address
 
 /**
@@ -45,15 +56,51 @@ class ZincApplication : Application() {
 
     val isEngineReady: Boolean get() = engineRef != null
 
+    /** What the engine shares from this phone; every conditional revoke goes through it (DL-31). */
+    val phoneShares = com.zinccast.app.media.PhoneShares(object : com.zinccast.app.media.PhoneShares.Backend {
+        override fun stopSharing() { engineRef?.stopSharing() }
+        override fun isSharing(): Boolean = engineRef?.isSharing() == true
+    })
+
     lateinit var prefs: ZincPrefs
         private set
     lateinit var stores: Stores
         private set
+    lateinit var queues: QueueRepository
+        private set
+    lateinit var live: LiveStorage
+        private set
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val liveWriter = Dispatchers.IO.limitedParallelism(1)
+
+    val liveReady = CompletableDeferred<MigrationOutcome>()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    /** Memory pressure: in-memory caches give back what they hold (DL-12). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // No onLowMemory handler: ComponentCallbacks2 documents it as equivalent to
+        // TRIM_MEMORY_COMPLETE, which maps to CLEAR here.
+        com.zinccast.app.core.MemoryTrim.onTrimMemory(level)
+    }
 
     override fun onCreate() {
         super.onCreate()
         prefs = ZincPrefs(this)
+        // Dark is the approved default; Light and Match system are opt-in (Settings › Appearance).
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(ZincPrefs.nightModeFor(prefs.appearance))
         stores = Stores(this)
+        queues = QueueRepository.create(
+            baseDirFsFactory = { kind ->
+                FilePlaylistFs(File(filesDir, "queues/${kind.fileKey}"), AndroidDirSync::sync)
+            },
+            scope = appScope,
+            ioFactory = { Dispatchers.IO.limitedParallelism(1) },
+        )
+        queues.loadAll()
+        MusicPlayback.init(this)
+        live = PlaylistStore.forApp(filesDir, AndroidDirSync::sync, log = { Log.i("ZincLive", it) })
     }
 
     /** Starts (or joins) the boot critical path. Safe to call repeatedly; a failed boot restarts. */
@@ -74,6 +121,34 @@ class ZincApplication : Application() {
                 engineRef = engine
                 registerWifiCallback()
                 result.complete(engine)
+
+                appScope.launch(liveWriter) {
+                    try {
+                        val outcome = LegacyMigrator(
+                            fs = live.fs,
+                            legacyFs = live.legacyFs,
+                            store = live.store,
+                            cache = live.cache,
+                            normalizer = RustUrlNormalizer(),
+                            log = { Log.i("ZincLive", it) },
+                        ).run()
+                        val typeAndCounts = when (outcome) {
+                            is MigrationOutcome.Migrated -> "Migrated(carried=${outcome.carried}, unsupp=${outcome.unsupportedScheme}, tooLong=${outcome.tooLong}, malformed=${outcome.malformed}, unavFavs=${outcome.unavailableFavorites})"
+                            is MigrationOutcome.NoLegacy -> "NoLegacy"
+                            is MigrationOutcome.AlreadyMigrated -> "AlreadyMigrated"
+                            is MigrationOutcome.Deferred -> "Deferred"
+                            is MigrationOutcome.Unreadable -> "Unreadable"
+                            is MigrationOutcome.KeptLegacyFile -> "KeptLegacyFile"
+                            is MigrationOutcome.Failed -> "Failed(step=${outcome.step})"
+                        }
+                        Log.i(TAG, "Live migration outcome: $typeAndCounts")
+                        liveReady.complete(outcome)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Live migration error: ${t.javaClass.simpleName}")
+                        runCatching { live.store.load() }
+                        liveReady.complete(MigrationOutcome.Failed("boot", t, null))
+                    }
+                }
             } catch (t: Throwable) {
                 Log.e(TAG, "Boot failed", t)
                 result.completeExceptionally(t)

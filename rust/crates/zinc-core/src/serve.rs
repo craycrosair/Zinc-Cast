@@ -14,8 +14,18 @@
 //!   [`MAX_SHARE_LIFETIME`].
 //! * Read-only, `GET`/`HEAD` only, bounded request head, bounded time per request, bounded
 //!   concurrent connections. Tokens never appear in logs.
+//!
+//! **Live relay shares** ([`MediaServer::share_live`]) follow the same rules (token, single
+//! renderer, one active share, lifetime). Instead of a file, a `GET` streams a public HLS
+//! source as continuous MPEG-TS through [`crate::relay::feed`], with no `Content-Length` and
+//! no byte ranges. Revoking the share ends every feed in progress.
+//!
+//! **Proxy shares** ([`MediaServer::share_proxy`]) pass a public file through for TVs that
+//! can't fetch it themselves (the LG webOS TV can't fetch `https`, UPnP 716). The TV's byte
+//! range is forwarded to the origin through the stream policy's client; nothing is cached.
 
 use crate::error::{CoreError, Result};
+use crate::relay::{FeedMeter, FeedTiming, Fetch};
 use std::collections::HashMap;
 use std::fs::File;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -35,13 +45,57 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONNECTIONS: usize = 16;
 const CHUNK: usize = 64 * 1024;
 
-/// One shared file.
+/// What a share serves.
+#[derive(Clone)]
+enum Source {
+    File {
+        file: Arc<File>,
+        size: u64,
+        mime: String,
+    },
+    Live {
+        source: url::Url,
+        fetcher: Arc<dyn Fetch>,
+        meter: Arc<FeedMeter>,
+        /// Cancelled when the share is revoked; ends feeds in progress.
+        cancel: CancellationToken,
+    },
+    /// A public file the TV can't fetch itself (https), passed through with byte ranges.
+    Proxy {
+        source: url::Url,
+        client: crate::net::PublicHttpClient,
+        mime: String,
+        size: Option<u64>,
+        ranges: bool,
+        cancel: CancellationToken,
+    },
+}
+
+/// One share.
 struct Asset {
-    file: Arc<File>,
-    size: u64,
-    mime: String,
+    source: Source,
     peer: IpAddr,
     expires: Instant,
+}
+
+impl Asset {
+    fn revoke(&self) {
+        if let Source::Live { cancel, .. } | Source::Proxy { cancel, .. } = &self.source {
+            cancel.cancel();
+        }
+    }
+
+    fn is_relay(&self) -> bool {
+        matches!(self.source, Source::Live { .. } | Source::Proxy { .. })
+    }
+}
+
+/// Revokes every share (one active share at a time).
+fn revoke_all(st: &mut State) {
+    for a in st.assets.values() {
+        a.revoke();
+    }
+    st.assets.clear();
 }
 
 struct Listening {
@@ -112,13 +166,109 @@ impl MediaServer {
         let token = new_token()?;
         let path_name = safe_file_name(file_name, mime);
         let mut st = lock(&self.state);
-        st.assets.clear(); // one active share
+        revoke_all(&mut st); // one active share
         st.assets.insert(
             token.clone(),
             Asset {
-                file: Arc::new(file),
-                size: meta.len(),
-                mime: mime.to_string(),
+                source: Source::File {
+                    file: Arc::new(file),
+                    size: meta.len(),
+                    mime: mime.to_string(),
+                },
+                peer: IpAddr::V4(peer),
+                expires: Instant::now() + MAX_SHARE_LIFETIME,
+            },
+        );
+        Ok(format!("http://{addr}/media/{token}/{path_name}"))
+    }
+
+    /// Shares a live HLS `source` with the renderer at `peer` as continuous MPEG-TS and returns
+    /// the URL to cast. `source` must already be validated by the stream policy; `fetcher`
+    /// downloads it. Any previous share is revoked first.
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidDevice`] for a loopback peer, [`CoreError::NetworkUnavailable`] if
+    /// the address can't be bound.
+    pub async fn share_live(
+        &self,
+        handle: &Handle,
+        source: url::Url,
+        fetcher: Arc<dyn Fetch>,
+        peer: Ipv4Addr,
+        local: Ipv4Addr,
+    ) -> Result<String> {
+        if !self.allow_loopback && (peer.is_loopback() || local.is_loopback()) {
+            return Err(CoreError::InvalidDevice {
+                detail: "loopback addresses are not allowed for media sharing".into(),
+            });
+        }
+        let addr = self.ensure_listening(handle, local).await?;
+        let token = new_token()?;
+        let mut st = lock(&self.state);
+        revoke_all(&mut st);
+        let cancel = st
+            .listening
+            .as_ref()
+            .map_or_else(CancellationToken::new, |l| l.cancel.child_token());
+        st.assets.insert(
+            token.clone(),
+            Asset {
+                source: Source::Live {
+                    source,
+                    fetcher,
+                    meter: Arc::new(FeedMeter::new()),
+                    cancel,
+                },
+                peer: IpAddr::V4(peer),
+                expires: Instant::now() + MAX_SHARE_LIFETIME,
+            },
+        );
+        Ok(format!("http://{addr}/media/{token}/live.ts"))
+    }
+
+    /// Shares a public file (normally `https`, which many TVs can't fetch) with the renderer
+    /// at `peer` by passing it through, byte ranges included when the origin supports them.
+    /// `source` must already be validated by the stream policy and probed
+    /// ([`crate::source::probe_progressive`]). Any previous share is revoked first.
+    ///
+    /// # Errors
+    /// As [`MediaServer::share_live`].
+    #[allow(clippy::too_many_arguments)]
+    pub async fn share_proxy(
+        &self,
+        handle: &Handle,
+        source: url::Url,
+        client: crate::net::PublicHttpClient,
+        info: crate::source::ProgressiveInfo,
+        file_name: &str,
+        peer: Ipv4Addr,
+        local: Ipv4Addr,
+    ) -> Result<String> {
+        if !self.allow_loopback && (peer.is_loopback() || local.is_loopback()) {
+            return Err(CoreError::InvalidDevice {
+                detail: "loopback addresses are not allowed for media sharing".into(),
+            });
+        }
+        let addr = self.ensure_listening(handle, local).await?;
+        let token = new_token()?;
+        let path_name = safe_file_name(file_name, &info.mime);
+        let mut st = lock(&self.state);
+        revoke_all(&mut st);
+        let cancel = st
+            .listening
+            .as_ref()
+            .map_or_else(CancellationToken::new, |l| l.cancel.child_token());
+        st.assets.insert(
+            token.clone(),
+            Asset {
+                source: Source::Proxy {
+                    source,
+                    client,
+                    mime: info.mime,
+                    size: info.size,
+                    ranges: info.ranges,
+                    cancel,
+                },
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
@@ -129,16 +279,66 @@ impl MediaServer {
     /// Revokes every share and closes the listener. Idempotent.
     pub fn stop(&self) {
         let mut st = lock(&self.state);
-        st.assets.clear();
+        revoke_all(&mut st);
         if let Some(l) = st.listening.take() {
             l.cancel.cancel();
         }
     }
 
-    /// Whether a file is currently shared.
+    /// Revokes a live relay or proxy share, if there is one; a shared file is kept. Idempotent.
+    pub fn stop_relays(&self) {
+        let mut st = lock(&self.state);
+        st.assets.retain(|_, a| {
+            let relay = a.is_relay();
+            if relay {
+                a.revoke();
+            }
+            !relay
+        });
+    }
+
+    /// Whether a file or a live relay is currently shared.
     #[must_use]
     pub fn is_sharing(&self) -> bool {
         !lock(&self.state).assets.is_empty()
+    }
+
+    /// Whether a live relay delivered data to the TV within `window`.
+    #[must_use]
+    pub fn live_feed_active(&self, window: Duration) -> bool {
+        lock(&self.state).assets.values().any(|a| match &a.source {
+            Source::Live { meter, .. } => meter.active_within(window),
+            Source::File { .. } | Source::Proxy { .. } => false,
+        })
+    }
+
+    /// Whether the live relay's feed to the TV ended before delivering anything.
+    #[must_use]
+    pub fn live_feed_failed(&self) -> bool {
+        lock(&self.state).assets.values().any(|a| match &a.source {
+            Source::Live { meter, .. } => meter.failed(),
+            Source::File { .. } | Source::Proxy { .. } => false,
+        })
+    }
+
+    /// Whether `url` points at a file this server is sharing right now (same listener address
+    /// and a live token). Such URLs honour byte ranges, so they can be advertised as seekable.
+    /// Live relay URLs don't.
+    #[must_use]
+    pub fn serves(&self, url: &url::Url) -> bool {
+        let st = lock(&self.state);
+        let Some(l) = st.listening.as_ref().filter(|l| !l.cancel.is_cancelled()) else {
+            return false;
+        };
+        let same_listener = url.scheme() == "http"
+            && url.host_str() == Some(l.addr.ip().to_string().as_str())
+            && url.port() == Some(l.addr.port());
+        same_listener
+            && token_from_path(url.path()).is_some_and(|t| {
+                st.assets
+                    .get(t)
+                    .is_some_and(|a| matches!(a.source, Source::File { .. }))
+            })
     }
 
     async fn ensure_listening(&self, handle: &Handle, local: Ipv4Addr) -> Result<SocketAddrV4> {
@@ -247,7 +447,17 @@ fn extension_for(mime: &str) -> &'static str {
         "audio/flac" => "flac",
         "audio/wav" | "audio/x-wav" => "wav",
         "audio/ogg" => "ogg",
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
         _ => "mp4",
+    }
+}
+
+fn transfer_mode_for(mime: &str) -> &'static str {
+    if mime.starts_with("image/") {
+        "Interactive"
+    } else {
+        "Streaming"
     }
 }
 
@@ -374,8 +584,7 @@ pub(crate) fn token_from_path(path: &str) -> Option<&str> {
     ok.then_some(token)
 }
 
-const DLNA_FEATURES: &str =
-    "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+use crate::media::DLNA_BYTE_SEEK_FEATURES as DLNA_FEATURES;
 
 async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex<State>>) {
     let head = match tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut stream)).await {
@@ -395,14 +604,16 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         let mut st = lock(&state);
         let expired = st.assets.get(t).is_some_and(|a| Instant::now() > a.expires);
         if expired {
-            st.assets.remove(t);
+            if let Some(a) = st.assets.remove(t) {
+                a.revoke();
+            }
         }
         st.assets
             .get(t)
             .filter(|a| a.peer == peer)
-            .map(|a| (Arc::clone(&a.file), a.size, a.mime.clone()))
+            .map(|a| a.source.clone())
     });
-    let Some((file, size, mime)) = asset else {
+    let Some(source) = asset else {
         log::info!("media server: 404 for {peer} {}", req.method);
         let _ = respond_empty(&mut stream, 404, &[]).await;
         return;
@@ -412,6 +623,48 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         "HEAD" => true,
         _ => {
             let _ = respond_empty(&mut stream, 405, &[("Allow", "GET, HEAD".to_string())]).await;
+            return;
+        }
+    };
+    let (file, size, mime) = match source {
+        Source::File { file, size, mime } => (file, size, mime),
+        Source::Live {
+            source,
+            fetcher,
+            meter,
+            cancel,
+        } => {
+            serve_live(
+                &mut stream,
+                peer,
+                is_head,
+                &source,
+                &*fetcher,
+                &meter,
+                &cancel,
+            )
+            .await;
+            return;
+        }
+        Source::Proxy {
+            source,
+            client,
+            mime,
+            size,
+            ranges,
+            cancel,
+        } => {
+            let p = ProxyTarget {
+                source: &source,
+                client: &client,
+                mime: &mime,
+                size,
+                ranges,
+            };
+            tokio::select! {
+                () = cancel.cancelled() => {},
+                () = serve_proxy(&mut stream, peer, is_head, req.range.as_deref(), &p) => {},
+            }
             return;
         }
     };
@@ -433,13 +686,17 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         "media server: {} {status} {peer} bytes {start}-{end}/{size}",
         req.method
     );
+    let is_image = mime.starts_with("image/");
+    let transfer_mode = transfer_mode_for(&mime);
     let mut headers = vec![
         ("Content-Type", mime),
         ("Content-Length", len.to_string()),
         ("Accept-Ranges", "bytes".to_string()),
-        ("transferMode.dlna.org", "Streaming".to_string()),
-        ("contentFeatures.dlna.org", DLNA_FEATURES.to_string()),
+        ("transferMode.dlna.org", transfer_mode.to_string()),
     ];
+    if !is_image {
+        headers.push(("contentFeatures.dlna.org", DLNA_FEATURES.to_string()));
+    }
     if status == 206 {
         headers.push(("Content-Range", format!("bytes {start}-{end}/{size}")));
     }
@@ -459,6 +716,157 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&buf)).await {
             Ok(Ok(())) => offset += buf.len() as u64,
             _ => return, // client went away or stalled
+        }
+    }
+    let _ = stream.flush().await;
+}
+
+/// Answers a request for a live relay share: headers, then (for `GET`) the MPEG-TS feed until
+/// the TV disconnects, the share is revoked or the source ends.
+async fn serve_live(
+    stream: &mut TcpStream,
+    peer: IpAddr,
+    is_head: bool,
+    source: &url::Url,
+    fetcher: &dyn Fetch,
+    meter: &FeedMeter,
+    cancel: &CancellationToken,
+) {
+    log::info!(
+        "media server: live {} 200 {peer}",
+        if is_head { "HEAD" } else { "GET" }
+    );
+    // No Content-Length and no byte ranges: the body runs until the connection closes.
+    let headers = [
+        ("Content-Type", "video/mp2t".to_string()),
+        ("Cache-Control", "no-cache".to_string()),
+        ("transferMode.dlna.org", "Streaming".to_string()),
+        (
+            "contentFeatures.dlna.org",
+            crate::media::DLNA_LIVE_FEATURES.to_string(),
+        ),
+    ];
+    if write_head(stream, 200, &headers).await.is_err() || is_head {
+        return;
+    }
+    let result = tokio::select! {
+        () = cancel.cancelled() => return,
+        r = crate::relay::feed(fetcher, source, stream, meter, FeedTiming::default()) => r,
+    };
+    match result {
+        Ok(bytes) => log::info!("media server: live feed to {peer} ended after {bytes} bytes"),
+        Err(e) => log::warn!("media server: live feed to {peer} failed: {e}"),
+    }
+    meter.feed_ended();
+}
+
+/// A proxied public file.
+struct ProxyTarget<'a> {
+    source: &'a url::Url,
+    client: &'a crate::net::PublicHttpClient,
+    mime: &'a str,
+    size: Option<u64>,
+    ranges: bool,
+}
+
+/// Deadline for the origin's response headers on a proxied request.
+const PROXY_OPEN_DEADLINE: Duration = Duration::from_secs(20);
+
+/// Answers a request for a proxied file: the TV's byte range is forwarded to the origin when
+/// both the size is known and the origin honours ranges; otherwise the whole file is sent.
+async fn serve_proxy(
+    stream: &mut TcpStream,
+    peer: IpAddr,
+    is_head: bool,
+    range: Option<&str>,
+    p: &ProxyTarget<'_>,
+) {
+    let is_image = p.mime.starts_with("image/");
+    let seekable = !is_image && p.ranges && p.size.is_some();
+    let mut headers = vec![
+        ("Content-Type", p.mime.to_string()),
+        (
+            "transferMode.dlna.org",
+            transfer_mode_for(p.mime).to_string(),
+        ),
+    ];
+    if !is_image {
+        let features = if seekable {
+            DLNA_FEATURES
+        } else {
+            crate::media::DLNA_LIVE_FEATURES
+        };
+        headers.push(("contentFeatures.dlna.org", features.to_string()));
+    }
+    if seekable {
+        headers.push(("Accept-Ranges", "bytes".to_string()));
+    }
+    let (status, upstream_range) = match (seekable, p.size) {
+        (true, Some(size)) => match parse_range(range, size) {
+            RangeSpec::Full => {
+                headers.push(("Content-Length", size.to_string()));
+                (200, None)
+            }
+            RangeSpec::Partial(s, e) => {
+                headers.push(("Content-Length", (e - s + 1).to_string()));
+                headers.push(("Content-Range", format!("bytes {s}-{e}/{size}")));
+                (206, Some(format!("bytes={s}-{e}")))
+            }
+            RangeSpec::Unsatisfiable => {
+                let _ = respond_empty(stream, 416, &[("Content-Range", format!("bytes */{size}"))])
+                    .await;
+                return;
+            }
+        },
+        (_, size) => {
+            if let Some(n) = size {
+                headers.push(("Content-Length", n.to_string()));
+            }
+            (200, None)
+        }
+    };
+    log::info!(
+        "media server: proxy {} {status} {peer}",
+        if is_head { "HEAD" } else { "GET" }
+    );
+    if is_head {
+        let _ = write_head(stream, status, &headers).await;
+        return;
+    }
+    let mut upstream = match p
+        .client
+        .open(p.source, upstream_range.as_deref(), PROXY_OPEN_DEADLINE)
+        .await
+    {
+        Ok(u) => u,
+        Err(e) => {
+            log::warn!("media server: proxy origin failed: {e}");
+            let _ = respond_empty(stream, 502, &[]).await;
+            return;
+        }
+    };
+    // The origin must answer the range that was promised to the TV.
+    if status == 206 && upstream.status != 206 {
+        log::warn!("media server: proxy origin ignored the byte range");
+        let _ = respond_empty(stream, 502, &[]).await;
+        return;
+    }
+    if write_head(stream, status, &headers).await.is_err() {
+        return;
+    }
+    loop {
+        match upstream.chunk().await {
+            Ok(Some(buf)) => {
+                match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&buf)).await {
+                    Ok(Ok(())) => {}
+                    _ => return, // the TV went away or stalled
+                }
+            }
+            Ok(None) => break,
+            Err(e) => {
+                log::warn!("media server: proxy transfer failed: {e}");
+                return;
+            }
         }
     }
     let _ = stream.flush().await;
@@ -511,6 +919,7 @@ fn reason(status: u16) -> &'static str {
         405 => "Method Not Allowed",
         416 => "Range Not Satisfiable",
         431 => "Request Header Fields Too Large",
+        502 => "Bad Gateway",
         _ => "Error",
     }
 }
@@ -653,6 +1062,41 @@ mod tests {
         let f = File::open(&path).unwrap();
         let _ = std::fs::remove_file(&path); // the open handle keeps the data readable
         f
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn recognises_only_its_live_share_urls() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let parse = |s: &str| url::Url::parse(s).unwrap();
+        assert!(!server.serves(&parse(
+            "http://127.0.0.1:1/media/00000000000000000000000000000000/a.mp4"
+        )));
+        let url = server
+            .share(
+                &Handle::current(),
+                temp_file(b"abc"),
+                "video/mp4",
+                "a.mp4",
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        assert!(server.serves(&parse(&url)));
+        let (base, name) = url.rsplit_once('/').unwrap();
+        let wrong_token = format!(
+            "{}/{}/{name}",
+            base.rsplit_once('/').unwrap().0,
+            "0".repeat(32)
+        );
+        assert!(!server.serves(&parse(&wrong_token)));
+        assert!(!server.serves(&parse(&url.replacen("127.0.0.1", "127.0.0.2", 1))));
+        assert!(!server.serves(&parse(
+            "https://example.com/media/00000000000000000000000000000000/a.mp4"
+        )));
+        server.stop();
+        assert!(!server.serves(&parse(&url)));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -823,5 +1267,225 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(e, CoreError::UnsupportedMedia { .. }));
+    }
+
+    /// A finished two-segment HLS stream served from memory.
+    struct TwoSegments;
+
+    impl Fetch for TwoSegments {
+        fn fetch<'a>(
+            &'a self,
+            url: &'a url::Url,
+            _limit: u64,
+            _deadline: Duration,
+        ) -> crate::cast::BoxFuture<'a, Result<(Vec<u8>, url::Url)>> {
+            Box::pin(async move {
+                let body = match url.path() {
+                    "/live/index.m3u8" => b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\ns0.ts\n#EXTINF:2,\ns1.ts\n#EXT-X-ENDLIST\n".to_vec(),
+                    "/live/s0.ts" => vec![0x47, 0, 0],
+                    "/live/s1.ts" => vec![0x47, 1, 1],
+                    _ => {
+                        return Err(CoreError::SourceUnavailable {
+                            detail: "404".into(),
+                            http_status: Some(404),
+                        })
+                    }
+                };
+                Ok((body, url.clone()))
+            })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn live_share_streams_mpeg_ts_and_ends_when_revoked() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let url = server
+            .share_live(
+                &Handle::current(),
+                url::Url::parse("https://cdn.example/live/index.m3u8").unwrap(),
+                Arc::new(TwoSegments),
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        let parsed = url::Url::parse(&url).unwrap();
+        assert!(parsed.path().ends_with("/live.ts"));
+        assert!(server.is_sharing());
+        assert!(!server.serves(&parsed), "a live relay is not byte-seekable");
+        assert!(!server.live_feed_active(Duration::from_secs(60)));
+
+        let addr = format!("{}:{}", parsed.host_str().unwrap(), parsed.port().unwrap());
+        let path = parsed.path();
+        let (head, body) = request(&addr, &format!("HEAD {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert!(head.contains("Content-Type: video/mp2t"));
+        assert!(head.contains("DLNA.ORG_OP=00"));
+        assert!(!head.contains("Content-Length"));
+        assert!(body.is_empty());
+
+        let (head, body) = request(&addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert_eq!(body, vec![0x47, 0, 0, 0x47, 1, 1]);
+        assert!(server.live_feed_active(Duration::from_secs(60)));
+
+        // Revoking the relay keeps nothing behind; the URL is dead.
+        server.stop_relays();
+        assert!(!server.is_sharing());
+        let (head, _) = request(&addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        server.stop();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn stop_relays_keeps_a_shared_file() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let url = server
+            .share(
+                &Handle::current(),
+                temp_file(b"abc"),
+                "video/mp4",
+                "a.mp4",
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        server.stop_relays();
+        assert!(server.serves(&url::Url::parse(&url).unwrap()));
+        server.stop();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn proxy_share_forwards_byte_ranges_to_the_origin() {
+        let origin = crate::source::test_origin::start().await;
+        let client = crate::source::test_origin::client();
+        let source = url::Url::parse(&format!("{origin}/file.mp4")).unwrap();
+        let info = crate::source::probe_progressive(&client, &source)
+            .await
+            .unwrap();
+        assert!(info.ranges);
+        assert_eq!(info.size, Some(1000));
+
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let url = server
+            .share_proxy(
+                &Handle::current(),
+                source,
+                client,
+                info,
+                "OMA EP 19.mp4",
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        let parsed = url::Url::parse(&url).unwrap();
+        assert!(parsed.path().ends_with(".mp4"));
+        let addr = format!("{}:{}", parsed.host_str().unwrap(), parsed.port().unwrap());
+        let path = parsed.path();
+
+        let (head, body) = request(&addr, &format!("HEAD {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert!(head.contains("Content-Length: 1000"));
+        assert!(head.contains("Accept-Ranges: bytes"));
+        assert!(head.contains("DLNA.ORG_OP=01"));
+        assert!(body.is_empty());
+
+        let (head, body) = request(
+            &addr,
+            &format!("GET {path} HTTP/1.1\r\nRange: bytes=300-309\r\n\r\n"),
+        )
+        .await;
+        assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+        assert!(head.contains("Content-Range: bytes 300-309/1000"));
+        assert_eq!(
+            body,
+            crate::source::test_origin::file_body()[300..310].to_vec()
+        );
+
+        let (head, body) = request(&addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert_eq!(body, crate::source::test_origin::file_body());
+
+        server.stop_relays();
+        assert!(!server.is_sharing());
+        let (head, _) = request(&addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        server.stop();
+    }
+
+    #[test]
+    fn image_names_get_expected_extensions() {
+        assert_eq!(safe_file_name("x", "image/jpeg"), "x.jpg");
+        assert!(safe_file_name("x", "image/jpeg").ends_with(".jpg"));
+        assert_eq!(safe_file_name("photo.PNG", "image/png"), "photo.png");
+        assert_eq!(safe_file_name("IMG_001.JPEG", "image/jpeg"), "IMG_001.jpg");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn serves_images_with_interactive_transfer_mode() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let payload = b"\xff\xd8\xff\xe0jpegdata";
+        let url = server
+            .share(
+                &Handle::current(),
+                temp_file(payload),
+                "image/jpeg",
+                "photo.jpg",
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        let rest = url.strip_prefix("http://").unwrap();
+        let (addr, path) = rest.split_once('/').unwrap();
+        let path = format!("/{path}");
+        assert!(path.ends_with("/photo.jpg"));
+
+        let (head, body) = request(addr, &format!("HEAD {path} HTTP/1.1\r\nHost: x\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert!(head.contains("Content-Type: image/jpeg"), "{head}");
+        assert!(
+            head.contains("transferMode.dlna.org: Interactive"),
+            "{head}"
+        );
+        assert!(!head.contains("transferMode.dlna.org: Streaming"), "{head}");
+        assert!(!head.contains("DLNA.ORG_OP=01"), "{head}");
+        assert!(body.is_empty());
+
+        let (head, body) = request(addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        assert_eq!(body, payload);
+
+        let audio_url = server
+            .share(
+                &Handle::current(),
+                temp_file(b"mp3data"),
+                "audio/mpeg",
+                "track.mp3",
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        let audio_rest = audio_url.strip_prefix("http://").unwrap();
+        let (audio_addr, audio_path) = audio_rest.split_once('/').unwrap();
+        let (audio_head, _) = request(
+            audio_addr,
+            &format!("HEAD /{audio_path} HTTP/1.1\r\nHost: x\r\n\r\n"),
+        )
+        .await;
+        assert!(audio_head.starts_with("HTTP/1.1 200"), "{audio_head}");
+        assert!(
+            audio_head.contains("transferMode.dlna.org: Streaming"),
+            "{audio_head}"
+        );
+
+        server.stop();
     }
 }

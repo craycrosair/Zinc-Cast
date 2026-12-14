@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.zinccast.app.MainActivity
 import com.zinccast.app.R
+import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.core.events
 import com.zinccast.app.zinc
 import com.zinccast.core.EngineEvent
@@ -35,12 +36,30 @@ import kotlinx.coroutines.launch
  * Shares the playback notification id with [MediaNotificationManager], so the user sees one
  * notification. Ends itself (and revokes the share) when playback has ended for a short grace
  * period, the TV is lost, or the engine stops sharing.
+ *
+ * Two modes, set by each [start]: a DLNA TV reports through the engine's playback events; a
+ * Chromecast (Batch C2) does not, so the service then ignores those events (a late event from
+ * the previous DLNA TV must not end the Chromecast's share) and asks the Cast session directly,
+ * which also works after the Activity is gone.
+ *
+ * Every [start] is a new cast generation: the idle timer starts over, and it ends only the
+ * share that cast created ([ShareIdleWatch] + [PhoneShares], DL-31), never a newer one.
  */
 class LocalCastService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wifiLock: WifiManager.WifiLock? = null
-    private var idleJob: Job? = null
+    private val idle by lazy {
+        ShareIdleWatch(scope, zinc.phoneShares, IDLE_GRACE_MS, RETRY_MS) {
+            Log.i(TAG, "playback ended; stopped local media sharing")
+            stopForNow()
+        }
+    }
+    /** The latest start: stopping with it keeps the service when a newer cast's start is pending. */
+    private var lastStartId = 0
+    /** True while the served file plays on a Chromecast (the service polls the Cast session). */
+    private var chromecastMode = false
+    private var castWatch: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -56,32 +75,50 @@ class LocalCastService : Service() {
         if (!app.isEngineReady) { stopSelf(); return }
         scope.launch {
             app.engine.events().collect { e ->
-                if (e is EngineEvent.PlaybackStateChanged) onState(e.status.state)
+                if (e is EngineEvent.PlaybackStateChanged && !chromecastMode) onState(e.status.state)
                 if (e is EngineEvent.EngineShutDown) stopSelf()
             }
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
-
-    private fun onState(state: PlaybackState) {
-        val engine = zinc.engine
-        if (!engine.isSharing()) { stopSelf(); return }
-        when (state) {
-            PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.LOADING -> { idleJob?.cancel(); idleJob = null }
-            else -> if (idleJob == null) idleJob = scope.launch {
-                // Grace period: Undo and "Play again" still work right after the end.
-                delay(IDLE_GRACE_MS)
-                Log.i(TAG, "playback ended; stopping local media sharing")
-                engine.stopSharing()
-                stopSelf()
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
+        if (!zinc.isEngineReady) return START_NOT_STICKY
+        val generation = intent?.getLongExtra(EXTRA_GENERATION, 0L) ?: 0L
+        val served = intent?.getStringExtra(EXTRA_SERVED_URL)
+        val chromecast = intent?.getBooleanExtra(EXTRA_CHROMECAST, false) == true && served != null
+        if (idle.watch(generation, served)) {
+            // A new cast (or a switch of protocol): start the idle tracking over.
+            chromecastMode = chromecast
+            castWatch?.cancel(); castWatch = null
+            if (chromecast && served != null) castWatch = scope.launch {
+                while (true) {
+                    delay(CAST_POLL_MS)
+                    // Null = the session is reconnecting: keep serving (no idle verdict).
+                    ChromecastManager.receiverState(served)?.let { onState(it) }
+                }
             }
         }
+        return START_NOT_STICKY
+    }
+
+    private fun onState(state: PlaybackState) {
+        // Nothing shared (revoked elsewhere) and no cast about to share: nothing to keep alive.
+        if (!zinc.engine.isSharing() && !zinc.phoneShares.castInFlight) { stopForNow(); return }
+        idle.onState(state)
+    }
+
+    /**
+     * Stops unless a newer [start] is already queued (a plain stopSelf would drop it: the new
+     * cast would lose its keep-alive, and Android expects startForeground for that start).
+     */
+    private fun stopForNow() {
+        if (lastStartId == 0) stopSelf() else stopSelfResult(lastStartId)
     }
 
     private fun placeholder(): Notification {
         val open = PendingIntent.getActivity(this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, MediaNotificationManager.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_zinc_tv)
@@ -102,10 +139,25 @@ class LocalCastService : Service() {
     companion object {
         private const val TAG = "LocalCastService"
         private const val IDLE_GRACE_MS = 60_000L
+        private const val CAST_POLL_MS = 5_000L
+        private const val RETRY_MS = 2_000L
+        private const val EXTRA_SERVED_URL = "com.zinccast.app.extra.SERVED_URL"
+        private const val EXTRA_CHROMECAST = "com.zinccast.app.extra.CHROMECAST"
+        private const val EXTRA_GENERATION = "com.zinccast.app.extra.GENERATION"
+        private var generations = 0L
 
-        fun start(context: Context) {
+        /**
+         * Starts the service for a new cast (each call is a new generation). [servedUrl] is the
+         * phone file's served URL (null for a live relay through this phone); [chromecast] when a
+         * Chromecast plays it (the service then polls the Cast session).
+         */
+        fun start(context: Context, servedUrl: String?, chromecast: Boolean = false) {
             MediaNotificationManager.ensureChannel(context)
-            ContextCompat.startForegroundService(context, Intent(context, LocalCastService::class.java))
+            val intent = Intent(context, LocalCastService::class.java)
+                .putExtra(EXTRA_GENERATION, ++generations)
+                .putExtra(EXTRA_CHROMECAST, chromecast)
+            if (servedUrl != null) intent.putExtra(EXTRA_SERVED_URL, servedUrl)
+            ContextCompat.startForegroundService(context, intent)
         }
 
         fun stop(context: Context) {

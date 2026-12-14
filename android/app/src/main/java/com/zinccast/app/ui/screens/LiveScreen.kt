@@ -1,265 +1,623 @@
 package com.zinccast.app.ui.screens
 
 import android.content.Context
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import android.widget.ScrollView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.zinccast.app.R
-import com.zinccast.app.core.Input
-import com.zinccast.app.model.Channel
-import com.zinccast.app.model.Playlist
-import com.zinccast.app.ui.kit.Zui
-import com.zinccast.app.ui.kit.Zui.margins
+import com.zinccast.app.core.FavKey
+import com.zinccast.app.core.LEGACY_ID
+import com.zinccast.app.core.LiveChannel
+import com.zinccast.app.core.LiveNav
+import com.zinccast.app.core.LiveNotice
+import com.zinccast.app.core.LivePage
+import com.zinccast.app.core.PlaylistKind
+import com.zinccast.app.core.PlaylistLoader
+import com.zinccast.app.core.PlaylistRecord
+import com.zinccast.app.core.PlaylistText
+import com.zinccast.app.core.UnavailableFavourite
+import com.zinccast.app.core.UrlRedaction
+import com.zinccast.app.core.ZincMotion
 import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.sheets.PlaylistActionsSheet
+import com.zinccast.app.ui.sheets.UnavailableFavouriteSheet
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
- * Live (V1–V5, V7): the user's own IPTV playlist. Zinc Cast supplies no channels. Guide data
- * (XMLTV) is not implemented, so no programme names are shown — never invented.
+ * The Live destination: user-managed playlists only (M3U/M3U8 links and imported files).
+ *
+ * Root: notices, "My playlists" section with custom grouped rows (or centered empty state),
+ * and the Add button. Sub-pages (Add playlist, Channels) live on a [LiveNav] stack.
  */
 class LiveScreen(context: Context) : FrameLayout(context) {
 
-    var onImport: ((String) -> Unit)? = null
-    var onChannel: ((Channel) -> Unit)? = null
-    var onToggleFavorite: ((Channel) -> Unit)? = null
-    var onMenu: (() -> Unit)? = null
+    /** One row on the Root page. Prepared off the main thread by the activity. */
+    data class Row(val record: PlaylistRecord, val channelCount: Int?, val updatedAt: Long?, val lastFailureTitle: String?)
 
-    private val header = Zui.hbox(context)
-    private val menuButton: View
-    private val content = FrameLayout(context)
-    private val listColumn = Zui.vbox(context)
-    private val chipsRow = Zui.hbox(context)
-    private val filter: EditText
-    private val list = RecyclerView(context)
-    private val adapter = ChannelAdapter()
-    private val noMatch = Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, "No channels match.")
-    private var playlist: Playlist? = null
-    private var group: String? = null   // null = All, "\u0000fav" = Favourites
-    private var query = ""
+    // ---- set by the activity
+    var loaderFactory: ((PlaylistRecord) -> PlaylistLoader)? = null
+    var onBackStateChanged: (() -> Unit)? = null
+    var onLiveChannel: ((LiveChannel, List<LiveChannel>) -> Unit)? = null
+    var onAddUrl: ((url: String, title: String?) -> Unit)? = null      // activity validates further, downloads, saves; then calls showAddResult / openPlaylist
+    var onCancelAdd: (() -> Unit)? = null
+    var onPickFile: (() -> Unit)? = null                                 // add a new FILE playlist
+    var onImportAgain: ((PlaylistRecord) -> Unit)? = null               // FILE kind: pick a file for this playlist
+    var onRename: ((PlaylistRecord, String) -> Unit)? = null
+    var onRemove: ((PlaylistRecord) -> Unit)? = null                     // called after the user confirmed
+    var onCopyLink: ((String) -> Unit)? = null
+    var onToggleFavorite: ((PlaylistRecord, FavKey, Boolean, Long) -> Unit)? = null
+    var onUnavailableAction: ((UnavailableFavourite, action: String /* "open" | "copy" | "remove" */) -> Unit)? = null
+    var onDismissNotice: ((LiveNotice) -> Unit)? = null
+    var unavailableProvider: ((PlaylistRecord, (List<UnavailableFavourite>) -> Unit) -> Unit)? = null  // async, legacy only
+
+    private val nav = LiveNav()
+    private val rootPage = ScrollView(context)
+    private val rootColumn = Zui.vbox(context)
+    private val noticesContainer = Zui.vbox(context)
+    private val playlistsContainer = FrameLayout(context)
+    private val pageHost = FrameLayout(context)
+    private val addPage = AddPlaylistPage(context, onBack = { handleBack() })
+
+    private var pageView: View? = null
+    private var pageJob: Job? = null
+    private val loaders = HashMap<String, PlaylistLoader>()
+    private var openLoader: PlaylistLoader? = null
     private var bottomInset = 0
-    private var lastLink = ""
+    private var canAddPlaylists = true
+    private var currentRows: List<Row> = emptyList()
+    private var pendingOpenId: String? = null
+    private var isAdding = false
 
     init {
         setBackgroundColor(context.getColor(R.color.zinc_surface_0))
-        header.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 16), Zui.dp(context, 8), Zui.dp(context, 8))
-        header.addView(Zui.text(context, ZType.DISPLAY, value = "Live").apply {
-            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true); layoutParams = Zui.lp(0, -2, 1f)
-        })
-        menuButton = Zui.iconButton(context, R.drawable.ic_zinc_list, "Playlist options") { onMenu?.invoke() }
-        header.addView(menuButton)
-        addView(header, LayoutParams(-1, -2))
 
-        filter = EditText(context).apply {
-            Zui.style(this, ZType.BODY)
-            background = null
-            hint = "Search channels"
-            setHintTextColor(context.getColor(R.color.zinc_text_secondary))
-            setTextColor(context.getColor(R.color.zinc_text_primary))
-            isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            layoutParams = Zui.lp(0, Zui.dp(context, 44), 1f)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { query = s.toString(); apply() }
-                override fun afterTextChanged(s: Editable?) = Unit
-            })
+        addPage.onAddUrl = { url, title -> onAddUrl?.invoke(url, title) }
+        addPage.onPickFile = { onPickFile?.invoke() }
+        addPage.onCancel = { onCancelAdd?.invoke() }
+
+        rootColumn.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 16), Zui.dp(context, Zui.S5), 0)
+        rootColumn.addView(Zui.text(context, ZType.DISPLAY, value = "Live TV").apply {
+            ViewCompat.setAccessibilityHeading(this, true)
+            setPadding(0, 0, 0, Zui.dp(context, Zui.S5))
+        })
+
+        noticesContainer.visibility = GONE
+        rootColumn.addView(noticesContainer)
+
+        rootColumn.addView(playlistsContainer)
+
+        rootPage.addView(rootColumn)
+        rootPage.clipToPadding = false
+        addView(rootPage, LayoutParams(-1, -1))
+        addView(pageHost.apply { visibility = GONE }, LayoutParams(-1, -1))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        Zui.constrainWidth(rootColumn, w)
+    }
+
+    // ---- called by the activity (main thread)
+
+    fun bindPlaylists(rows: List<Row>, canAdd: Boolean) {
+        currentRows = rows
+        canAddPlaylists = canAdd
+        playlistsContainer.removeAllViews()
+
+        if (rows.isEmpty()) {
+            playlistsContainer.addView(buildEmptyState())
+        } else {
+            playlistsContainer.addView(buildPlaylistsList(rows, canAdd))
         }
-        listColumn.addView(Zui.hbox(context).apply {
-            background = Zui.surface(context, R.color.zinc_surface_field, 22f, R.color.zinc_line_field)
-            setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 8), 0)
-            addView(Zui.icon(context, R.drawable.ic_zinc_search, 18).apply { (layoutParams as MarginLayoutParams).marginEnd = Zui.dp(context, 10) })
-            addView(filter)
-        }, Zui.lp().apply { setMargins(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), Zui.dp(context, 10)) })
-        listColumn.addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false; clipToPadding = false
-            setPadding(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), 0)
-            addView(chipsRow)
-        }, Zui.lp().apply { bottomMargin = Zui.dp(context, 8) })
-        list.layoutManager = LinearLayoutManager(context)
-        list.adapter = adapter
-        list.clipToPadding = false
-        listColumn.addView(FrameLayout(context).apply {
-            addView(list, LayoutParams(-1, -1))
-            addView(noMatch.apply { visibility = GONE; gravity = Gravity.CENTER }, LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = Zui.dp(context, 40) })
-        }, Zui.lp(h = 0, weight = 1f))
-        content.addView(listColumn, LayoutParams(-1, -1))
-        addView(content, LayoutParams(-1, -1).apply { topMargin = Zui.dp(context, 72) })
-        showOnboarding()
+
+        val pending = pendingOpenId
+        if (pending != null && rows.any { it.record.id == pending }) {
+            pendingOpenId = null
+            openPlaylist(pending)
+        }
+    }
+
+    fun bindNotices(notices: List<LiveNotice>) {
+        noticesContainer.removeAllViews()
+        if (notices.isEmpty()) {
+            noticesContainer.visibility = GONE
+            return
+        }
+        noticesContainer.visibility = VISIBLE
+        notices.forEachIndexed { index, notice ->
+            val card = buildNoticeCard(index, notice)
+            noticesContainer.addView(card, Zui.lp().apply { bottomMargin = Zui.dp(context, 10) })
+        }
+    }
+
+    fun showLoadingPlaylists() {
+        playlistsContainer.removeAllViews()
+        playlistsContainer.addView(Zui.skeleton(context, 4, "Loading playlists", tileDp = 40))
+    }
+
+    fun showAddPage(prefillUrl: String = "") {
+        isAdding = false
+        pendingOpenId = null
+        closePage()
+        val page = nav.openAdd()
+        addPage.showForm(prefillUrl, canAdd = canAddPlaylists)
+        showPage(page)
+    }
+
+    fun showAdding(label: String) {
+        if (nav.current != LivePage.Add) {
+            closePage()
+            val page = nav.openAdd()
+            showPage(page)
+        }
+        isAdding = true
+        addPage.showAdding(label)
+        findCancelButton(addPage)?.minimumHeight = Zui.dp(context, 48)
+    }
+
+    fun updateAddingProgress(stage: String) {
+        if (isAdding) {
+            addPage.updateAddingStage(stage)
+        }
+    }
+
+    private fun findCancelButton(v: View): View? {
+        if (v is android.widget.TextView && v.text == "Cancel") return v
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                val found = findCancelButton(v.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    fun showAddError(title: String, body: String) {
+        isAdding = false
+        if (nav.current != LivePage.Add) {
+            closePage()
+            val page = nav.openAdd()
+            showPage(page)
+        }
+        addPage.showError(title, body)
+    }
+
+    fun openPlaylist(id: String) {
+        if (currentRows.none { it.record.id == id }) {
+            pendingOpenId = id
+            return
+        }
+        pendingOpenId = null
+        closePage()
+        val page = nav.openChannels(id)
+        showPage(page)
+    }
+
+    fun favoritesChanged(id: String, favorites: Set<FavKey>) {
+        val page = pageView as? ChannelsPage
+        if (page != null && page.record.id == id) {
+            page.setFavorites(favorites)
+        }
+    }
+
+    fun favoritesChanged(id: String, key: FavKey, gen: Long, favorites: Set<FavKey>) {
+        val page = pageView as? ChannelsPage
+        if (page != null && page.record.id == id) {
+            page.favoritesChanged(key, gen, favorites)
+        }
+    }
+
+    fun favoriteFailed(id: String, key: FavKey, wasOn: Boolean) {
+        val page = pageView as? ChannelsPage
+        if (page != null && page.record.id == id) {
+            page.revertFavorite(key, wasOn)
+        }
+    }
+
+    fun favoriteFailed(id: String, key: FavKey, gen: Long, wasOn: Boolean) {
+        val page = pageView as? ChannelsPage
+        if (page != null && page.record.id == id) {
+            page.revertFavorite(key, gen, wasOn)
+        }
+    }
+
+    fun playlistRenamed(id: String, newTitle: String) {
+        currentRows = currentRows.map {
+            if (it.record.id == id) it.copy(record = it.record.copy(title = newTitle)) else it
+        }
+        val cur = nav.current
+        if (cur is LivePage.Channels && cur.playlistId == id) {
+            closePage()
+            showPage(cur)
+        }
+    }
+
+    fun unavailableChanged(id: String, list: List<UnavailableFavourite>) {
+        val page = pageView as? ChannelsPage
+        if (page != null && page.record.id == id) {
+            page.setUnavailable(list)
+        }
+    }
+
+    fun reloadPlaylist(id: String) {
+        loaders[id]?.reload()
+    }
+
+    fun playlistRemoved(id: String) {
+        if (pendingOpenId == id) pendingOpenId = null
+        loaders.remove(id)?.cancel()
+        val cur = nav.current
+        if (cur is LivePage.Channels && cur.playlistId == id) {
+            handleBack()
+        }
     }
 
     fun setBottomInset(px: Int) {
         bottomInset = px
-        list.setPadding(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), px + Zui.dp(context, Zui.S6))
-        content.setPadding(0, 0, 0, 0)
+        rootPage.setPadding(0, 0, 0, px + Zui.dp(context, Zui.S6))
+        addPage.setBottomInset(px)
+        (pageView as? ChannelsPage)?.setBottomInset(px)
     }
 
-    fun bind(p: Playlist?) {
-        playlist = p
-        if (p == null) { showOnboarding(); return }
-        menuButton.visibility = VISIBLE
-        content.getChildAt(0).let { if (it !== listColumn) { content.removeAllViews(); content.addView(listColumn, LayoutParams(-1, -1)) } }
-        buildChips(p)
-        apply()
-    }
-
-    private fun buildChips(p: Playlist) {
-        chipsRow.removeAllViews()
-        val groups = p.channels.flatMap { groupsOf(it) }.groupingBy { it }.eachCount()
-            .entries.sortedByDescending { it.value }.map { it.key }.take(30)
-        val entries = listOf<Pair<String, String?>>("All" to null, "Favourites" to FAV) + groups.map { it to it }
-        if (group != null && entries.none { it.second == group }) group = null
-        entries.forEach { (label, key) ->
-            chipsRow.addView(Zui.chip(context, label, key == group) { group = key; buildChips(p); apply() }.apply {
-                layoutParams = Zui.lp(-2, Zui.dp(context, 40)).apply { marginEnd = Zui.dp(context, 8) }
-            })
+    /** Pops one Live page. Returns false when the root list is showing. */
+    fun handleBack(): Boolean {
+        pendingOpenId = null
+        if (!nav.canGoBack) return false
+        if (nav.current == LivePage.Add && isAdding) {
+            isAdding = false
+            onCancelAdd?.invoke()
         }
+        closePage()
+        nav.back()
+        showPage(nav.current)
+        return true
     }
 
-    private fun apply() {
-        val p = playlist ?: return
-        val q = query.trim().lowercase()
-        val shown = p.channels.filter { c ->
-            (group == null || (group == FAV && c.favorite) || group in groupsOf(c)) &&
-                (q.isEmpty() || c.name.lowercase().contains(q) || c.group?.lowercase()?.contains(q) == true)
-        }
-        adapter.submit(shown)
-        noMatch.text = if (group == FAV && q.isEmpty()) "No favourites yet. Tap the star on a channel to add it." else "No channels match."
-        noMatch.visibility = if (shown.isEmpty()) VISIBLE else GONE
-    }
+    val isShowingSubPage: Boolean get() = nav.canGoBack
 
-    // ---------------------------------------------------------------- V1 / V2 / V5
-    fun showOnboarding(prefill: String = lastLink, error: String? = null) {
-        menuButton.visibility = if (playlist != null) VISIBLE else GONE
-        val ctx = context
-        val col = Zui.vbox(ctx).apply { setPadding(Zui.dp(ctx, Zui.S5), Zui.dp(ctx, 8), Zui.dp(ctx, Zui.S5), 0) }
-        col.addView(FrameLayout(ctx).apply {
-            background = Zui.rounded(ctx, ctx.getColor(R.color.zinc_surface_control), 26f)
-            layoutParams = Zui.lp(Zui.dp(ctx, 52), Zui.dp(ctx, 52)).apply { bottomMargin = Zui.dp(ctx, Zui.S4) }
-            addView(Zui.icon(ctx, R.drawable.ic_zinc_live, 24).apply { layoutParams = LayoutParams(Zui.dp(ctx, 24), Zui.dp(ctx, 24), Gravity.CENTER) })
-        })
-        col.addView(Zui.text(ctx, ZType.TITLE_S, value = if (error != null) "Couldn't import the playlist" else "Add your IPTV playlist").apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) })
-        col.addView(Zui.text(ctx, ZType.BODY, R.color.zinc_text_secondary,
-            error ?: "Paste an M3U playlist link from your provider. Zinc Cast doesn't supply channels; it plays the ones you add.").apply {
-            setPadding(0, Zui.dp(ctx, 6), 0, Zui.dp(ctx, Zui.S5))
-            if (error != null) { setTextColor(ctx.getColor(R.color.zinc_status_danger)); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
-        })
-        val label = Zui.text(ctx, ZType.EYEBROW, R.color.zinc_text_secondary, "Playlist link (M3U)")
-        col.addView(label)
-        val field = EditText(ctx).apply {
-            Zui.style(this, ZType.BODY)
-            setText(prefill)
-            hint = "https://"
-            setHintTextColor(ctx.getColor(R.color.zinc_text_tertiary))
-            setTextColor(ctx.getColor(R.color.zinc_text_primary))
-            background = Zui.surface(ctx, R.color.zinc_surface_field, Zui.R_LG, R.color.zinc_line_field)
-            setPadding(Zui.dp(ctx, 14), 0, Zui.dp(ctx, 14), 0)
-            isSingleLine = true
-            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            contentDescription = "Playlist link (M3U)"
-            layoutParams = Zui.lp(h = Zui.dp(ctx, 48)).apply { topMargin = Zui.dp(ctx, 6) }
-        }
-        col.addView(field)
-        val hint = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "Use the https link your provider gave you.").apply {
-            setPadding(0, Zui.dp(ctx, 6), 0, 0)
-        }
-        col.addView(hint)
-        val submit = {
-            val link = field.text.toString().trim()
-            lastLink = link
-            when {
-                link.isEmpty() -> hint.showError("Paste your playlist link first.")
-                link.startsWith("http://", true) -> hint.showError("This link isn't secure (http). Ask your provider for an https link.")
-                !Input.isValidHttpUrl(link) -> hint.showError("That doesn't look like a web link. It should start with https://")
-                else -> onImport?.invoke(link)
-            }
-        }
-        field.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { submit(); true } else false }
-        col.addView(Zui.primaryButton(ctx, if (error != null) "Try again" else "Add playlist", if (error != null) R.drawable.ic_zinc_refresh else R.drawable.ic_zinc_plus) { submit() }.apply {
-            layoutParams = Zui.lp(h = Zui.dp(ctx, 48)).apply { topMargin = Zui.dp(ctx, Zui.S5) }
-        })
-        if (playlist != null) col.addView(Zui.ghostButton(ctx, "Back to channels", null, R.color.zinc_text_secondary) { bind(playlist) }.margins(top = 8))
-        content.removeAllViews()
-        content.addView(androidx.core.widget.NestedScrollView(ctx).apply { addView(col) }, LayoutParams(-1, -1))
-    }
+    // ---- internal helpers
 
-    private fun TextView.showError(msg: String) {
-        text = msg; setTextColor(context.getColor(R.color.zinc_status_danger))
-        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-    }
-
-    fun showImporting(link: String) {
-        val ctx = context
-        content.removeAllViews()
-        content.addView(Zui.vbox(ctx).apply {
+    private fun buildEmptyState(): View {
+        val col = Zui.vbox(context).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(Zui.dp(ctx, Zui.S6), Zui.dp(ctx, 48), Zui.dp(ctx, Zui.S6), 0)
-            addView(ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
-                isIndeterminate = true
-                indeterminateTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.zinc_accent))
-                layoutParams = Zui.lp(Zui.dp(ctx, 160), Zui.dp(ctx, 4))
+            setPadding(0, Zui.dp(context, 32), 0, Zui.dp(context, 24))
+        }
+        col.addView(FrameLayout(context).apply {
+            background = Zui.rounded(context, context.getColor(R.color.zinc_surface_control), 26f)
+            layoutParams = Zui.lp(Zui.dp(context, 52), Zui.dp(context, 52)).apply {
+                bottomMargin = Zui.dp(context, Zui.S4)
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            addView(Zui.icon(context, R.drawable.ic_zinc_tv, 24).apply {
+                layoutParams = FrameLayout.LayoutParams(Zui.dp(context, 24), Zui.dp(context, 24), Gravity.CENTER)
             })
-            addView(Zui.text(ctx, ZType.BODY_STRONG, value = "Importing playlist…").margins(top = 16))
-            addView(Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, Zui.displayHost(link)).margins(top = 4))
-            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        }, LayoutParams(-1, -2))
+        })
+        col.addView(Zui.text(context, ZType.TITLE_S, value = "Add your own playlist").apply {
+            gravity = Gravity.CENTER
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+        col.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary,
+            "Zinc Cast doesn't provide TV channels. Add a playlist you have the right to use.").apply {
+            gravity = Gravity.CENTER
+            setPadding(0, Zui.dp(context, 6), 0, Zui.dp(context, Zui.S5))
+        })
+        col.addView(Zui.primaryButton(context, "Add playlist link", R.drawable.ic_zinc_link) {
+            showAddPage()
+        }.apply {
+            layoutParams = Zui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48)).apply {
+                bottomMargin = Zui.dp(context, 8)
+            }
+        })
+        col.addView(Zui.ghostButton(context, "Import a downloaded file", R.drawable.ic_zinc_file) {
+            onPickFile?.invoke()
+        }.apply {
+            layoutParams = Zui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48))
+        })
+        col.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
+            "M3U and M3U8 playlists. Links must use https; for other links, save the file first and import it.").apply {
+            gravity = Gravity.CENTER
+            setPadding(0, Zui.dp(context, 16), 0, 0)
+        })
+        return col
     }
 
-    // ---------------------------------------------------------------- rows
-    private inner class ChannelAdapter : RecyclerView.Adapter<ChannelAdapter.VH>() {
-        private var items: List<Channel> = emptyList()
-        fun submit(l: List<Channel>) { items = l; notifyDataSetChanged() }
-        override fun getItemCount() = items.size
-        inner class VH(val row: LinearLayout, val letters: TextView, val name: TextView, val meta: TextView, val star: android.widget.ImageView) : RecyclerView.ViewHolder(row)
+    private fun buildPlaylistsList(rows: List<Row>, canAdd: Boolean): View {
+        val col = Zui.vbox(context)
+        val header = Zui.hbox(context).apply {
+            minimumHeight = Zui.dp(context, 48)
+            setPadding(0, 0, 0, Zui.dp(context, 10))
+            addView(Zui.text(context, ZType.TITLE_S, value = "My playlists").apply {
+                layoutParams = Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                ViewCompat.setAccessibilityHeading(this, true)
+            })
+            addView(Zui.iconButton(context, R.drawable.ic_zinc_plus, "Add playlist") {
+                showAddPage()
+            })
+        }
+        col.addView(header)
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val ctx = parent.context
-            val letters = Zui.text(ctx, ZType.LABEL, R.color.zinc_text_primary).apply {
-                gravity = Gravity.CENTER
-                background = Zui.surface(ctx, R.color.zinc_surface_tile, Zui.R_SM, R.color.zinc_line_field)
-                layoutParams = Zui.lp(Zui.dp(ctx, 52), Zui.dp(ctx, 40)).apply { marginEnd = Zui.dp(ctx, 12) }
+        val groupedRows = rows.map { row ->
+            val meta = formatRowMeta(row)
+            val shortMeta = formatRowSummary(row)
+            val iconRes = when {
+                row.lastFailureTitle != null -> R.drawable.ic_zinc_warn
+                row.record.kind == PlaylistKind.FILE -> R.drawable.ic_zinc_file
+                else -> R.drawable.ic_zinc_tv
             }
-            val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
-            val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 1)
-            val star = Zui.iconButton(ctx, R.drawable.ic_zinc_star, "Favourite") {}
-            val row = Zui.hbox(ctx).apply {
-                minimumHeight = Zui.dp(ctx, 64)
-                setPadding(0, Zui.dp(ctx, 6), 0, Zui.dp(ctx, 6))
-                addView(letters)
-                addView(Zui.vbox(ctx).apply { layoutParams = Zui.lp(0, -2, 1f); addView(name); addView(meta.apply { setPadding(0, Zui.dp(ctx, 2), 0, 0) }) })
-                addView(star)
-                layoutParams = RecyclerView.LayoutParams(-1, -2)
-                Zui.pressable(this, Zui.R_LG)
-            }
-            return VH(row, letters, name, meta, star)
+            GroupedList.Row(
+                title = UrlRedaction.safeTitle(row.record.title),
+                meta = shortMeta,
+                icon = iconRes,
+                description = "${UrlRedaction.safeTitle(row.record.title)}, $meta. Double-tap to open. Actions available.",
+                onClick = { openPlaylist(row.record.id) },
+                longPressLabel = "Playlist options",
+                onLongPress = { showPlaylistActions(row.record, meta) },
+            )
+        }
+        // R-09: the rights notice lives on the Add page (MyPlaylistPage), not under every list.
+        col.addView(GroupedList.build(context, groupedRows))
+        return col
+    }
+
+    /** R-09: the list row shows only the channel count (or what is wrong); details are in [formatRowMeta]. */
+    private fun formatRowSummary(row: Row): String {
+        val count = row.channelCount ?: return "Not loaded yet"
+        val countStr = PlaylistText.count(count)
+        return if (row.lastFailureTitle != null) "$countStr · ${row.lastFailureTitle}" else countStr
+    }
+
+    private fun formatRowMeta(row: Row): String {
+        val rec = row.record
+        val hostOrFile = if (rec.kind == PlaylistKind.URL) {
+            UrlRedaction.playlistLabel(rec.url)
+        } else {
+            rec.fileName ?: ""
         }
 
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val c = items[position]
-            h.letters.text = Zui.initials(c.name).take(2)
-            h.name.text = c.name
-            h.meta.text = groupsOf(c).joinToString(" · ").ifEmpty { "No group" }
-            h.star.setImageResource(if (c.favorite) R.drawable.ic_zinc_starfill else R.drawable.ic_zinc_star)
-            h.star.setColorFilter(context.getColor(if (c.favorite) R.color.zinc_accent else R.color.zinc_text_icon))
-            h.star.contentDescription = if (c.favorite) "Remove ${c.name} from favourites" else "Add ${c.name} to favourites"
-            h.star.setOnClickListener { onToggleFavorite?.invoke(c) }
-            h.row.contentDescription = "${c.name}. ${c.group ?: ""}"
-            h.row.setOnClickListener { onChannel?.invoke(c) }
+        if (row.channelCount == null) {
+            return "Not loaded yet · $hostOrFile"
+        }
+
+        val countStr = PlaylistText.count(row.channelCount)
+
+        if (row.lastFailureTitle != null) {
+            return "$countStr · ${row.lastFailureTitle}"
+        }
+
+        if (rec.id == LEGACY_ID) {
+            return "$countStr · Moved from your previous playlist"
+        }
+
+        val now = System.currentTimeMillis()
+        if (rec.kind == PlaylistKind.URL) {
+            val updatedStr = if (row.updatedAt != null) PlaylistText.updated(row.updatedAt, now) else "Updated recently"
+            return "$countStr · $hostOrFile · $updatedStr"
+        } else {
+            val updatedStr = if (row.updatedAt != null) {
+                PlaylistText.updated(row.updatedAt, now).removePrefix("Updated ")
+            } else "recently"
+            return "$countStr · $hostOrFile · Imported $updatedStr"
         }
     }
 
-    private fun groupsOf(c: Channel): List<String> =
-        c.group?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+    private fun showPlaylistActions(rec: PlaylistRecord, meta: String) {
+        PlaylistActionsSheet(
+            context = context,
+            title = UrlRedaction.safeTitle(rec.title),
+            meta = meta,
+            kind = rec.kind,
+            url = rec.url,
+            onRename = { newTitle -> onRename?.invoke(rec, newTitle) },
+            onRefresh = { loaders[rec.id]?.refresh() },
+            onImportAgain = { onImportAgain?.invoke(rec) },
+            onCopy = { url -> onCopyLink?.invoke(url) },
+            onRemove = { onRemove?.invoke(rec) },
+        ).show()
+    }
 
-    private companion object { const val FAV = "\u0000fav" }
+    private fun buildNoticeCard(index: Int, notice: LiveNotice): View {
+        val isWarn = notice is LiveNotice.RecoveredL2 ||
+            notice is LiveNotice.Unreadable ||
+            notice is LiveNotice.LegacyUnreadable
+        val iconRes = if (isWarn) R.drawable.ic_zinc_warn else R.drawable.ic_zinc_info
+        val iconTint = if (isWarn) R.color.zinc_status_warning else R.color.zinc_accent
+
+        val text = when (notice) {
+            is LiveNotice.RecoveredL2 -> {
+                val titles = notice.titles.map { UrlRedaction.safeTitle(it) }
+                if (titles.size == 1) {
+                    "Some details of ‘${titles[0]}’ couldn't be read. It was restored from its saved channel list, but its favourites couldn't be restored and its name may have changed."
+                } else {
+                    val titlesStr = when {
+                        titles.size == 2 -> "‘${titles[0]}’ and ‘${titles[1]}’"
+                        titles.size == 3 -> "‘${titles[0]}’, ‘${titles[1]}’ and ‘${titles[2]}’"
+                        else -> "‘${titles[0]}’, ‘${titles[1]}’, ‘${titles[2]}’ and ${titles.size - 3} more"
+                    }
+                    "Some details of $titlesStr couldn't be read. They were restored from their saved channel lists, but their favourites couldn't be restored and their names may have changed."
+                }
+            }
+            is LiveNotice.Unreadable -> {
+                if (notice.count == 1) {
+                    "1 playlist couldn't be read and isn't shown."
+                } else {
+                    "${notice.count} playlists couldn't be read and aren't shown."
+                }
+            }
+            is LiveNotice.LegacyMigrated -> {
+                val a = notice.unsupportedScheme
+                val b = notice.tooLong
+                val c = notice.malformed
+                val u = notice.unavailableFavourites
+                val n = a + b + c
+                val parts = mutableListOf<String>()
+                if (a == 1) parts.add("1 uses rtmp, rtsp, udp or rtp")
+                else if (a > 1) parts.add("$a use rtmp, rtsp, udp or rtp")
+                if (b == 1) parts.add("1 link is too long")
+                else if (b > 1) parts.add("$b links are too long")
+                if (c == 1) parts.add("1 link isn't valid")
+                else if (c > 1) parts.add("$c links aren't valid")
+
+                val base = if (n > 0) {
+                    val reasonStr = if (parts.isNotEmpty()) " (${parts.joinToString("; ")})" else ""
+                    if (n == 1) {
+                        "Your playlist is now in My playlists. 1 channel wasn't carried over because Zinc Cast can't play its link$reasonStr."
+                    } else {
+                        "Your playlist is now in My playlists. $n channels weren't carried over because Zinc Cast can't play their links$reasonStr."
+                    }
+                } else {
+                    "Your playlist is now in My playlists."
+                }
+                if (u > 0) {
+                    val favSentence = if (u == 1) {
+                        "Your favourite among them is kept under Favourites › Unavailable, where you can open it in another app."
+                    } else {
+                        "Your favourites among them are kept under Favourites › Unavailable, where you can open them in another app."
+                    }
+                    "$base $favSentence"
+                } else {
+                    base
+                }
+            }
+            LiveNotice.LegacyDeferred -> {
+                "Your previous playlist is too large to move automatically (more than 200,000 channels or favourites). It's still saved on this phone. To use it here, add it again from a link or a downloaded file."
+            }
+            LiveNotice.LegacyUnreadable -> {
+                "Your previous playlist couldn't be read, so it wasn't moved. It's kept on this phone. Add it again from a link or a downloaded file."
+            }
+        }
+
+        return Zui.hbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_raised, Zui.R_MD, R.color.zinc_line_field)
+            setPadding(Zui.dp(context, 14), Zui.dp(context, 10), Zui.dp(context, 4), Zui.dp(context, 10))
+            addView(Zui.icon(context, iconRes, 18, iconTint).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 10)
+            })
+            addView(Zui.vbox(context).apply {
+                layoutParams = Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(Zui.text(context, ZType.BODY, value = text))
+            })
+            val dismissBtn = Zui.ghostButton(context, "Dismiss") {}.apply {
+                minHeight = Zui.dp(context, 44)
+            }
+            dismissBtn.setOnClickListener {
+                dismissBtn.isEnabled = false
+                onDismissNotice?.invoke(notice)
+            }
+            addView(dismissBtn)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+    }
+
+    private fun closePage() {
+        pageJob?.cancel()
+        pageJob = null
+        openLoader?.cancel()
+        openLoader = null
+    }
+
+    private fun showPage(page: LivePage) {
+        val view: View? = when (page) {
+            LivePage.Root -> null
+            LivePage.Add -> addPage.apply { setBottomInset(bottomInset) }
+            is LivePage.Channels -> {
+                val pageView = channelsPage(page.playlistId)
+                if (pageView == null) {
+                    nav.toRoot()
+                    null
+                } else {
+                    pageView
+                }
+            }
+        }
+        pageHost.removeAllViews()
+        pageView = view
+        if (view == null) {
+            fade(pageHost, show = false)
+            rootPage.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        } else {
+            (view.parent as? ViewGroup)?.removeView(view)
+            pageHost.addView(view, LayoutParams(-1, -1))
+            fade(pageHost, show = true)
+            rootPage.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            view.post { view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) }
+        }
+        onBackStateChanged?.invoke()
+    }
+
+    private fun channelsPage(id: String): View? {
+        val factory = loaderFactory ?: return null
+        val row = currentRows.firstOrNull { it.record.id == id } ?: return null
+        val record = row.record
+        val loader = loaders.getOrPut(id) { factory(record) }
+        openLoader = loader
+
+        val page = ChannelsPage(
+            context = context,
+            record = record,
+            onBack = { handleBack() },
+            onChannel = { c, list -> onLiveChannel?.invoke(c, list) },
+            onRefresh = { loader.refresh() },
+            onCancelLoad = { loader.cancel() },
+            onImportAgain = { onImportAgain?.invoke(record) },
+            onMenu = { showPlaylistActions(record, formatRowMeta(row)) },
+            onToggleFavorite = { key, newState, gen -> onToggleFavorite?.invoke(record, key, newState, gen) },
+            onUnavailable = { entry ->
+                UnavailableFavouriteSheet(
+                    context = context,
+                    entry = entry,
+                    onOpen = { onUnavailableAction?.invoke(entry, "open") },
+                    onCopy = { onUnavailableAction?.invoke(entry, "copy") },
+                    onRemove = { onUnavailableAction?.invoke(entry, "remove") },
+                ).show()
+            },
+        ).apply { setBottomInset(bottomInset) }
+
+        page.setFavorites(record.favorites.toSet())
+
+        if (record.id == LEGACY_ID) {
+            unavailableProvider?.invoke(record) { unavList ->
+                page.setUnavailable(unavList)
+            }
+        }
+
+        val owner = findViewTreeLifecycleOwner()
+        if (owner != null) {
+            pageJob = owner.lifecycleScope.launch {
+                loader.state.collect { page.render(it, System.currentTimeMillis()) }
+            }
+        }
+        loader.open()
+        return page
+    }
+
+    private fun fade(v: View, show: Boolean) {
+        v.animate().cancel()
+        if (ZincMotion.reduced(context)) {
+            v.alpha = 1f
+            v.visibility = if (show) VISIBLE else GONE
+            return
+        }
+        if (show) {
+            if (v.visibility != VISIBLE) {
+                v.alpha = 0f
+                v.visibility = VISIBLE
+            }
+            v.animate().alpha(1f).setDuration(160).start()
+        } else {
+            v.animate().alpha(0f).setDuration(120).withEndAction {
+                v.visibility = GONE
+                v.alpha = 1f
+            }.start()
+        }
+    }
 }

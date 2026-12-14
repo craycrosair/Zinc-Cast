@@ -1,22 +1,53 @@
 package com.zinccast.app.ui.sheets
 
 import android.content.Context
+import android.text.Editable
+import android.text.InputFilter
+import android.text.TextWatcher
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.view.ViewGroup.LayoutParams as ViewGroupLp
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zinccast.app.R
+import com.zinccast.app.core.CastReadiness
+import com.zinccast.app.core.DetectedSource
+import com.zinccast.app.core.Detection
 import com.zinccast.app.core.Input
-import com.zinccast.app.model.Channel
+import com.zinccast.app.core.PlaylistKind
+import com.zinccast.app.core.Readiness
+import com.zinccast.app.core.SourceRole
+import com.zinccast.app.core.UnavailableFavourite
+import com.zinccast.app.core.UnavailableReason
+import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.model.LocalVideo
 import com.zinccast.app.model.Shortcut
-import com.zinccast.app.model.SniffedVideo
+import com.zinccast.app.ui.kit.ZincSheet
+import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
-import com.zinccast.app.ui.kit.ZType
-import com.zinccast.app.ui.kit.ZincSheet
+
+/**
+ * Where the video will play, stated before the person taps (destination clarity): the chosen
+ * TV, or that they'll pick one next. Never claims a connection the engine hasn't confirmed.
+ */
+private fun ZincSheet.destination(tv: String?) {
+    // §9.3: only a chosen TV is stated; without one, "Cast to TV" already says a picker comes next.
+    if (tv == null) return
+    body.addView(Zui.hbox(context).apply {
+        minimumHeight = Zui.dp(context, 32)
+        addView(Zui.icon(context, R.drawable.ic_zinc_tv, 16, R.color.zinc_accent).apply {
+            (layoutParams as android.widget.LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 8)
+        })
+        addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, "TV: $tv", 2), Zui.lp(0, -2, 1f))
+    }, Zui.lp().apply { bottomMargin = Zui.dp(context, 12) })
+}
 
 /** Shared: a primary TV action and a secondary phone action, full width (TV vs phone, ZC-UX-024). */
-private fun ZincSheet.tvPhoneActions(tvLabel: String, onTv: () -> Unit, phoneLabel: String?, onPhone: (() -> Unit)?) {
+private fun ZincSheet.tvPhoneActions(tvLabel: String, onTv: () -> Unit, phoneLabel: String?, onPhone: (() -> Unit)?, tv: String? = null) {
+    destination(tv)
     body.addView(Zui.primaryButton(context, tvLabel, R.drawable.ic_zinc_tv) { dismiss(); onTv() }, Zui.lp(h = Zui.dp(context, 52)))
     if (phoneLabel != null && onPhone != null) {
         body.addView(Zui.secondaryButton(context, phoneLabel, R.drawable.ic_zinc_phone) { dismiss(); onPhone() },
@@ -24,72 +55,238 @@ private fun ZincSheet.tvPhoneActions(tvLabel: String, onTv: () -> Unit, phoneLab
     }
 }
 
-private fun castLabel(tv: String?) = if (tv != null) "Cast to $tv" else "Cast to TV"
+/** Short enough never to truncate; the full TV name is on the destination line. */
+private fun castLabel(tv: String?) = if (tv != null && tv.length <= 14) "Cast to $tv" else "Cast to TV"
 
-/** B3: videos detected on the page. Each row: Cast (TV) or play on this phone. */
-class VideosSheet(
-    context: Context, videos: List<SniffedVideo>, tv: String?,
-    onCast: (SniffedVideo) -> Unit, onPhone: (SniffedVideo) -> Unit,
-) : ZincSheet(context, "Videos on this page", "${videos.size} found. Casting needs a direct video link; protected (DRM) videos can't be cast.") {
+/**
+ * B3: the video on this page. The page's selected player comes first with its own Cast and
+ * phone actions; other legitimate sources (other players, the page's own media links) follow.
+ * Each source shows what the Rust core found when it tried to load it the way the TV would
+ * ([bind] updates rows as checks finish). Ads and hidden players are never listed.
+ */
+class PageVideoSheet(
+    context: Context, private val detection: Detection, private val tv: String?,
+    private val onCast: (DetectedSource) -> Unit, private val onPhone: (DetectedSource) -> Unit,
+) : ZincSheet(context, "Cast video", subtitleFor(detection)) {
+
+    private class Row(val source: DetectedSource, val provider: String, val inPage: Boolean, val status: TextView, val cast: View, val phone: View)
+    private val rows = mutableListOf<Row>()
+
     init {
-        videos.forEach { v ->
-            val phone = Zui.iconButton(context, R.drawable.ic_zinc_phone, "Play ${v.label} on this phone") { dismiss(); onPhone(v) }
-            val cast = Zui.primaryButton(context, "Cast") { dismiss(); onCast(v) }.apply {
-                contentDescription = "${castLabel(tv)}: ${v.label}"
-                layoutParams = Zui.lp(-2, Zui.dp(context, 44)).apply { marginEnd = Zui.dp(context, 8) }
-            }
-            val trailing = Zui.hbox(context).apply { addView(phone); addView(cast) }
-            body.addView(Zui.listRow(context, R.drawable.ic_zinc_play, v.label, "${v.kind} · ${Zui.displayHost(v.url)}", trailing, R.color.zinc_accent),
-                Zui.lp().apply { bottomMargin = Zui.dp(context, 8) })
+        val player = detection.player
+        destination(tv)
+        body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Selected player").margins(bottom = 8))
+        if (player == null) {
+            body.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary,
+                "No video player is showing on this page yet."))
+        } else if (player.source == null) {
+            body.addView(Zui.listRow(context, R.drawable.ic_zinc_play, "${player.provider} player",
+                "Start the video in the page, then tap Cast again so Zinc Cast can find its stream.", null, R.color.zinc_accent))
+        } else {
+            addSource(player.source, player.provider, primary = true)
         }
+        if (detection.others.isNotEmpty()) {
+            body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Other sources on this page").margins(top = 20, bottom = 8))
+            detection.others.forEach { addSource(it, it.provider, primary = false) }
+        }
+        if (detection.ignored > 0) {
+            val n = detection.ignored
+            body.addView(Zui.text(context, ZType.META, R.color.zinc_text_tertiary,
+                "$n ad${if (n == 1) "" else "s"} or hidden player${if (n == 1) " was" else "s were"} left out.").margins(top = 16))
+        }
+        if (detection.blocked > 0) {
+            val n = detection.blocked
+            body.addView(Zui.text(context, ZType.META, R.color.zinc_text_tertiary,
+                "$n player${if (n == 1) "" else "s"} can't be cast: the service doesn't allow it or the video is protected (DRM).").margins(top = 16))
+        }
+    }
+
+    private fun addSource(s: DetectedSource, provider: String, primary: Boolean) {
+        val title = when (s.role) {
+            SourceRole.PLAYER -> if (primary) provider else "Other player · $provider"
+            SourceRole.LINK -> "Download link · $provider"
+        }
+        val status = Zui.text(context, ZType.META, R.color.zinc_text_secondary, CastReadiness.status(Readiness.Checking, provider))
+        val card = Zui.vbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_card, Zui.R_LG)
+            setPadding(Zui.dp(context, Zui.S4), Zui.dp(context, 12), Zui.dp(context, Zui.S4), Zui.dp(context, 12))
+            addView(Zui.text(context, ZType.BODY_STRONG, value = title))
+            addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
+                "${CastReadiness.kindLabel(s.kind)} · ${UrlRedaction.playlistLabel(s.url)}").margins(top = 2))
+            addView(status.margins(top = 6))
+        }
+        val cast = (if (primary) Zui.primaryButton(context, castLabel(tv), R.drawable.ic_zinc_tv) { dismiss(); onCast(s) }
+            else Zui.secondaryButton(context, "Cast", R.drawable.ic_zinc_tv) { dismiss(); onCast(s) }).apply {
+            contentDescription = "${castLabel(tv)}: $title"
+        }
+        val phone = Zui.iconButton(context, R.drawable.ic_zinc_phone, "Play $title on this phone") { dismiss(); onPhone(s) }
+        val actions = Zui.hbox(context).apply {
+            addView(cast, Zui.lp(0, Zui.dp(context, 48), 1f))
+            addView(phone, Zui.lp(Zui.dp(context, 48), Zui.dp(context, 48)).apply { marginStart = Zui.dp(context, 8) })
+        }
+        card.addView(actions, Zui.lp().apply { topMargin = Zui.dp(context, 12) })
+        body.addView(card, Zui.lp().apply { bottomMargin = Zui.dp(context, 8) })
+        rows += Row(s, provider, primary, status, cast, phone)
+        apply(rows.last(), Readiness.Checking)
+    }
+
+    private fun apply(row: Row, r: Readiness) {
+        row.status.text = CastReadiness.status(r, row.provider, row.inPage)
+        row.status.setTextColor(context.getColor(when {
+            CastReadiness.canCast(r) -> R.color.zinc_status_success
+            r is Readiness.Checking -> R.color.zinc_text_secondary
+            else -> R.color.zinc_status_warning
+        }))
+        val castOk = CastReadiness.canCast(r)
+        val phoneOk = CastReadiness.canPlayOnPhone(r)
+        row.cast.isEnabled = castOk; row.cast.alpha = if (castOk) 1f else 0.4f
+        row.phone.isEnabled = phoneOk; row.phone.alpha = if (phoneOk) 1f else 0.4f
+    }
+
+    /** Updates the source with this URL once its check finished. */
+    fun bind(url: String, r: Readiness) { rows.filter { it.source.url == url }.forEach { apply(it, r) } }
+
+    val sources: List<DetectedSource> get() = rows.map { it.source }
+
+    private companion object {
+        fun subtitleFor(d: Detection): String? = listOfNotNull(
+            d.pageTitle,
+            listOfNotNull(d.player?.let { "Player: ${it.provider}" }, d.selectedServer?.let { "Server: $it" })
+                .joinToString(" · ").ifEmpty { null },
+        ).joinToString("\n").ifEmpty { null }
     }
 }
 
-/** ZC-UX-002: page menu with back, forward, reload/stop, new tab, add shortcut, share, desktop site. */
+/** ZC-UX-002: browser page menu with quick tiles and grouped actions. */
 class PageMenuSheet(
-    context: Context, title: String, url: String?,
-    canBack: Boolean, canForward: Boolean, loading: Boolean, desktop: Boolean,
-    onBack: () -> Unit, onForward: () -> Unit, onReload: () -> Unit, onNewTab: () -> Unit,
-    onAddShortcut: () -> Unit, onShare: () -> Unit, onDesktop: (Boolean) -> Unit,
+    context: Context,
+    title: String,
+    url: String?,
+    canForward: Boolean,
+    loading: Boolean,
+    desktop: Boolean,
+    onForward: () -> Unit,
+    onReload: () -> Unit,
+    onAddShortcut: () -> Unit,
+    onShare: () -> Unit,
+    onNewTab: () -> Unit,
+    onHistory: () -> Unit,
+    onDesktop: (Boolean) -> Unit,
+    onClearBrowsingData: () -> Unit,
+    onSettings: () -> Unit,
+    officialAppProvider: String? = null,
+    onOfficialApp: () -> Unit = {},
 ) : ZincSheet(context, title.ifBlank { "Page" }, url?.let { Zui.displayHost(it) }) {
     init {
         val nav = Zui.hbox(context)
-        fun navButton(icon: Int, label: String, enabled: Boolean, click: () -> Unit) =
+        fun navButton(icon: Int, label: String, desc: String, enabled: Boolean, click: () -> Unit) =
             Zui.vbox(context).apply {
                 gravity = android.view.Gravity.CENTER
-                minimumHeight = Zui.dp(context, 64)
-                background = Zui.surface(context, R.color.zinc_surface_raised, Zui.R_LG)
-                addView(Zui.icon(context, icon, 20, R.color.zinc_text_primary))
-                addView(Zui.text(context, ZType.MICRO, R.color.zinc_text_secondary, label).margins(top = 4))
-                contentDescription = label
+                minimumHeight = Zui.dp(context, 72)
+                setPadding(Zui.dp(context, 4), Zui.dp(context, 8), Zui.dp(context, 4), Zui.dp(context, 8))
+                background = Zui.surface(context, R.color.zinc_surface_card, Zui.R_LG, R.color.zinc_line_field)
+                addView(Zui.icon(context, icon, 20, R.color.zinc_text_primary).apply {
+                    (layoutParams as android.widget.LinearLayout.LayoutParams).gravity = android.view.Gravity.CENTER_HORIZONTAL
+                })
+                addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, label, lines = 1).apply {
+                    gravity = android.view.Gravity.CENTER
+                    layoutParams = Zui.lp(ViewGroupLp.WRAP_CONTENT, ViewGroupLp.WRAP_CONTENT).apply {
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        topMargin = Zui.dp(context, 6)
+                    }
+                })
+                contentDescription = desc
                 Zui.pressable(this, Zui.R_LG)
                 isEnabled = enabled
-                setOnClickListener { dismiss(); click() }
+                isClickable = enabled
+                if (enabled) {
+                    setOnClickListener { dismiss(); click() }
+                } else {
+                    alpha = 0.45f
+                }
             }
-        nav.addView(navButton(R.drawable.ic_zinc_back, "Back", canBack, onBack), Zui.lp(0, -2, 1f))
-        nav.addView(navButton(R.drawable.ic_zinc_chevright, "Forward", canForward, onForward), Zui.lp(0, -2, 1f).apply { marginStart = Zui.dp(context, 8) })
-        nav.addView(navButton(if (loading) R.drawable.ic_zinc_x else R.drawable.ic_zinc_refresh, if (loading) "Stop" else "Reload", url != null, onReload),
-            Zui.lp(0, -2, 1f).apply { marginStart = Zui.dp(context, 8) })
+        nav.addView(navButton(R.drawable.ic_zinc_chevright, "Forward", "Forward", canForward, onForward), Zui.lp(0, -2, 1f))
+        nav.addView(
+            navButton(R.drawable.ic_zinc_star, "Shortcut", "Add to shortcuts", url != null, onAddShortcut),
+            Zui.lp(0, -2, 1f).apply { marginStart = Zui.dp(context, 8) },
+        )
+        nav.addView(
+            navButton(R.drawable.ic_zinc_share, "Share", "Share link", url != null, onShare),
+            Zui.lp(0, -2, 1f).apply { marginStart = Zui.dp(context, 8) },
+        )
+        nav.addView(
+            navButton(
+                if (loading) R.drawable.ic_zinc_x else R.drawable.ic_zinc_refresh,
+                if (loading) "Stop" else "Reload",
+                if (loading) "Stop loading" else "Reload page",
+                url != null,
+                onReload,
+            ),
+            Zui.lp(0, -2, 1f).apply { marginStart = Zui.dp(context, 8) },
+        )
         body.addView(nav, Zui.lp().apply { bottomMargin = Zui.dp(context, 12) })
+
         fun row(icon: Int, label: String, meta: String? = null, enabled: Boolean = true, click: () -> Unit) =
-            body.addView(Zui.listRow(context, icon, label, meta) { dismiss(); click() }.apply { background = null; isEnabled = enabled })
+            body.addView(
+                Zui.listRow(
+                    context,
+                    icon,
+                    label,
+                    meta,
+                    onClick = if (enabled) { { dismiss(); click() } } else null,
+                ).apply {
+                    background = null
+                    isEnabled = enabled
+                    isClickable = enabled
+                    if (!enabled) alpha = 0.45f
+                },
+            )
+
+        fun divider() = body.addView(
+            View(context).apply { setBackgroundColor(context.getColor(R.color.zinc_line_field)) },
+            Zui.lp(h = Zui.dp(context, 1).coerceAtLeast(1)).apply {
+                topMargin = Zui.dp(context, 8)
+                bottomMargin = Zui.dp(context, 8)
+            },
+        )
+
         row(R.drawable.ic_zinc_plus, "New tab") { onNewTab() }
-        row(R.drawable.ic_zinc_star, "Add to shortcuts", enabled = url != null) { onAddShortcut() }
-        row(R.drawable.ic_zinc_share, "Share link", enabled = url != null) { onShare() }
+        row(R.drawable.ic_zinc_clock, "History") { onHistory() }
+        divider()
         row(R.drawable.ic_zinc_globe, "Desktop site", if (desktop) "On" else "Off") { onDesktop(!desktop) }
+        if (officialAppProvider != null) {
+            row(R.drawable.ic_zinc_phone, "Open in $officialAppProvider app") { onOfficialApp() }
+        }
+        divider()
+        row(R.drawable.ic_zinc_trash, "Clear browsing data") { confirmClearBrowsingData(context, onClearBrowsingData) }
+        row(R.drawable.ic_zinc_gear, "Settings") { onSettings() }
     }
 }
 
-/** V6: channel actions. */
-class ChannelSheet(
-    context: Context, c: Channel, tv: String?,
-    onTv: () -> Unit, onPhone: () -> Unit, onFavorite: () -> Unit,
-) : ZincSheet(context, c.name, c.group) {
+/** Confirmation dialog shared by Settings and the browser page menu. */
+fun confirmClearBrowsingData(context: Context, onConfirm: () -> Unit) {
+    MaterialAlertDialogBuilder(context)
+        .setTitle("Clear browsing data?")
+        .setMessage("This removes your history, cookies, site data, cache and the list of what you cast. Your shortcuts and playlist stay.")
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Clear") { _, _ -> onConfirm() }
+        .show()
+}
+
+/**
+ * Live › playlist channel: watch on the TV (existing cast flow) or on this phone. The stream
+ * URL from the playlist is passed unchanged. A channel that needs request headers says so
+ * before the user tries it, so a failure is not a surprise.
+ */
+class LiveChannelSheet(
+    context: Context, plan: com.zinccast.app.core.ChannelHandoff.Plan, group: String?, tv: String?,
+    onTv: () -> Unit, onPhone: () -> Unit,
+) : ZincSheet(context, plan.title, listOfNotNull(group, plan.kind, UrlRedaction.playlistLabel(plan.url)).joinToString(" · ")) {
     init {
-        tvPhoneActions(if (tv != null) "Watch on $tv" else "Watch on TV", onTv, "Watch on this phone", onPhone)
-        body.addView(Zui.ghostButton(context, if (c.favorite) "Remove from favourites" else "Add to favourites",
-            if (c.favorite) R.drawable.ic_zinc_starfill else R.drawable.ic_zinc_star, R.color.zinc_text_primary) { dismiss(); onFavorite() },
-            Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) })
+        tvPhoneActions(castLabel(tv), onTv, "Play on this phone", onPhone, tv)
+        val note = plan.warning ?: "Channels come from your playlist. Some streams may be offline or blocked in your region."
+        body.addView(Zui.text(context, ZType.META, if (plan.warning != null) R.color.zinc_status_warning else R.color.zinc_text_secondary, note)
+            .apply { setPadding(0, Zui.dp(context, 14), 0, 0) })
     }
 }
 
@@ -97,22 +294,80 @@ class ChannelSheet(
 class MediaLinkSheet(
     context: Context, url: String, tv: String?,
     onCast: () -> Unit, onPhone: () -> Unit, onOpenInBrowser: () -> Unit,
-) : ZincSheet(context, Input.mediaTitle(url), "${Input.mediaKind(url)} · ${Zui.displayHost(url)}") {
+) : ZincSheet(context, Input.mediaTitle(url), "${Input.mediaKind(url)} · ${UrlRedaction.playlistLabel(url)}") {
     init {
-        tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone)
+        tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone, tv)
         body.addView(Zui.ghostButton(context, "Open in Browser", R.drawable.ic_zinc_browser, R.color.zinc_text_secondary) { dismiss(); onOpenInBrowser() },
             Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) })
     }
 }
 
 /** L7 for a file on this phone: cast it (served to the TV from this phone) or play it here. */
-class LocalVideoSheet(context: Context, v: LocalVideo, tv: String?, onCast: () -> Unit, onPhone: () -> Unit) :
-    ZincSheet(context, v.title, listOfNotNull(Zui.formatTime(v.durationMs).takeIf { v.durationMs > 0 }, v.mime).joinToString(" · ")) {
+class LocalVideoSheet(
+    context: Context,
+    v: LocalVideo,
+    tv: String?,
+    onCast: () -> Unit,
+    onPhone: () -> Unit,
+    onAddToQueue: (() -> Unit)? = null,
+    onPlayNext: (() -> Unit)? = null,
+) : ZincSheet(context, Zui.readableName(v.title), listOfNotNull(Zui.formatTime(v.durationMs).takeIf { v.durationMs > 0 }, Zui.formatLabel(v.mime)).joinToString(" · ")) {
     init {
-        tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone)
-        body.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
-            "The video streams from this phone over your Wi-Fi. Keep Zinc Cast running and the phone on the same Wi-Fi while it plays.")
-            .apply { setPadding(0, Zui.dp(context, 14), 0, 0) })
+        tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone, tv)
+        onAddToQueue?.let { cb ->
+            body.addView(
+                Zui.ghostButton(context, "Add to Videos queue", R.drawable.ic_zinc_list) { dismiss(); cb() },
+                Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) },
+            )
+        }
+        onPlayNext?.let { cb ->
+            body.addView(
+                Zui.ghostButton(context, "Play next", R.drawable.ic_zinc_play) { dismiss(); cb() },
+                Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) },
+            )
+        }
+    }
+}
+
+/** Phone or TV choice for a local song, with optional queue actions. */
+class MusicTrackSheet(
+    context: Context,
+    title: String,
+    subtitle: String?,
+    tv: String?,
+    onCast: () -> Unit,
+    onPhone: () -> Unit,
+    onPlayNext: (() -> Unit)? = null,
+    onAddToQueue: (() -> Unit)? = null,
+) : ZincSheet(context, title, subtitle) {
+    init {
+        tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone, tv)
+        onPlayNext?.let { cb ->
+            body.addView(
+                Zui.ghostButton(context, "Play next", R.drawable.ic_zinc_play) { dismiss(); cb() },
+                Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) },
+            )
+        }
+        onAddToQueue?.let { cb ->
+            body.addView(
+                Zui.ghostButton(context, "Add to Music queue", R.drawable.ic_zinc_list) { dismiss(); cb() },
+                Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) },
+            )
+        }
+    }
+}
+
+/** Phone or TV choice for a single picked photo (slideshows run on the TV: Photos → Cast). */
+class PhotoSheet(
+    context: Context,
+    title: String,
+    subtitle: String?,
+    tv: String?,
+    onCast: () -> Unit,
+    onView: () -> Unit,
+) : ZincSheet(context, title, subtitle) {
+    init {
+        tvPhoneActions(castLabel(tv), onCast, "View on this phone", onView, tv)
     }
 }
 
@@ -126,7 +381,7 @@ class AddShortcutSheet(context: Context, prefillTitle: String?, prefillUrl: Stri
                 Zui.style(this, ZType.BODY)
                 setText(value ?: ""); this.hint = hint
                 setHintTextColor(context.getColor(R.color.zinc_text_tertiary)); setTextColor(context.getColor(R.color.zinc_text_primary))
-                background = Zui.surface(context, R.color.zinc_surface_field, Zui.R_LG, R.color.zinc_line_field)
+                background = Zui.surface(context, R.color.zinc_surface_field, 12f, R.color.zinc_line_control)
                 setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 14), 0)
                 isSingleLine = true
                 contentDescription = label
@@ -146,7 +401,7 @@ class AddShortcutSheet(context: Context, prefillTitle: String?, prefillUrl: Stri
                 else -> "https://$raw"
             }
             if (url == null || !Input.isValidHttpUrl(url)) { err.text = "Enter a web address, like example.com"; err.visibility = View.VISIBLE; return@primaryButton }
-            val title = name.text.toString().trim().ifEmpty { Zui.displayHost(url) }
+            val title = name.text.toString().trim().ifEmpty { UrlRedaction.playlistLabel(url) }
             dismiss(); onAdd(Shortcut(title, url))
         }, Zui.lp(h = Zui.dp(context, 52)).apply { topMargin = Zui.dp(context, 16) })
     }
@@ -162,7 +417,7 @@ class EditShortcutsSheet(context: Context, items: List<Shortcut>, onRemove: (Sho
             val remove = Zui.iconButton(context, R.drawable.ic_zinc_minus, "Remove ${s.title}", R.color.zinc_status_danger) {
                 onRemove(s); body.removeView(row)
             }
-            row = Zui.listRow(context, null, s.title, Zui.displayHost(s.url), remove)
+            row = Zui.listRow(context, null, UrlRedaction.safeTitle(s.title), UrlRedaction.playlistLabel(s.url), remove)
             body.addView(row, Zui.lp().apply { bottomMargin = Zui.dp(context, 8) })
         }
         body.addView(Zui.secondaryButton(context, "Add shortcut", R.drawable.ic_zinc_plus) { dismiss(); onAdd() },
@@ -170,20 +425,138 @@ class EditShortcutsSheet(context: Context, items: List<Shortcut>, onRemove: (Sho
     }
 }
 
-/** Live playlist options. Removing asks once (destructive). */
-class PlaylistMenuSheet(context: Context, source: String, count: Int, onRefresh: () -> Unit, onChange: () -> Unit, onRemove: () -> Unit) :
-    ZincSheet(context, "Playlist", "$count channels · ${Zui.displayHost(source)}") {
+/**
+ * Live playlist options: rename, refresh/import again, copy link, and remove playlist.
+ */
+class PlaylistActionsSheet(
+    context: Context,
+    title: String,
+    meta: String,
+    kind: PlaylistKind,
+    url: String?,
+    onRename: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onImportAgain: () -> Unit,
+    onCopy: (String) -> Unit,
+    onRemove: () -> Unit,
+) : ZincSheet(context, title, meta) {
     init {
-        body.addView(Zui.listRow(context, R.drawable.ic_zinc_refresh, "Refresh playlist", "Download the channel list again") { dismiss(); onRefresh() }.apply { background = null })
-        body.addView(Zui.listRow(context, R.drawable.ic_zinc_edit, "Change playlist link") { dismiss(); onChange() }.apply { background = null })
-        body.addView(Zui.listRow(context, R.drawable.ic_zinc_trash, "Remove playlist", "Your favourites are removed too") {
+        body.addView(Zui.listRow(context, R.drawable.ic_zinc_edit, "Rename") {
             dismiss()
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
-                .setTitle("Remove playlist?")
-                .setMessage("The $count channels and your favourites are removed from Zinc Cast. You can add the link again later.")
+            val input = EditText(context).apply {
+                Zui.style(this, ZType.BODY)
+                setText(title)
+                setSelection(title.length)
+                filters = arrayOf(InputFilter.LengthFilter(60))
+                isSingleLine = true
+                setTextColor(context.getColor(R.color.zinc_text_primary))
+            }
+            val container = FrameLayout(context).apply {
+                val p = Zui.dp(context, Zui.S5)
+                setPadding(p, Zui.dp(context, 8), p, 0)
+                addView(input)
+            }
+            val dialog = MaterialAlertDialogBuilder(context)
+                .setTitle("Rename playlist")
+                .setView(container)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save") { _, _ ->
+                    val trimmed = input.text.toString().trim()
+                    if (trimmed.isNotEmpty()) {
+                        onRename(trimmed)
+                    }
+                }
+                .create()
+            dialog.show()
+            val saveBtn = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            saveBtn.isEnabled = input.text.toString().trim().isNotEmpty()
+            input.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                    saveBtn.isEnabled = s?.toString()?.trim()?.isNotEmpty() == true
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }.apply { background = null })
+
+        if (kind == PlaylistKind.URL) {
+            body.addView(Zui.listRow(context, R.drawable.ic_zinc_refresh, "Refresh now") {
+                dismiss()
+                onRefresh()
+            }.apply { background = null })
+            if (url != null) {
+                body.addView(Zui.listRow(context, R.drawable.ic_zinc_link, "Copy playlist link") {
+                    dismiss()
+                    onCopy(url)
+                }.apply { background = null })
+            }
+        } else {
+            body.addView(Zui.listRow(context, R.drawable.ic_zinc_download, "Import again") {
+                dismiss()
+                onImportAgain()
+            }.apply { background = null })
+        }
+
+        body.addView(Zui.listRow(
+            context,
+            R.drawable.ic_zinc_trash,
+            "Remove playlist",
+            iconTint = R.color.zinc_status_danger,
+        ) {
+            dismiss()
+            MaterialAlertDialogBuilder(context)
+                .setTitle("Remove ‘$title’?")
+                .setMessage("Its channels and favourites are deleted from this phone. The playlist itself isn't affected.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove") { _, _ -> onRemove() }
                 .show()
+        }.apply { background = null })
+    }
+}
+
+/**
+ * Details and actions for an unavailable legacy favourite channel.
+ */
+class UnavailableFavouriteSheet(
+    context: Context,
+    entry: UnavailableFavourite,
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
+    onRemove: () -> Unit,
+) : ZincSheet(
+    context,
+    entry.name,
+    when (entry.reason) {
+        UnavailableReason.UNSUPPORTED_SCHEME -> "rtmp/rtsp/udp/rtp link · Zinc Cast can't play this link"
+        UnavailableReason.URL_TOO_LONG -> "link too long · Zinc Cast can't play this link"
+        UnavailableReason.MALFORMED -> "link isn't valid · Zinc Cast can't play this link"
+    },
+) {
+    init {
+        val explanation = when (entry.reason) {
+            UnavailableReason.UNSUPPORTED_SCHEME -> "Zinc Cast plays http and https links only."
+            UnavailableReason.URL_TOO_LONG -> "This link is longer than Zinc Cast accepts."
+            UnavailableReason.MALFORMED -> "This link isn't a valid web address."
+        }
+        body.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, explanation).apply {
+            setPadding(0, 0, 0, Zui.dp(context, 16))
+        })
+        body.addView(Zui.listRow(context, R.drawable.ic_zinc_phone, "Open in another app") {
+            dismiss()
+            onOpen()
+        }.apply { background = null })
+        body.addView(Zui.listRow(context, R.drawable.ic_zinc_link, "Copy link") {
+            dismiss()
+            onCopy()
+        }.apply { background = null })
+        body.addView(Zui.listRow(
+            context,
+            R.drawable.ic_zinc_trash,
+            "Remove from favourites",
+            iconTint = R.color.zinc_status_danger,
+        ) {
+            dismiss()
+            onRemove()
         }.apply { background = null })
     }
 }

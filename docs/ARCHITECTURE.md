@@ -9,6 +9,36 @@
 > This document is kept unchanged below as the Phase 1/2 record. Where it conflicts with those
 > documents, they take precedence.
 
+## 0. Current architecture (2026-11-26, WP-9) — authoritative summary
+
+**Layers.** Android app (Kotlin, classic Views/XML, coroutines, Media3 1.9.4) → generated UniFFI Kotlin bindings
+(`android/app/src/generated/uniffi`, JNA, library mode, UniFFI 0.32.2) → `rust/crates/zinc-ffi` (FFI surface) →
+`rust/crates/zinc-core` (one Tokio runtime owned by the engine; no Android references). The JNI/`zinc-android` bridge
+described in §2–3 below no longer exists.
+
+**zinc-core modules.** `engine` (lifecycle, sessions, events, `playlist_fetch`), `cast` (protocol-neutral `CastBackend`;
+DLNA is the only backend), `dlna` (SSDP discovery, description, SOAP actions, session, LG transition quirk), `serve`
+(local media server: per-share CSPRNG tokens, range requests, bounded lifetime), `relay`, `net` (`policy` LAN rules,
+`public` playlist/stream fetch with redirect re-validation, `http`, `tls` via rustls + platform verifier), `playlist`
+(bounded M3U parser), `media` (URL → MIME/UPnP class), `source`.
+
+**Android packages.** `core` (stores, prefs, playlists, restricted sites, video detection, URL redaction, platform /
+MediaStore), `player` (PlaybackController/Session, PlayerActivity, Matroska index, failure text), `media`
+(MediaSessionCompat notification, `LocalCastService` foreground service for local-file casting), `ui/navigation`
+(Quarter-Donut ring, rail, Go-to sheet, NavigationManager, BackPolicy), `ui/screens` (Home, Browser, Library, Live,
+Settings), `ui/sheets`, `ui/kit` (design system), `ui/components`.
+
+**Network & security.** Java/WebView traffic: verifier-supplied network security config (no cleartext except CRL hosts).
+Rust sockets: `net/policy.rs` (LAN only for DLNA) and `net/public.rs` (public-only playlists, ≤ 5 re-validated redirects,
+16 MiB decoded cap). Restricted platforms and DRM are never detected or cast (WP-3). Backup and device transfer
+exclude all app data (WP-6).
+
+**Implemented destinations:** Home, Browser, Library (local videos), Live (user-managed playlists).
+**Approved, not yet built (WP-10…WP-14 and the Chromecast package):** Videos as its own destination, Music
+(READ_MEDIA_AUDIO), Photos (Photo Picker only), three persistent queues, a phone audio
+playback service, and a Chromecast backend through the official Google Cast Sender SDK on the Kotlin side. AirPlay is
+unsupported. Fire TV works only through compatible DLNA receiver apps.
+
 
 ## 1. Executive Summary
 

@@ -504,3 +504,157 @@ impl RendererSession for MockSession {
         Box::pin(async { MediaSupport::Unknown })
     }
 }
+
+/// Browser hand-off: sources are checked without casting. LAN and non-public links are never
+/// fetched from the phone (no request leaves for them); non-http links are refused.
+#[tokio::test]
+async fn check_media_classifies_without_casting() {
+    use zinc_core::source::{SourceKind, Verdict};
+    let engine = Engine::with_backends(test_config(None), vec![MockBackend::new()]).unwrap();
+    let lan = engine
+        .check_media("http://192.168.1.42/a.mp4".into())
+        .await
+        .unwrap();
+    assert_eq!(lan.verdict, Verdict::LocalNetwork);
+    assert_eq!(lan.kind, SourceKind::Progressive);
+    let lan_hls = engine
+        .check_media("http://10.0.0.5/live/index.m3u8".into())
+        .await
+        .unwrap();
+    assert_eq!(lan_hls.verdict, Verdict::LocalNetwork);
+    assert_eq!(lan_hls.kind, SourceKind::Hls);
+    // Loopback / odd ports are not "local network" and not fetched either.
+    let lo = engine
+        .check_media("http://127.0.0.1:8080/a.mp4".into())
+        .await
+        .unwrap();
+    assert_eq!(lo.verdict, Verdict::Unsupported);
+    assert!(matches!(
+        engine.check_media("ftp://x/a.mp4".into()).await,
+        Err(CoreError::UnsupportedMedia { .. })
+    ));
+    // Nothing was cast.
+    assert_eq!(engine.playback_status().media_url, None);
+    engine.shutdown();
+}
+
+/// Regression (LG webOS, 2026-11-19): after a cast whose stream died, the TV stays in
+/// LG_TRANSITIONING and refuses new media with UPnP 701 until it is stopped. The next cast must
+/// stop it and go through instead of failing.
+#[tokio::test]
+async fn a_renderer_stuck_on_dead_media_is_stopped_before_the_next_cast() {
+    let r = MockRenderer::start("127.0.0.1", UDN).await;
+    r.set_state("LG_TRANSITIONING");
+    let engine = Engine::new(test_config(None)).unwrap();
+    let info = engine.add_renderer(r.location()).await.unwrap();
+    engine.select_renderer(info.id).await.unwrap();
+    engine
+        .cast("http://192.168.1.42/a.mp4".into(), Some("Next".into()))
+        .await
+        .unwrap();
+    let actions = r.http.actions();
+    let set: Vec<_> = actions
+        .iter()
+        .filter(|a| a.as_str() == "SetAVTransportURI" || a.as_str() == "Stop")
+        .cloned()
+        .collect();
+    assert_eq!(set, ["SetAVTransportURI", "Stop", "SetAVTransportURI"]);
+    engine.shutdown();
+}
+
+/// Minimal HTTP/1.1 GET over a raw socket: (status, body), or the I/O error (refused/reset).
+async fn raw_get(url: &str) -> std::io::Result<(u16, Vec<u8>)> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let rest = url.strip_prefix("http://").expect("http url");
+    let (host, path) = rest.split_once('/').expect("path");
+    let mut s = tokio::net::TcpStream::connect(host).await?;
+    s.write_all(
+        format!("GET /{path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes(),
+    )
+    .await?;
+    let mut buf = Vec::new();
+    s.read_to_end(&mut buf).await?;
+    let split = buf
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("headers");
+    let head = String::from_utf8_lossy(&buf[..split]).to_string();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    Ok((status, buf[split + 4..].to_vec()))
+}
+
+/// Chromecast (Batch C2): a file is shared with a receiver the engine did not discover, by address.
+#[tokio::test]
+async fn share_file_to_serves_only_a_lan_peer_given_by_address() {
+    let engine = Engine::new(test_config(None)).unwrap();
+    let path = std::env::temp_dir().join(format!("zinc-share-to-{}.jpg", std::process::id()));
+    std::fs::write(&path, b"\xFF\xD8photo-bytes").unwrap();
+
+    // Public, IPv6, multicast, broadcast and unspecified receivers are refused; nothing is shared.
+    for bad in [
+        "8.8.8.8",
+        "::1",
+        "224.0.0.251",
+        "255.255.255.255",
+        "0.0.0.0",
+        "198.51.100.7",
+    ] {
+        let f = std::fs::File::open(&path).unwrap();
+        let e = engine
+            .share_file_to(
+                f,
+                Some("image/jpeg".into()),
+                "Photo_1.jpg".into(),
+                bad.parse().unwrap(),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(e, CoreError::InvalidEndpoint { .. }),
+            "{bad}: {e:?}"
+        );
+    }
+    assert!(!engine.is_sharing());
+
+    // The test config allows loopback (production refuses it): the URL is served to that peer.
+    let f = std::fs::File::open(&path).unwrap();
+    let url = engine
+        .share_file_to(
+            f,
+            Some("image/jpeg".into()),
+            "Photo_1.jpg".into(),
+            "127.0.0.1".parse().unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+    assert!(engine.is_sharing());
+    let (status, body) = raw_get(&url).await.unwrap();
+    assert_eq!(status, 200);
+    assert_eq!(body, b"\xFF\xD8photo-bytes");
+
+    engine.stop_sharing();
+    assert!(!engine.is_sharing());
+    // After stop the server is closed: refused/reset, or at least not a 200.
+    if let Ok((status, _)) = raw_get(&url).await {
+        assert_ne!(status, 200, "a stopped share must not be served");
+    }
+    let _ = std::fs::remove_file(&path);
+    engine.shutdown();
+}
+
+/// DLNA behaviour is unchanged: sharing without a selected renderer still fails.
+#[tokio::test]
+async fn share_file_still_needs_a_selected_renderer() {
+    let engine = Engine::new(test_config(None)).unwrap();
+    let path = std::env::temp_dir().join(format!("zinc-share-sel-{}.jpg", std::process::id()));
+    std::fs::write(&path, b"x").unwrap();
+    let f = std::fs::File::open(&path).unwrap();
+    let e = engine
+        .share_file(f, None, "a.jpg".into())
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CoreError::NoRendererSelected), "{e:?}");
+    let _ = std::fs::remove_file(&path);
+    engine.shutdown();
+}

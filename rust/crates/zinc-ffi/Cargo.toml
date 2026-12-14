@@ -1,6 +1,6 @@
 [package]
 name = "zinc-ffi"
-version = "0.3.0"
+version = "0.4.0"
 description = "UniFFI bindings (Kotlin, Swift) for the Zinc Cast core"
 edition.workspace = true
 rust-version.workspace = true

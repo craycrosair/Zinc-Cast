@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Light palette. Applied only when Settings › Appearance is Light, or Match system while the
+  system is light (ZincApplication sets the night mode; Dark is the default). Brand colours,
+  the CTA gradient, media overlays and the boot loader keep their dark-theme values (values/).
+  Contrast measured in docs/UX_AUDIT_AND_REMEDIATION.md §Accessibility.
+-->
+<resources>
+    <!-- Surfaces -->
+    <color name="zinc_surface_0">#F6F4F7</color>
+    <color name="zinc_surface_card">#FFFFFF</color>
+    <color name="zinc_surface_field">#FFFFFF</color>
+    <color name="zinc_surface_tile">#EEEBF0</color>
+    <color name="zinc_surface_raised">#FFFFFF</color>
+    <color name="zinc_surface_overlay">#FBFAFC</color>
+    <color name="zinc_surface_control">#ECE9EF</color>
+    <color name="zinc_surface_pressed">#E2DEE6</color>
+    <color name="zinc_surface_selected">#DCD7E1</color>
+
+    <!-- Text -->
+    <color name="zinc_text_primary">#18171D</color>
+    <color name="zinc_text_secondary">#55505D</color>
+    <color name="zinc_text_tertiary">#6B6673</color>
+    <color name="zinc_text_icon">#3E3A45</color>
+    <color name="zinc_accent">#C8481C</color>
+    <color name="zinc_accent_text">#B03F17</color>
+
+    <!-- Status -->
+    <color name="zinc_status_warning">#8F5600</color>
+    <color name="zinc_status_danger">#B3261E</color>
+    <color name="zinc_status_success">#1B7350</color>
+
+    <!-- Tints & lines -->
+    <color name="zinc_accent_tint">#1FC8481C</color>
+    <color name="zinc_accent_hairline">#59C8481C</color>
+    <color name="zinc_line_subtle">#1218171D</color>
+    <color name="zinc_line_field">#2418171D</color>
+    <color name="zinc_line_control">#8018171D</color>
+    <color name="zinc_track">#2918171D</color>
+    <color name="zinc_scrim">#73101016</color>
+    <color name="zinc_skeleton">#E6E2E9</color>
+
+    <!-- Glass -->
+    <color name="zinc_glass_chrome">#DBF7F5F8</color>        <!-- 86 %: ember icons keep 3:1 over dark artwork -->
+    <color name="zinc_glass_sheet">#E0FBFAFC</color>
+    <color name="zinc_glass_field">#CCFFFFFF</color>
+    <color name="zinc_glass_chrome_solid">#FFFFFF</color>
+    <color name="zinc_glass_sheet_solid">#FBFAFC</color>
+    <color name="zinc_glass_highlight">#B3FFFFFF</color>
+    <color name="zinc_glass_rim">#2418171D</color>
+    <color name="zinc_text_secondary_glass">#4D4855</color>
+</resources>

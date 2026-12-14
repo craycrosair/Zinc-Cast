@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import com.zinccast.app.R
+import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
@@ -35,6 +36,7 @@ class RemoteSheet(
     private val onPlay: () -> Unit,
     private val onPause: () -> Unit,
     private val onSeek: (Long) -> Unit,
+    private val onSkip: (Long) -> Unit,
     private val onVolume: (Int) -> Unit,
     private val onStopCasting: () -> Unit,
     private val onSwitchTv: () -> Unit,
@@ -43,14 +45,15 @@ class RemoteSheet(
     private val onReplay: () -> Unit,
 ) : ZincSheet(context, "Remote") {
 
-    private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent, "")
+    private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent_text, "")
+    private val eyebrowDot = View(context)
     private val title = Zui.text(context, ZType.TITLE_L, value = "", lines = 2)
     private val meta = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "", 1)
     private val notice = Zui.vbox(context)
     private val seekBox = Zui.vbox(context)
     private val seek = SeekBar(context)
-    private val tNow = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
-    private val tEnd = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
+    private val tNow = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
+    private val tEnd = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
     private val limited = Zui.text(context, ZType.META, R.color.zinc_text_secondary,
         "This TV doesn't report the length of this video, so seeking isn't available.")
     private val transport = Zui.hbox(context)
@@ -60,13 +63,17 @@ class RemoteSheet(
     private val buffering = ProgressBar(context)
     private val volumeRow = Zui.hbox(context)
     private val volume = SeekBar(context)
-    private val volumeValue = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
+    private val volumeValue = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum"; gravity = android.view.Gravity.END }
     private val actions = Zui.hbox(context)
     private var model: RemoteModel? = null
     private var dragging = false
 
     init {
-        body.addView(eyebrow)
+        body.addView(Zui.hbox(context).apply {
+            addView(eyebrowDot, Zui.lp(Zui.dp(context, 8), Zui.dp(context, 8)).apply { marginEnd = Zui.dp(context, 8) })
+            addView(eyebrow, Zui.lp(0, -2, 1f))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        })
         body.addView(title.margins(top = 6))
         body.addView(meta.margins(top = 4))
         body.addView(notice.margins(top = 12))
@@ -85,16 +92,23 @@ class RemoteSheet(
             }
         })
         seek.contentDescription = "Playback position"
-        seekBox.addView(seek, Zui.lp(h = Zui.dp(context, 40)))
+        seek.setPadding(Zui.dp(context, 10), 0, Zui.dp(context, 10), 0)
+        seekBox.addView(seek, Zui.lp(h = Zui.dp(context, 48)))
         seekBox.addView(Zui.hbox(context).apply { addView(tNow); addView(Zui.flex(context)); addView(tEnd) }, Zui.lp().apply {
-            marginStart = Zui.dp(context, 16); marginEnd = Zui.dp(context, 16)
+            marginStart = Zui.dp(context, 10); marginEnd = Zui.dp(context, 10)
         })
-        body.addView(seekBox.margins(top = 16))
+        body.addView(seekBox.margins(top = 12))
         body.addView(limited.margins(top = 16))
 
         transport.gravity = Gravity.CENTER
-        back10 = Zui.iconButton(context, R.drawable.ic_zinc_back10, "Back 10 seconds", R.color.zinc_text_primary) { skip(-10_000) }
-        fwd10 = Zui.iconButton(context, R.drawable.ic_zinc_fwd10, "Forward 10 seconds", R.color.zinc_text_primary) { skip(10_000) }
+        back10 = Zui.iconButton(context, R.drawable.ic_zinc_back10, "Back 10 seconds", R.color.zinc_text_primary) { skip(-10_000) }.apply {
+            background = Zui.surface(context, R.color.zinc_surface_control, 28f, R.color.zinc_line_field)
+            layoutParams = Zui.lp(Zui.dp(context, 56), Zui.dp(context, 56)); val p = Zui.dp(context, 16); setPadding(p, p, p, p)
+        }
+        fwd10 = Zui.iconButton(context, R.drawable.ic_zinc_fwd10, "Forward 10 seconds", R.color.zinc_text_primary) { skip(10_000) }.apply {
+            background = Zui.surface(context, R.color.zinc_surface_control, 28f, R.color.zinc_line_field)
+            layoutParams = Zui.lp(Zui.dp(context, 56), Zui.dp(context, 56)); val p = Zui.dp(context, 16); setPadding(p, p, p, p)
+        }
         play = ImageView(context).apply {
             background = Zui.cta(context, 36f)
             setImageResource(R.drawable.ic_zinc_pause)
@@ -122,17 +136,22 @@ class RemoteSheet(
             override fun onStartTrackingTouch(s: SeekBar) = Unit
             override fun onStopTrackingTouch(s: SeekBar) = onVolume(s.progress) // one SetVolume per gesture
         })
-        volumeRow.addView(Zui.icon(context, R.drawable.ic_zinc_volume, 20))
-        volumeRow.addView(volume, Zui.lp(0, Zui.dp(context, 44), 1f))
-        volumeRow.addView(volumeValue, Zui.lp(Zui.dp(context, 32), -2))
-        body.addView(volumeRow.margins(top = 20))
+        // TV volume capsule: only after the TV answered GetVolume (setVolume).
+        volumeRow.background = Zui.surface(context, R.color.zinc_surface_control, 26f, R.color.zinc_line_field)
+        volumeRow.setPadding(Zui.dp(context, 16), 0, Zui.dp(context, 16), 0)
+        volumeRow.minimumHeight = Zui.dp(context, 52)
+        volumeRow.addView(Zui.icon(context, R.drawable.ic_zinc_volume, 18, R.color.zinc_text_secondary))
+        volumeRow.addView(volume, Zui.lp(0, Zui.dp(context, 48), 1f))
+        volumeRow.addView(volumeValue, Zui.lp(Zui.dp(context, 30), -2))
+        body.addView(volumeRow.margins(top = 24))
 
         actions.addView(Zui.secondaryButton(context, "Switch TV", R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }, Zui.lp(0, Zui.dp(context, 48), 1f))
         actions.addView(Zui.secondaryButton(context, "Stop casting", R.drawable.ic_zinc_stop) { dismiss(); onStopCasting() }.apply {
             setTextColor(context.getColor(R.color.zinc_status_danger))
             compoundDrawablesRelative[0]?.setTint(context.getColor(R.color.zinc_status_danger))
+            contentDescription = "Stop casting. You can undo for 5 seconds"
         }, Zui.lp(0, Zui.dp(context, 48), 1f).apply { marginStart = Zui.dp(context, 8) })
-        body.addView(actions.margins(top = 24))
+        body.addView(actions.margins(top = 16))
     }
 
     private fun tint(s: SeekBar) {
@@ -142,9 +161,7 @@ class RemoteSheet(
     }
 
     private fun skip(delta: Long) {
-        val st = model?.status ?: return
-        val d = st.durationMs?.toLong() ?: return
-        onSeek((st.positionMs.toLong() + delta).coerceIn(0, d))
+        if ((model?.status?.durationMs?.toLong() ?: 0L) > 0) onSkip(delta)
     }
 
     fun setVolume(level: Int?) {
@@ -158,22 +175,24 @@ class RemoteSheet(
         titleView.text = m.tv
         title.text = st.mediaTitle ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing"
         meta.text = st.mediaUrl?.let {
-            val source = if (m.fromPhone) "From this phone" else Zui.displayHost(it)
+            val source = if (m.fromPhone) "From this phone" else UrlRedaction.playlistLabel(it)
             "$source · ${com.zinccast.app.core.Input.mediaKind(it)}"
         } ?: ""
         notice.removeAllViews()
         val buffering = st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
         val finished = !m.lost && (st.state == PlaybackState.STOPPED || st.state == PlaybackState.IDLE)
-        eyebrow.setTextColor(context.getColor(R.color.zinc_accent))
+        eyebrow.setTextColor(context.getColor(R.color.zinc_accent_text))
         eyebrow.text = when {
-            m.lost -> "Connection lost"
-            buffering -> "/ Buffering on ${m.tv}…"
-            finished -> "Finished"
+            m.lost -> "Connection lost · ${m.tv}"
+            buffering -> "Buffering on ${m.tv}…"
+            finished -> "Finished on ${m.tv}"
             st.state == PlaybackState.PAUSED -> "Paused on ${m.tv}"
             st.state == PlaybackState.UNKNOWN -> "Waiting for ${m.tv}…"
-            else -> "/ Playing on ${m.tv}"
+            else -> "Playing on ${m.tv}"
         }
         if (m.lost || st.state == PlaybackState.PAUSED) eyebrow.setTextColor(context.getColor(R.color.zinc_status_warning))
+        if (finished || buffering || st.state == PlaybackState.UNKNOWN) eyebrow.setTextColor(context.getColor(R.color.zinc_text_secondary))
+        eyebrowDot.background = Zui.rounded(context, eyebrow.currentTextColor, 4f)
         val url = st.mediaUrl
         when {
             m.lost -> {
@@ -186,7 +205,7 @@ class RemoteSheet(
             }
             finished && url != null -> noticeActions("Play again" to { onReplay() }, null)
         }
-        st.lastError?.let { if (!m.lost) notice(R.drawable.ic_zinc_alert, it.message, R.color.zinc_status_danger) }
+        st.lastError?.let { if (!m.lost) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
 
         val dur = st.durationMs?.toLong() ?: 0L
         val seekable = dur > 0 && !finished && !m.lost
@@ -196,7 +215,9 @@ class RemoteSheet(
         fwd10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
         if (seekable && !dragging) {
             seek.progress = ((st.positionMs.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
-            tNow.text = Zui.formatTime(st.positionMs.toLong()); tEnd.text = Zui.formatTime(dur)
+            tNow.text = Zui.formatTime(st.positionMs.toLong())
+            tEnd.text = "−" + Zui.formatTime((dur - st.positionMs.toLong()).coerceAtLeast(0))
+            tEnd.contentDescription = "${Zui.formatTime(dur - st.positionMs.toLong())} remaining of ${Zui.formatTime(dur)}"
         }
         transport.visibility = if (finished || m.lost) View.GONE else View.VISIBLE
         this.buffering.visibility = if (buffering) View.VISIBLE else View.GONE

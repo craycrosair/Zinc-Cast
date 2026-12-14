@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git reset *)", "Bash(git clean *)", "Bash(git checkout *)", "Bash(git restore *)",
+      "Bash(git stash *)", "Bash(git rebase *)", "Bash(git commit *)", "Bash(git push *)",
+      "Bash(git rm *)", "Bash(git switch *)", "Bash(git merge *)", "Bash(git apply *)",
+      "Bash(git am *)", "Bash(git cherry-pick *)", "Bash(git filter-branch *)", "Bash(git gc *)",
+      "Bash(./build.sh *)", "Bash(bash build.sh *)", "Bash(sh build.sh *)",
+      "Bash(rust/scripts/gen-bindings.sh *)", "Bash(./scripts/gen-bindings.sh *)",
+      "Bash(sudo *)", "Bash(keytool -genkey *)", "Bash(keytool -genkeypair *)", "Bash(apksigner sign *)",
+      "Bash(agy *)", "Bash(~/.local/bin/agy *)", "Bash(/home/kali/.local/bin/agy *)",
+      "Edit(/.git/**)", "Edit(/.android/**)", "Read(/.android/**)",
+      "Edit(/android/app/src/main/jniLibs/**)", "Edit(/android/app/src/generated/**)",
+      "Edit(/rust/bindings/**)", "Edit(/zinccast-release.apk*)", "Edit(/android/local.properties)",
+      "Edit(/android/gradle/wrapper/**)",
+      "Read(~/.gemini/**)", "Edit(~/.gemini/**)",
+      "Read(~/.config/antigravity/**)", "Edit(~/.config/antigravity/**)",
+      "Read(~/.claude/.credentials.json)", "Edit(~/.claude/.credentials.json)",
+      "Read(~/.ssh/**)", "Read(~/.gnupg/**)", "Read(~/.android/**)",
+      "Read(~/.local/share/keyrings/**)", "Read(~/.config/google-chrome/**)", "Read(~/.mozilla/**)",
+      "Edit(~/ZincCast-Setup/state/**)"
+    ],
+    "ask": [
+      "Bash(./gradlew *)", "Bash(cargo build *)", "Bash(cargo test *)", "Bash(cargo clippy *)",
+      "Bash(cargo ndk *)", "Bash(cargo audit *)", "Bash(cargo deny *)", "Bash(cargo install *)",
+      "Bash(cargo update *)", "Bash(cargo run *)", "Bash(adb *)", "Bash(keytool *)",
+      "Bash(rm *)", "Bash(mv *)", "Bash(curl *)", "Bash(wget *)", "Bash(pip *)", "Bash(python3 -m pip *)",
+      "Edit(~/ZincCast-Setup/bin/**)", "Edit(~/ZincCast-Setup/tests/**)"
+    ],
+    "allow": [
+      "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)",
+      "Bash(git ls-files *)", "Bash(git rev-parse *)", "Bash(git --no-optional-locks *)",
+      "Bash(cargo fmt --all --check)", "Bash(cargo metadata *)",
+      "Bash(~/ZincCast-Setup/bin/zc lock status)", "Bash(/home/kali/ZincCast-Setup/bin/zc lock status)",
+      "Bash(~/ZincCast-Setup/bin/zc lock acquire *)", "Bash(/home/kali/ZincCast-Setup/bin/zc lock acquire *)",
+      "Bash(~/ZincCast-Setup/bin/zc lock release *)", "Bash(/home/kali/ZincCast-Setup/bin/zc lock release *)",
+      "Bash(~/ZincCast-Setup/bin/zc snapshot *)", "Bash(/home/kali/ZincCast-Setup/bin/zc snapshot *)",
+      "Bash(~/ZincCast-Setup/bin/zc scope-check *)", "Bash(/home/kali/ZincCast-Setup/bin/zc scope-check *)",
+      "Bash(~/ZincCast-Setup/bin/zc agy-run *)", "Bash(/home/kali/ZincCast-Setup/bin/zc agy-run *)"
+    ]
+  },
+  "skillOverrides": {
+    "r8-analyzer": "name-only",
+    "play-policy-insights": "name-only"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob",
+        "hooks": [
+          { "type": "command", "command": "/usr/bin/python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

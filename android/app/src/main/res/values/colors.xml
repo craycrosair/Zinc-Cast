@@ -2,15 +2,11 @@
 <resources>
     <!-- Brand Core Palette -->
     <color name="zinc_brand_ink">#08080C</color>
-    <color name="zinc_brand_slate">#212632</color>
-    <color name="zinc_brand_plum">#963259</color>
-    <color name="zinc_brand_flame">#CE3F1E</color>
     <color name="zinc_brand_ember">#F18250</color>
     <color name="zinc_brand_pearl">#F5F1F3</color>
 
     <!-- Surface Hierarchy -->
     <color name="zinc_surface_0">#08080C</color>
-    <color name="zinc_surface_welcome">#0F1016</color>
     <color name="zinc_surface_card">#111218</color>
     <color name="zinc_surface_field">#14151B</color>
     <color name="zinc_surface_tile">#15161C</color>
@@ -19,7 +15,6 @@
     <color name="zinc_surface_control">#1F2028</color>
     <color name="zinc_surface_pressed">#24252D</color>
     <color name="zinc_surface_selected">#2E2F38</color>
-    <color name="zinc_surface_nav">#F00B0C10</color>
 
     <!-- Text Tokens -->
     <color name="zinc_text_primary">#F5F1F3</color>
@@ -37,7 +32,6 @@
     <color name="zinc_status_warning">#E9A23B</color>
     <color name="zinc_status_danger">#FF8A80</color>
     <color name="zinc_status_success">#7FD1AE</color>
-    <color name="zinc_status_live">#CE3F1E</color>
 
     <!-- Accents, Tints & Borders -->
     <color name="zinc_accent_tint">#24F18250</color>
@@ -48,17 +42,25 @@
     <color name="zinc_track">#21F5F1F3</color>
     <color name="zinc_scrim">#A806060A</color>
 
-    <!-- Legacy / Compatibility Aliases -->
-    <color name="zinc_primary">#F18250</color>
-    <color name="zinc_primary_dark">#CE3F1E</color>
-    <color name="zinc_bg">#08080C</color>
-    <color name="zinc_card_bg">#111218</color>
-    <color name="zinc_card_border">#10F5F1F3</color>
-    <color name="zinc_status_playing">#7FD1AE</color>
-    <color name="zinc_status_paused">#E9A23B</color>
-    <color name="zinc_status_stopped">#8C8695</color>
-    <color name="zinc_status_error">#FF8A80</color>
-    <color name="zinc_status_loading">#F18250</color>
-    <color name="zinc_selected_highlight">#24F18250</color>
-    <color name="ic_launcher_background">#08080C</color>
+    <!-- Frosted glass materials (docs/UX_AUDIT_AND_REMEDIATION.md §Design system).
+         Translucent tints are drawn over a live backdrop blur where available; the *_solid
+         tokens are the Reduce Transparency / no-blur fallbacks. -->
+    <color name="zinc_glass_chrome">#C714151B</color>        <!-- #14151B @ 78 % -->
+    <color name="zinc_glass_sheet">#DB14151B</color>         <!-- #14151B @ 86 % -->
+    <color name="zinc_glass_field">#CC14151B</color>         <!-- #14151B @ 80 % (70 % gave 3.9:1 for the hint over a white worst case) -->
+    <color name="zinc_glass_clear">#8008080C</color>         <!-- #08080C @ 50 % (42 % measured 2.9:1 for white icons over a white frame), over artwork only -->
+    <color name="zinc_glass_chrome_solid">#1A1B22</color>
+    <color name="zinc_glass_sheet_solid">#1C1D25</color>
+    <color name="zinc_glass_highlight">#1FFFFFFF</color>     <!-- 1 dp top highlight -->
+    <color name="zinc_glass_rim">#1CF5F1F3</color>           <!-- 0.5–1 dp rim -->
+    <color name="zinc_text_secondary_glass">#C9C3D0</color>
+    <!-- Text/icons drawn on media artwork or video (always light, both themes). -->
+    <color name="zinc_on_media">#FFFFFF</color>
+    <color name="zinc_media_scrim">#B308080C</color>
+    <!-- Skeleton placeholder blocks. -->
+    <color name="zinc_skeleton">#1C1D24</color>
+    <!-- Boot loader stays on the approved dark ink in every theme (loading animation unchanged). -->
+    <color name="zinc_boot_bg">#08080C</color>
+    <!-- Ember accent used for text on surfaces (meets 4.5:1 on cards in both themes). -->
+    <color name="zinc_accent_text">#F18250</color>
 </resources>

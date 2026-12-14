@@ -7,10 +7,13 @@
 //! * [`cast`]: protocol-neutral casting abstraction ([`cast::CastBackend`],
 //!   [`cast::RendererSession`]).
 //! * [`dlna`]: the DLNA/UPnP backend.
-//! * [`net`]: endpoint policy, hardened HTTP and TLS. Rust traffic is not covered by Android
-//!   NSC, so destination rules are enforced here.
+//! * [`net`]: endpoint policies, hardened HTTP (LAN control and public playlist sources) and
+//!   TLS. Rust traffic is not covered by Android NSC, so destination rules are enforced here.
 //! * [`media`]: media URL validation and DIDL-Lite.
 //! * [`serve`]: the local media server for casting files that live on this device.
+//! * [`playlist`]: M3U/M3U8 playlist parsing (untrusted input) for Live TV playlists.
+//! * [`relay`]: HLS → continuous MPEG-TS relay, so TVs that can't play HLS or fetch HTTPS can
+//!   show live channels.
 
 pub mod cast;
 pub mod dlna;
@@ -18,14 +21,19 @@ pub mod engine;
 pub mod error;
 pub mod media;
 pub mod net;
+pub mod playlist;
+pub mod relay;
 pub mod serve;
+pub mod source;
+pub mod stream_headers;
 
 pub use cast::{PlaybackState, Protocol, RendererInfo};
 pub use engine::{
-    DiscoveryOptions, Engine, EngineConfig, EngineEvent, EventSubscription, Operation,
-    PlaybackStatus,
+    DiscoveryOptions, Engine, EngineConfig, EngineEvent, EventSubscription, FetchOutcome,
+    FetchProgress, FetchStage, Operation, PlaybackStatus, PlaylistConfig, PlaylistFetch,
 };
 pub use error::{CoreError, ErrorKind, Result};
+pub use net::public::Validators;
 
 /// Core version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

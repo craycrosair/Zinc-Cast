@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import androidx.core.widget.NestedScrollView
@@ -40,51 +39,89 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
 
     val search = SmartSearchView(context)
     val featured = FeaturedCardView(context)
-    private val shortcuts = ShortcutsView(context, columns = 5)
+    private val shortcuts = ShortcutsView(context, columns = 4)
+    private val shortcutsSection = Zui.vbox(context)
     private val historySection = Zui.vbox(context)
     private val historyRail = Zui.hbox(context)
     private val column = Zui.vbox(context)
+    /** Wide windows (≥ 720 dp of content): two columns, like the tablet reference. */
+    private val columns = Zui.hbox(context)
+    private val leftCol = Zui.vbox(context)
+    private val rightCol = Zui.vbox(context)
+    private var wide = false
     private var featuredVisible = true
+    /** Records behind the cards currently in [historyRail] (null until the first bind). */
+    private var shownHistory: List<CastRecord>? = null
+    private val visibleRect = Rect()
 
     init {
         isFillViewport = true
         clipToPadding = false
         background = HomeGlow(context)
+        // The logo used to name this screen; TalkBack now announces the pane instead (no visible title, §9.9).
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(this, "Home")
         column.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 8), Zui.dp(context, Zui.S5), Zui.dp(context, 120))
 
-        // Header: the mark at 30 dp, accessible name "Zinc Cast", not a focus stop; gear on the right.
-        val header = Zui.hbox(context).apply { minimumHeight = Zui.dp(context, 56) }
-        header.addView(ImageView(context).apply {
-            setImageResource(R.drawable.zinc_mark)
-            contentDescription = "Zinc Cast"
-            isFocusable = false
-            layoutParams = Zui.lp(Zui.dp(context, 30), Zui.dp(context, 30))
-        })
-        header.addView(Zui.flex(context))
-        header.addView(Zui.iconButton(context, R.drawable.ic_zinc_gear, "Settings") { onOpenSettings?.invoke() })
+        // Header (§9.9: no in-app logo): the search field and the Settings gear share one row.
+        // Top-aligned, with the gear centred on the field itself: the search view grows downwards
+        // when its copied-link or invalid-address row appears, and the gear must not drift with it.
+        val header = Zui.hbox(context).apply { minimumHeight = Zui.dp(context, 56); gravity = Gravity.TOP }
+        header.addView(search, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Zui.dp(context, Zui.S2) })
+        val gear = Zui.glassIconButton(context, R.drawable.ic_zinc_gear, "Settings", com.zinccast.app.ui.kit.GlassMaterial.FIELD,
+            R.color.zinc_text_icon) { onOpenSettings?.invoke() }
+        header.addView(gear)
+        search.field.addOnLayoutChangeListener { f, _, _, _, _, _, _, _, _ ->
+            val top = ((f.height - gear.layoutParams.height) / 2).coerceAtLeast(0)
+            val lp = gear.layoutParams as LinearLayout.LayoutParams
+            if (lp.topMargin != top) gear.post { lp.topMargin = top; gear.requestLayout() }
+        }
         column.addView(header)
 
-        column.addView(search.margins(top = 4, bottom = Zui.S4))
         search.onSubmit = { onSearch?.invoke(it); search.edit.setText("") }
+        featured.layoutParams = Zui.lp()
 
-        column.addView(featured, Zui.lp())
-
-        column.addView(Zui.sectionHeader(context, "Shortcuts", "Edit") { onEditShortcuts?.invoke() }.margins(top = Zui.S6, bottom = 4))
-        shortcuts.onOpen = { onOpenUrl?.invoke(it) }
-        shortcuts.onAdd = { onAddShortcut?.invoke() }
-        column.addView(shortcuts, Zui.lp())
-
-        historySection.addView(Zui.sectionHeader(context, "Continue watching").margins(top = Zui.S5))
+        historySection.addView(Zui.sectionHeader(context, "Continue watching"))
         historySection.addView(HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             addView(historyRail)
         }, Zui.lp())
         historySection.visibility = GONE
-        column.addView(historySection, Zui.lp())
+
+        shortcutsSection.addView(Zui.sectionHeader(context, "Shortcuts", "Edit") { onEditShortcuts?.invoke() })
+        shortcuts.onOpen = { onOpenUrl?.invoke(it) }
+        shortcuts.onAdd = { onAddShortcut?.invoke() }
+        shortcutsSection.addView(shortcuts, Zui.lp())
+
+        column.addView(columns, Zui.lp())
+        columns.gravity = Gravity.TOP
+        arrange(false)
         addView(column)
 
         setOnScrollChangeListener(OnScrollChangeListener { _, _, _, _, _ -> checkFeaturedVisible() })
+    }
+
+    /**
+     * Search sits in the header row. Phone: one column — featured, continue watching, shortcuts.
+     * Wide: featured on the left; continue watching + shortcuts on the right.
+     */
+    private fun arrange(twoColumns: Boolean) {
+        wide = twoColumns
+        listOf(featured, historySection, shortcutsSection).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        columns.removeAllViews(); leftCol.removeAllViews(); rightCol.removeAllViews()
+        leftCol.addView(featured, Zui.lp().apply { topMargin = Zui.dp(context, Zui.S3) })
+        val target = if (twoColumns) rightCol else leftCol
+        target.addView(historySection, Zui.lp().apply { topMargin = Zui.dp(context, if (twoColumns) 4 else Zui.S6) })
+        target.addView(shortcutsSection, Zui.lp().apply { topMargin = Zui.dp(context, Zui.S6) })
+        columns.addView(leftCol, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (twoColumns) 1.1f else 1f))
+        if (twoColumns) columns.addView(rightCol, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Zui.dp(context, Zui.S8) })
+        shortcuts.columns = ShortcutsView.columnsFor(context).let { if (twoColumns && it == 4) 5 else it }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val wantWide = (w - paddingLeft - paddingRight) / resources.displayMetrics.density >= 720
+        if (wantWide != wide) post { arrange(wantWide); requestLayout() }
     }
 
     /** Bottom padding = measured bottom stack + 24 (WCAG 2.4.11: focus never hidden by the Dock). */
@@ -96,8 +133,12 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
 
     /** Other unfinished casts (the featured one is excluded so nothing appears twice). */
     fun bindHistory(records: List<CastRecord>, featuredUrl: String?) {
-        historyRail.removeAllViews()
         val list = records.filter { it.url != featuredUrl }.take(8)
+        // Called on every engine event (discovery, playback): cards are a pure function of the
+        // records, so identical records keep the existing cards instead of rebuilding them.
+        if (list == shownHistory) return
+        shownHistory = list
+        historyRail.removeAllViews()
         historySection.visibility = if (list.isEmpty()) GONE else VISIBLE
         list.forEach { r -> historyRail.addView(historyCard(r)) }
     }
@@ -123,14 +164,14 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
         addView(art)
         addView(Zui.text(context, ZType.BODY_STRONG, value = r.title, lines = 1).margins(top = 8))
         val left = r.durationMs?.let { "${((it - r.positionMs) / 60_000).coerceAtLeast(1)} min left" }
-        addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, listOfNotNull(Zui.displayHost(r.url), left).joinToString(" · "), 1))
+        addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, listOfNotNull(Zui.sourceLabel(r.url), left).joinToString(" · "), 1))
         contentDescription = "${r.title}. Resume on TV"
         Zui.pressable(this, Zui.R_MD)
         setOnClickListener { onResumeOnTv?.invoke(r) }
     }
 
     fun checkFeaturedVisible() {
-        val rect = Rect()
+        val rect = visibleRect // runs on every scroll frame: no allocation
         val visible = featured.getLocalVisibleRect(rect) && rect.height() > featured.height / 3
         if (visible != featuredVisible) {
             featuredVisible = visible
@@ -145,13 +186,22 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
 private class HomeGlow(ctx: Context) : android.graphics.drawable.Drawable() {
     private val base = ctx.getColor(R.color.zinc_surface_0)
     private val p = android.graphics.Paint()
+    // The two glows depend only on the width: built once per width, not on every draw.
+    private var glowW = Float.NaN
+    private var flame: android.graphics.Shader? = null
+    private var plum: android.graphics.Shader? = null
     override fun draw(c: android.graphics.Canvas) {
         val b = bounds
         c.drawColor(base)
         val w = b.width().toFloat()
-        p.shader = android.graphics.RadialGradient(w * 0.85f, 0f, w * 0.9f, 0x2ECE3F1E, 0x00CE3F1E, android.graphics.Shader.TileMode.CLAMP)
+        if (w != glowW) {
+            glowW = w
+            flame = android.graphics.RadialGradient(w * 0.85f, 0f, w * 0.9f, 0x2ECE3F1E, 0x00CE3F1E, android.graphics.Shader.TileMode.CLAMP)
+            plum = android.graphics.RadialGradient(w * 0.1f, w * 0.15f, w * 0.8f, 0x26963259, 0x00963259, android.graphics.Shader.TileMode.CLAMP)
+        }
+        p.shader = flame
         c.drawRect(0f, 0f, w, w * 1.1f, p)
-        p.shader = android.graphics.RadialGradient(w * 0.1f, w * 0.15f, w * 0.8f, 0x26963259, 0x00963259, android.graphics.Shader.TileMode.CLAMP)
+        p.shader = plum
         c.drawRect(0f, 0f, w, w * 1.1f, p)
     }
     override fun setAlpha(alpha: Int) = Unit

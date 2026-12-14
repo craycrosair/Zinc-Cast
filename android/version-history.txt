@@ -1,0 +1,32 @@
+# Zinc Cast version ledger: every build that left this machine (installed on an emulator/device or distributed).
+# One line per build, in issue order: <versionCode> <versionName> <date> <channel> <note...>
+# Rules (DL-36; enforced by app/build.gradle.kts and VersionPolicyTest):
+#  - versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + BUILD; codes are unique and strictly increasing here.
+#  - BUILD by stage, so name order and code order always agree for one MAJOR.MINOR.PATCH: a pre-release's BUILD
+#    is fixed by its name — -alpha.N = N (1-29), -beta.N = 29+N (30-59), -rc.N = 59+N (60-89) — and a final release
+#    takes 90-99 (rebuilds of a final take the next number).
+#  - Within one MAJOR.MINOR.PATCH, (stage, N) must rise with the code: alpha < beta < rc < final.
+#  - The version in version.properties must be above the last line here, or equal to it with the same name
+#    (re-verifying the recorded build). Record a build here when it is installed or distributed, then bump.
+# Debug builds use applicationId com.zinccast.app.debug and a "-debug" name suffix but follow the same codes;
+# record names WITHOUT "-debug" (e.g. 0.4.0-alpha.1). The LDPlayer install step appends its line before installing.
+2 0.3.0 pre-2026-11-22 legacy zinccast-release.apk (signed with the lost debug key; before the versioning policy)
+40001 0.4.0-alpha.1 2026-12-01 ldplayer-r1 debug APK sha256 dd18b9f3…a8333, cert SHA-256 0dd844b0…3cd467 (new debug key), LDPlayer 192.168.1.36
+40002 0.4.0-alpha.2 2026-12-01 ldplayer-r2 debug APK sha256 1b734da5…dbb7d, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R1 fixes F1-F5 + review M1/M2)
+40003 0.4.0-alpha.3 2026-12-03 ldplayer-r3 debug APK sha256 41c89c00…9abb7, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (UX batch: compact donut, Browser top bar, history, Music/Photos TV-first + review fixes)
+40004 0.4.0-alpha.4 2026-12-03 ldplayer-r3b debug APK sha256 6e3a856e…41aa3, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 fixes D3-D8: banner space, compact header, rail rule, song phone action, donut a11y)
+40005 0.4.0-alpha.5 2026-12-03 ldplayer-r3c debug APK sha256 3bcbd45c…39324, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 follow-up: compact header ignores idle re-layout, pull-down + TalkBack expansion)
+40006 0.4.0-alpha.6 2026-12-03 ldplayer-r3d debug APK sha256 697729be…de6dbb, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 follow-up: Photos landscape list keeps layout space so the header can collapse)
+40007 0.4.0-alpha.7 2026-12-03 ldplayer-r3e debug APK sha256 017e5b93…d5bc4, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 follow-up: drag-up collapses the compact header on lists that cannot scroll)
+40008 0.4.0-alpha.8 2026-12-03 ldplayer-r3f debug APK sha256 e8a71e2c…6076f, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 follow-up: compact header gesture uses screen coordinates, one change per gesture)
+40009 0.4.0-alpha.9 2026-12-03 ldplayer-r3g debug APK sha256 bcf3f04f…4c20d, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 diagnostic build: temporary debug-only CompactHeader touch logs)
+40010 0.4.0-alpha.10 2026-12-03 ldplayer-r3h debug APK sha256 4861d9b2…cbc15, cert 0dd844b0…3cd467, LDPlayer 192.168.1.36 (R3 follow-up: one header change per gesture; diagnostics removed)
+40011 0.4.0-alpha.11 2026-12-05 perf-b40011 debug APK sha256 9d0dbeb5…8c7ba, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (perf P1: deferred destination construction; no WebView engine load at startup)
+40012 0.4.0-alpha.12 2026-12-05 perf-b40012 debug APK sha256 f4db9cb4…16a27, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (perf P1 corrections + P2 (Cast init after first frame); contains player Stage A pre-correction (zc-a0))
+40013 0.4.0-alpha.13 2026-12-05 perf-b40013 debug APK sha256 f0826360…c18a3, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (perf P1–P3 (deferred destinations, Cast init posted, idle builds after the loader); contains player Stage A after zc-a0 corrections)
+40014 0.4.0-alpha.14 2026-12-05 ux2-b40014 debug APK sha256 7c3af09a…ca90d, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX corrections: bottom band, browser blur, Photos cast options, concise screens)
+40015 0.4.0-alpha.15 2026-12-05 ux2-b40015 debug APK sha256 38b42b91…253ca, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX: band-mode gravity fix after LDPlayer check)
+40016 0.4.0-alpha.16 2026-12-05 ux2-b40016 debug APK sha256 7f1d726a…d3ca1, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX: initial bottom-band plan after deferred wiring)
+40017 0.4.0-alpha.17 2026-12-05 ux2-b40017 debug APK sha256 a2c0bb50…d881c, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX: band reserve margins resolved on change)
+40018 0.4.0-alpha.18 2026-12-05 ux2-b40018 debug APK sha256 e523fe0d…8b714, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX final (video sheet footer removed))
+40019 0.4.0-alpha.19 2026-12-05 ux2-b40019 debug APK sha256 199f31bb…bd450, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Browser: page runs to the bottom edge (no trigger gap))

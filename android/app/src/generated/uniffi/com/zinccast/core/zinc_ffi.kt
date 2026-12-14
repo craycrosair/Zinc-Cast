@@ -690,15 +690,33 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_func_error_code(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_func_parse_playlist(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_is_closed(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_next(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_unsubscribe(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_method_ownedfile_discard(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_ownedfile_is_open(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_playlistfetch_cancel(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_playlistfetch_progress(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_playlistfetch_result(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_add_renderer(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_cast(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_check_media(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_is_discovering(
     ): Int
@@ -728,11 +746,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_set_volume(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_share_file(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_share_file_to(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_share_local_media(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_share_local_media_to(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_shutdown(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_start_discovery(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_start_playlist_fetch(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_stop(
     ): Int
@@ -745,6 +771,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_subscriber_count(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_volume(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt(
     ): Int
     external fun uniffi_zinc_ffi_checksum_constructor_zincengine_new(
     ): Int
@@ -780,6 +808,26 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_zinc_ffi_fn_method_eventstream_unsubscribe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_zinc_ffi_fn_clone_ownedfile(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_free_ownedfile(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_constructor_ownedfile_adopt(`fd`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_ownedfile_discard(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_method_ownedfile_is_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_zinc_ffi_fn_clone_playlistfetch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_free_playlistfetch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_method_playlistfetch_cancel(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_method_playlistfetch_progress(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zinc_ffi_fn_method_playlistfetch_result(`ptr`: Long,
+    ): Long
     external fun uniffi_zinc_ffi_fn_clone_zincengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_zinc_ffi_fn_free_zincengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -791,6 +839,12 @@ internal object UniffiLib {
     external fun uniffi_zinc_ffi_fn_method_zincengine_add_renderer(`ptr`: Long,`location`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_cast(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_check_media(`ptr`: Long,`url`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_fetch_playlist(`ptr`: Long,`url`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_is_discovering(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -820,12 +874,20 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_method_zincengine_set_volume(`ptr`: Long,`volume`: Byte,
     ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_share_file(`ptr`: Long,`file`: Long,`mime`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_share_file_to(`ptr`: Long,`file`: Long,`mime`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_share_local_media(`ptr`: Long,`fd`: Int,`mime`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_share_local_media_to(`ptr`: Long,`fd`: Int,`mime`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_shutdown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_zinc_ffi_fn_method_zincengine_start_discovery(`ptr`: Long,`scanDurationMs`: Int,`intervalMs`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_zinc_ffi_fn_method_zincengine_start_playlist_fetch(`ptr`: Long,`url`: RustBuffer.ByValue,`validators`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_stop(`ptr`: Long,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_stop_discovery(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -843,6 +905,8 @@ internal object UniffiLib {
     external fun uniffi_zinc_ffi_fn_func_default_engine_options(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_func_error_code(`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zinc_ffi_fn_func_parse_playlist(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_zinc_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -972,6 +1036,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_func_error_code() and 0xFFFF) != 17365) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zinc_ffi_checksum_func_parse_playlist() and 0xFFFF) != 16426) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zinc_ffi_checksum_method_eventstream_is_closed() and 0xFFFF) != 51236) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -981,10 +1048,34 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_eventstream_unsubscribe() and 0xFFFF) != 24916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zinc_ffi_checksum_method_ownedfile_discard() and 0xFFFF) != 5773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_ownedfile_is_open() and 0xFFFF) != 13960) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_playlistfetch_cancel() and 0xFFFF) != 44770) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_playlistfetch_progress() and 0xFFFF) != 26954) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_playlistfetch_result() and 0xFFFF) != 23541) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_add_renderer() and 0xFFFF) != 21463) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast() and 0xFFFF) != 60564) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers() and 0xFFFF) != 60319) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_check_media() and 0xFFFF) != 27051) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist() and 0xFFFF) != 5795) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_is_discovering() and 0xFFFF) != 55267) {
@@ -1029,13 +1120,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_set_volume() and 0xFFFF) != 52531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_share_local_media() and 0xFFFF) != 43953) {
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_share_file() and 0xFFFF) != 36203) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_share_file_to() and 0xFFFF) != 19804) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_share_local_media() and 0xFFFF) != 39632) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_share_local_media_to() and 0xFFFF) != 60246) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_shutdown() and 0xFFFF) != 17727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_start_discovery() and 0xFFFF) != 42136) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_start_playlist_fetch() and 0xFFFF) != 10960) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_stop() and 0xFFFF) != 62095) {
@@ -1054,6 +1157,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_volume() and 0xFFFF) != 5685) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() and 0xFFFF) != 37662) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_constructor_zincengine_new() and 0xFFFF) != 20510) {
@@ -1283,6 +1389,33 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
 
     override fun write(value: UByte, buf: ByteBuffer) {
         buf.put(value.toByte())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
     }
 }
 
@@ -1843,6 +1976,646 @@ public object FfiConverterTypeEventStream: FfiConverter<EventStream, Long> {
 
 
 /**
+ * An open file on this device, owned by the engine from the moment it is adopted (DL-23,
+ * ADR-0002 §2). Ownership rules: adopt right after `ParcelFileDescriptor.detachFd()` (no
+ * suspension in between); a share takes the file exactly once and the server closes it when
+ * the share ends; otherwise `discard()` or dropping the last reference closes it. Never twice.
+ * (Named `discard`, not `close`: UniFFI objects already have `close()`, which frees the handle.)
+ */
+public interface OwnedFileInterface {
+    
+    /**
+     * Closes the descriptor now unless a share took it. Idempotent.
+     */
+    fun `discard`()
+    
+    /**
+     * Whether the descriptor is still held here (not shared, not closed).
+     */
+    fun `isOpen`(): kotlin.Boolean
+    
+    companion object
+}
+
+/**
+ * An open file on this device, owned by the engine from the moment it is adopted (DL-23,
+ * ADR-0002 §2). Ownership rules: adopt right after `ParcelFileDescriptor.detachFd()` (no
+ * suspension in between); a share takes the file exactly once and the server closes it when
+ * the share ends; otherwise `discard()` or dropping the last reference closes it. Never twice.
+ * (Named `discard`, not `close`: UniFFI objects already have `close()`, which frees the handle.)
+ */
+open class OwnedFile: Disposable, AutoCloseable, OwnedFileInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zinc_ffi_fn_free_ownedfile(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_zinc_ffi_fn_clone_ownedfile(handle, status)
+        }
+    }
+
+    
+    /**
+     * Closes the descriptor now unless a share took it. Idempotent.
+     */override fun `discard`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_ownedfile_discard(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Whether the descriptor is still held here (not shared, not closed).
+     */override fun `isOpen`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_ownedfile_is_open(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Takes ownership of `fd` now (synchronously).
+     *
+     * # Errors
+     * `UnsupportedMedia` for a negative descriptor (nothing is taken).
+     */
+    @Throws(ZincException::class) fun `adopt`(`fd`: kotlin.Int): OwnedFile {
+            return FfiConverterTypeOwnedFile.lift(
+    uniffiRustCallWithError(ZincException) { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_constructor_ownedfile_adopt(
+    
+        
+        FfiConverterInt.lower(`fd`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOwnedFile: FfiConverter<OwnedFile, Long> {
+    override fun lower(value: OwnedFile): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): OwnedFile {
+        return OwnedFile(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): OwnedFile {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: OwnedFile) = 8UL
+
+    override fun write(value: OwnedFile, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * A running playlist fetch. Poll [`PlaylistFetch::progress`]; await [`PlaylistFetch::result`] once; call
+ * [`PlaylistFetch::cancel`] to stop. Destroying the object also stops it. No partial result is ever returned.
+ */
+public interface PlaylistFetchInterface {
+    
+    /**
+     * Stops the fetch; a fetch still running then fails with `OperationCancelled`. A fetch that had
+     * already finished keeps its result, so a caller that cancelled must ignore a later result.
+     * Idempotent.
+     */
+    fun `cancel`()
+    
+    /**
+     * Current progress (cheap; safe to poll from the UI thread).
+     */
+    fun `progress`(): PlaylistProgress
+    
+    /**
+     * Waits for the result (call once). Cancelling the awaiting coroutine/task cancels the fetch.
+     *
+     * # Errors
+     * As `ZincEngine::fetch_playlist`, plus `OperationCancelled` after `cancel`.
+     */
+    suspend fun `result`(): PlaylistFetchOutcome
+    
+    companion object
+}
+
+/**
+ * A running playlist fetch. Poll [`PlaylistFetch::progress`]; await [`PlaylistFetch::result`] once; call
+ * [`PlaylistFetch::cancel`] to stop. Destroying the object also stops it. No partial result is ever returned.
+ */
+open class PlaylistFetch: Disposable, AutoCloseable, PlaylistFetchInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zinc_ffi_fn_free_playlistfetch(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_zinc_ffi_fn_clone_playlistfetch(handle, status)
+        }
+    }
+
+    
+    /**
+     * Stops the fetch; a fetch still running then fails with `OperationCancelled`. A fetch that had
+     * already finished keeps its result, so a caller that cancelled must ignore a later result.
+     * Idempotent.
+     */override fun `cancel`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_playlistfetch_cancel(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Current progress (cheap; safe to poll from the UI thread).
+     */override fun `progress`(): PlaylistProgress {
+            return FfiConverterTypePlaylistProgress.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_playlistfetch_progress(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Waits for the result (call once). Cancelling the awaiting coroutine/task cancels the fetch.
+     *
+     * # Errors
+     * As `ZincEngine::fetch_playlist`, plus `OperationCancelled` after `cancel`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `result`() : PlaylistFetchOutcome {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_playlistfetch_result(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylistFetchOutcome.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistFetch: FfiConverter<PlaylistFetch, Long> {
+    override fun lower(value: PlaylistFetch): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): PlaylistFetch {
+        return PlaylistFetch(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): PlaylistFetch {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PlaylistFetch) = 8UL
+
+    override fun write(value: PlaylistFetch, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The engine. Create one per process and call `shutdown()` when finished. `shutdown()` may
  * block for up to the configured shutdown timeout (2 s by default), so call it off the main
  * thread.
@@ -1864,6 +2637,39 @@ public interface ZincEngineInterface {
      * `UnsupportedMedia`, `NoRendererSelected`, renderer errors.
      */
     suspend fun `cast`(`url`: kotlin.String, `title`: kotlin.String?)
+    
+    /**
+     * Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
+     * with them (public HLS through the relay, public https through the proxy). Empty headers
+     * behave like `cast`.
+     *
+     * # Errors
+     * `UnsupportedMedia` for invalid headers or a headered source the phone can't carry; the
+     * errors of `cast`.
+     */
+    suspend fun `castWithHeaders`(`url`: kotlin.String, `title`: kotlin.String?, `headers`: StreamHeaders)
+    
+    /**
+     * Checks whether a media URL found on a web page can be cast, without casting it. It
+     * fetches exactly what casting would (one byte of a file, or the HLS playlists) under the
+     * public-stream policy, without cookies or forged headers. Cancelling the calling
+     * coroutine/task aborts the check.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a URL that is not http(s); `ShutDown`.
+     */
+    suspend fun `checkMedia`(`url`: kotlin.String): MediaCheck
+    
+    /**
+     * Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
+     * calling coroutine/task aborts the download.
+     *
+     * # Errors
+     * `InvalidEndpoint` (URL refused, TLS failure, redirect), `SourceUnavailable`
+     * (unreachable or HTTP error status), `Timeout`, `ResponseTooLarge`,
+     * `InvalidPlaylist`, `ShutDown`.
+     */
+    suspend fun `fetchPlaylist`(`url`: kotlin.String): Playlist
     
     fun `isDiscovering`(): kotlin.Boolean
     
@@ -1940,7 +2746,31 @@ public interface ZincEngineInterface {
     suspend fun `setVolume`(`volume`: kotlin.UByte)
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast. The file
+     * is taken out of `file` (see [`OwnedFile`]); only the selected TV may fetch it; any
+     * previous share is revoked.
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `NoRendererSelected`,
+     * `NetworkUnavailable`.
+     */
+    suspend fun `shareFile`(`file`: OwnedFile, `mime`: kotlin.String?, `fileName`: kotlin.String): kotlin.String
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast) and
+     * returns the URL for it to load. The file is taken out of `file` (see [`OwnedFile`]).
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `InvalidEndpoint` (not a LAN unicast
+     * IPv4 address), `NetworkUnavailable`.
+     */
+    suspend fun `shareFileTo`(`file`: OwnedFile, `mime`: kotlin.String?, `fileName`: kotlin.String, `peerAddress`: kotlin.String): kotlin.String
+    
+    /**
      * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * Deprecated (DL-23): the descriptor is only owned once the call's future first runs, so
+     * a call cancelled before that leaks it. Use [`OwnedFile::adopt`] + `share_file`.
      *
      * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
      * Ownership moves to the engine, which closes it when the share ends. Only the selected
@@ -1950,6 +2780,23 @@ public interface ZincEngineInterface {
      * `NoRendererSelected`, `NetworkUnavailable`, `UnsupportedMedia`.
      */
     suspend fun `shareLocalMedia`(`fd`: kotlin.Int, `mime`: kotlin.String?, `fileName`: kotlin.String): kotlin.String
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast found by
+     * the app's Google Cast session) and returns the URL for that receiver to load.
+     *
+     * Deprecated (DL-23): use [`OwnedFile::adopt`] + `share_file_to`.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine first, so the descriptor is closed on every error. Only
+     * `peer_address` may fetch the file; any previous share is revoked. The selected DLNA TV
+     * is not involved.
+     *
+     * # Errors
+     * `InvalidEndpoint` (not a LAN unicast IPv4 address), `NetworkUnavailable`,
+     * `UnsupportedMedia`.
+     */
+    suspend fun `shareLocalMediaTo`(`fd`: kotlin.Int, `mime`: kotlin.String?, `fileName`: kotlin.String, `peerAddress`: kotlin.String): kotlin.String
     
     /**
      * Shuts down (idempotent). Later calls fail with `ShutDown`.
@@ -1963,6 +2810,15 @@ public interface ZincEngineInterface {
      * `ShutDown`.
      */
     fun `startDiscovery`(`scanDurationMs`: kotlin.UInt, `intervalMs`: kotlin.UInt)
+    
+    /**
+     * Starts a playlist download with stages, progress and cancellation. With `validators` (from a previous result)
+     * the request is conditional and may end in `NotModified`. Same network rules as `fetch_playlist`.
+     *
+     * # Errors
+     * `InvalidEndpoint` if the URL is refused; `ShutDown`; `Internal`. Download errors arrive through `result`.
+     */
+    fun `startPlaylistFetch`(`url`: kotlin.String, `validators`: PlaylistValidators?): PlaylistFetch
     
     /**
      * # Errors
@@ -2166,6 +3022,102 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
         // lift function
         { },
         
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
+     * with them (public HLS through the relay, public https through the proxy). Empty headers
+     * behave like `cast`.
+     *
+     * # Errors
+     * `UnsupportedMedia` for invalid headers or a headered source the phone can't carry; the
+     * errors of `cast`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `castWithHeaders`(`url`: kotlin.String, `title`: kotlin.String?, `headers`: StreamHeaders) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`url`),
+        FfiConverterOptionalString.lower(`title`),
+        FfiConverterTypeStreamHeaders.lower(`headers`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Checks whether a media URL found on a web page can be cast, without casting it. It
+     * fetches exactly what casting would (one byte of a file, or the HLS playlists) under the
+     * public-stream policy, without cookies or forged headers. Cancelling the calling
+     * coroutine/task aborts the check.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a URL that is not http(s); `ShutDown`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `checkMedia`(`url`: kotlin.String) : MediaCheck {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_check_media(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`url`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeMediaCheck.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
+     * calling coroutine/task aborts the download.
+     *
+     * # Errors
+     * `InvalidEndpoint` (URL refused, TLS failure, redirect), `SourceUnavailable`
+     * (unreachable or HTTP error status), `Timeout`, `ResponseTooLarge`,
+     * `InvalidPlaylist`, `ShutDown`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchPlaylist`(`url`: kotlin.String) : Playlist {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_fetch_playlist(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`url`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylist.lift(it) },
         // Error FFI converter
         ZincException.ErrorHandler,
     )
@@ -2467,7 +3419,76 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
 
     
     /**
+     * Shares a file on this device with the selected TV and returns the URL to cast. The file
+     * is taken out of `file` (see [`OwnedFile`]); only the selected TV may fetch it; any
+     * previous share is revoked.
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `NoRendererSelected`,
+     * `NetworkUnavailable`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `shareFile`(`file`: OwnedFile, `mime`: kotlin.String?, `fileName`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_share_file(
+                uniffiHandle,
+                
+        FfiConverterTypeOwnedFile.lower(`file`),
+        FfiConverterOptionalString.lower(`mime`),
+        FfiConverterString.lower(`fileName`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast) and
+     * returns the URL for it to load. The file is taken out of `file` (see [`OwnedFile`]).
+     *
+     * # Errors
+     * `UnsupportedMedia` (file already shared or closed), `InvalidEndpoint` (not a LAN unicast
+     * IPv4 address), `NetworkUnavailable`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `shareFileTo`(`file`: OwnedFile, `mime`: kotlin.String?, `fileName`: kotlin.String, `peerAddress`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_share_file_to(
+                uniffiHandle,
+                
+        FfiConverterTypeOwnedFile.lower(`file`),
+        FfiConverterOptionalString.lower(`mime`),
+        FfiConverterString.lower(`fileName`),
+        FfiConverterString.lower(`peerAddress`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Shares a file on this device with the selected TV and returns the URL to cast.
+     *
+     * Deprecated (DL-23): the descriptor is only owned once the call's future first runs, so
+     * a call cancelled before that leaks it. Use [`OwnedFile::adopt`] + `share_file`.
      *
      * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
      * Ownership moves to the engine, which closes it when the share ends. Only the selected
@@ -2487,6 +3508,46 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
         FfiConverterInt.lower(`fd`),
         FfiConverterOptionalString.lower(`mime`),
         FfiConverterString.lower(`fileName`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Shares a file on this device with the receiver at `peer_address` (a Chromecast found by
+     * the app's Google Cast session) and returns the URL for that receiver to load.
+     *
+     * Deprecated (DL-23): use [`OwnedFile::adopt`] + `share_file_to`.
+     *
+     * `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+     * Ownership moves to the engine first, so the descriptor is closed on every error. Only
+     * `peer_address` may fetch the file; any previous share is revoked. The selected DLNA TV
+     * is not involved.
+     *
+     * # Errors
+     * `InvalidEndpoint` (not a LAN unicast IPv4 address), `NetworkUnavailable`,
+     * `UnsupportedMedia`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `shareLocalMediaTo`(`fd`: kotlin.Int, `mime`: kotlin.String?, `fileName`: kotlin.String, `peerAddress`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_share_local_media_to(
+                uniffiHandle,
+                
+        FfiConverterInt.lower(`fd`),
+        FfiConverterOptionalString.lower(`mime`),
+        FfiConverterString.lower(`fileName`),
+        FfiConverterString.lower(`peerAddress`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
@@ -2533,6 +3594,29 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
 }
     }
     
+    
+
+    
+    /**
+     * Starts a playlist download with stages, progress and cancellation. With `validators` (from a previous result)
+     * the request is conditional and may end in `NotModified`. Same network rules as `fetch_playlist`.
+     *
+     * # Errors
+     * `InvalidEndpoint` if the URL is refused; `ShutDown`; `Internal`. Download errors arrive through `result`.
+     */
+    @Throws(ZincException::class)override fun `startPlaylistFetch`(`url`: kotlin.String, `validators`: PlaylistValidators?): PlaylistFetch {
+            return FfiConverterTypePlaylistFetch.lift(
+    callWithHandle {
+    uniffiRustCallWithError(ZincException) { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_start_playlist_fetch(
+        it,
+        
+        FfiConverterString.lower(`url`),
+        FfiConverterOptionalTypePlaylistValidators.lower(`validators`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -2710,8 +3794,9 @@ data class EngineOptions (
     var `stallThresholdMs`: kotlin.ULong
     , 
     /**
-     * Accept loopback renderer addresses. **Testing only.** Production builds must leave
-     * this `false`: it would let LAN replies target services on the phone itself.
+     * Accept loopback renderer addresses and `http://127.x` playlist sources. **Testing
+     * only.** Production builds must leave this `false`: it would let LAN replies target
+     * services on the phone itself.
      */
     var `allowLoopback`: kotlin.Boolean
     
@@ -2798,6 +3883,75 @@ public object FfiConverterTypeErrorInfo: FfiConverterRustBuffer<ErrorInfo> {
 
 
 
+/**
+ * Result of `ZincEngine.checkMedia`.
+ */
+data class MediaCheck (
+    var `verdict`: CastVerdict
+    , 
+    var `kind`: SourceKind
+    , 
+    var `mime`: kotlin.String?
+    , 
+    var `httpStatus`: kotlin.UShort?
+    , 
+    var `sizeBytes`: kotlin.ULong?
+    , 
+    var `seekable`: kotlin.Boolean
+    , 
+    /**
+     * Plain-language reason for anything but `Ready` (lower case, no trailing period).
+     */
+    var `detail`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMediaCheck: FfiConverterRustBuffer<MediaCheck> {
+    override fun read(buf: ByteBuffer): MediaCheck {
+        return MediaCheck(
+            FfiConverterTypeCastVerdict.read(buf),
+            FfiConverterTypeSourceKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MediaCheck) = (
+            FfiConverterTypeCastVerdict.allocationSize(value.`verdict`) +
+            FfiConverterTypeSourceKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`mime`) +
+            FfiConverterOptionalUShort.allocationSize(value.`httpStatus`) +
+            FfiConverterOptionalULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterBoolean.allocationSize(value.`seekable`) +
+            FfiConverterString.allocationSize(value.`detail`)
+    )
+
+    override fun write(value: MediaCheck, buf: ByteBuffer) {
+            FfiConverterTypeCastVerdict.write(value.`verdict`, buf)
+            FfiConverterTypeSourceKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`mime`, buf)
+            FfiConverterOptionalUShort.write(value.`httpStatus`, buf)
+            FfiConverterOptionalULong.write(value.`sizeBytes`, buf)
+            FfiConverterBoolean.write(value.`seekable`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+    }
+}
+
+
+
 data class PlaybackStatus (
     var `rendererId`: kotlin.String?
     , 
@@ -2866,6 +4020,223 @@ public object FfiConverterTypePlaybackStatus: FfiConverterRustBuffer<PlaybackSta
 
 
 
+/**
+ * A parsed playlist.
+ */
+data class Playlist (
+    var `channels`: List<PlaylistChannel>
+    , 
+    /**
+     * Entries that were present but unusable (no URL, unsupported scheme such as `rtmp` or
+     * `srt`, malformed URL).
+     */
+    var `skippedEntries`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylist: FfiConverterRustBuffer<Playlist> {
+    override fun read(buf: ByteBuffer): Playlist {
+        return Playlist(
+            FfiConverterSequenceTypePlaylistChannel.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Playlist) = (
+            FfiConverterSequenceTypePlaylistChannel.allocationSize(value.`channels`) +
+            FfiConverterUInt.allocationSize(value.`skippedEntries`)
+    )
+
+    override fun write(value: Playlist, buf: ByteBuffer) {
+            FfiConverterSequenceTypePlaylistChannel.write(value.`channels`, buf)
+            FfiConverterUInt.write(value.`skippedEntries`, buf)
+    }
+}
+
+
+
+/**
+ * One playable channel from an M3U playlist. Untrusted text: display it as plain text only.
+ */
+data class PlaylistChannel (
+    var `name`: kotlin.String
+    , 
+    /**
+     * The stream URL exactly as listed (`http`/`https`; query preserved). Pass it unchanged
+     * to `cast` or to the phone player.
+     */
+    var `streamUrl`: kotlin.String
+    , 
+    var `group`: kotlin.String?
+    , 
+    var `logoUrl`: kotlin.String?
+    , 
+    var `tvgId`: kotlin.String?
+    , 
+    /**
+     * The playlist asks for custom request headers or DRM properties that a TV or an
+     * external player will not send, so playback may fail.
+     */
+    var `needsHeaders`: kotlin.Boolean
+    , 
+    /**
+     * The valid request headers the entry asked for (DL-06): pass them to the phone player
+     * and to `cast_with_headers`. `None` when there are none (or all were invalid).
+     */
+    var `requestHeaders`: StreamHeaders? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistChannel: FfiConverterRustBuffer<PlaylistChannel> {
+    override fun read(buf: ByteBuffer): PlaylistChannel {
+        return PlaylistChannel(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeStreamHeaders.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistChannel) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`streamUrl`) +
+            FfiConverterOptionalString.allocationSize(value.`group`) +
+            FfiConverterOptionalString.allocationSize(value.`logoUrl`) +
+            FfiConverterOptionalString.allocationSize(value.`tvgId`) +
+            FfiConverterBoolean.allocationSize(value.`needsHeaders`) +
+            FfiConverterOptionalTypeStreamHeaders.allocationSize(value.`requestHeaders`)
+    )
+
+    override fun write(value: PlaylistChannel, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`streamUrl`, buf)
+            FfiConverterOptionalString.write(value.`group`, buf)
+            FfiConverterOptionalString.write(value.`logoUrl`, buf)
+            FfiConverterOptionalString.write(value.`tvgId`, buf)
+            FfiConverterBoolean.write(value.`needsHeaders`, buf)
+            FfiConverterOptionalTypeStreamHeaders.write(value.`requestHeaders`, buf)
+    }
+}
+
+
+
+/**
+ * Progress snapshot of a playlist fetch. `bytes_received` counts decoded bytes; `bytes_total` is known only for
+ * uncompressed bodies with a `Content-Length`; `channels` = channels read so far.
+ */
+data class PlaylistProgress (
+    var `stage`: PlaylistStage
+    , 
+    var `bytesReceived`: kotlin.ULong
+    , 
+    var `bytesTotal`: kotlin.ULong?
+    , 
+    var `channels`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistProgress: FfiConverterRustBuffer<PlaylistProgress> {
+    override fun read(buf: ByteBuffer): PlaylistProgress {
+        return PlaylistProgress(
+            FfiConverterTypePlaylistStage.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistProgress) = (
+            FfiConverterTypePlaylistStage.allocationSize(value.`stage`) +
+            FfiConverterULong.allocationSize(value.`bytesReceived`) +
+            FfiConverterOptionalULong.allocationSize(value.`bytesTotal`) +
+            FfiConverterUInt.allocationSize(value.`channels`)
+    )
+
+    override fun write(value: PlaylistProgress, buf: ByteBuffer) {
+            FfiConverterTypePlaylistStage.write(value.`stage`, buf)
+            FfiConverterULong.write(value.`bytesReceived`, buf)
+            FfiConverterOptionalULong.write(value.`bytesTotal`, buf)
+            FfiConverterUInt.write(value.`channels`, buf)
+    }
+}
+
+
+
+/**
+ * HTTP cache validators stored with a saved playlist (`ETag`, `Last-Modified`). Opaque to the app: store and pass
+ * back unchanged. Invalid values are dropped by the core.
+ */
+data class PlaylistValidators (
+    var `etag`: kotlin.String?
+    , 
+    var `lastModified`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistValidators: FfiConverterRustBuffer<PlaylistValidators> {
+    override fun read(buf: ByteBuffer): PlaylistValidators {
+        return PlaylistValidators(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistValidators) = (
+            FfiConverterOptionalString.allocationSize(value.`etag`) +
+            FfiConverterOptionalString.allocationSize(value.`lastModified`)
+    )
+
+    override fun write(value: PlaylistValidators, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`etag`, buf)
+            FfiConverterOptionalString.write(value.`lastModified`, buf)
+    }
+}
+
+
+
 data class Renderer (
     var `id`: kotlin.String
     , 
@@ -2927,6 +4298,53 @@ public object FfiConverterTypeRenderer: FfiConverterRustBuffer<Renderer> {
 
 
 
+/**
+ * Request headers a playlist stream needs (DL-06, ADR-0002). Only these three exist; values
+ * are short visible ASCII, `referer` an http(s) URL, `origin` `scheme://host[:port]`.
+ */
+data class StreamHeaders (
+    var `userAgent`: kotlin.String?
+    , 
+    var `referer`: kotlin.String?
+    , 
+    var `origin`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamHeaders: FfiConverterRustBuffer<StreamHeaders> {
+    override fun read(buf: ByteBuffer): StreamHeaders {
+        return StreamHeaders(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StreamHeaders) = (
+            FfiConverterOptionalString.allocationSize(value.`userAgent`) +
+            FfiConverterOptionalString.allocationSize(value.`referer`) +
+            FfiConverterOptionalString.allocationSize(value.`origin`)
+    )
+
+    override fun write(value: StreamHeaders, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`userAgent`, buf)
+            FfiConverterOptionalString.write(value.`referer`, buf)
+            FfiConverterOptionalString.write(value.`origin`, buf)
+    }
+}
+
+
+
 
 enum class CastProtocol {
     
@@ -2952,6 +4370,61 @@ public object FfiConverterTypeCastProtocol: FfiConverterRustBuffer<CastProtocol>
     override fun allocationSize(value: CastProtocol) = 4UL
 
     override fun write(value: CastProtocol, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Whether a media source can be cast (see `ZincEngine.checkMedia`).
+ */
+
+enum class CastVerdict {
+    
+    /**
+     * The TV path can load it.
+     */
+    READY,
+    /**
+     * The provider refuses it outside its own player (HTTP 401/403/451).
+     */
+    RESTRICTED,
+    /**
+     * Gone, offline or not answering.
+     */
+    UNAVAILABLE,
+    /**
+     * Not something a TV can play (web page, image, DASH, encrypted stream, …).
+     */
+    UNSUPPORTED,
+    /**
+     * On the local network; the TV loads it directly (not checked from the phone).
+     */
+    LOCAL_NETWORK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCastVerdict: FfiConverterRustBuffer<CastVerdict> {
+    override fun read(buf: ByteBuffer) = try {
+        CastVerdict.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CastVerdict) = 4UL
+
+    override fun write(value: CastVerdict, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -3520,6 +4993,179 @@ public object FfiConverterTypePlaybackState: FfiConverterRustBuffer<PlaybackStat
 
 
 
+/**
+ * Result of a playlist fetch.
+ */
+sealed class PlaylistFetchOutcome {
+    
+    /**
+     * HTTP 304 to the given validators: the saved copy is current. Store the (possibly refreshed) validators.
+     */
+    data class NotModified(
+        val `validators`: com.zinccast.core.PlaylistValidators) : PlaylistFetchOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A new playlist and the validators to store with it.
+     */
+    data class Fetched(
+        val `playlist`: com.zinccast.core.Playlist, 
+        val `validators`: com.zinccast.core.PlaylistValidators) : PlaylistFetchOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistFetchOutcome : FfiConverterRustBuffer<PlaylistFetchOutcome>{
+    override fun read(buf: ByteBuffer): PlaylistFetchOutcome {
+        return when(buf.getInt()) {
+            1 -> PlaylistFetchOutcome.NotModified(
+                FfiConverterTypePlaylistValidators.read(buf),
+                )
+            2 -> PlaylistFetchOutcome.Fetched(
+                FfiConverterTypePlaylist.read(buf),
+                FfiConverterTypePlaylistValidators.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PlaylistFetchOutcome): ULong = when(value) {
+        is PlaylistFetchOutcome.NotModified -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePlaylistValidators.allocationSize(value.`validators`)
+            )
+        }
+        is PlaylistFetchOutcome.Fetched -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePlaylist.allocationSize(value.`playlist`)
+                + FfiConverterTypePlaylistValidators.allocationSize(value.`validators`)
+            )
+        }
+    }
+
+    override fun write(value: PlaylistFetchOutcome, buf: ByteBuffer) {
+        when(value) {
+            is PlaylistFetchOutcome.NotModified -> {
+                buf.putInt(1)
+                FfiConverterTypePlaylistValidators.write(value.`validators`, buf)
+                Unit
+            }
+            is PlaylistFetchOutcome.Fetched -> {
+                buf.putInt(2)
+                FfiConverterTypePlaylist.write(value.`playlist`, buf)
+                FfiConverterTypePlaylistValidators.write(value.`validators`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Stage of a playlist fetch.
+ */
+
+enum class PlaylistStage {
+    
+    CONNECTING,
+    DOWNLOADING,
+    READING,
+    DONE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistStage: FfiConverterRustBuffer<PlaylistStage> {
+    override fun read(buf: ByteBuffer) = try {
+        PlaylistStage.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PlaylistStage) = 4UL
+
+    override fun write(value: PlaylistStage, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How a media source is delivered.
+ */
+
+enum class SourceKind {
+    
+    PROGRESSIVE,
+    HLS,
+    DASH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSourceKind: FfiConverterRustBuffer<SourceKind> {
+    override fun read(buf: ByteBuffer) = try {
+        SourceKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SourceKind) = 4UL
+
+    override fun write(value: SourceKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -3655,6 +5301,24 @@ sealed class ZincException: kotlin.Exception() {
             get() = "detail=${ `detail` }"
     }
     
+    class InvalidPlaylist(
+        
+        val `detail`: kotlin.String
+        ) : ZincException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class SourceUnavailable(
+        
+        val `detail`: kotlin.String, 
+        
+        val `httpStatus`: kotlin.UShort?
+        ) : ZincException() {
+        override val message
+            get() = "detail=${ `detail` }, httpStatus=${ `httpStatus` }"
+    }
+    
 
     
 
@@ -3718,6 +5382,13 @@ public object FfiConverterTypeZincError : FfiConverterRustBuffer<ZincException> 
             15 -> ZincException.ShutDown()
             16 -> ZincException.Internal(
                 FfiConverterString.read(buf),
+                )
+            17 -> ZincException.InvalidPlaylist(
+                FfiConverterString.read(buf),
+                )
+            18 -> ZincException.SourceUnavailable(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalUShort.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
@@ -3805,6 +5476,17 @@ public object FfiConverterTypeZincError : FfiConverterRustBuffer<ZincException> 
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
             )
+            is ZincException.InvalidPlaylist -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is ZincException.SourceUnavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+                + FfiConverterOptionalUShort.allocationSize(value.`httpStatus`)
+            )
         }
     }
 
@@ -3890,9 +5572,52 @@ public object FfiConverterTypeZincError : FfiConverterRustBuffer<ZincException> 
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
+            is ZincException.InvalidPlaylist -> {
+                buf.putInt(17)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is ZincException.SourceUnavailable -> {
+                buf.putInt(18)
+                FfiConverterString.write(value.`detail`, buf)
+                FfiConverterOptionalUShort.write(value.`httpStatus`, buf)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?> {
+    override fun read(buf: ByteBuffer): kotlin.UShort? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUShort.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UShort?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUShort.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UShort?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUShort.write(value, buf)
+        }
+    }
 }
 
 
@@ -4029,6 +5754,38 @@ public object FfiConverterOptionalTypeErrorInfo: FfiConverterRustBuffer<ErrorInf
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePlaylistValidators: FfiConverterRustBuffer<PlaylistValidators?> {
+    override fun read(buf: ByteBuffer): PlaylistValidators? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePlaylistValidators.read(buf)
+    }
+
+    override fun allocationSize(value: PlaylistValidators?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePlaylistValidators.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PlaylistValidators?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePlaylistValidators.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeRenderer: FfiConverterRustBuffer<Renderer?> {
     override fun read(buf: ByteBuffer): Renderer? {
         if (buf.get().toInt() == 0) {
@@ -4061,6 +5818,38 @@ public object FfiConverterOptionalTypeRenderer: FfiConverterRustBuffer<Renderer?
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeStreamHeaders: FfiConverterRustBuffer<StreamHeaders?> {
+    override fun read(buf: ByteBuffer): StreamHeaders? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStreamHeaders.read(buf)
+    }
+
+    override fun allocationSize(value: StreamHeaders?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStreamHeaders.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StreamHeaders?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStreamHeaders.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeEngineEvent: FfiConverterRustBuffer<EngineEvent?> {
     override fun read(buf: ByteBuffer): EngineEvent? {
         if (buf.get().toInt() == 0) {
@@ -4083,6 +5872,34 @@ public object FfiConverterOptionalTypeEngineEvent: FfiConverterRustBuffer<Engine
         } else {
             buf.put(1)
             FfiConverterTypeEngineEvent.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePlaylistChannel: FfiConverterRustBuffer<List<PlaylistChannel>> {
+    override fun read(buf: ByteBuffer): List<PlaylistChannel> {
+        val len = buf.getInt()
+        return List<PlaylistChannel>(len) {
+            FfiConverterTypePlaylistChannel.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PlaylistChannel>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePlaylistChannel.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PlaylistChannel>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePlaylistChannel.write(it, buf)
         }
     }
 }
@@ -4157,6 +5974,24 @@ public object FfiConverterSequenceTypeRenderer: FfiConverterRustBuffer<List<Rend
     
         
         FfiConverterTypeZincError.lower(`error`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Parses M3U playlist text with the same parser `fetch_playlist` uses (no network).
+         *
+         * # Errors
+         * `InvalidPlaylist`.
+         */
+    @Throws(ZincException::class) fun `parsePlaylist`(`text`: kotlin.String): Playlist {
+            return FfiConverterTypePlaylist.lift(
+    uniffiRustCallWithError(ZincException) { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_func_parse_playlist(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

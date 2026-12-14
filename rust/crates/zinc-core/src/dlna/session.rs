@@ -20,6 +20,7 @@ pub struct DlnaSession {
     endpoints: DlnaEndpoints,
     http: LanHttpClient,
     sinks: OnceCell<Option<Vec<String>>>,
+    volume_range: OnceCell<actions::VolumeRange>,
 }
 
 impl DlnaSession {
@@ -29,6 +30,7 @@ impl DlnaSession {
             endpoints,
             http,
             sinks: OnceCell::new(),
+            volume_range: OnceCell::new(),
         }
     }
 
@@ -97,14 +99,56 @@ impl DlnaSession {
     }
 
     async fn load_impl(&self, media: &MediaRequest) -> Result<()> {
-        let didl = media.url.didl_lite(media.title.as_deref());
-        self.avt(
-            "SetAVTransportURI",
-            &actions::set_av_transport_uri_args(media.url.as_str(), &didl),
-        )
-        .await?;
-        self.avt("Play", actions::PLAY_ARGS).await?;
-        Ok(())
+        let didl = if media.live {
+            media
+                .url
+                .didl_lite_with(media.title.as_deref(), crate::media::DLNA_LIVE_FEATURES)
+        } else {
+            media
+                .url
+                .didl_lite(media.title.as_deref(), media.byte_seekable)
+        };
+        let args = actions::set_av_transport_uri_args(media.url.as_str(), &didl);
+        match self.avt("SetAVTransportURI", &args).await {
+            // UPnP 701 "Transition not available": the renderer is stuck on the previous media
+            // (LG webOS stays in LG_TRANSITIONING on a stream that died and then accepts only
+            // Stop, 2026-11-19). Stop it and try the new media once.
+            Err(CoreError::SoapFault {
+                upnp_code: Some(701),
+                ..
+            }) => {
+                log::info!("[dlna] renderer busy with the previous media (701); stopping it");
+                let _ = self.avt("Stop", actions::INSTANCE_ARGS).await;
+                // The LG answers Stop at once but needs a moment to leave TRANSITIONING; a
+                // retry sent right away got 701 again. Wait (bounded) until it has settled.
+                for _ in 0..16 {
+                    let settled = self
+                        .avt("GetTransportInfo", actions::INSTANCE_ARGS)
+                        .await
+                        .ok()
+                        .and_then(|t| t.get("CurrentTransportState").cloned())
+                        .is_some_and(|s| !s.ends_with("TRANSITIONING"));
+                    if settled {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                self.avt("SetAVTransportURI", &args).await?;
+            }
+            r => {
+                r?;
+            }
+        }
+        match self.avt("Play", actions::PLAY_ARGS).await {
+            // The LG TV answers `Play` on a live relay only after buffering, which can exceed the
+            // deadline while it is in fact starting. The URI was accepted; the status poll
+            // decides from here.
+            Err(CoreError::Timeout { .. }) if media.live => {
+                log::info!("[dlna] Play on a live stream timed out; waiting for the TV's status");
+                Ok(())
+            }
+            r => r.map(drop),
+        }
     }
 
     async fn seek_impl(&self, position: Duration) -> Result<()> {
@@ -123,6 +167,40 @@ impl DlnaSession {
         let t = self.avt("GetTransportInfo", actions::INSTANCE_ARGS).await?;
         let p = self.avt("GetPositionInfo", actions::INSTANCE_ARGS).await?;
         Ok(actions::remote_status(&t, &p))
+    }
+
+    /// The renderer's declared volume range, read once from its RenderingControl SCPD (same
+    /// LAN-only client, size and time limits as the description); 0–100 if absent (DL-05).
+    async fn volume_range(&self) -> actions::VolumeRange {
+        *self
+            .volume_range
+            .get_or_init(|| async {
+                let Some(url) = self.endpoints.rendering_control_scpd.as_ref() else {
+                    return actions::VolumeRange::DEFAULT;
+                };
+                let resp = self
+                    .http
+                    .get(
+                        url,
+                        crate::net::http::MAX_DESCRIPTION_BYTES,
+                        crate::net::http::DESCRIPTION_TIMEOUT,
+                    )
+                    .await;
+                match resp {
+                    Ok(r) if (200..300).contains(&r.status) => {
+                        let text = String::from_utf8_lossy(&r.body);
+                        actions::parse_volume_range(&text).unwrap_or(actions::VolumeRange::DEFAULT)
+                    }
+                    Ok(_) | Err(_) => {
+                        log::info!(
+                            "[dlna] volume range unavailable for {}; using 0-100",
+                            self.info.id
+                        );
+                        actions::VolumeRange::DEFAULT
+                    }
+                }
+            })
+            .await
     }
 
     async fn sink_protocols(&self) -> Option<&Vec<String>> {
@@ -180,11 +258,12 @@ impl RendererSession for DlnaSession {
     fn set_volume(&self, volume: u8) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
             let url = self.rc_url()?;
+            let device = self.volume_range().await.to_device(volume);
             self.call(
                 url,
                 RENDERING_CONTROL_URN,
                 "SetVolume",
-                &actions::set_volume_args(volume),
+                &actions::set_device_volume_args(device),
             )
             .await
             .map(drop)
@@ -202,7 +281,8 @@ impl RendererSession for DlnaSession {
                     actions::GET_VOLUME_ARGS,
                 )
                 .await?;
-            actions::parse_volume(&v)
+            let range = self.volume_range().await;
+            Ok(range.to_percent(actions::parse_device_volume(&v)?))
         })
     }
 

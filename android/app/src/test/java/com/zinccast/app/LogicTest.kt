@@ -3,7 +3,6 @@ package com.zinccast.app
 import com.zinccast.app.core.ErrorText
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.InputIntent
-import com.zinccast.app.core.M3u
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.ui.navigation.BackAction
 import com.zinccast.app.ui.navigation.BackPolicy
@@ -23,6 +22,14 @@ class BackPolicyTest {
         assertEquals(BackAction.GO_HOME, BackPolicy.decide(false, Screen.LIVE, false))
     }
     @Test fun homeExits() = assertEquals(BackAction.EXIT, BackPolicy.decide(false, Screen.HOME, false))
+    @Test fun bootAlwaysHandled() = assertTrue(BackPolicy.appHandlesBack(true, false, false, Screen.HOME, false, false))
+    @Test fun pageFullscreenHandled() = assertTrue(BackPolicy.appHandlesBack(false, true, false, Screen.HOME, false, false))
+    @Test fun ringOpenHandled() = assertTrue(BackPolicy.appHandlesBack(false, false, true, Screen.HOME, false, false))
+    @Test fun browserHistoryHandled() = assertTrue(BackPolicy.appHandlesBack(false, false, false, Screen.BROWSER, true, false))
+    @Test fun liveSubPageHandled() = assertTrue(BackPolicy.appHandlesBack(false, false, false, Screen.LIVE, false, true))
+    @Test fun nonHomeScreenHandled() = assertTrue(BackPolicy.appHandlesBack(false, false, false, Screen.SETTINGS, false, false))
+    @Test fun homeIdleLeavesBackToSystem() = assertFalse(BackPolicy.appHandlesBack(false, false, false, Screen.HOME, false, false))
+    @Test fun homeIgnoresBrowserHistory() = assertFalse(BackPolicy.appHandlesBack(false, false, false, Screen.HOME, true, true))
 }
 
 class InputTest {
@@ -49,30 +56,6 @@ class InputTest {
         assertEquals("HLS stream", Input.mediaKind("https://h.example/v/index.m3u8"))
         assertEquals("MP4", Input.mediaKind("https://h.example/v/a.mp4"))
     }
-}
-
-class M3uTest {
-    @Test fun parsesExtinfAttributesAndGroups() {
-        val r = M3u.parse("""
-            #EXTM3U
-            #EXTINF:-1 tvg-name="News One" tvg-logo="https://l.example/1.png" group-title="News",News One HD
-            https://s.example/1.m3u8
-            #EXTINF:-1,Second
-            #EXTGRP:Sports
-            http://s.example/2.ts
-            #EXTINF:-1,Broken
-            notaurl
-        """.trimIndent())
-        assertEquals(2, r.channels.size); assertEquals(1, r.skipped)
-        assertEquals("News One HD", r.channels[0].name); assertEquals("News", r.channels[0].group)
-        assertEquals("https://l.example/1.png", r.channels[0].logo)
-        assertEquals("Sports", r.channels[1].group)
-    }
-
-    @Test(expected = M3u.NotAPlaylist::class) fun htmlIsRejected() { M3u.parse("<!doctype html><html></html>") }
-    @Test(expected = M3u.NotAPlaylist::class) fun emptyIsRejected() { M3u.parse("\n\n") }
-    @Test(expected = M3u.NotAPlaylist::class) fun noChannelsIsRejected() { M3u.parse("#EXTM3U\n#EXTINF:-1,x\nftp://nope\n") }
-    @Test fun bomIsTolerated() = assertEquals(1, M3u.parse("﻿#EXTM3U\n#EXTINF:-1,A\nhttps://a.example/a\n").channels.size)
 }
 
 class DomainTest {
@@ -119,5 +102,40 @@ class SegmentTest {
         assertTrue(Input.isSegment("https://cdn.example/dash/chunk-5.m4s?x=1"))
         assertFalse(Input.isSegment("https://cdn.example/film.mp4"))
         assertFalse(Input.isSegment("https://cdn.example/live/index.m3u8"))
+    }
+}
+
+class PhonePlayerTest {
+    @Test fun builtInPlayerTakesSecureLinksAndPhoneFiles() {
+        val p = com.zinccast.app.player.PlayerLinks
+        assertTrue(p.canPlay("https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8"))
+        assertTrue(p.canPlay("content://media/external/video/media/42"))
+        assertTrue(p.canPlay("HTTPS://example.com/a.mp4"))
+        // Cleartext is refused by the network security config: another app opens it.
+        assertFalse(p.canPlay("http://stream.example/live/index.m3u8"))
+        assertFalse(p.canPlay("rtmp://x/y"))
+        assertFalse(p.canPlay(""))
+    }
+
+    @Test fun hlsIsRecognisedDespiteQueryStrings() {
+        val p = com.zinccast.app.player.PlayerLinks
+        assertTrue(p.isHls("https://s.example/live/playlist.m3u8?token=a.mp4"))
+        assertTrue(p.isHls("https://s.example/live/PLAYLIST.M3U8"))
+        assertFalse(p.isHls("https://s.example/film.mp4?x=.m3u8"))
+    }
+}
+
+class LiveChannelErrorTest {
+    @Test fun relayFailuresBlameTheChannelNotTheTv() {
+        val gone = ErrorText.describe("source_unavailable", ErrorText.Action.CAST, "Living Room TV", "https://x answered HTTP 404")
+        assertTrue(gone.startsWith("This video or channel isn't available right now."))
+        // A provider's refusal is named as such, not as an outage.
+        val signed = ErrorText.describe("source_unavailable", ErrorText.Action.CAST, "Living Room TV", "https://x answered HTTP 403")
+        assertTrue(signed.startsWith("This site only lets its own player load this video"))
+        val slow = ErrorText.describe("timeout", ErrorText.Action.CAST, "Living Room TV", "operation 'download from https://x/a.m3u8' timed out")
+        assertTrue(slow.startsWith("The channel didn't respond in time."))
+        // A TV timeout still names the TV.
+        assertEquals("Living Room TV didn't answer. Is it switched on and on this Wi-Fi?",
+            ErrorText.describe("timeout", ErrorText.Action.CAST, "Living Room TV", "operation 'SetAVTransportURI' timed out"))
     }
 }

@@ -1,0 +1,2 @@
+11-19 09:48:46.017  2820  2882 W ZincCore: rustls_platform_verifier::verification::android: certificate was revoked: java.security.cert.CertPathValidatorException: Certificate does not specify OCSP responder
+11-19 09:48:46.017  2820  2882 E ZincCore: rustls_platform_verifier::verification::android: failed to verify TLS certificate: invalid peer certificate: Revoked

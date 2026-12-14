@@ -11,23 +11,40 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Library › Local media (read-only listing of the user's videos) -->
+    <!-- Library › Local media (read-only listing of the user's videos and audio) -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
+    <!--
+      Network Security Configuration comes from the rustls-platform-verifier AAR
+      (org.rustls:rustls-platform-verifier, version pinned to Cargo.lock). Its manifest sets
+      android:networkSecurityConfig="@xml/network_security_config" and its config:
+        - base-config: cleartext NOT permitted (all Java/WebView traffic must be TLS);
+        - domain-config: cleartext permitted ONLY for the CRL distribution hosts of public CAs,
+          so Android's revocation checker can download CRLs (rustls-platform-verifier#221).
+      Do NOT add res/xml/network_security_config.xml to this app: an app resource with that
+      name silently replaces the library's, dropping the CRL allowances, and every HTTPS
+      download whose certificate is CRL-only (e.g. Let's Encrypt) then fails as "Revoked".
+      Guarded by PlacementAndTlsConfigTest.appDoesNotShadowTheVerifierNetworkSecurityConfig. NSC does not govern Rust sockets; LAN rules for Rust
+      traffic are enforced in rust/crates/zinc-core/src/net/policy.rs and public-source rules
+      in net/public.rs (docs/ZINC_CAST_LIVE_PLAYLISTS.md §7–8).
+    -->
     <application
         android:name=".ZincApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.ZincCast">
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -35,10 +52,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".player.PlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true" />
+        <!-- Stage B: background sound for the video player (only while the user enabled it). -->
+        <service
+            android:name=".media.VideoSessionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service
             android:name=".media.LocalCastService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name=".media.MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Google Cast (D-13): Default Media Receiver; framework notification off (cast/ZincCastOptionsProvider). -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.zinccast.app.cast.ZincCastOptionsProvider" />
     </application>
 
 </manifest>

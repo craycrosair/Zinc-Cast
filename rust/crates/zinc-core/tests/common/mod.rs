@@ -303,6 +303,10 @@ fn renderer_handler(s: &RendererScript, udn: &str, req: &Req) -> Resp {
     let state = || s.transport_state.lock().unwrap().clone();
     match action.as_str() {
         "SetAVTransportURI" => {
+            // Like LG webOS: stuck on dead media, it accepts nothing but Stop.
+            if state().ends_with("TRANSITIONING") {
+                return soap_fault(701, "Transition not available");
+            }
             *s.transport_state.lock().unwrap() = "STOPPED".into();
             let r = ok_xml(soap(&action, ""));
             match *s.load_delay.lock().unwrap() {

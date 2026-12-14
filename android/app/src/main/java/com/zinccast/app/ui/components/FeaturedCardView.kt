@@ -7,19 +7,19 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.zinccast.app.R
+import com.zinccast.app.core.MediaTitles
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
 
 /** Home's one context-aware slot (decision 6). Priority is decided by the caller from real state. */
@@ -34,11 +34,12 @@ sealed class Featured {
 }
 
 /**
- * Featured card: eyebrow → title (title-l, 2 lines) → meta → progress → one primary (TV) and one
- * alternative (phone). The right side carries the Z-cut: a panel whose edge is the logo's
- * diagonal with a fading seam line. Large text (≥ 1.3) stacks the buttons full width.
+ * Featured card (reference "Home"): solid brand artwork on top (the Z-cut seam), then an info
+ * panel — eyebrow with real context, title (title-l, 2 lines, full width), progress with time
+ * left, and one primary (TV) plus one alternative (phone). Welcome is a compact message with no
+ * artwork and no buttons (H5). Large text (≥ 1.3) stacks the buttons full width.
  */
-class FeaturedCardView(context: Context) : FrameLayout(context) {
+class FeaturedCardView(context: Context) : LinearLayout(context) {
 
     var onOpenRemote: (() -> Unit)? = null
     var onTogglePlay: (() -> Unit)? = null
@@ -47,133 +48,153 @@ class FeaturedCardView(context: Context) : FrameLayout(context) {
     var onResumeOnTv: ((CastRecord) -> Unit)? = null
     var onPlayOnPhone: ((CastRecord) -> Unit)? = null
 
-    private val content = Zui.vbox(context)
-    private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent, "", 1)
+    private val art = View(context)
+    private val panel = Zui.vbox(context)
+    private val eyebrowRow = Zui.hbox(context)
+    private val seam = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent, "/")
+    private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_text_primary, "", 1)
     private val title = Zui.text(context, ZType.TITLE_L, value = "", lines = 2)
-    private val meta = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "", 3)
+    private val meta = Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, "", 6)
+    private val progressRow = Zui.hbox(context)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
-    private val times = Zui.hbox(context)
-    private val timeNow = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
-    private val timeEnd = Zui.text(context, ZType.NUMERIC, R.color.zinc_text_secondary)
+    private val timeLeft = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
     private val actions = Zui.hbox(context)
     private val largeText = context.resources.configuration.fontScale >= 1.3f
 
     var state: Featured = Featured.Welcome
         private set
+    private var rendered = false
+
+    private fun resumeEyebrow(r: CastRecord) = listOf("Paused ${Zui.relativeTime(r.at)}", Zui.sourceLabel(r.url)).joinToString(" · ")
 
     init {
-        background = ZCutDrawable(context)
+        orientation = VERTICAL
+        background = Zui.surface(context, R.color.zinc_surface_card, 24f, R.color.zinc_line_subtle)
         clipToOutline = true
-        elevation = Zui.dpf(context, 2f)
-        minimumHeight = Zui.dp(context, 236)
-        content.apply {
-            gravity = Gravity.BOTTOM
-            setPadding(Zui.dp(context, 20), Zui.dp(context, 20), Zui.dp(context, 20), Zui.dp(context, 20))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-            minimumHeight = Zui.dp(context, 236)
-        }
-        content.addView(eyebrow.apply { setPadding(0, 0, 0, Zui.dp(context, 6)) })
-        content.addView(title.apply {
-            layoutParams = Zui.lp().apply { marginEnd = if (largeText) 0 else Zui.dp(context, 96) }
-        })
-        content.addView(meta.apply { setPadding(0, Zui.dp(context, 6), Zui.dp(context, 64), 0) })
+        art.background = ArtDrawable(context)
+        art.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(art, Zui.lp(h = Zui.dp(context, 56))) // decorative band only: keeps the card short (R-03)
+        panel.setPadding(Zui.dp(context, 20), Zui.dp(context, 16), Zui.dp(context, 20), Zui.dp(context, 20))
+        eyebrowRow.addView(seam.apply { setPadding(0, 0, Zui.dp(context, 6), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
+        eyebrowRow.addView(eyebrow, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(eyebrowRow)
+        panel.addView(title.margins(top = 6))
+        panel.addView(meta.margins(top = 6))
         progress.apply {
             max = 1000
             progressTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_track))
-            layoutParams = Zui.lp(h = Zui.dp(context, 3)).apply { topMargin = Zui.dp(context, 14); marginEnd = Zui.dp(context, 80) }
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        content.addView(progress)
-        times.layoutParams = Zui.lp().apply { topMargin = Zui.dp(context, 6); marginEnd = Zui.dp(context, 80) }
-        times.addView(timeNow); times.addView(Zui.flex(context)); times.addView(timeEnd)
-        content.addView(times)
+        progressRow.addView(progress, Zui.lp(0, Zui.dp(context, 4), 1f).apply { marginEnd = Zui.dp(context, 12) })
+        progressRow.addView(timeLeft)
+        panel.addView(progressRow, Zui.lp().apply { topMargin = Zui.dp(context, 14) })
         actions.layoutParams = Zui.lp().apply { topMargin = Zui.dp(context, 16) }
-        if (largeText) actions.orientation = LinearLayout.VERTICAL
-        content.addView(actions)
-        addView(content)
+        if (largeText) actions.orientation = VERTICAL
+        panel.addView(actions)
+        addView(panel, Zui.lp())
         render(Featured.Welcome)
     }
 
     fun render(s: Featured) {
+        // Rendered on every engine event. Everything below is a pure function of the state except
+        // the Resume eyebrow's relative time, so an identical state keeps the existing views (and
+        // TalkBack focus on the buttons) unless that text would change.
+        if (rendered && s == state && (s !is Featured.Resume || eyebrow.text.toString() == resumeEyebrow(s.record))) return
+        rendered = true
         state = s
         actions.removeAllViews()
         val ctx = context
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
+        show(art, s !is Featured.Welcome)
+        show(eyebrowRow, s !is Featured.Welcome)
+        show(actions, s !is Featured.Welcome)
+        seam.setTextColor(ctx.getColor(R.color.zinc_accent))
+        eyebrow.setTextColor(ctx.getColor(R.color.zinc_text_primary))
+        // File names stay two lines, break at words and end with an ellipsis (R-03).
+        Zui.style(title, ZType.TITLE_M)
         when (s) {
             is Featured.Casting -> {
-                eyebrow.text = if (s.buffering) "/ Buffering on ${s.tv}" else "/ Playing on ${s.tv}"
-                eyebrow.setTextColor(ctx.getColor(R.color.zinc_accent))
-                title.text = s.title
-                meta.text = if (s.playing || s.buffering) "On your TV" else "Paused on your TV"
-                setProgress(s.positionMs, s.durationMs, frozen = false)
+                eyebrow.text = if (s.buffering) "Buffering on ${s.tv}…" else if (s.playing) "Playing on ${s.tv}" else "Paused on ${s.tv}"
+                title.text = MediaTitles.display(s.title)
+                show(meta, false)
+                setProgress(s.positionMs, s.durationMs)
                 addPrimary("Open remote", R.drawable.ic_zinc_remote) { onOpenRemote?.invoke() }
                 if (!s.buffering) addIconAlt(if (s.playing) R.drawable.ic_zinc_pause else R.drawable.ic_zinc_play,
                     if (s.playing) "Pause" else "Play") { onTogglePlay?.invoke() }
             }
             is Featured.Lost -> {
-                eyebrow.text = "Connection lost"
+                seam.setTextColor(ctx.getColor(R.color.zinc_status_warning))
+                eyebrow.text = "Connection lost · ${s.tv}"
                 eyebrow.setTextColor(ctx.getColor(R.color.zinc_status_warning))
-                title.text = s.title
+                title.text = MediaTitles.display(s.title)
                 meta.text = "${s.tv} stopped responding. Is it switched on and on this Wi-Fi?"
-                show(progress, false); show(times, false)
+                show(meta, true); show(progressRow, false)
                 addPrimary("Reconnect", R.drawable.ic_zinc_refresh) { onReconnect?.invoke() }
                 addAlt("Stop", R.drawable.ic_zinc_stop) { onStop?.invoke() }
             }
             is Featured.Resume -> {
                 val r = s.record
-                eyebrow.text = "Continue watching"
-                eyebrow.setTextColor(ctx.getColor(R.color.zinc_accent))
-                title.text = r.title
-                val left = r.durationMs?.let { ((it - r.positionMs) / 60_000).coerceAtLeast(1) }
-                meta.text = listOfNotNull(Zui.displayHost(r.url), left?.let { "$it min left" }).joinToString(" · ")
-                setProgress(r.positionMs, r.durationMs, frozen = true)
+                eyebrow.text = resumeEyebrow(r)
+                title.text = MediaTitles.display(r.title)
+                show(meta, false)
+                setProgress(r.positionMs, r.durationMs, remainingOnly = true)
                 addPrimary("Resume on TV", R.drawable.ic_zinc_tv) { onResumeOnTv?.invoke(r) }
-                addAlt("This phone", R.drawable.ic_zinc_phone) { onPlayOnPhone?.invoke(r) }
+                addAlt("On phone", R.drawable.ic_zinc_phone) { onPlayOnPhone?.invoke(r) }
             }
             Featured.Welcome -> {
-                // H5: one message, no buttons. No slogan (content fundamentals).
-                eyebrow.text = ""
-                show(eyebrow, false)
+                // H5: one message, no buttons, no artwork. No slogan (content fundamentals).
+                Zui.style(title, ZType.TITLE_M)
                 title.text = "Welcome to Zinc Cast"
-                meta.text = "Search above, or add sources in Library and Live."
-                show(progress, false); show(times, false)
-                show(actions, false)
+                meta.text = "Search for a video, or open Videos, Music, Photos or Live TV."
+                show(meta, true); show(progressRow, false)
                 contentDescription = null
-                return
             }
         }
-        show(eyebrow, true); show(actions, true)
+        panel.contentDescription = null
     }
 
-    private fun setProgress(pos: Long, dur: Long?, frozen: Boolean) {
+    private fun setProgress(pos: Long, dur: Long?, remainingOnly: Boolean = false) {
         val known = dur != null && dur > 0
-        progress.visibility = if (known) VISIBLE else GONE
-        times.visibility = if (known) VISIBLE else GONE
+        progressRow.visibility = if (known) VISIBLE else GONE
         if (!known) return
         progress.progress = ((pos.toDouble() / dur!!) * 1000).toInt().coerceIn(0, 1000)
-        progress.progressTintList = android.content.res.ColorStateList.valueOf(
-            context.getColor(if (frozen) R.color.zinc_text_tertiary else R.color.zinc_accent))
-        timeNow.text = Zui.formatTime(pos); timeEnd.text = Zui.formatTime(dur)
+        val left = (dur - pos).coerceAtLeast(0)
+        timeLeft.text = if (remainingOnly) "${(left / 60_000).coerceAtLeast(1)} min left" else "${Zui.formatTime(pos)} / ${Zui.formatTime(dur)}"
+        progressRow.contentDescription = "${Zui.formatTime(pos)} of ${Zui.formatTime(dur)}"
     }
 
     fun updatePosition(pos: Long, dur: Long?) {
         val s = state as? Featured.Casting ?: return
         state = s.copy(positionMs = pos, durationMs = dur ?: s.durationMs)
-        setProgress(pos, dur ?: s.durationMs, frozen = false)
+        setProgress(pos, dur ?: s.durationMs)
     }
 
     private fun addPrimary(label: String, icon: Int, click: () -> Unit) {
         actions.addView(Zui.primaryButton(context, label, icon) { click() }.apply {
-            layoutParams = if (largeText) Zui.lp(h = Zui.dp(context, 60)) else Zui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48))
+            layoutParams = if (largeText) Zui.lp(h = Zui.dp(context, 60)) else Zui.lp(0, Zui.dp(context, 48), 1f)
         })
     }
 
     private fun addAlt(label: String, icon: Int, click: () -> Unit) {
-        actions.addView(Zui.secondaryButton(context, label, icon) { click() }.apply {
+        val alt = Zui.secondaryButton(context, label, icon) { click() }.apply {
             layoutParams = if (largeText) Zui.lp(h = Zui.dp(context, 60)).apply { topMargin = Zui.dp(context, 8) }
             else Zui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48)).apply { marginStart = Zui.dp(context, 8) }
-        })
+        }
+        actions.addView(alt)
+        if (largeText) return
+        // Narrow phones: if the primary label would be cut ("Resume …"), the alternative becomes a
+        // 48 dp icon button so the primary action always reads in full.
+        actions.post {
+            val primary = actions.getChildAt(0) as? android.widget.TextView ?: return@post
+            if ((primary.layout?.getEllipsisCount(0) ?: 0) > 0 && alt.text.isNotEmpty()) {
+                alt.contentDescription = when (label) { "On phone" -> "Play on this phone"; else -> label }
+                alt.text = ""
+                alt.compoundDrawablePadding = 0
+                alt.setPadding(Zui.dp(context, 15), 0, Zui.dp(context, 15), 0)
+                alt.layoutParams = Zui.lp(Zui.dp(context, 48), Zui.dp(context, 48)).apply { marginStart = Zui.dp(context, 8) }
+            }
+        }
     }
 
     private fun addIconAlt(icon: Int, desc: String, click: () -> Unit) {
@@ -185,42 +206,38 @@ class FeaturedCardView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * Card surface with the Z-cut: a darker panel on the right whose left edge follows the logo's
- * diagonal (rising to the right), and a 1.5 dp seam along that edge fading from accent to clear.
- * One large instance per screen (design system "Shape — the Z-cut").
+ * Featured artwork (no real thumbnails exist for cast links, so nothing is faked): ink base, one
+ * ember glow and the Z-cut seam — the logo's rising diagonal — fading from accent to clear.
+ * Same in both themes (it is artwork, not a surface).
  */
-class ZCutDrawable(private val ctx: Context) : Drawable() {
+class ArtDrawable(ctx: Context) : Drawable() {
     private val d = ctx.resources.displayMetrics.density
-    private val base = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.zinc_surface_card) }
-    private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.zinc_surface_0) }
-    private val seam = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.5f * d; style = Paint.Style.STROKE }
+    private val base = Paint().apply { color = ctx.getColor(R.color.zinc_boot_bg) }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val plum = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
+    private val seam = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.5f * d; style = Paint.Style.STROKE }
     private val path = Path()
-    private val rect = RectF()
 
     override fun draw(c: Canvas) {
-        val b = bounds; val r = 28 * d
-        rect.set(b); path.reset(); path.addRoundRect(rect, r, r, Path.Direction.CW)
-        c.save(); c.clipPath(path)
-        c.drawRect(rect, base)
-        // ambient plum glow, top-left, ≤ 55 % (one per screen)
-        glow.shader = android.graphics.RadialGradient(b.left + b.width() * 0.15f, b.top.toFloat(), b.width() * 0.8f,
-            (0x38963259).toInt(), 0x00963259, Shader.TileMode.CLAMP)
-        c.drawRect(rect, glow)
-        // Z-cut panel: edge from (x0, bottom) to (x1, top), x1 > x0
-        val x0 = b.left + b.width() * 0.66f; val x1 = b.left + b.width() * 0.80f
-        val p = Path().apply { moveTo(x1, b.top.toFloat()); lineTo(b.right.toFloat(), b.top.toFloat()); lineTo(b.right.toFloat(), b.bottom.toFloat()); lineTo(x0, b.bottom.toFloat()); close() }
-        panel.alpha = 150
-        c.drawPath(p, panel)
-        seam.shader = LinearGradient(x1, b.top.toFloat(), x0, b.bottom.toFloat(),
+        val b = RectF(bounds)
+        c.drawRect(b, base)
+        glow.shader = RadialGradient(b.left + b.width() * 0.62f, b.top + b.height() * 0.35f, b.width() * 0.5f,
+            0x66CE3F1E, 0x00CE3F1E, Shader.TileMode.CLAMP)
+        c.drawRect(b, glow)
+        plum.shader = RadialGradient(b.left + b.width() * 0.12f, b.top, b.width() * 0.6f, 0x44963259, 0x00963259, Shader.TileMode.CLAMP)
+        c.drawRect(b, plum)
+        val x0 = b.left + b.width() * 0.70f; val x1 = b.left + b.width() * 0.84f
+        path.reset()
+        path.moveTo(x1, b.top); path.lineTo(b.right, b.top); path.lineTo(b.right, b.bottom); path.lineTo(x0, b.bottom); path.close()
+        c.drawPath(path, panel)
+        seam.shader = LinearGradient(x1, b.top, x0, b.bottom,
             intArrayOf(0x00F18250, 0xCCF18250.toInt(), 0x00CE3F1E), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        c.drawLine(x1, b.top.toFloat(), x0, b.bottom.toFloat(), seam)
-        c.restore()
+        c.drawLine(x1, b.top, x0, b.bottom, seam)
     }
 
-    override fun getOutline(outline: android.graphics.Outline) { outline.setRoundRect(bounds, 28 * d) }
     override fun setAlpha(alpha: Int) = Unit
     override fun setColorFilter(colorFilter: ColorFilter?) = Unit
     @Deprecated("Deprecated in Java")
-    override fun getOpacity() = PixelFormat.TRANSLUCENT
+    override fun getOpacity() = PixelFormat.OPAQUE
 }

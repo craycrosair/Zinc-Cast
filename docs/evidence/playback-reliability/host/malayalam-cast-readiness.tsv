@@ -1,0 +1,64 @@
+CAST	0	24 News (576p)	https	Ready			435ms
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.55s
+CAST	1	Amrita TV (720p)	https	Ready			303ms
+CAST	2	Anand TV (United Kingdom) (720p) [Not 24/7]	https	Ready			143ms
+CAST	3	Asianet HD (1080p)	https	Ready			353ms
+CAST	4	Asianet Middle East (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	208ms
+CAST	5	Asianet Movies (396p)	https	Ready			354ms
+CAST	6	Asianet News (1080p)	https	Ready			484ms
+CAST	7	Big TV 24x7 (1080p)	https	Ready			353ms
+CAST	8	C Malayalam TV (1080p)	https	Ready			716ms
+CAST	9	Cartoon Network HD+ (1080p)	http	Unavailable		the video isn't available right now	81ms
+CAST	10	CCV (480p)	https	Ready			1212ms
+CAST	11	Darshana TV (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	180ms
+CAST	12	DD Malayalam (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	57ms
+CAST	13	Discovery Channel (India) HD (1080p)	http	Unavailable		the video isn't available right now	69ms
+CAST	14	Flowers TV USA (396p)	https	Ready			419ms
+CAST	15	Garshom TV (360p) [Not 24/7]	https	Unsupported		this link can't be opened safely	432ms
+CAST	16	Goodness TV (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	60ms
+CAST	17	Harvest TV (1080p)	https	Unavailable	404	the video isn't available right now	229ms
+CAST	18	Harvest TV Keralam (720p)	https	Ready			1366ms
+CAST	19	Jaihind TV (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	50ms
+CAST	20	Janam TV (576p)	https	Ready			485ms
+CAST	21	Jeevan TV (576p)	https	Ready			717ms
+CAST	22	Kairali Arabia (576p)	https	Ready			321ms
+CAST	23	Kairali News (720p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	28ms
+CAST	24	Kairali TV (576p)	https	Ready			393ms
+CAST	25	Kairali We (576p)	https	Ready			352ms
+CAST	26	Kalika TV (576p)	http	Ready			144ms
+CAST	27	Kappa TV (576p)	https	Ready			305ms
+CAST	28	KCL TV (720p)	https	Ready			1082ms
+CAST	29	Kerala Vision (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	32ms
+CAST	30	Kite Victers (720p) [Not 24/7]	https	Ready			1007ms
+CAST	31	Magnavision TV (720p)	https	Ready			1419ms
+CAST	32	Manorama News (1080p)	https	Ready			307ms
+CAST	33	Mathrubhumi News (720p)	https	Ready			356ms
+CAST	34	Mazhavil Manorama (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	30ms
+CAST	35	Mazhavil Manorama HD (1080p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	50ms
+CAST	36	Media One (720p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	46ms
+CAST	37	meWATCH LIVE 1 (1080p)	https	Unsupported		DASH streams can't be sent to DLNA TVs	0ms
+CAST	38	MTA7 Asia (1080p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	638ms
+CAST	39	News18 Kerala (1080p)	https	Ready			284ms
+CAST	40	News Malayalam 24x7 (1080p)	https	Ready			1035ms
+CAST	41	Nickelodeon (India) (576p)	http	Unavailable		the video isn't available right now	57ms
+CAST	42	Pogo (576p)	http	Unavailable		the video isn't available right now	82ms
+CAST	43	Potta-Divine TV USA (480p)	https	Ready			2503ms
+CAST	44	Powervision TV (720p)	https	Ready			97ms
+CAST	45	Pravasi Channel (1080p)	https	Ready			739ms
+CAST	46	Pulari TV (576p)	https	Ready			78ms
+CAST	47	Raj Musix Malayalam (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	35ms
+CAST	48	Raj News Malayalam (576p)	https	Ready			450ms
+CAST	49	Real News Kerala (1080p) [Not 24/7]	https	Ready			1714ms
+CAST	50	Reporter TV (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	38ms
+CAST	51	Safari TV (576p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	70ms
+CAST	52	Shalom (1080p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	242ms
+CAST	53	Shalom Global (1080p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	186ms
+CAST	54	Shalom America (720p) [Not 24/7]	https	Unsupported		this link can't be opened safely	0ms
+CAST	55	Shekinah TV (1080p)	https	Unsupported		this link can't be opened safely	166ms
+CAST	56	Sonic (576p)	http	Unavailable		the video didn't respond in time	10002ms
+CAST	57	Sony Yay! (1080p)	https	Unsupported		this stream is encrypted, so it can't be sent to the TV	387ms
+CAST	58	Starnet (480p)	https	Unavailable	404	the video isn't available right now	204ms
+CAST	59	Sun Surya HD (1080p)	https	Unsupported		this stream's sound is a separate track, which the TV relay can't carry	231ms
+CAST	60	UTV Palakkad (1080p)	https	Ready			1655ms
+CAST	61	VCV (720p) [Not 24/7]	https	Ready			452ms
+CAST	62	Vision (India) (576p)	http	Ready			255ms

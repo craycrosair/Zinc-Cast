@@ -40,7 +40,7 @@ class BootLoaderView @JvmOverloads constructor(
 
     private val lottie: LottieAnimationView
     private val errorBox: LinearLayout
-    private val errorText = Zui.text(context, ZType.BODY, R.color.zinc_text_primary)
+    private val errorText = Zui.text(context, ZType.BODY, R.color.zinc_on_media)
 
     private var phase = Phase.IDLE
     private var bootComplete = false
@@ -53,7 +53,7 @@ class BootLoaderView @JvmOverloads constructor(
     }
 
     init {
-        setBackgroundColor(context.getColor(R.color.zinc_surface_0))
+        setBackgroundColor(context.getColor(R.color.zinc_boot_bg)) // approved dark loader in every theme
         isClickable = true // swallow touches while visible
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription = "Zinc Cast"

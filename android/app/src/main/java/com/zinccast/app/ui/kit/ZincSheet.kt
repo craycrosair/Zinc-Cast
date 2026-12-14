@@ -22,6 +22,11 @@ import com.zinccast.app.R
  */
 object SheetCoordinator {
     var onSheetOpening: (() -> Unit)? = null
+    /**
+     * Whether a sheet may blur what is behind it. The host returns false while a web page is on
+     * screen (webpages are never blurred) — the sheet then uses its solid material.
+     */
+    var windowBlurAllowed: () -> Boolean = { true }
     var openCount = 0
         private set
 
@@ -43,17 +48,13 @@ open class ZincSheet(
     protected val ctx: Context = context
     val body: LinearLayout = Zui.vbox(context)
     protected val header: LinearLayout
-    protected val titleView = Zui.text(context, ZType.TITLE_M, value = title, lines = 2)
+    protected val titleView = Zui.text(context, ZType.TITLE_S, value = title, lines = 2)
     protected val subtitleView = Zui.text(context, ZType.META, R.color.zinc_text_secondary, subtitle ?: "")
     private val root: LinearLayout
 
     init {
-        val r = Zui.dpf(context, Zui.R_3XL)
         root = Zui.vbox(context).apply {
-            background = GradientDrawable().apply {
-                setColor(context.getColor(R.color.zinc_surface_overlay))
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
+            background = sheetBackground(context, translucent = false)
             setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 10), Zui.dp(context, Zui.S5), Zui.dp(context, Zui.S5))
         }
         root.addView(View(context).apply {
@@ -104,6 +105,8 @@ open class ZincSheet(
         window?.setDimAmount(0.66f)
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
         behavior.skipCollapsed = true
+        // Tablets and landscape: a centred sheet, not a phone sheet stretched edge to edge.
+        behavior.maxWidth = Zui.dp(ctx, 640)
         if (fullHeight) {
             findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.layoutParams?.height =
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -114,6 +117,50 @@ open class ZincSheet(
         super.onStart()
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
         findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.setBackgroundColor(0)
+        applyMaterial()
         root.announceForAccessibility(titleView.text)
+    }
+
+    /**
+     * Glass Sheet: translucent #14151B @ 86 % over a native window blur (radius 40) on Android
+     * 12+ when the system has cross-window blur on, Reduce transparency is off, and no web page
+     * is behind. Otherwise the solid #1C1D25 sheet with the normal dim. One blur layer.
+     */
+    private fun applyMaterial() {
+        val w = window ?: return
+        val night = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
+            isAppearanceLightNavigationBars = !night
+            isAppearanceLightStatusBars = !night
+        }
+        // Android 15+ (API 35) ignores the navigation bar colour (edge-to-edge); it still applies on API 26–34.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            w.navigationBarColor = ctx.getColor(R.color.zinc_glass_sheet_solid)
+        }
+        val blur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            !ZincGlass.reduced(ctx) && SheetCoordinator.windowBlurAllowed() &&
+            (ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).isCrossWindowBlurEnabled
+        if (blur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            w.attributes = w.attributes.apply { blurBehindRadius = Zui.dp(ctx, GlassMaterial.SHEET.blurDp.toInt()) }
+            w.setDimAmount(0.4f)
+        }
+        root.background = sheetBackground(ctx, translucent = blur)
+        usingBlur = blur
+    }
+
+    /** True when this sheet is drawn over a live window blur (diagnostics). */
+    var usingBlur = false
+        private set
+
+    private companion object {
+        fun sheetBackground(c: Context, translucent: Boolean) = GradientDrawable().apply {
+            val r = Zui.dpf(c, Zui.R_3XL)
+            setColor(ZincGlass.fill(c, GlassMaterial.SHEET, translucent))
+            setStroke(Zui.dp(c, 1).coerceAtLeast(1) / 2 + 1, c.getColor(R.color.zinc_glass_rim))
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
     }
 }

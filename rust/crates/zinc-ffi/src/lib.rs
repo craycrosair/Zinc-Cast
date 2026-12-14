@@ -60,6 +60,13 @@ pub enum ZincError {
     ShutDown,
     #[error("internal error: {detail}")]
     Internal { detail: String },
+    #[error("invalid playlist: {detail}")]
+    InvalidPlaylist { detail: String },
+    #[error("source unavailable: {detail}")]
+    SourceUnavailable {
+        detail: String,
+        http_status: Option<u16>,
+    },
 }
 
 fn ms(d: Duration) -> u64 {
@@ -97,6 +104,14 @@ impl From<zc::CoreError> for ZincError {
             C::OperationCancelled => Self::OperationCancelled,
             C::ShutDown => Self::ShutDown,
             C::Internal { detail } => Self::Internal { detail },
+            C::InvalidPlaylist { detail } => Self::InvalidPlaylist { detail },
+            C::SourceUnavailable {
+                detail,
+                http_status,
+            } => Self::SourceUnavailable {
+                detail,
+                http_status,
+            },
         }
     }
 }
@@ -139,6 +154,8 @@ pub fn error_code(error: &ZincError) -> String {
         ZincError::OperationCancelled => "operation_cancelled",
         ZincError::ShutDown => "shut_down",
         ZincError::Internal { .. } => "internal",
+        ZincError::InvalidPlaylist { .. } => "invalid_playlist",
+        ZincError::SourceUnavailable { .. } => "source_unavailable",
     }
     .to_string()
 }
@@ -391,6 +408,295 @@ impl From<zc::Operation> for Operation {
     }
 }
 
+/// One playable channel from an M3U playlist. Untrusted text: display it as plain text only.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlaylistChannel {
+    pub name: String,
+    /// The stream URL exactly as listed (`http`/`https`; query preserved). Pass it unchanged
+    /// to `cast` or to the phone player.
+    pub stream_url: String,
+    pub group: Option<String>,
+    pub logo_url: Option<String>,
+    pub tvg_id: Option<String>,
+    /// The playlist asks for custom request headers or DRM properties that a TV or an
+    /// external player will not send, so playback may fail.
+    pub needs_headers: bool,
+    /// The valid request headers the entry asked for (DL-06): pass them to the phone player
+    /// and to `cast_with_headers`. `None` when there are none (or all were invalid).
+    #[uniffi(default = None)]
+    pub request_headers: Option<StreamHeaders>,
+}
+
+/// Request headers a playlist stream needs (DL-06, ADR-0002). Only these three exist; values
+/// are short visible ASCII, `referer` an http(s) URL, `origin` `scheme://host[:port]`.
+#[derive(Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct StreamHeaders {
+    pub user_agent: Option<String>,
+    pub referer: Option<String>,
+    pub origin: Option<String>,
+}
+
+// Values can carry tokens: Debug names the headers present, never their values.
+impl std::fmt::Debug for StreamHeaders {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamHeaders")
+            .field("user_agent", &self.user_agent.as_ref().map(|_| "<set>"))
+            .field("referer", &self.referer.as_ref().map(|_| "<set>"))
+            .field("origin", &self.origin.as_ref().map(|_| "<set>"))
+            .finish()
+    }
+}
+
+impl From<&zc::stream_headers::StreamHeaders> for StreamHeaders {
+    fn from(h: &zc::stream_headers::StreamHeaders) -> Self {
+        Self {
+            user_agent: h.user_agent().map(str::to_string),
+            referer: h.referer().map(str::to_string),
+            origin: h.origin().map(str::to_string),
+        }
+    }
+}
+
+impl StreamHeaders {
+    fn validated(&self) -> FfiResult<zc::stream_headers::StreamHeaders> {
+        Ok(zc::stream_headers::StreamHeaders::validated(
+            self.user_agent.as_deref(),
+            self.referer.as_deref(),
+            self.origin.as_deref(),
+        )?)
+    }
+}
+
+/// A parsed playlist.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Playlist {
+    pub channels: Vec<PlaylistChannel>,
+    /// Entries that were present but unusable (no URL, unsupported scheme such as `rtmp` or
+    /// `srt`, malformed URL).
+    pub skipped_entries: u32,
+}
+
+impl From<zc::playlist::ParsedPlaylist> for Playlist {
+    fn from(p: zc::playlist::ParsedPlaylist) -> Self {
+        Self {
+            channels: p
+                .channels
+                .into_iter()
+                .map(|c| PlaylistChannel {
+                    name: c.name,
+                    stream_url: c.stream_url,
+                    group: c.group,
+                    logo_url: c.logo_url,
+                    tvg_id: c.tvg_id,
+                    needs_headers: c.needs_headers,
+                    request_headers: (!c.headers.is_empty())
+                        .then(|| StreamHeaders::from(&c.headers)),
+                })
+                .collect(),
+            skipped_entries: p.skipped,
+        }
+    }
+}
+
+/// HTTP cache validators stored with a saved playlist (`ETag`, `Last-Modified`). Opaque to the app: store and pass
+/// back unchanged. Invalid values are dropped by the core.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlaylistValidators {
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+}
+
+impl From<zc::Validators> for PlaylistValidators {
+    fn from(v: zc::Validators) -> Self {
+        Self {
+            etag: v.etag,
+            last_modified: v.last_modified,
+        }
+    }
+}
+
+impl From<PlaylistValidators> for zc::Validators {
+    fn from(v: PlaylistValidators) -> Self {
+        Self {
+            etag: v.etag,
+            last_modified: v.last_modified,
+        }
+    }
+}
+
+/// Stage of a playlist fetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PlaylistStage {
+    Connecting,
+    Downloading,
+    Reading,
+    Done,
+}
+
+impl From<zc::FetchStage> for PlaylistStage {
+    fn from(s: zc::FetchStage) -> Self {
+        use zc::FetchStage as S;
+        match s {
+            S::Connecting => Self::Connecting,
+            S::Downloading => Self::Downloading,
+            S::Reading => Self::Reading,
+            S::Done => Self::Done,
+        }
+    }
+}
+
+/// Progress snapshot of a playlist fetch. `bytes_received` counts decoded bytes; `bytes_total` is known only for
+/// uncompressed bodies with a `Content-Length`; `channels` = channels read so far.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlaylistProgress {
+    pub stage: PlaylistStage,
+    pub bytes_received: u64,
+    pub bytes_total: Option<u64>,
+    pub channels: u32,
+}
+
+impl From<zc::FetchProgress> for PlaylistProgress {
+    fn from(p: zc::FetchProgress) -> Self {
+        Self {
+            stage: p.stage.into(),
+            bytes_received: p.bytes_received,
+            bytes_total: p.bytes_total,
+            channels: p.channels,
+        }
+    }
+}
+
+/// Result of a playlist fetch.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PlaylistFetchOutcome {
+    /// HTTP 304 to the given validators: the saved copy is current. Store the (possibly refreshed) validators.
+    NotModified { validators: PlaylistValidators },
+    /// A new playlist and the validators to store with it.
+    Fetched {
+        playlist: Playlist,
+        validators: PlaylistValidators,
+    },
+}
+
+impl From<zc::FetchOutcome> for PlaylistFetchOutcome {
+    fn from(o: zc::FetchOutcome) -> Self {
+        use zc::FetchOutcome as O;
+        match o {
+            O::NotModified { validators } => Self::NotModified {
+                validators: validators.into(),
+            },
+            O::Fetched {
+                playlist,
+                validators,
+            } => Self::Fetched {
+                playlist: playlist.into(),
+                validators: validators.into(),
+            },
+        }
+    }
+}
+
+/// A running playlist fetch. Poll [`PlaylistFetch::progress`]; await [`PlaylistFetch::result`] once; call
+/// [`PlaylistFetch::cancel`] to stop. Destroying the object also stops it. No partial result is ever returned.
+#[derive(uniffi::Object)]
+pub struct PlaylistFetch {
+    inner: zc::PlaylistFetch,
+}
+
+#[uniffi::export]
+impl PlaylistFetch {
+    /// Current progress (cheap; safe to poll from the UI thread).
+    #[must_use]
+    pub fn progress(&self) -> PlaylistProgress {
+        self.inner.progress().into()
+    }
+
+    /// Stops the fetch; a fetch still running then fails with `OperationCancelled`. A fetch that had
+    /// already finished keeps its result, so a caller that cancelled must ignore a later result.
+    /// Idempotent.
+    pub fn cancel(&self) {
+        self.inner.cancel();
+    }
+
+    /// Waits for the result (call once). Cancelling the awaiting coroutine/task cancels the fetch.
+    ///
+    /// # Errors
+    /// As `ZincEngine::fetch_playlist`, plus `OperationCancelled` after `cancel`.
+    pub async fn result(&self) -> FfiResult<PlaylistFetchOutcome> {
+        Ok(self.inner.result().await?.into())
+    }
+}
+
+/// How a media source is delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SourceKind {
+    Progressive,
+    Hls,
+    Dash,
+}
+
+/// Whether a media source can be cast (see `ZincEngine.checkMedia`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CastVerdict {
+    /// The TV path can load it.
+    Ready,
+    /// The provider refuses it outside its own player (HTTP 401/403/451).
+    Restricted,
+    /// Gone, offline or not answering.
+    Unavailable,
+    /// Not something a TV can play (web page, image, DASH, encrypted stream, …).
+    Unsupported,
+    /// On the local network; the TV loads it directly (not checked from the phone).
+    LocalNetwork,
+}
+
+/// Result of `ZincEngine.checkMedia`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MediaCheck {
+    pub verdict: CastVerdict,
+    pub kind: SourceKind,
+    pub mime: Option<String>,
+    pub http_status: Option<u16>,
+    pub size_bytes: Option<u64>,
+    pub seekable: bool,
+    /// Plain-language reason for anything but `Ready` (lower case, no trailing period).
+    pub detail: String,
+}
+
+impl From<zc::source::MediaCheck> for MediaCheck {
+    fn from(c: zc::source::MediaCheck) -> Self {
+        use zc::source::{SourceKind as K, Verdict as V};
+        Self {
+            verdict: match c.verdict {
+                V::Ready => CastVerdict::Ready,
+                V::Restricted => CastVerdict::Restricted,
+                V::Unavailable => CastVerdict::Unavailable,
+                V::Unsupported => CastVerdict::Unsupported,
+                V::LocalNetwork => CastVerdict::LocalNetwork,
+            },
+            kind: match c.kind {
+                K::Progressive => SourceKind::Progressive,
+                K::Hls => SourceKind::Hls,
+                K::Dash => SourceKind::Dash,
+            },
+            mime: c.mime,
+            http_status: c.http_status,
+            size_bytes: c.size,
+            seekable: c.seekable,
+            detail: c.detail,
+        }
+    }
+}
+
+/// Parses M3U playlist text with the same parser `fetch_playlist` uses (no network).
+///
+/// # Errors
+/// `InvalidPlaylist`.
+#[uniffi::export]
+pub fn parse_playlist(text: String) -> FfiResult<Playlist> {
+    Ok(zc::playlist::parse_text(&text)?.into())
+}
+
 /// Takes ownership of a raw file descriptor handed over by the platform.
 #[cfg(unix)]
 fn file_from_fd(fd: i32) -> std::fs::File {
@@ -406,14 +712,71 @@ fn file_from_fd(_fd: i32) -> std::fs::File {
     unreachable!("file descriptors are only passed on unix platforms")
 }
 
+/// An open file on this device, owned by the engine from the moment it is adopted (DL-23,
+/// ADR-0002 §2). Ownership rules: adopt right after `ParcelFileDescriptor.detachFd()` (no
+/// suspension in between); a share takes the file exactly once and the server closes it when
+/// the share ends; otherwise `discard()` or dropping the last reference closes it. Never twice.
+/// (Named `discard`, not `close`: UniFFI objects already have `close()`, which frees the handle.)
+#[derive(uniffi::Object)]
+pub struct OwnedFile {
+    file: std::sync::Mutex<Option<std::fs::File>>,
+}
+
+#[uniffi::export]
+impl OwnedFile {
+    /// Takes ownership of `fd` now (synchronously).
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` for a negative descriptor (nothing is taken).
+    #[uniffi::constructor]
+    pub fn adopt(fd: i32) -> FfiResult<Arc<Self>> {
+        if fd < 0 {
+            return Err(ZincError::UnsupportedMedia {
+                detail: "invalid file descriptor".into(),
+            });
+        }
+        Ok(Arc::new(Self {
+            file: std::sync::Mutex::new(Some(file_from_fd(fd))),
+        }))
+    }
+
+    /// Closes the descriptor now unless a share took it. Idempotent.
+    pub fn discard(&self) {
+        drop(self.slot().take());
+    }
+
+    /// Whether the descriptor is still held here (not shared, not closed).
+    pub fn is_open(&self) -> bool {
+        self.slot().is_some()
+    }
+}
+
+impl OwnedFile {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<std::fs::File>> {
+        self.file
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Takes the file for a share; a second take fails.
+    fn take(&self) -> FfiResult<std::fs::File> {
+        self.slot()
+            .take()
+            .ok_or_else(|| ZincError::UnsupportedMedia {
+                detail: "file already shared or closed".into(),
+            })
+    }
+}
+
 /// Engine options.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EngineOptions {
     pub worker_threads: u32,
     pub status_poll_interval_ms: u64,
     pub stall_threshold_ms: u64,
-    /// Accept loopback renderer addresses. **Testing only.** Production builds must leave
-    /// this `false`: it would let LAN replies target services on the phone itself.
+    /// Accept loopback renderer addresses and `http://127.x` playlist sources. **Testing
+    /// only.** Production builds must leave this `false`: it would let LAN replies target
+    /// services on the phone itself.
     pub allow_loopback: bool,
 }
 
@@ -473,6 +836,7 @@ impl ZincEngine {
             ..zc::EngineConfig::default()
         };
         cfg.dlna.policy.allow_loopback = options.allow_loopback;
+        cfg.playlist.policy.allow_loopback = options.allow_loopback;
         Ok(Arc::new(Self {
             inner: zc::Engine::new(cfg)?,
         }))
@@ -545,6 +909,64 @@ impl ZincEngine {
         Ok(self.inner.cast(url, title).await?)
     }
 
+    /// Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
+    /// with them (public HLS through the relay, public https through the proxy). Empty headers
+    /// behave like `cast`.
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` for invalid headers or a headered source the phone can't carry; the
+    /// errors of `cast`.
+    pub async fn cast_with_headers(
+        &self,
+        url: String,
+        title: Option<String>,
+        headers: StreamHeaders,
+    ) -> FfiResult<()> {
+        let headers = headers.validated()?;
+        Ok(self.inner.cast_with_headers(url, title, headers).await?)
+    }
+
+    /// Shares a file on this device with the selected TV and returns the URL to cast. The file
+    /// is taken out of `file` (see [`OwnedFile`]); only the selected TV may fetch it; any
+    /// previous share is revoked.
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` (file already shared or closed), `NoRendererSelected`,
+    /// `NetworkUnavailable`.
+    pub async fn share_file(
+        &self,
+        file: Arc<OwnedFile>,
+        mime: Option<String>,
+        file_name: String,
+    ) -> FfiResult<String> {
+        let f = file.take()?;
+        Ok(self.inner.share_file(f, mime, file_name).await?)
+    }
+
+    /// Shares a file on this device with the receiver at `peer_address` (a Chromecast) and
+    /// returns the URL for it to load. The file is taken out of `file` (see [`OwnedFile`]).
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` (file already shared or closed), `InvalidEndpoint` (not a LAN unicast
+    /// IPv4 address), `NetworkUnavailable`.
+    pub async fn share_file_to(
+        &self,
+        file: Arc<OwnedFile>,
+        mime: Option<String>,
+        file_name: String,
+        peer_address: String,
+    ) -> FfiResult<String> {
+        let f = file.take()?;
+        let peer: std::net::IpAddr =
+            peer_address
+                .trim()
+                .parse()
+                .map_err(|_| ZincError::InvalidEndpoint {
+                    detail: "invalid receiver address".into(),
+                })?;
+        Ok(self.inner.share_file_to(f, mime, file_name, peer).await?)
+    }
+
     /// # Errors
     /// Renderer errors.
     pub async fn play(&self) -> FfiResult<()> {
@@ -611,6 +1033,9 @@ impl ZincEngine {
     }
     /// Shares a file on this device with the selected TV and returns the URL to cast.
     ///
+    /// Deprecated (DL-23): the descriptor is only owned once the call's future first runs, so
+    /// a call cancelled before that leaks it. Use [`OwnedFile::adopt`] + `share_file`.
+    ///
     /// `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
     /// Ownership moves to the engine, which closes it when the share ends. Only the selected
     /// TV may fetch the file; any previous share is revoked.
@@ -632,6 +1057,45 @@ impl ZincEngine {
         Ok(self.inner.share_file(file, mime, file_name).await?)
     }
 
+    /// Shares a file on this device with the receiver at `peer_address` (a Chromecast found by
+    /// the app's Google Cast session) and returns the URL for that receiver to load.
+    ///
+    /// Deprecated (DL-23): use [`OwnedFile::adopt`] + `share_file_to`.
+    ///
+    /// `fd` is an open, readable file descriptor (Android: `ParcelFileDescriptor.detachFd()`).
+    /// Ownership moves to the engine first, so the descriptor is closed on every error. Only
+    /// `peer_address` may fetch the file; any previous share is revoked. The selected DLNA TV
+    /// is not involved.
+    ///
+    /// # Errors
+    /// `InvalidEndpoint` (not a LAN unicast IPv4 address), `NetworkUnavailable`,
+    /// `UnsupportedMedia`.
+    pub async fn share_local_media_to(
+        &self,
+        fd: i32,
+        mime: Option<String>,
+        file_name: String,
+        peer_address: String,
+    ) -> FfiResult<String> {
+        if fd < 0 {
+            return Err(ZincError::UnsupportedMedia {
+                detail: "invalid file descriptor".into(),
+            });
+        }
+        let file = file_from_fd(fd);
+        let peer: std::net::IpAddr =
+            peer_address
+                .trim()
+                .parse()
+                .map_err(|_| ZincError::InvalidEndpoint {
+                    detail: "invalid receiver address".into(),
+                })?;
+        Ok(self
+            .inner
+            .share_file_to(file, mime, file_name, peer)
+            .await?)
+    }
+
     /// Revokes the shared file and closes the local media server. Idempotent.
     pub fn stop_sharing(&self) {
         self.inner.stop_sharing();
@@ -640,6 +1104,44 @@ impl ZincEngine {
     /// Whether a file on this device is currently shared.
     pub fn is_sharing(&self) -> bool {
         self.inner.is_sharing()
+    }
+
+    /// Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
+    /// calling coroutine/task aborts the download.
+    ///
+    /// # Errors
+    /// `InvalidEndpoint` (URL refused, TLS failure, redirect), `SourceUnavailable`
+    /// (unreachable or HTTP error status), `Timeout`, `ResponseTooLarge`,
+    /// `InvalidPlaylist`, `ShutDown`.
+    pub async fn fetch_playlist(&self, url: String) -> FfiResult<Playlist> {
+        Ok(self.inner.fetch_playlist(url).await?.into())
+    }
+
+    /// Starts a playlist download with stages, progress and cancellation. With `validators` (from a previous result)
+    /// the request is conditional and may end in `NotModified`. Same network rules as `fetch_playlist`.
+    ///
+    /// # Errors
+    /// `InvalidEndpoint` if the URL is refused; `ShutDown`; `Internal`. Download errors arrive through `result`.
+    pub fn start_playlist_fetch(
+        &self,
+        url: String,
+        validators: Option<PlaylistValidators>,
+    ) -> FfiResult<Arc<PlaylistFetch>> {
+        let inner = self
+            .inner
+            .start_playlist_fetch(url, validators.map(Into::into))?;
+        Ok(Arc::new(PlaylistFetch { inner }))
+    }
+
+    /// Checks whether a media URL found on a web page can be cast, without casting it. It
+    /// fetches exactly what casting would (one byte of a file, or the HLS playlists) under the
+    /// public-stream policy, without cookies or forged headers. Cancelling the calling
+    /// coroutine/task aborts the check.
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` for a URL that is not http(s); `ShutDown`.
+    pub async fn check_media(&self, url: String) -> FfiResult<MediaCheck> {
+        Ok(self.inner.check_media(url).await?.into())
     }
 
     /// Reports network availability and the local IPv4 address to discover from.
@@ -763,6 +1265,11 @@ mod tests {
             C::OperationCancelled,
             C::ShutDown,
             C::Internal { detail: "d".into() },
+            C::InvalidPlaylist { detail: "d".into() },
+            C::SourceUnavailable {
+                detail: "d".into(),
+                http_status: Some(503),
+            },
         ];
         for c in samples {
             let code = c.code();
@@ -781,6 +1288,35 @@ mod tests {
                 after_ms: 1500
             }
         );
+    }
+
+    #[test]
+    fn parse_playlist_maps_records_and_errors() {
+        let p = parse_playlist(
+            "#EXTM3U\n#EXTINF:-1 group-title=\"News\" tvg-id=\"n\",N\n#EXTVLCOPT:http-referrer=https://r.example/\nhttps://a.example/n.m3u8?t=1\nrtmp://x/y\n".into(),
+        )
+        .unwrap();
+        assert_eq!(
+            p,
+            Playlist {
+                channels: vec![PlaylistChannel {
+                    name: "N".into(),
+                    stream_url: "https://a.example/n.m3u8?t=1".into(),
+                    group: Some("News".into()),
+                    logo_url: None,
+                    tvg_id: Some("n".into()),
+                    needs_headers: true,
+                    request_headers: Some(StreamHeaders {
+                        user_agent: None,
+                        referer: Some("https://r.example/".into()),
+                        origin: None,
+                    }),
+                }],
+                skipped_entries: 1,
+            }
+        );
+        let e = parse_playlist("<html></html>".into()).unwrap_err();
+        assert_eq!(error_code(&e), "invalid_playlist");
     }
 
     #[test]
@@ -813,5 +1349,258 @@ mod tests {
         assert_eq!(rt.block_on(s.next()), Some(EngineEvent::EngineShutDown));
         assert_eq!(rt.block_on(s.next()), None);
         assert_eq!(rt.block_on(e.play()), Err(ZincError::ShutDown));
+    }
+
+    #[test]
+    fn playlist_fetch_types_convert() {
+        let validators = PlaylistValidators {
+            etag: Some("\"etag-1\"".into()),
+            last_modified: Some("Wed, 21 Oct 2015 07:28:00 GMT".into()),
+        };
+        let core_validators: zc::Validators = validators.clone().into();
+        assert_eq!(
+            core_validators,
+            zc::Validators {
+                etag: Some("\"etag-1\"".into()),
+                last_modified: Some("Wed, 21 Oct 2015 07:28:00 GMT".into()),
+            }
+        );
+        assert_eq!(
+            PlaylistValidators::from(core_validators.clone()),
+            validators
+        );
+
+        let empty_validators = PlaylistValidators {
+            etag: None,
+            last_modified: None,
+        };
+        assert_eq!(
+            PlaylistValidators::from(zc::Validators::from(empty_validators.clone())),
+            empty_validators
+        );
+
+        assert_eq!(
+            PlaylistStage::from(zc::FetchStage::Connecting),
+            PlaylistStage::Connecting
+        );
+        assert_eq!(
+            PlaylistStage::from(zc::FetchStage::Downloading),
+            PlaylistStage::Downloading
+        );
+        assert_eq!(
+            PlaylistStage::from(zc::FetchStage::Reading),
+            PlaylistStage::Reading
+        );
+        assert_eq!(
+            PlaylistStage::from(zc::FetchStage::Done),
+            PlaylistStage::Done
+        );
+
+        let progress = PlaylistProgress::from(zc::FetchProgress {
+            stage: zc::FetchStage::Downloading,
+            bytes_received: 2048,
+            bytes_total: None,
+            channels: 7,
+        });
+        assert_eq!(
+            progress,
+            PlaylistProgress {
+                stage: PlaylistStage::Downloading,
+                bytes_received: 2048,
+                bytes_total: None,
+                channels: 7,
+            }
+        );
+
+        let not_modified = PlaylistFetchOutcome::from(zc::FetchOutcome::NotModified {
+            validators: core_validators.clone(),
+        });
+        assert_eq!(
+            not_modified,
+            PlaylistFetchOutcome::NotModified {
+                validators: validators.clone(),
+            }
+        );
+
+        let fetched = PlaylistFetchOutcome::from(zc::FetchOutcome::Fetched {
+            playlist: zc::playlist::ParsedPlaylist {
+                channels: vec![zc::playlist::PlaylistEntry {
+                    name: "Channel 1".into(),
+                    stream_url: "https://example.com/1.m3u8".into(),
+                    group: Some("News".into()),
+                    logo_url: Some("https://example.com/1.png".into()),
+                    tvg_id: Some("ch1".into()),
+                    needs_headers: false,
+                    headers: zc::stream_headers::StreamHeaders::default(),
+                }],
+                skipped: 2,
+            },
+            validators: core_validators,
+        });
+        assert_eq!(
+            fetched,
+            PlaylistFetchOutcome::Fetched {
+                playlist: Playlist {
+                    channels: vec![PlaylistChannel {
+                        name: "Channel 1".into(),
+                        stream_url: "https://example.com/1.m3u8".into(),
+                        group: Some("News".into()),
+                        logo_url: Some("https://example.com/1.png".into()),
+                        tvg_id: Some("ch1".into()),
+                        needs_headers: false,
+                        request_headers: None,
+                    }],
+                    skipped_entries: 2,
+                },
+                validators,
+            }
+        );
+    }
+
+    /// Drives an FFI future to completion on a throw-away current-thread runtime (the engine
+    /// runs its own work on its own runtime, as in the other tests here).
+    fn futures_lite_block_on<F: std::future::Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
+    #[cfg(unix)]
+    fn open_fd() -> (i32, std::path::PathBuf) {
+        use std::os::fd::IntoRawFd;
+        let path = std::env::temp_dir().join(format!(
+            "zc-ownedfile-{}-{}",
+            std::process::id(),
+            rand_suffix()
+        ));
+        std::fs::write(&path, b"x").unwrap();
+        (std::fs::File::open(&path).unwrap().into_raw_fd(), path)
+    }
+
+    #[cfg(unix)]
+    fn rand_suffix() -> u128 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    }
+
+    /// Whether `fd` is still open on the test's own file. Checking only that the number is
+    /// open raced with parallel tests reusing a closed number (flaky on 2026-12-01).
+    #[cfg(unix)]
+    fn fd_is_open(fd: i32, path: &std::path::Path) -> bool {
+        let link = std::fs::read_link(format!("/proc/self/fd/{fd}"));
+        let want = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        link.is_ok_and(|l| l == want || l == path)
+    }
+
+    /// DL-23: an adopted descriptor is closed when nothing shared it.
+    #[cfg(unix)]
+    #[test]
+    fn owned_file_closes_unshared_descriptors() {
+        let (fd, path) = open_fd();
+        let f = OwnedFile::adopt(fd).unwrap();
+        assert!(f.is_open() && fd_is_open(fd, &path));
+        drop(f); // e.g. the share call was cancelled before its future ever ran
+        assert!(!fd_is_open(fd, &path));
+
+        let (fd, p2) = open_fd();
+        let f = OwnedFile::adopt(fd).unwrap();
+        f.discard();
+        f.discard(); // idempotent
+        assert!(!f.is_open() && !fd_is_open(fd, &p2));
+        assert!(matches!(f.take(), Err(ZincError::UnsupportedMedia { .. })));
+        assert!(matches!(
+            OwnedFile::adopt(-1),
+            Err(ZincError::UnsupportedMedia { .. })
+        ));
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(p2);
+    }
+
+    /// DL-23: a share takes the descriptor exactly once; the caller's discard() is then a no-op.
+    #[cfg(unix)]
+    #[test]
+    fn owned_file_is_taken_once() {
+        let (fd, path) = open_fd();
+        let f = OwnedFile::adopt(fd).unwrap();
+        let taken = f.take().unwrap();
+        assert!(!f.is_open());
+        assert!(f.take().is_err());
+        f.discard();
+        assert!(
+            fd_is_open(fd, &path),
+            "discard() must not close a descriptor a share owns"
+        );
+        drop(taken);
+        assert!(!fd_is_open(fd, &path));
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// DL-23: a refused share (no TV selected) still closes the descriptor it took.
+    #[cfg(unix)]
+    #[test]
+    fn refused_share_file_closes_the_descriptor() {
+        let e = ZincEngine::new().unwrap();
+        let (fd, path) = open_fd();
+        let f = OwnedFile::adopt(fd).unwrap();
+        let r = futures_lite_block_on(e.share_file(
+            f.clone(),
+            Some("video/mp4".into()),
+            "v.mp4".into(),
+        ));
+        assert!(r.is_err());
+        assert!(!f.is_open());
+        assert!(!fd_is_open(fd, &path));
+        e.shutdown();
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// DL-06: invalid headers are refused before anything is fetched; a headered source the
+    /// phone can't carry is refused instead of being sent to the TV.
+    #[test]
+    fn cast_with_headers_refusals() {
+        let e = ZincEngine::new().unwrap();
+        let bad = StreamHeaders {
+            user_agent: Some("a\r\nX-Injected: 1".into()),
+            referer: None,
+            origin: None,
+        };
+        let r = futures_lite_block_on(e.cast_with_headers(
+            "https://cdn.example/a.m3u8".into(),
+            None,
+            bad,
+        ));
+        assert!(
+            matches!(r, Err(ZincError::UnsupportedMedia { .. })),
+            "{r:?}"
+        );
+        let ok = StreamHeaders {
+            user_agent: Some("Agent/1".into()),
+            referer: None,
+            origin: None,
+        };
+        let r = futures_lite_block_on(e.cast_with_headers(
+            "http://192.168.1.20/live.m3u8".into(),
+            None,
+            ok,
+        ));
+        assert!(
+            matches!(r, Err(ZincError::UnsupportedMedia { .. })),
+            "{r:?}"
+        );
+        e.shutdown();
+    }
+
+    #[test]
+    fn start_playlist_fetch_refuses_bad_url() {
+        let e = ZincEngine::new().unwrap();
+        assert!(matches!(
+            e.start_playlist_fetch("http://127.0.0.1/x".into(), None),
+            Err(ZincError::InvalidEndpoint { .. })
+        ));
+        e.shutdown();
     }
 }

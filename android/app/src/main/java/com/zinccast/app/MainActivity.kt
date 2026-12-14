@@ -18,64 +18,154 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
+import android.provider.OpenableColumns
+import com.zinccast.app.core.BrowserText
+import com.zinccast.app.core.CacheMeta
+import com.zinccast.app.core.CacheValidators
+import com.zinccast.app.core.CommitResult
+import com.zinccast.app.core.CreateResult
 import com.zinccast.app.core.ErrorText
+import com.zinccast.app.core.FavKey
+import com.zinccast.app.core.FavoriteResult
+import com.zinccast.app.core.FetchProgress
+import com.zinccast.app.core.FetchResult
+import com.zinccast.app.core.FetchStage
+import com.zinccast.app.core.Fingerprint
+import com.zinccast.app.core.Handoff
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.InputIntent
-import com.zinccast.app.core.M3u
-import com.zinccast.app.core.PhonePlayback
+import com.zinccast.app.core.ChannelHandoff
+import com.zinccast.app.core.Connectivity
+import com.zinccast.app.core.LEGACY_ID
+import com.zinccast.app.core.LiveChannel
+import com.zinccast.app.core.StreamRequestHeaders
+import com.zinccast.app.core.MAX_PLAYLISTS
+import com.zinccast.app.core.MigrationOutcome
+import com.zinccast.app.core.OfficialApp
+import com.zinccast.app.core.PlaylistCache
 import com.zinccast.app.core.PlaylistFetcher
+import com.zinccast.app.core.PlaylistKind
+import com.zinccast.app.core.PlaylistLoader
+import com.zinccast.app.core.PlaylistProblem
+import com.zinccast.app.core.PlaylistRecord
+import com.zinccast.app.core.PlaylistSnapshot
+import com.zinccast.app.core.PlaylistSource
+import com.zinccast.app.core.PlaylistText
+import com.zinccast.app.core.PhonePlayback
+import com.zinccast.app.core.RenameResult
+import com.zinccast.app.core.RemoveResult
+import com.zinccast.app.core.RestrictedSites
+import com.zinccast.app.core.RunningFetch
+import com.zinccast.app.core.StoredValidators
+import com.zinccast.app.core.UnavailableFavourite
+import com.zinccast.app.core.UrlRedaction
+import com.zinccast.app.player.ChannelQueue
+import com.zinccast.app.player.PlayerActivity
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import androidx.activity.result.PickVisualMediaRequest
+import com.zinccast.app.core.clearedMessage
 import com.zinccast.app.core.events
+import com.zinccast.app.core.MusicMedia
+import com.zinccast.app.core.PhotoLibrary
+import com.zinccast.app.core.PhotoMedia
 import com.zinccast.app.media.LocalCastService
+import com.zinccast.app.media.PhoneShares
 import com.zinccast.app.media.MediaNotificationManager
+import com.zinccast.app.media.MusicPlayback
+import com.zinccast.app.media.MusicUiState
+import com.zinccast.app.media.PhotoSlideshow
+import com.zinccast.app.media.SlideTarget
 import com.zinccast.app.model.CastRecord
-import com.zinccast.app.model.Playlist
 import com.zinccast.app.ui.components.BootLoaderView
 import com.zinccast.app.ui.components.CastDockView
 import com.zinccast.app.ui.components.DockState
 import com.zinccast.app.ui.components.Featured
+import com.zinccast.app.ui.components.MiniPlayerView
+import com.zinccast.app.ui.components.PhotoViewerView
 import com.zinccast.app.ui.kit.SheetCoordinator
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.ui.navigation.BottomBandPolicy
+import com.zinccast.app.ui.navigation.BackPolicy
 import com.zinccast.app.ui.navigation.GoToSheet
 import com.zinccast.app.ui.navigation.NavRailView
 import com.zinccast.app.ui.navigation.NavigationManager
 import com.zinccast.app.ui.navigation.QuarterDonutNavView
+import com.zinccast.app.ui.navigation.RailMetrics
 import com.zinccast.app.ui.navigation.Screen
+import com.zinccast.app.ui.navigation.ScreenSlot
 import com.zinccast.app.ui.screens.BrowserScreen
 import com.zinccast.app.ui.screens.HomeScreen
 import com.zinccast.app.ui.screens.LibraryScreen
 import com.zinccast.app.ui.screens.LiveScreen
+import com.zinccast.app.ui.screens.MusicScreen
+import com.zinccast.app.ui.screens.PhotosScreen
 import com.zinccast.app.ui.screens.SettingsScreen
+import java.io.File
 import com.zinccast.app.ui.sheets.AddShortcutSheet
-import com.zinccast.app.ui.sheets.ChannelSheet
+import com.zinccast.app.ui.sheets.BrowserHistorySheet
 import com.zinccast.app.ui.sheets.DeviceSheet
 import com.zinccast.app.ui.sheets.EditShortcutsSheet
+import com.zinccast.app.ui.sheets.LiveChannelSheet
 import com.zinccast.app.ui.sheets.LocalVideoSheet
 import com.zinccast.app.ui.sheets.MediaLinkSheet
+import com.zinccast.app.ui.sheets.NowPlayingSheet
+import com.zinccast.app.ui.sheets.PhotoCastOptionsSheet
 import com.zinccast.app.ui.sheets.PageMenuSheet
-import com.zinccast.app.ui.sheets.PlaylistMenuSheet
 import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
-import com.zinccast.app.ui.sheets.VideosSheet
+import com.zinccast.app.ui.sheets.PageVideoSheet
+import com.zinccast.app.ui.sheets.QueueSheet
+import com.zinccast.app.core.queue.QueueItem
+import com.zinccast.app.core.queue.QueueKind
+import com.zinccast.app.core.queue.QueueLoad
+import com.zinccast.app.core.queue.QueueOps
+import com.zinccast.app.core.queue.QueueResult
+import com.zinccast.app.core.Detection
+import com.zinccast.app.core.Readiness
 import com.zinccast.core.EngineEvent
 import com.zinccast.core.MediaSupport
+import com.zinccast.core.OwnedFile
 import com.zinccast.core.Operation
 import com.zinccast.core.PlaybackState
+import com.zinccast.core.PlaylistChannel
+import com.zinccast.core.PlaylistFetchOutcome
+import com.zinccast.core.PlaylistProgress
+import com.zinccast.core.PlaylistStage
+import com.zinccast.core.PlaylistValidators
+import com.zinccast.core.StreamHeaders
 import com.zinccast.core.Renderer
 import com.zinccast.core.ZincEngine
+import com.zinccast.core.ZincEngineInterface
 import com.zinccast.core.ZincException
 import com.zinccast.core.errorCode
+import com.zinccast.core.parsePlaylist
+import com.zinccast.app.cast.ChromecastManager
+import com.zinccast.app.cast.ChromecastMedia
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.coroutineContext
 
 /**
  * Zinc Cast's single activity. Owns layout, insets, the startup hand-off and the casting flows.
@@ -85,23 +175,113 @@ class MainActivity : AppCompatActivity() {
 
     private val app get() = zinc
     private val engine: ZincEngine get() = app.engine
+
+    /** Installed into [SheetCoordinator] in onCreate; kept so onDestroy can clear exactly these. */
+    private val sheetOpening: () -> Unit = { nav.cancelGesture(); nav.close(announce = false) }
+    /** Web pages are never blurred: a sheet over a page uses its solid material. */
+    private val blurAllowed: () -> Boolean = { !(::navigation.isInitialized && navigation.current == Screen.BROWSER && browserSlot.value?.hasPage == true) }
     private var ready = false
 
     // ---------------------------------------------------------------- views
     private lateinit var root: FrameLayout
     private lateinit var content: FrameLayout
-    private lateinit var home: HomeScreen
-    private lateinit var browser: BrowserScreen
-    private lateinit var library: LibraryScreen
-    private lateinit var live: LiveScreen
-    private lateinit var settings: SettingsScreen
+
+    // Destinations are built on first use (perf P1). The first frame builds only what it shows (the
+    // boot loader on a cold start, Home on a warm one); the rest follow one per idle main-thread turn
+    // after it ([deferredBuild]). Reading a screen property builds that screen if needed, so callers
+    // stay correct; startup-path code reads the slot's value / ifBuilt instead, so it never forces a
+    // build. A slot wires its screen, adds it, then catches it up (insets, cast state, data).
+    private val homeSlot = ScreenSlot({ HomeScreen(this) }) { v ->
+        wireHome(); addScreen(Screen.HOME, v)
+        screenBuilt { render() } // Featured card and cast history
+    }
+    private val browserSlot = ScreenSlot({ BrowserScreen(this) }) { v ->
+        wireBrowser(); addScreen(Screen.BROWSER, v)
+        // Built while in the background (idle build, restore, an intent before onResume): it starts
+        // paused, as onPause would have left it (reviews P1-n3 / security L1).
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) v.onHostPause()
+        v.setBottomInset(insetBottom)
+        if (ready) v.bindNewTab(app.stores.shortcuts, app.stores.history)
+        screenBuilt { castNow().let { c -> v.setCasting(c.casting, c.tvName) } }
+    }
+    private val librarySlot = ScreenSlot({ LibraryScreen(this) }) { v ->
+        wireLibrary(); addScreen(Screen.VIDEOS, v)
+        restoredState?.let { v.restoreState(it) }
+        screenBuilt { castNow().let { c -> v.setCasting(c.castingUrl, c.tvName) } }
+    }
+    private val liveSlot = ScreenSlot({ LiveScreen(this) }) { v ->
+        wireLive(); addScreen(Screen.LIVE, v); screenBuilt()
+    }
+    private val musicSlot = ScreenSlot({ MusicScreen(this) }) { v ->
+        wireMusic(); addScreen(Screen.MUSIC, v)
+        restoredState?.let { v.restoreState(it) }
+        screenBuilt()
+    }
+    private val photosSlot = ScreenSlot({ PhotosScreen(this) }) { v ->
+        wirePhotos(); addScreen(Screen.PHOTOS, v)
+        restoredState?.let { v.restoreState(it) }
+        screenBuilt { v.setTvAvailable(castNow().tvName) }
+    }
+    private val settingsSlot = ScreenSlot({ SettingsScreen(this) }) { v ->
+        wireSettings(); addScreen(Screen.SETTINGS, v)
+        if (ready) v.showEngineVersion(com.zinccast.core.coreVersion())
+        screenBuilt()
+    }
+    /** The full-screen photo viewer: an overlay in [root], just above the Dock stack. */
+    private val photoViewerSlot = ScreenSlot({ PhotoViewerView(this) }) { v ->
+        wirePhotoViewer()
+        root.addView(v, root.indexOfChild(stack) + 1, FrameLayout.LayoutParams(-1, -1))
+        screenBuilt { v.setTvAvailable(castNow().tvName) }
+    }
+    /**
+     * The state this instance was recreated with (theme change, process death), or null. Videos,
+     * Music and Photos restore from it when they are built, however late; until then
+     * onSaveInstanceState builds them to hand it on.
+     */
+    private var restoredState: Bundle? = null
+    private val home: HomeScreen get() = homeSlot.get()
+    private val browser: BrowserScreen get() = browserSlot.get()
+    private val library: LibraryScreen get() = librarySlot.get()
+    private val live: LiveScreen get() = liveSlot.get()
+    private val music: MusicScreen get() = musicSlot.get()
+    private val photos: PhotosScreen get() = photosSlot.get()
+    private val photoViewer: PhotoViewerView get() = photoViewerSlot.get()
+    private val settings: SettingsScreen get() = settingsSlot.get()
+
+    /** Built after the first frame in this order: Home first (a cold start reveals it), then by likely use. */
+    private val deferredOrder: List<ScreenSlot<*>> = listOf(
+        homeSlot, librarySlot, musicSlot, photosSlot, liveSlot, browserSlot, settingsSlot, photoViewerSlot,
+    )
+    /** One pending destination per idle turn of the main thread, so frames and input go first. */
+    private val deferredBuild = android.os.MessageQueue.IdleHandler {
+        if (isFinishing || isDestroyed) false else ScreenSlot.buildNextPending(deferredOrder)
+    }
+    private var firstFrameDrawn = false
+    private var loaderGone = false
+    private var deferredBuildsStarted = false
+
+    /**
+     * Starts the idle builds once the first frame has been drawn and the boot loader has gone. A
+     * build takes 20–60 ms of main thread in a debug build, which drops frames of the loader
+     * animation if it runs during it (measured on LDPlayer, perf P3); on a warm start there is no
+     * loader and the first frame alone decides.
+     */
+    private fun maybeStartDeferredBuilds() {
+        if (deferredBuildsStarted || !firstFrameDrawn || !loaderGone || isFinishing || isDestroyed) return
+        deferredBuildsStarted = true
+        android.os.Looper.myQueue().addIdleHandler(deferredBuild)
+    }
+    private val screenOfView = java.util.IdentityHashMap<View, Screen>()
     private lateinit var rail: NavRailView
-    private lateinit var stack: FrameLayout
+    private lateinit var stack: LinearLayout
+    private lateinit var miniPlayer: MiniPlayerView
     private lateinit var dock: CastDockView
     private lateinit var banner: LinearLayout
     private lateinit var bannerText: android.widget.TextView
     private lateinit var nav: QuarterDonutNavView
     private lateinit var boot: BootLoaderView
+    /** Invisible anchor so snackbars sit above the nav trigger and Dock, never on top of them. */
+    private lateinit var snackAnchor: View
     private lateinit var navigation: NavigationManager
     private var notifications: MediaNotificationManager? = null
 
@@ -112,60 +292,229 @@ class MainActivity : AppCompatActivity() {
     private var castJob: Job? = null
     private var connectingTv: String? = null
     private var pendingCast: Triple<String, String, Long>? = null
+    private var pendingCastIsAudio = false
+    private var pendingPhoneAction: (() -> Unit)? = null
     private var lost = false
     private var stalled = false
     private var wifi = true
     private var imeVisible = false
+    private var navOpen = false
     private var insetTop = 0
     private var insetBottom = 0
     private var insetStart = 0
+    private var insetEnd = 0
+    private var insetBarsBottom = 0
     private var lastSavedAt = 0L
     private val storesListener: () -> Unit = { bindData() }
-    private var lastPlaylist: Any? = Unit
+    private var addJob: Job? = null
+    private var addGeneration = 0L
+    private var pendingImportFor: PlaylistRecord? = null
+    private var pendingImportId: String? = null
+    private val lastFailureTitles = mutableMapOf<String, String?>()
+    private val loaderCollectors = mutableMapOf<String, Job>()
+    private var repairJob: Job? = null
+    private var lastAddUrl: String = ""
     private var selectJob: Job? = null
     private var userCancelledAt = 0L
     private var resumePending = false
-    /** The file currently shared from this phone: served URL (one-time token) → stable content:// URI. */
-    private var localShare: Pair<String, String>? = null
+    /** Last cast the engine reported as failed: shown by the Dock with Try again (cleared on the next cast). */
+    private var castFailure: Pair<String, String>? = null
+    private var lastCastRequest: Triple<String, String, Long>? = null
+    private var lastCastIsAudio = false
+    private var pendingCastPhoto: QueueItem? = null
+    private var pendingTvSlideshow: Long? = null
+    private var lastCastPhoto: QueueItem? = null
+    private var photoCastJob: Job? = null
+    private val castPhotoInFlight = AtomicInteger(0)
+    @Volatile private var currentCastCopyFile: File? = null
+    @Volatile private var lastAppCastAtMs: Long = 0L
+    private val photoCastSeq = AtomicLong(0L)
+    // Main-thread only. The executeCast job started for the castPhoto call that owns this result,
+    // so cancelling castPhoto (slideshow stop/pause/TV end) also cancels the share + cast under way.
+    private var photoCastExec: Pair<CompletableDeferred<Boolean>, Job>? = null
+    // Serialises castPhoto and cast-copy cleanup: a copy is never deleted before the share opens it.
+    private val castCopyMutex = Mutex()
+    // Main-thread only. True once the TV reported PLAYING/PAUSED after the app's latest cast; a later
+    // STOPPED/IDLE then counts as "ended on the TV" (a renderer that never reports PLAYING never ends it).
+    private var sawPlayingSinceAppCast = false
+    // Chromecast (Batch C, D-13): Google Cast Sender SDK next to the DLNA engine. Main-thread only.
+    private val chromecast by lazy { ChromecastManager(this) }
+    private var chromecastConnectRequested = false
+    private var lastChromecastState: PlaybackState? = null
+    private var chromecastConnectingId: String? = null
+    /** One failure message per Chromecast load (the catch and the receiver status may both report it). */
+    private var chromecastFailureReported = false
+    /** A cast destination: a DLNA renderer (engine) or a Chromecast (Cast session). */
+    private data class CastTarget(val id: String, val name: String, val chromecast: Boolean)
+    private var pendingPhotoPickMax = PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT)
+    private var lastMusicPermission: Boolean? = null
+    private var askedMusicBeforePrompt = false
+    /** Saved browser tabs (urls, active index) not yet restored: the restore waits for an IO read. */
+    private var pendingTabRestore: Pair<ArrayList<String>, Int>? = null
+
+    /** What the engine shares from this phone (app-scoped: survives recreation; DL-30/DL-31). */
+    private val shares get() = app.phoneShares
 
     /** Engine URLs for phone files are revocable; history, Undo and resume use the content:// URI. */
-    private fun stableUrl(url: String?): String? =
-        if (url != null && localShare?.first == url) localShare!!.second else url
+    private fun stableUrl(url: String?): String? = shares.stableUrl(url)
     private var railStart = 0
 
     private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
+    private val askMusic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val hasPerm = granted || MusicMedia.hasPermission(this)
+        lastMusicPermission = hasPerm
+        if (hasPerm) {
+            music.setPermissionDeniedPermanently(false)
+            music.refresh(force = true)
+        } else {
+            val permanentlyDenied = askedMusicBeforePrompt &&
+                !shouldShowRequestPermissionRationale(MusicMedia.permission)
+            music.setPermissionDeniedPermanently(permanentlyDenied)
+            music.refresh(force = true)
+        }
+    }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val pickPlaylist = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) handlePlaylistPicked(uri)
+    }
+    private val pickPhotos = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(pickerMaxItems()),
+    ) { uris ->
+        val maxItems = pendingPhotoPickMax
+        pendingPhotoPickMax = PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT)
+        if (uris.isEmpty()) return@registerForActivityResult
+        val trimmed = uris.take(maxItems.coerceAtLeast(0)).map { it.toString() }
+        if (trimmed.isNotEmpty()) {
+            photos.addPicked(trimmed)
+        }
+    }
+
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            if (boot.visibility == View.VISIBLE) { finish(); return }
+            if (browserSlot.value?.exitFullscreen() == true) { updateBackEnabled(); return }
+            if (photoViewerSlot.value?.handleBack() == true) {
+                updateBackEnabled()
+                return
+            }
+            if (!nav.isOpen && navigation.current == Screen.MUSIC && music.handleBack()) {
+                updateBackEnabled()
+                return
+            }
+            if (!nav.isOpen && navigation.current == Screen.PHOTOS && photos.handleBack()) {
+                updateBackEnabled()
+                return
+            }
+            if (!navigation.handleBack()) {
+                // Defensive: the callback was still enabled although nothing in the app handles Back
+                // (stale state). Hand this Back to the system exactly as before.
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+            updateBackEnabled()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isDuplicateInOwnTask(savedInstanceState)) {
+            // An outside start while another of our screens (e.g. the player) is on top: show the
+            // task the user left instead of stacking a second, stateless main screen (LDPlayer R1 F3).
+            duplicateInstance = true
+            finish()
+            return
+        }
+        restoredState = savedInstanceState
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = 0
-        window.navigationBarColor = getColor(R.color.zinc_surface_0)
+        // Android 15+ (API 35) draws edge-to-edge and ignores these; they still apply on API 26–34.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = 0
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = getColor(R.color.zinc_surface_0)
+        }
         buildLayout()
         setContentView(root)
+        applySystemBarAppearance()
         applyInsets()
         wireScreens()
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (boot.visibility == View.VISIBLE) { finish(); return }
-                if (!navigation.handleBack()) { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
-            }
-        })
-        SheetCoordinator.onSheetOpening = { nav.cancelGesture(); nav.close(announce = false) }
+        lastMusicPermission = MusicMedia.hasPermission(this)
+        askedMusicBeforePrompt = savedInstanceState?.getBoolean(STATE_ASKED_MUSIC_BEFORE, false) ?: false
+        onBackPressedDispatcher.addCallback(this, backCallback)
+        SheetCoordinator.onSheetOpening = sheetOpening
+        SheetCoordinator.windowBlurAllowed = blurAllowed
 
         if (app.isEngineReady) {
             boot.skip() // warm start: never mount the loader
+            updateBackEnabled()
             onReady()
             afterLoader()
         } else {
             startBoot()
         }
+        // Recreated (e.g. Settings › Appearance): return to the same destination and page.
+        // Videos, Music and Photos restore from [restoredState] when they are built.
+        pendingPhotoPickMax = savedInstanceState?.getInt(
+            STATE_PENDING_PHOTO_PICK_MAX,
+            PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT),
+        ) ?: PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT)
+        savedInstanceState?.getString(STATE_SCREEN)?.let { name ->
+            Screen.restorable(name)?.let { navigation.navigateTo(it) }
+        }
+        handleOpenIntent(intent)
+        // Restored after an IO read; until then onSaveInstanceState keeps them (a second rotation
+        // in that window must not save the still-empty browser, DL-04).
+        pendingTabRestore = savedInstanceState?.getStringArrayList(STATE_TABS)?.let { it to (savedInstanceState.getInt(STATE_TAB, 0)) }
+        lifecycleScope.launch {
+            val pending = withContext(Dispatchers.IO) { app.stores.isClearPending }
+            val tabs = pendingTabRestore
+            pendingTabRestore = null
+            if (pending) {
+                runBrowsingDataClear(resumed = true)
+            } else {
+                tabs?.let { (urls, active) -> browser.restoreTabs(urls, active) }
+            }
+        }
+        pendingImportId = savedInstanceState?.getString("pending_import_id")
+        updateBackEnabled()
+        // A view's post made before it is attached runs right after the first traversal; one frame
+        // later the first frame has been drawn on every API level (API 26–28 can postpone the first
+        // draw to the second traversal). From then on, and once the loader has gone, the remaining
+        // destinations are built while the main thread is idle (review P1-m1, perf P3).
+        root.post {
+            android.view.Choreographer.getInstance().postFrameCallback {
+                firstFrameDrawn = true
+                maybeStartDeferredBuilds()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::navigation.isInitialized) outState.putString(STATE_SCREEN, navigation.current.name)
+        // A screen still pending since a recreation is built here, so its restored state is handed on.
+        val handOn = restoredState != null
+        if (handOn || librarySlot.isBuilt) library.saveState(outState)
+        if (handOn || musicSlot.isBuilt) music.saveState(outState)
+        if (handOn || photosSlot.isBuilt) photos.saveState(outState)
+        outState.putInt(STATE_PENDING_PHOTO_PICK_MAX, pendingPhotoPickMax)
+        val restoring = pendingTabRestore
+        if (restoring != null) {
+            outState.putStringArrayList(STATE_TABS, restoring.first); outState.putInt(STATE_TAB, restoring.second)
+        } else browserSlot.ifBuilt { b ->
+            b.tabUrls.takeIf { it.isNotEmpty() }?.let {
+                outState.putStringArrayList(STATE_TABS, it); outState.putInt(STATE_TAB, b.activeTabIndex.coerceAtLeast(0))
+            }
+        }
+        (pendingImportId ?: pendingImportFor?.id)?.let { outState.putString("pending_import_id", it) }
+        outState.putBoolean(STATE_ASKED_MUSIC_BEFORE, askedMusicBeforePrompt)
     }
 
     // ================================================================ startup
 
     private fun startBoot() {
         boot.start(finished = { afterLoader() }, retry = { startBoot() })
+        updateBackEnabled()
         lifecycleScope.launch {
             try {
                 app.boot().await()
@@ -174,34 +523,67 @@ class MainActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Log.e(TAG, "boot failed", e)
+                Log.e(TAG, "boot failed: ${e.javaClass.simpleName}: ${UrlRedaction.scrub(e.message)}")
                 boot.notifyBootFailed("Zinc Cast couldn't start. Your library is safe.")
+                updateBackEnabled()
             }
         }
     }
 
     /** After the loader has gone: one-time coachmark, and the accessibility hand-off. */
     private fun afterLoader() {
+        loaderGone = true
+        maybeStartDeferredBuilds()
+        updateBackEnabled()
+        applySystemBarAppearance(bootShowing = false)
         if (!ready) return
+        // Startup metric (TTFD): Home is on screen with real data ("Fully drawn" in logcat).
+        reportFullyDrawn()
         if (!app.prefs.coachmarkDone && !isRailMode()) nav.showCoachmark { app.prefs.coachmarkDone = true }
         root.announceForAccessibility("Zinc Cast, Home")
+        updateBackEnabled()
+    }
+
+    /** Enables the Back callback only while the app itself handles Back (predictive back, API 33+/36). */
+    private fun updateBackEnabled() {
+        if (!::navigation.isInitialized) return
+        val viewerOpen = photoViewerSlot.value?.isShowing == true
+        backCallback.isEnabled = BackPolicy.appHandlesBack(
+            bootVisible = boot.visibility == View.VISIBLE,
+            pageFullscreen = browserSlot.value?.isFullscreen == true || viewerOpen,
+            ringOpen = nav.isOpen,
+            screen = navigation.current,
+            browserCanGoBack = browserSlot.value?.canGoBack() == true,
+            liveCanGoBack = liveSlot.value?.isShowingSubPage == true,
+        )
     }
 
     private fun onReady() {
         if (ready) return
         ready = true
+        chromecast.listener = chromecastListener
+        // The Cast framework's synchronous set-up (~25 ms of main thread in a debug trace) is posted,
+        // so it leaves the warm-start critical path: there onReady runs inside onCreate, before root
+        // is attached, and the post waits for the first traversal (perf P2). A resumed session and
+        // the routes still arrive through the listener; init() is idempotent and a released manager
+        // ignores a late framework callback.
+        root.post { if (!isDestroyed) chromecast.init() }
         notifications = MediaNotificationManager(
             this,
-            onPlayAction = { control { engine.play() } },
-            onPauseAction = { control { engine.pause() } },
+            onPlayAction = { control { tvPlay() } },
+            onPauseAction = { control { tvPause() } },
             onStopAction = { stopWithUndo() },
-            onSeekAction = { pos -> control { engine.seek(pos.toULong()) } },
+            onSeekAction = { pos -> control { tvSeek(pos.toULong()) } },
+            onSkipAction = { delta -> skipBy(delta) },
         )
-        settings.showEngineVersion(com.zinccast.core.coreVersion())
+        settingsSlot.ifBuilt { it.showEngineVersion(com.zinccast.core.coreVersion()) } // else when built
         nav.leftHanded = app.prefs.leftHanded
         nav.listMode = app.prefs.listNavigation
         app.stores.addListener(storesListener)
         bindData()
+        if (PhotoSlideshow.state.value.target != SlideTarget.TV && !engine.isSharing() && castPhotoInFlight.get() == 0) {
+            launchClearCastCopies()
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 render()
@@ -213,30 +595,54 @@ class MainActivity : AppCompatActivity() {
 
     // ================================================================ layout
 
+    /** Dark system-bar icons on the light palette, light icons on the dark one. */
+    private fun applySystemBarAppearance(bootShowing: Boolean = ::boot.isInitialized && boot.visibility == View.VISIBLE && !app.isEngineReady) {
+        val night = bootShowing || (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !night
+            isAppearanceLightNavigationBars = !night
+        }
+    }
+
     private fun isRailMode(): Boolean {
         val c = resources.configuration
-        return c.screenHeightDp < 600 || c.screenWidthDp >= 600
+        return RailMetrics.useRail(c.screenWidthDp, c.screenHeightDp)
     }
 
     private fun buildLayout() {
         root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.zinc_surface_0)) }
-        content = FrameLayout(this)
-        home = HomeScreen(this); browser = BrowserScreen(this); library = LibraryScreen(this)
-        live = LiveScreen(this); settings = SettingsScreen(this)
-        listOf(home, browser, library, live, settings).forEach { content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        content = FrameLayout(this) // destinations join it as they are built (addScreen)
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
 
         rail = NavRailView(this)
         root.addView(rail, FrameLayout.LayoutParams(Zui.dp(this, 96), -1, Gravity.START))
 
-        stack = FrameLayout(this).apply { clipToPadding = false; clipChildren = false }
+        stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipToPadding = false
+            clipChildren = false
+        }
+        miniPlayer = MiniPlayerView(this)
+        miniPlayer.setBackdrop(content)
+        stack.addView(miniPlayer, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = Zui.dp(this@MainActivity, Zui.S2)
+        })
         dock = CastDockView(this)
-        stack.addView(dock, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        dock.setBackdrop(content) // frosted over the screen content (never over a web page: Dock is hidden in Browser)
+        stack.addView(dock, LinearLayout.LayoutParams(-1, -2))
         root.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        stack.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if ((bottom - top) != (oldBottom - oldTop)) {
+                stack.post { updateAnchor(); updateScreenInsets() }
+            }
+        }
+        // The photo viewer joins root just above [stack] when it is built (photoViewerSlot).
+        snackAnchor = View(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        root.addView(snackAnchor, FrameLayout.LayoutParams(1, 1, Gravity.TOP))
 
         bannerText = Zui.text(this, ZType.BODY, R.color.zinc_text_primary)
         banner = Zui.hbox(this).apply {
-            background = Zui.surface(this@MainActivity, R.color.zinc_surface_raised, Zui.R_LG, R.color.zinc_line_field)
+            background = com.zinccast.app.ui.kit.ZincGlass.background(this@MainActivity, com.zinccast.app.ui.kit.GlassMaterial.CHROME, Zui.R_LG)
             setPadding(Zui.dp(context, 14), Zui.dp(context, 10), Zui.dp(context, 14), Zui.dp(context, 10))
             addView(Zui.icon(context, R.drawable.ic_zinc_wifioff, 18, R.color.zinc_status_warning).apply {
                 (layoutParams as LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 10)
@@ -247,17 +653,27 @@ class MainActivity : AppCompatActivity() {
             elevation = Zui.dpf(context, 6f)
         }
         root.addView(banner, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-            setMargins(Zui.dp(this@MainActivity, 12), 0, Zui.dp(this@MainActivity, 12), 0)
+            val side = Zui.dp(this@MainActivity, 12)
+            marginStart = side
+            marginEnd = side
         })
+        banner.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if ((bottom - top) != (oldBottom - oldTop)) {
+                banner.post { applyTopInsets() }
+            }
+        }
 
         nav = QuarterDonutNavView(this)
+        nav.backdrop = content
+        nav.blurAllowed = blurAllowed // never record a web page into the ring's blur (R-01 / F-10)
         root.addView(nav, FrameLayout.LayoutParams(-1, -1))
         boot = BootLoaderView(this)
         root.addView(boot, FrameLayout.LayoutParams(-1, -1))
 
         navigation = NavigationManager(
-            mapOf(Screen.HOME to home, Screen.BROWSER to browser, Screen.LIBRARY to library, Screen.LIVE to live, Screen.SETTINGS to settings),
-            nav, rail, { browser.canGoBack() }, { browser.goBack() }, ::onScreenChanged,
+            ::screenView,
+            nav, rail, { browserSlot.value?.canGoBack() == true }, { browser.goBack() }, ::onScreenChanged,
+            liveCanGoBack = { liveSlot.value?.isShowingSubPage == true }, liveGoBack = { live.handleBack() },
         )
         applyMode()
         root.viewTreeObserver.addOnGlobalLayoutListener { updateAnchor() }
@@ -265,20 +681,31 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyMode() {
         val railMode = isRailMode()
-        rail.visibility = if (railMode) View.VISIBLE else View.GONE
+        val viewerOpen = photoViewerSlot.value?.isShowing == true
+        rail.visibility = if (railMode && !viewerOpen) View.VISIBLE else View.GONE
         nav.visibility = if (railMode) View.GONE else View.VISIBLE
         if (railMode) { nav.cancelGesture(); nav.close(announce = false); nav.dismissCoach() }
         val start = if (railMode) Zui.dp(this, 96) else 0
         railStart = start
         (stack.layoutParams as FrameLayout.LayoutParams).marginStart = start
         ViewCompat.requestApplyInsets(root)
+        val dockWidth = if (railMode) Zui.dp(this@MainActivity, 420).coerceAtMost(resources.displayMetrics.widthPixels - start) else -1
+        // Portrait: START, never CENTER_HORIZONTAL. A centred vertical-LinearLayout child is offset by
+        // (start margin − end margin), so the band-mode trigger reserve would shift it off-screen
+        // instead of shortening it (seen on LDPlayer at 411 dp: mini player at −56 px).
+        val dockGravity = if (railMode) Gravity.END else Gravity.START
         // Landscape: the chip moves to the bottom trailing corner.
-        (dock.layoutParams as FrameLayout.LayoutParams).apply {
-            width = if (railMode) Zui.dp(this@MainActivity, 420).coerceAtMost(resources.displayMetrics.widthPixels - start) else -1
-            gravity = if (railMode) Gravity.BOTTOM or Gravity.END else Gravity.BOTTOM
+        (dock.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dockWidth
+            gravity = dockGravity
         }
         dock.setTrailing(railMode)
         dock.requestLayout()
+        (miniPlayer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dockWidth
+            gravity = dockGravity
+        }
+        miniPlayer.requestLayout()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -290,46 +717,245 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            insetTop = bars.top; insetStart = bars.left
+            insetTop = bars.top; insetStart = bars.left; insetEnd = bars.right; insetBarsBottom = bars.bottom
             imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             insetBottom = if (imeVisible) ime.bottom else bars.bottom
-            content.setPadding(railStart + (if (railStart > 0) 0 else bars.left), insetTop, bars.right, 0)
-            rail.setPadding(bars.left, insetTop + Zui.dp(this, 16), 0, bars.bottom)
+            applyTopInsets()
             stack.setPadding(Zui.dp(this, Zui.S3), 0, Zui.dp(this, Zui.S3) + bars.right, bars.bottom + Zui.dp(this, Zui.S3))
-            (banner.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop + Zui.dp(this, 8)
-            browser.setBottomInset(insetBottom)
+            placeBanner()
+            browserSlot.ifBuilt { it.setBottomInset(insetBottom) } // else when built
             updateChrome()
             insets
+        }
+    }
+
+    private fun bannerSpace(): Int =
+        if (::banner.isInitialized && banner.visibility == View.VISIBLE && banner.isLaidOut && banner.height > 0) {
+            banner.height + Zui.dp(this, 16)
+        } else {
+            0
+        }
+
+    private fun applyTopInsets() {
+        if (!::content.isInitialized || !::rail.isInitialized) return
+        val bannerTop = bannerSpace()
+        content.setPadding(railStart + (if (railStart > 0) 0 else insetStart), insetTop + bannerTop, insetEnd, 0)
+        rail.setPadding(insetStart, insetTop + Zui.dp(this, 16) + bannerTop, 0, insetBarsBottom)
+    }
+
+    /** Places the Wi-Fi banner below the status bar and clear of the navigation rail. */
+    private fun placeBanner() {
+        if (!::banner.isInitialized || !::navigation.isInitialized) return
+        val lp = banner.layoutParams as FrameLayout.LayoutParams
+        val top = insetTop + Zui.dp(this, 8)
+        val railW = if (::rail.isInitialized && rail.visibility == View.VISIBLE) {
+            rail.width.takeIf { it > 0 } ?: Zui.dp(this, 96)
+        } else {
+            0
+        }
+        val start = Zui.dp(this, 12) + railW
+        val end = Zui.dp(this, 12)
+        if (lp.topMargin != top || lp.marginStart != start || lp.marginEnd != end) {
+            lp.topMargin = top
+            lp.marginStart = start
+            lp.marginEnd = end
+            banner.requestLayout()
         }
     }
 
     /** Dock visibility per screen + keyboard (keyboard hides Dock and trigger, spec). */
     private fun updateChrome() {
         val s = navigation.current
-        val dockOn = !imeVisible && s != Screen.BROWSER && s != Screen.SETTINGS
+        val railMode = isRailMode()
+        val viewerOpen = photoViewerSlot.value?.isShowing == true
+        val dockOn = !imeVisible && !viewerOpen && s != Screen.BROWSER && s != Screen.SETTINGS
+        rail.visibility = if (railMode && !viewerOpen) View.VISIBLE else View.GONE
         stack.visibility = if (dockOn) View.VISIBLE else View.GONE
-        nav.setTriggerVisible(!imeVisible && s != Screen.SETTINGS && !isRailMode())
+        nav.setTriggerVisible(!imeVisible && !viewerOpen && s != Screen.SETTINGS && !railMode && fullscreenHost == null)
+        content.importantForAccessibility = if (viewerOpen || navOpen) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        val bgA11y = if (navOpen) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        stack.importantForAccessibility = bgA11y
+        rail.importantForAccessibility = bgA11y
+        // Reading a page with the bar slid away: the trigger tucks away with it.
+        nav.setTriggerTucked(s == Screen.BROWSER && browserSlot.value?.chromeHidden == true)
+        applyBottomPlan()
+        // R-11: while the bar shows, pages end above the trigger's row so it never covers a site's own bottom bar.
+        placeBanner()
         stack.post { updateAnchor(); updateScreenInsets() }
     }
 
-    private fun updateScreenInsets() {
-        // Content scrolls clear of the Dock and of the corner trigger above it (12 gap + trigger + 12).
-        val triggerZone = if (isRailMode()) 0 else Zui.dp(this, 80)
-        val stackH = (if (stack.visibility == View.VISIBLE) stack.height else insetBottom) + triggerZone
-        home.setBottomInset(stackH)
-        library.setBottomInset(stackH)
-        live.setBottomInset(stackH)
+    /** The corner trigger is shown (same rule as [updateChrome]'s setTriggerVisible). */
+    private fun triggerOn(): Boolean {
+        val viewerOpen = photoViewerSlot.value?.isShowing == true
+        return !imeVisible && !viewerOpen && navigation.current != Screen.SETTINGS && !isRailMode() && fullscreenHost == null
     }
 
-    /** Trigger centre = top of the topmost bottom control − 40 (12 gap + 28 radius). */
+    private fun bottomInput(): BottomBandPolicy.Input {
+        val d = dock.state
+        return BottomBandPolicy.Input(
+            widthDp = resources.configuration.screenWidthDp,
+            railMode = isRailMode(),
+            triggerOn = triggerOn(),
+            stackOn = stack.isVisible,
+            miniShown = miniPlayer.isVisible,
+            dockIdle = d == DockState.NoTv || d == DockState.Looking || d is DockState.Connected,
+        )
+    }
+
+    private var bandPlan: BottomBandPolicy.Plan? = null
+
+    /**
+     * R-02: one bottom band. An idle Dock folds into the mini player's TV button, and on wide-enough
+     * portrait screens the trigger shares the topmost control's row (that control leaves room for it).
+     * Cheap and idempotent: called on every Dock render.
+     */
+    private fun applyBottomPlan() {
+        if (!::nav.isInitialized || !::navigation.isInitialized) return
+        val plan = BottomBandPolicy.plan(bottomInput())
+        val d = dock.state
+        miniPlayer.setCastButton(plan.castInMini, (d as? DockState.Connected)?.tv)
+        miniPlayer.setNextHidden(plan.hideNext)
+        val dockVis = if (plan.showDock) View.VISIBLE else View.GONE
+        if (dock.visibility != dockVis) dock.visibility = dockVis
+        // Room for the trigger on its side of the topmost control (the stack's own side padding counts).
+        val left = nav.leftHanded
+        val sidePad = if (left) stack.paddingLeft else stack.paddingRight
+        val reserve = (nav.triggerReservePx - sidePad).coerceAtLeast(0)
+        val topIsMini = miniPlayer.isVisible
+        fun reserveOn(v: View, on: Boolean) {
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            // The trigger side is physical (left/right); margins are relative, so mirror under RTL.
+            val rtl = v.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val start = if (on && left != rtl) reserve else 0
+            val end = if (on && left == rtl) reserve else 0
+            if (lp.marginStart != start || lp.marginEnd != end) {
+                lp.marginStart = start; lp.marginEnd = end
+                // Re-set, not requestLayout(): relative margins become the left/right margins that
+                // LinearLayout measures with only when the params are resolved again (LDPlayer: the
+                // reserve was ignored until the next configuration change).
+                v.layoutParams = lp
+            }
+        }
+        reserveOn(miniPlayer, plan.band && topIsMini)
+        reserveOn(dock, plan.band && !topIsMini)
+        bandPlan = plan
+    }
+
+    private fun updateScreenInsets() {
+        // Content scrolls clear of the Dock and mini player, plus the trigger's row when it floats above them.
+        val input = bottomInput()
+        val plan = BottomBandPolicy.plan(input)
+        val stackH = BottomBandPolicy.contentInset(
+            plan, input,
+            stackPx = if (stack.isVisible) stack.height else 0,
+            systemPx = insetBottom,
+            triggerBandPx = nav.triggerBandPx,
+        )
+        val miniMargin = (miniPlayer.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+        val miniH = if (stack.visibility == View.VISIBLE && miniPlayer.visibility == View.VISIBLE) {
+            miniPlayer.height + miniMargin
+        } else {
+            0
+        }
+        // Pending destinations get these when they are built (screenBuilt).
+        homeSlot.ifBuilt { it.setBottomInset(stackH) }
+        librarySlot.ifBuilt { it.setBottomInset(stackH) }
+        liveSlot.ifBuilt { it.setBottomInset(stackH) }
+        musicSlot.ifBuilt {
+            it.setBottomInset((stackH - miniH).coerceAtLeast(0))
+            it.setMiniPlayerHeight(miniH)
+        }
+        photosSlot.ifBuilt {
+            it.setBottomInset((stackH - miniH).coerceAtLeast(0))
+            it.setMiniPlayerHeight(miniH)
+        }
+    }
+
+    /** The view of a destination, built now if it is still pending (navigation needs it). */
+    private fun screenView(s: Screen): View = when (s) {
+        Screen.HOME -> home
+        Screen.BROWSER -> browser
+        Screen.VIDEOS -> library
+        Screen.LIVE -> live
+        Screen.MUSIC -> music
+        Screen.PHOTOS -> photos
+        Screen.SETTINGS -> settings
+    }
+
+    /** Adds a just-built destination to [content], keeping the stacking order of [Screen] whatever the build order. */
+    private fun addScreen(s: Screen, v: View) {
+        v.visibility = if (::navigation.isInitialized && navigation.current == s) View.VISIBLE else View.GONE
+        val index = ScreenSlot.stackIndex((0 until content.childCount).map { screenOfView.getValue(content.getChildAt(it)).ordinal }, s.ordinal)
+        screenOfView[v] = s
+        content.addView(v, index, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /**
+     * A destination was just built: catch it up on the insets, and (once the engine is ready) on
+     * the cast state it missed while pending, for that screen only (review P1-n5).
+     */
+    private fun screenBuilt(castCatchUp: () -> Unit = {}) {
+        updateScreenInsets()
+        if (ready) castCatchUp()
+    }
+
+    /** The cast state the screens show, computed as [render] does. */
+    private class CastNow(val tvName: String?, val casting: Boolean, val castingUrl: String?)
+
+    private fun castNow(): CastNow {
+        val sel = activeTarget()
+        val st = castStatus()
+        val casting = isCastingTo(sel, st)
+        return CastNow(sel?.name, casting, if (casting) stableUrl(st.mediaUrl) else null)
+    }
+
+    /** True when the active target is playing, paused or loading media of its own session. */
+    private fun isCastingTo(sel: CastTarget?, st: com.zinccast.core.PlaybackStatus): Boolean {
+        val activeHere = sel != null && (st.rendererId == null || st.rendererId == sel.id)
+        return activeHere && (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING)
+    }
+
+    /**
+     * Trigger centre = top of the topmost bottom control − 40 (12 gap + 28 radius),
+     * or the bottom inset on screens without a Dock (including Browser, whose bar is at the top).
+     */
     private fun updateAnchor() {
         if (!::nav.isInitialized) return
         val top: Float = when {
-            navigation.current == Screen.BROWSER -> yInRoot(browser.bar)
-            stack.visibility == View.VISIBLE -> yInRoot(stack) + dock.visibleTopInParent()
+            stack.visibility == View.VISIBLE -> {
+                val topInStack = if (miniPlayer.visibility == View.VISIBLE) {
+                    miniPlayer.top.toFloat()
+                } else {
+                    dock.visibleTopInParent()
+                }
+                yInRoot(stack) + topInStack
+            }
+            // Browser's bar is at the top and Dock is hidden, so fall back to the bottom inset.
             else -> (root.height - insetBottom).toFloat()
         }
-        nav.setAnchorTop(top)
+        val band = stack.isVisible && ::navigation.isInitialized &&
+            BottomBandPolicy.plan(bottomInput()).band
+        if (band) {
+            // R-02: the trigger shares the topmost control's row; the scrim still dims the whole band
+            // (the open ring takes every touch, so undimmed controls would look live).
+            val bottomInStack = if (miniPlayer.isVisible) miniPlayer.bottom else dock.bottom
+            val centerY = top + (yInRoot(stack) + bottomInStack - top) / 2f
+            nav.setAnchorBand((root.height - insetBottom).toFloat(), centerY)
+        } else {
+            nav.setAnchorTop(top)
+        }
+        // Snackbars go above the trigger (portrait) or above the bottom controls (rail, band).
+        val viewerOpen = photoViewerSlot.value?.isShowing == true
+        val triggerOn = !imeVisible && !viewerOpen && navigation.current != Screen.SETTINGS && !isRailMode()
+        snackAnchor.translationY = (if (triggerOn && !band) top - Zui.dp(this, 72) else top - Zui.dp(this, 4)).coerceAtLeast(insetTop.toFloat())
     }
 
     // ================================================================ wiring
@@ -341,10 +967,86 @@ class MainActivity : AppCompatActivity() {
         return (locA[1] - locB[1]).toFloat()
     }
 
+    /** Page video fullscreen: the page's own view over everything, system bars hidden (swipe to peek). */
+    private var fullscreenHost: FrameLayout? = null
+
+    private fun setPageFullscreen(v: View?) {
+        val ctl = WindowCompat.getInsetsController(window, window.decorView)
+        fullscreenHost?.let { root.removeView(it); it.removeAllViews() }
+        fullscreenHost = null
+        if (v != null) {
+            nav.cancelGesture(); nav.close(announce = false)
+            fullscreenHost = FrameLayout(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                addView(v, FrameLayout.LayoutParams(-1, -1))
+            }
+            root.addView(fullscreenHost, FrameLayout.LayoutParams(-1, -1))
+            ctl.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl.hide(WindowInsetsCompat.Type.systemBars())
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            ctl.show(WindowInsetsCompat.Type.systemBars())
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        updateChrome()
+        updateBackEnabled()
+    }
+
     private fun wireScreens() {
         nav.onOpenList = { GoToSheet(this, nav.current) { d -> navigation.navigateTo(Screen.entries.first { it.destination == d }) }.show() }
         nav.onFirstUse = { app.prefs.coachmarkDone = true }
+        nav.onOpenChanged = { open ->
+            navOpen = open
+            updateChrome()
+            updateBackEnabled()
+        }
 
+        PhotoSlideshow.init(app)
+        PhotoSlideshow.bindCaster(this) { castPhoto(it, fromSlideshow = true) }
+
+        miniPlayer.onOpen = { openNowPlaying() }
+        miniPlayer.onCast = { dock.onChipClick?.invoke() }
+        // The mini player may already have shown itself (it applies its state on attach, before this
+        // deferred wiring runs), so re-plan once now as well as on every later change (LDPlayer 411 dp:
+        // the trigger sat on the mini player's buttons with no reserve until the next config change).
+        val replanBottom = { stack.post { applyBottomPlan(); updateAnchor(); updateScreenInsets() } }
+        miniPlayer.onShownChanged = { replanBottom() }
+        replanBottom()
+
+        dock.onChipClick = { if (ready && (isCasting() || lost)) openRemote() else openDevices() }
+        dock.onCancelConnecting = {
+            // Stops waiting for the TV. A cast the TV already accepted is stopped too.
+            val wasCasting = castJob?.isActive == true || photoCastJob?.isActive == true || PhotoSlideshow.state.value.target == SlideTarget.TV
+            photoCastJob?.cancel()
+            castJob?.cancel(); selectJob?.cancel()
+            clearPendingCast()
+            connectingTv = null; userCancelledAt = System.currentTimeMillis()
+            if (chromecast.sessionState == ChromecastManager.SessionState.CONNECTING) {
+                chromecastConnectRequested = false
+                chromecastConnectingId = null
+                chromecast.disconnect(stopCasting = false) // reported by nobody: the user chose it
+                deviceSheet?.setConnecting(null)
+            } else if (wasCasting) lifecycleScope.launch { runCatching { tvStop() } }
+            endPhotoCastSession()
+            render()
+        }
+        dock.onOpenRemote = { openRemote() }
+        dock.onRetry = {
+            castFailure = null
+            lastCastRequest?.let { (u, t, at) -> castMedia(u, t, at, isAudio = lastCastIsAudio) }
+                ?: lastCastPhoto?.let { item ->
+                    photoCastJob?.cancel()
+                    photoCastJob = lifecycleScope.launch { castPhoto(item, fromSlideshow = false) }
+                }
+                ?: render()
+        }
+        dock.onDismissError = { castFailure = null; render() }
+        dock.onTogglePlay = { togglePlay() }
+        dock.onStop = { stopWithUndo() }
+    }
+
+    /** Home's callbacks; runs when Home is built (homeSlot). */
+    private fun wireHome() {
         home.onOpenSettings = { navigation.navigateTo(Screen.SETTINGS) }
         home.onSearch = ::handleInput
         home.onOpenUrl = { openInBrowser(it) }
@@ -358,31 +1060,56 @@ class MainActivity : AppCompatActivity() {
         home.featured.onStop = { stopWithUndo() }
         home.featured.onResumeOnTv = { r -> castMedia(r.url, r.title, r.positionMs) }
         home.featured.onPlayOnPhone = { r -> playOnPhone(r.url, r.title) }
+    }
 
+    /** The Browser's callbacks; runs when it is built (browserSlot). */
+    private fun wireBrowser() {
         browser.onSearch = ::handleInput
         browser.onAddShortcut = { AddShortcutSheet(this, null, null) { app.stores.addShortcut(it) }.show() }
         browser.onVisited = { title, url -> app.stores.recordVisit(title, url) }
         browser.desktopMode = app.prefs.desktopSite
-        browser.onCastButton = { videos ->
+        browser.onCastButton = { d ->
             when {
+                d.active != null -> openPageVideo(d) // a stream was identified: cast that, never the article URL
                 ready && isCasting() -> openRemote()
-                videos.isNotEmpty() -> VideosSheet(this, videos, selectedName(), { castMedia(it.url, it.label) }, { playOnPhone(it.url, it.label) }).show()
-                browser.hasPage -> snack("No video found on this page yet. Start the video, then tap Cast again.")
-                else -> openDevices()
+                d.hasAnything -> openPageVideo(d)
+                else -> snack("No video found on this page yet. Start the video, then tap Cast again.")
             }
         }
+        // "Video found" is now the capsule's Cast pill (announced by BrowserScreen), not a snackbar
+        // that covered the page and the navigation trigger.
+        browser.onVideoFound = null
+        browser.onChromeHidden = { updateChrome() }
+        browser.onMessage = { snack(it) }
+        browser.onFullscreen = { v -> setPageFullscreen(v) }
+        browser.onBackStateChanged = { updateBackEnabled() }
         browser.onPageMenu = {
-            PageMenuSheet(this, browser.currentTitle ?: "New tab", browser.currentUrl, browser.canGoBack(), browser.canGoForward(),
-                browser.isLoading, app.prefs.desktopSite,
-                onBack = { browser.goBack() }, onForward = { browser.goForward() },
+            val official = browser.currentUrl?.let { RestrictedSites.officialAppUrl(it) }
+            val officialProvider = official?.let { RestrictedSites.match(it)?.provider }
+            PageMenuSheet(
+                context = this,
+                title = browser.currentTitle ?: "New tab",
+                url = browser.currentUrl,
+                canForward = browser.canGoForward(),
+                loading = browser.isLoading,
+                desktop = app.prefs.desktopSite,
+                onForward = { browser.goForward() },
                 onReload = { if (browser.isLoading) browser.stopLoading() else browser.reload() },
-                onNewTab = { browser.showNewTab() },
                 onAddShortcut = { AddShortcutSheet(this, browser.currentTitle, browser.currentUrl) { app.stores.addShortcut(it) }.show() },
                 onShare = { browser.currentUrl?.let { u -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), "Share link")) } },
+                onNewTab = { browser.showNewTab() },
+                onHistory = { openBrowserHistory() },
                 onDesktop = { on -> app.prefs.desktopSite = on; browser.desktopMode = on },
+                onClearBrowsingData = { runBrowsingDataClear(resumed = false) },
+                onSettings = { navigation.navigateTo(Screen.SETTINGS) },
+                officialAppProvider = officialProvider,
+                onOfficialApp = { official?.let { u -> openOfficialApp(u, officialProvider ?: "official") } },
             ).show()
         }
+    }
 
+    /** Videos' callbacks and queue count; runs when it is built (librarySlot). */
+    private fun wireLibrary() {
         library.onRequestPermission = {
             val perm = com.zinccast.app.core.LocalMedia.permission
             val sp = getSharedPreferences("zinc_prefs", MODE_PRIVATE)
@@ -397,55 +1124,432 @@ class MainActivity : AppCompatActivity() {
             }
         }
         library.onVideo = { v ->
-            LocalVideoSheet(this, v, selectedName(), onCast = { castMedia(v.uri, v.title) },
-                onPhone = { playOnPhone(v.uri, v.title, v.mime) }).show()
+            val store = (application as ZincApplication).queues.store(QueueKind.VIDEOS)
+            val item = QueueItem(0, QueueKind.VIDEOS, v.uri, v.title, v.mime, v.durationMs, v.id)
+            fun queueActionMessage(reason: QueueResult.Reason?, successMessage: String): String = when (reason) {
+                null -> successMessage
+                QueueResult.Reason.QUEUE_FULL -> "Queue is full (2,000 videos)"
+                QueueResult.Reason.LOAD_FAILED -> "Couldn't load your Videos queue"
+                else -> "This video can't be queued"
+            }
+            LocalVideoSheet(
+                this,
+                v,
+                selectedName(),
+                onCast = { castMedia(v.uri, v.title) },
+                onPhone = { playOnPhone(v.uri, v.title, v.mime) },
+                onAddToQueue = {
+                    lifecycleScope.launch {
+                        val reason = store.updateAwait { QueueOps.add(it, item) }
+                        snack(queueActionMessage(reason, "Added to Videos queue"))
+                    }
+                },
+                onPlayNext = {
+                    lifecycleScope.launch {
+                        val reason = store.updateAwait { QueueOps.playNext(it, item) }
+                        snack(queueActionMessage(reason, "Plays next"))
+                    }
+                },
+            ).show()
         }
+        library.onOpenQueue = {
+            val store = (application as ZincApplication).queues.store(QueueKind.VIDEOS)
+            QueueSheet(
+                this,
+                store,
+                object : QueueSheet.Actions {
+                    override fun playOnPhone() {
+                        PlayerActivity.startQueue(this@MainActivity, QueueKind.VIDEOS)
+                    }
 
-        live.onImport = ::importPlaylist
-        live.onToggleFavorite = { app.stores.toggleFavorite(it) }
-        live.onChannel = { c ->
-            ChannelSheet(this, c, selectedName(), { castMedia(c.url, c.name) }, { playOnPhone(c.url, c.name) }, { app.stores.toggleFavorite(c) }).show()
+                    override fun cast(item: QueueItem) {
+                        castMedia(item.uri, item.title)
+                    }
+
+                    override fun selectedTvName(): String? = selectedName()
+                },
+            ).show()
         }
-        live.onMenu = {
-            app.stores.playlist?.let { p ->
-                PlaylistMenuSheet(this, p.sourceUrl, p.channels.size, { importPlaylist(p.sourceUrl) },
-                    { live.showOnboarding(p.sourceUrl) }, { app.stores.savePlaylist(null); snack("Playlist removed") }).show()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                (application as ZincApplication).queues.store(QueueKind.VIDEOS).state.collect { load ->
+                    val size = (load as? QueueLoad.Ready)?.queue?.size ?: 0
+                    library.setQueueCount(size)
+                }
             }
         }
+    }
 
+    /** Live TV's callbacks and first playlist load; runs when it is built (liveSlot). */
+    private fun wireLive() {
+        live.showLoadingPlaylists()
+        lifecycleScope.launch {
+            app.liveReady.await()
+            refreshLive()
+        }
+
+        live.loaderFactory = { rec ->
+            val loader = PlaylistLoader(
+                source = PlaylistSource(rec.id, rec.title, rec.url ?: "file-import:${rec.id}"),
+                cache = metaCache(rec),
+                downloader = { url ->
+                    val p = engine.fetchPlaylist(url)
+                    val list = p.channels.map {
+                        it.toLiveChannel()
+                    }
+                    list to p.skippedEntries.toInt()
+                },
+                scope = lifecycleScope,
+                io = app.liveWriter,
+                isOnline = { Connectivity.isOnline(this@MainActivity) },
+                remote = rec.kind == PlaylistKind.URL,
+                fetcher = if (rec.kind == PlaylistKind.URL) EnginePlaylistFetcher(engine) else null,
+            )
+            val collectorJob = lifecycleScope.launch {
+                var prevSnap: PlaylistSnapshot? = null
+                loader.state.collect { st ->
+                    val failureTitle = st.failure?.let { PlaylistText.failure(it, st.snapshot != null).first }
+                    val titleChanged = synchronized(lastFailureTitles) {
+                        val old = lastFailureTitles[rec.id]
+                        lastFailureTitles[rec.id] = failureTitle
+                        old != failureTitle
+                    }
+                    val snapDownloaded = st.snapshot != null && st.snapshot !== prevSnap && !st.fromCache
+                    prevSnap = st.snapshot
+                    if (snapDownloaded || titleChanged) {
+                        refreshLive()
+                    }
+                }
+            }
+            loaderCollectors[rec.id]?.cancel()
+            loaderCollectors[rec.id] = collectorJob
+            loader
+        }
+
+        live.onAddUrl = { url, title -> handleAddUrl(url, title) }
+        live.onCancelAdd = {
+            addJob?.cancel()
+            addJob = null
+            addGeneration++
+            live.showAddPage(lastAddUrl)
+        }
+        live.onPickFile = {
+            pendingImportFor = null
+            pendingImportId = null
+            pickPlaylist.launch(PLAYLIST_MIMES)
+        }
+        live.onImportAgain = { rec ->
+            pendingImportFor = rec
+            pendingImportId = rec.id
+            pickPlaylist.launch(PLAYLIST_MIMES)
+        }
+        live.onRename = { rec, newTitle ->
+            liveIo({ app.live.store.rename(rec.id, newTitle) }) { res ->
+                when (res) {
+                    is RenameResult.Committed -> {
+                        if (res.degraded) scheduleRepair()
+                        live.playlistRenamed(rec.id, newTitle)
+                        refreshLive()
+                    }
+                    is RenameResult.Invalid, is RenameResult.NotCommitted -> {
+                        snack("Couldn't save the name. Try again.")
+                    }
+                }
+            }
+        }
+        live.onRemove = { rec ->
+            liveIo({ app.live.store.remove(rec.id) }) { res ->
+                when (res) {
+                    is RemoveResult.Removed -> {
+                        loaderCollectors.remove(rec.id)?.cancel()
+                        synchronized(lastFailureTitles) { lastFailureTitles.remove(rec.id) }
+                        live.playlistRemoved(rec.id)
+                        refreshLive()
+                        snack("Playlist removed")
+                    }
+                    RemoveResult.Failed -> {
+                        snack("Couldn't remove the playlist. Try again.")
+                    }
+                }
+            }
+        }
+        live.onCopyLink = ::copyPlaylistLink
+        live.onToggleFavorite = { rec, key, on, gen ->
+            liveIo({
+                val res = app.live.store.setFavorite(rec.id, key, on)
+                val favs = app.live.store.favorites(rec.id)
+                res to favs
+            }) { (res, favs) ->
+                when (res) {
+                    is FavoriteResult.Committed -> {
+                        if (res.degraded) scheduleRepair()
+                        live.favoritesChanged(rec.id, key, gen, favs)
+                        refreshLive()
+                    }
+                    is FavoriteResult.NotCommitted, is FavoriteResult.Invalid -> {
+                        live.favoriteFailed(rec.id, key, gen, !on)
+                    }
+                    FavoriteResult.CapReached -> {
+                        live.favoriteFailed(rec.id, key, gen, !on)
+                        snack("You can star up to 50,000 channels in a playlist.")
+                    }
+                }
+            }
+        }
+        live.unavailableProvider = { rec, cb ->
+            if (rec.id == LEGACY_ID) {
+                liveIo({ app.live.store.unavailable() }) { cb(it) }
+            } else {
+                cb(emptyList())
+            }
+        }
+        live.onUnavailableAction = { entry, action ->
+            when (action) {
+                "open" -> {
+                    if (refuseRestricted(entry.url)) {
+                        // refused, snackbar shown
+                    } else if (!com.zinccast.app.core.UnavailableLinks.canOpen(entry.url)) {
+                        snack("This link can't be opened.")
+                    } else if (!PhonePlayback.play(this, entry.url, entry.name, grantRead = false)) {
+                        snack("No app on this phone can open this link.")
+                    }
+                }
+                "copy" -> {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val clip = android.content.ClipData.newPlainText("Link", entry.url).apply {
+                        val extras = description.extras ?: android.os.PersistableBundle()
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        } else {
+                            extras.putBoolean("android.content.extra.IS_SENSITIVE", true)
+                        }
+                        description.extras = extras
+                    }
+                    cm.setPrimaryClip(clip)
+                    snack("Link copied")
+                }
+                "remove" -> {
+                    liveIo({
+                        val res = app.live.store.removeUnavailable(entry.hash)
+                        val unav = app.live.store.unavailable()
+                        res to unav
+                    }) { (res, unav) ->
+                        when (res) {
+                            is CommitResult.Committed -> {
+                                if (res.degraded) scheduleRepair()
+                                live.unavailableChanged(LEGACY_ID, unav)
+                                Snackbar.make(root, "Removed from favourites", 6000)
+                                    .setAction("Undo") {
+                                        liveIo({
+                                            val restoreRes = app.live.store.restoreUnavailable(entry)
+                                            val restoredUnav = app.live.store.unavailable()
+                                            restoreRes to restoredUnav
+                                        }) { (restoreRes, restoredUnav) ->
+                                            if (restoreRes is CommitResult.Committed) {
+                                                if (restoreRes.degraded) scheduleRepair()
+                                                live.unavailableChanged(LEGACY_ID, restoredUnav)
+                                            }
+                                        }
+                                    }
+                                    .setAnchorView(anchorForSnack())
+                                    .show()
+                            }
+                            is CommitResult.NotCommitted -> {
+                                snack("Couldn't remove this favourite. Try again.")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        live.onDismissNotice = { notice ->
+            liveIo({
+                app.live.store.noticeStore.dismiss(notice)
+                app.live.store.noticeStore.pending()
+            }) { notices ->
+                live.bindNotices(notices)
+            }
+        }
+        live.onLiveChannel = { c, list -> openLiveChannel(c, list) }
+        live.onBackStateChanged = { updateBackEnabled() }
+    }
+
+    /** Music's callbacks; runs when it is built (musicSlot). */
+    private fun wireMusic() {
+        music.onRequestPermission = {
+            val perm = MusicMedia.permission
+            val sp = getSharedPreferences("zinc_prefs", MODE_PRIVATE)
+            askedMusicBeforePrompt = sp.getBoolean("asked_music", false)
+            sp.edit().putBoolean("asked_music", true).apply()
+            askMusic.launch(perm)
+        }
+        music.onOpenAppSettings = {
+            startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null),
+                )
+            )
+        }
+        music.onShowMessage = { snack(it) }
+        music.onBackStateChanged = { updateBackEnabled() }
+        music.selectedTvName = { selectedName() }
+        music.onCastTrack = { t, playHere -> castMedia(t.uri, t.title, isAudio = true, phoneAction = playHere) }
+    }
+
+    /** Photos' callbacks; runs when it is built (photosSlot). */
+    private fun wirePhotos() {
+        photos.onPickPhotos = { maxItems ->
+            if (maxItems > 0) {
+                pendingPhotoPickMax = maxItems
+                try {
+                    pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                } catch (_: IllegalArgumentException) {
+                    pendingPhotoPickMax = PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT)
+                    snack("Couldn't open the photo picker")
+                } catch (_: android.content.ActivityNotFoundException) {
+                    pendingPhotoPickMax = PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT)
+                    snack("Couldn't open the photo picker")
+                }
+            }
+        }
+        photos.onOpenViewer = { startEntryId, slideshow ->
+            nav.cancelGesture()
+            nav.close(announce = false)
+            photoViewer.show(startEntryId, slideshow)
+            updateChrome()
+            updateBackEnabled()
+        }
+        photos.onCastSlideshow = { showPhotoCastOptions(0L) }
+        photos.onCastPhoto = { entryId ->
+            val item = (app.queues.store(QueueKind.PHOTOS).state.value as? QueueLoad.Ready)
+                ?.queue?.items?.firstOrNull { it.entryId == entryId }
+            if (item != null) {
+                castPhotoItem(item)
+            } else {
+                snack("Photos are still loading. Try again.")
+            }
+        }
+        photos.onShowMessage = { snack(it) }
+        photos.onBackStateChanged = { updateBackEnabled() }
+    }
+
+    /** The photo viewer's callbacks; runs when it is built (photoViewerSlot). */
+    private fun wirePhotoViewer() {
+        photoViewer.onClosed = {
+            updateChrome()
+            updateBackEnabled()
+        }
+        photoViewer.onCast = { item -> castPhotoItem(item) }
+        photoViewer.onCastSlideshow = { startEntryId -> showPhotoCastOptions(startEntryId) }
+    }
+
+    /** Settings' callbacks; runs when it is built (settingsSlot). */
+    private fun wireSettings() {
         settings.onClose = { navigation.navigateTo(Screen.HOME) }
         settings.onNavigationSettingsChanged = {
             nav.leftHanded = app.prefs.leftHanded; nav.listMode = app.prefs.listNavigation
         }
-        settings.onClearBrowsingData = {
-            app.stores.clearBrowsingData(); browser.clearBrowsingData(); snack("Browsing data cleared")
+        settings.onTransparencyChanged = {
+            dock.refreshGlass(); miniPlayer.refreshGlass()
+            browserSlot.ifBuilt { it.refreshGlass() }; homeSlot.ifBuilt { it.search.refreshGlass() }
         }
+        settings.onAppearanceChanged = { mode ->
+            // AppCompat recreates the activity; the engine, casting session and stores live in the Application.
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(com.zinccast.app.core.ZincPrefs.nightModeFor(mode))
+        }
+        settings.onClearBrowsingData = { runBrowsingDataClear(resumed = false) }
+    }
 
-        dock.onChipClick = { if (ready && (isCasting() || lost)) openRemote() else openDevices() }
-        dock.onCancelConnecting = {
-            // Stops waiting for the TV. A cast the TV already accepted is stopped too.
-            val wasCasting = castJob?.isActive == true
-            castJob?.cancel(); selectJob?.cancel(); pendingCast = null
-            connectingTv = null; userCancelledAt = System.currentTimeMillis()
-            if (wasCasting) lifecycleScope.launch { runCatching { engine.stop() } }
-            render()
+    private fun openBrowserHistory() {
+        if (!ready) return
+        BrowserHistorySheet(
+            this,
+            app.stores.history,
+            System.currentTimeMillis(),
+            onOpen = { url -> browser.load(url) },
+            onClearHistory = { runHistoryClear() },
+        ).show()
+    }
+
+    private fun runHistoryClear() {
+        val previous = app.stores.clearHistory()
+        lifecycleScope.launch {
+            val committed = try {
+                withContext(Dispatchers.IO) { app.stores.commitClearedHistory() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "history clear failed: ${e.javaClass.simpleName}")
+                false
+            }
+            if (!committed) {
+                app.stores.restoreHistory(previous)
+            }
+            snack(if (committed) "History cleared" else "Couldn't clear history. Try again.")
         }
-        dock.onOpenRemote = { openRemote() }
-        dock.onTogglePlay = { togglePlay() }
-        dock.onStop = { stopWithUndo() }
+    }
+
+    private fun runBrowsingDataClear(resumed: Boolean) {
+        if (browser.isClearing) return
+        browser.beginClearing()
+        snack(BrowserText.CLEARING)
+        lifecycleScope.launch {
+            // The browser is locked from beginClearing until clearBrowsingData finishes, so nothing
+            // on the way there may hang or throw past it (DL-03). Zinc Cast's own history needs the
+            // stores warmed up by boot; if boot stalls or anything fails, the pending marker stays
+            // and the next start finishes the job. WebView data is cleared either way.
+            var committed = false
+            try {
+                if (!resumed) {
+                    withContext(Dispatchers.IO) { app.stores.setClearPending(true) }
+                }
+                val booted = withTimeoutOrNull(CLEAR_BOOT_WAIT_MS) {
+                    runCatching { app.boot().await() }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .isSuccess
+                } == true
+                if (booted) {
+                    app.stores.clearBrowsingData()
+                    committed = withContext(Dispatchers.IO) { app.stores.commitClearedBrowsingData() }
+                } else {
+                    Log.w(TAG, "browsing-data clear: startup not ready; history clears next start")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "browsing-data clear: history step failed: ${e.javaClass.simpleName}")
+            }
+            browser.clearBrowsingData { outcome ->
+                lifecycleScope.launch {
+                    if (committed) {
+                        runCatching { withContext(Dispatchers.IO) { app.stores.setClearPending(false) } }
+                            .onFailure { if (it is CancellationException) throw it }
+                    }
+                    snack(clearedMessage(outcome, historyCleared = committed))
+                }
+            }
+        }
     }
 
     private fun onScreenChanged(s: Screen) {
         updateChrome()
-        if (s == Screen.LIBRARY) library.refresh()
+        if (s == Screen.VIDEOS) library.refresh()
+        if (s == Screen.MUSIC) {
+            val hasPerm = MusicMedia.hasPermission(this)
+            lastMusicPermission = hasPerm
+            if (hasPerm) music.setPermissionDeniedPermanently(false)
+            music.refresh()
+        }
+        if (s == Screen.PHOTOS) photos.refresh()
         if (ready) render()
+        updateBackEnabled()
     }
 
     private fun bindData() {
         val st = app.stores
         home.bindShortcuts(st.shortcuts)
-        browser.bindNewTab(st.shortcuts, st.history)
-        if (st.playlist !== lastPlaylist) { lastPlaylist = st.playlist; live.bind(st.playlist) }
+        browserSlot.ifBuilt { it.bindNewTab(st.shortcuts, st.history) } // else when built
         if (ready) render()
     }
 
@@ -462,19 +1566,68 @@ class MainActivity : AppCompatActivity() {
         when (i) {
             is InputIntent.OpenPage -> openInBrowser(i.url)
             is InputIntent.Search -> openInBrowser(i.url)
-            is InputIntent.Media -> MediaLinkSheet(this, i.url, selectedName(),
-                onCast = { castMedia(i.url, Input.mediaTitle(i.url)) },
-                onPhone = { playOnPhone(i.url, Input.mediaTitle(i.url)) },
-                onOpenInBrowser = { openInBrowser(i.url) }).show()
+            is InputIntent.Media -> {
+                if (refuseRestricted(i.url)) return
+                MediaLinkSheet(this, i.url, selectedName(),
+                    onCast = { castMedia(i.url, Input.mediaTitle(i.url)) },
+                    onPhone = { playOnPhone(i.url, Input.mediaTitle(i.url)) },
+                    onOpenInBrowser = { openInBrowser(i.url) }).show()
+            }
         }
     }
 
     // ================================================================ state → UI
 
     private fun engineSelected(): Renderer? = if (ready) engine.selectedRenderer() else null
-    private fun selectedName(): String? = engineSelected()?.name
+
+    /**
+     * The device the app casts to. A Chromecast session (connected, connecting or suspended)
+     * wins over the DLNA engine's selection; selecting either one ends the other (one active target).
+     */
+    private fun activeTarget(): CastTarget? = when {
+        !ready -> null
+        chromecast.isActive -> CastTarget(
+            ChromecastManager.ID_PREFIX + (chromecast.connectedRouteId() ?: ""),
+            chromecast.deviceName() ?: "Chromecast",
+            chromecast = true,
+        )
+        dlnaSuppressed -> null
+        else -> engineSelected()?.let { CastTarget(it.id, it.name, chromecast = false) }
+    }
+
+    /** DLNA engine playback events drive the UI only while the DLNA TV is the active target. */
+    private fun dlnaIsTarget(): Boolean = !chromecast.isActive && !dlnaSuppressed
+
+    /** Playback state of the active target, in the protocol-neutral model. */
+    private fun castStatus(): com.zinccast.core.PlaybackStatus = when {
+        chromecast.isActive -> chromecast.status()
+        dlnaSuppressed -> IDLE_STATUS // the old DLNA TV is not a target: never show or control its playback
+        else -> engine.playbackStatus()
+    }
+
+    private val IDLE_STATUS = com.zinccast.core.PlaybackStatus(
+        rendererId = null, state = PlaybackState.IDLE, rawTransportState = "", mediaUrl = null, mediaTitle = null,
+        positionMs = 0uL, durationMs = null, lastError = null,
+    )
+
+    // Controls for the active target (Dock, Remote, notification). DLNA calls go to the Rust engine.
+    private suspend fun tvPlay() { if (chromecast.isActive) chromecast.play() else if (dlnaIsTarget()) engine.play() }
+    private suspend fun tvPause() { if (chromecast.isActive) chromecast.pause() else if (dlnaIsTarget()) engine.pause() }
+    private suspend fun tvStop() { if (chromecast.isActive) chromecast.stop() else if (dlnaIsTarget()) engine.stop() }
+    private suspend fun tvSeek(positionMs: ULong) {
+        if (chromecast.isActive) chromecast.seek(positionMs.toLong()) else if (dlnaIsTarget()) engine.seek(positionMs)
+    }
+    private suspend fun tvSetVolume(volume: UByte) {
+        if (chromecast.isActive) chromecast.setVolume(volume.toInt()) else if (dlnaIsTarget()) engine.setVolume(volume)
+    }
+    private suspend fun tvVolume(): UByte? =
+        if (chromecast.isActive) chromecast.volumePercent()?.toUByte() else if (dlnaIsTarget()) engine.volume() else null
+    private suspend fun tvRefreshStatus() {
+        if (!dlnaIsTarget()) render() else engine.refreshStatus()
+    }
+    private fun selectedName(): String? = activeTarget()?.name
     private fun isCasting(): Boolean {
-        val st = engine.playbackStatus()
+        val st = castStatus()
         return st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING
     }
 
@@ -483,18 +1636,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         if (!ready) return
-        val sel = engine.selectedRenderer()
-        val st = engine.playbackStatus()
+        val sel = activeTarget()
+        val st = castStatus()
         if (isLostStatus(st) && sel != null) lost = true
-        val activeHere = sel != null && (st.rendererId == null || st.rendererId == sel.id)
-        val casting = activeHere && (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED || st.state == PlaybackState.LOADING)
+        val casting = isCastingTo(sel, st)
         val title = st.mediaTitle ?: st.mediaUrl?.let { Input.mediaTitle(it) } ?: "Video"
         val dur = st.durationMs?.toLong()
         val progress = if (dur != null && dur > 0) st.positionMs.toFloat() / dur else null
         val buffering = st.state == PlaybackState.LOADING
 
+        if (casting) castFailure = null
         val dockState = when {
             connectingTv != null -> DockState.Connecting(connectingTv!!)
+            castFailure != null -> DockState.Failed(castFailure!!.first, castFailure!!.second, lastCastRequest != null || lastCastPhoto != null)
             lost && sel != null -> DockState.Lost(sel.name)
             casting -> DockState.Casting(title, sel!!.name, st.state == PlaybackState.PLAYING, buffering, progress,
                 asChip = navigation.current == Screen.HOME && home.isFeaturedVisible)
@@ -503,58 +1657,106 @@ class MainActivity : AppCompatActivity() {
             else -> DockState.NoTv
         }
         dock.render(dockState)
+        applyBottomPlan()
         home.featured.render(when {
             lost && sel != null && st.mediaUrl != null -> Featured.Lost(title, sel.name)
             casting -> Featured.Casting(title, sel!!.name, st.positionMs.toLong(), dur, st.state == PlaybackState.PLAYING, buffering)
             else -> app.stores.resumeCandidate()?.let { Featured.Resume(it) } ?: Featured.Welcome
         })
         val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: stableUrl(st.mediaUrl)
-        library.setCasting(if (casting) stableUrl(st.mediaUrl) else null, sel?.name)
+        // Pending destinations catch up when they are built (each slot's screenBuilt).
+        librarySlot.ifBuilt { it.setCasting(if (casting) stableUrl(st.mediaUrl) else null, sel?.name) }
         home.bindHistory(app.stores.casts.filter { it.isUnfinished }, featuredUrl)
-        browser.setCasting(casting, sel?.name)
+        browserSlot.ifBuilt { it.setCasting(casting, sel?.name) }
+        photosSlot.ifBuilt { it.setTvAvailable(sel?.name) }
+        photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost, isLocal(st.mediaUrl)))
-        notifications?.updatePlayback(sel, st)
+        notifications?.updatePlayback(sel?.name, st)
         stack.post { updateAnchor() }
+    }
+
+    /** Playback state change of the active target (DLNA engine event or Chromecast status). */
+    private fun onTvPlaybackState(status: com.zinccast.core.PlaybackStatus) {
+        // The engine publishes Unknown + last_error after repeated poll failures: that is "lost".
+        when (status.state) {
+            PlaybackState.UNKNOWN -> if (isLostStatus(status)) lost = true
+            PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.LOADING, PlaybackState.STOPPED -> lost = false
+            else -> Unit
+        }
+        if (status.state == PlaybackState.PLAYING) stalled = false
+        if (status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED) {
+            sawPlayingSinceAppCast = true
+        }
+        if (status.state == PlaybackState.STOPPED || status.state == PlaybackState.IDLE) {
+            val recentAppCast = lastAppCastAtMs > 0L &&
+                (android.os.SystemClock.elapsedRealtime() - lastAppCastAtMs) < 5_000L
+            // Ended on the TV = it was showing our cast (PLAYING/PAUSED seen) and then stopped,
+            // outside the grace window in which renderers report STOPPED while switching media.
+            if (!recentAppCast && sawPlayingSinceAppCast) {
+                sawPlayingSinceAppCast = false
+                PhotoSlideshow.onRemoteEnded()
+            }
+            if (PhotoSlideshow.state.value.target != SlideTarget.TV &&
+                !engine.isSharing() &&
+                castPhotoInFlight.get() == 0
+            ) {
+                currentCastCopyFile = null
+                launchClearCastCopies()
+            }
+        }
+        saveProgress(force = status.state != PlaybackState.PLAYING)
+        render()
+    }
+
+    /** Position update of the active target. */
+    private fun onTvPosition(positionMs: ULong, durationMs: ULong?) {
+        lost = false
+        val dur = durationMs?.toLong()
+        dock.updateProgress(dur?.takeIf { it > 0 }?.let { positionMs.toFloat() / it })
+        home.featured.updatePosition(positionMs.toLong(), dur)
+        remoteSheet?.takeIf { it.isShowing }?.bind(castStatus().let { RemoteModel(selectedName() ?: "TV", it, stalled, lost, isLocal(it.mediaUrl)) })
+        saveProgress(force = false)
     }
 
     private fun handle(e: EngineEvent) {
         when (e) {
             is EngineEvent.RendererDiscovered, is EngineEvent.RendererUpdated, is EngineEvent.RendererLost -> {
-                if (e is EngineEvent.RendererLost && e.renderer.id == engineSelected()?.id && isCasting()) lost = true
+                if (e is EngineEvent.RendererLost && dlnaIsTarget()) {
+                    val selId = engineSelected()?.id
+                    if (selId != null && e.renderer.id == selId && isCasting()) lost = true
+                    if (selId == null || e.renderer.id == selId) {
+                        PhotoSlideshow.onRemoteEnded()
+                    }
+                }
                 updateDeviceSheet(); render()
             }
-            is EngineEvent.RendererSelected -> render()
-            is EngineEvent.PlaybackStateChanged -> {
-                // The engine publishes Unknown + last_error after repeated poll failures: that is "lost".
-                when (e.status.state) {
-                    PlaybackState.UNKNOWN -> if (isLostStatus(e.status)) lost = true
-                    PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.LOADING, PlaybackState.STOPPED -> lost = false
-                    else -> Unit
+            is EngineEvent.RendererSelected -> {
+                if (engineSelected() == null && dlnaIsTarget()) {
+                    PhotoSlideshow.onRemoteEnded()
                 }
-                if (e.status.state == PlaybackState.PLAYING) stalled = false
-                saveProgress(force = e.status.state != PlaybackState.PLAYING)
                 render()
             }
+            is EngineEvent.PlaybackStateChanged -> {
+                // A Chromecast session reports its own state (chromecastListener).
+                if (dlnaIsTarget()) onTvPlaybackState(e.status)
+            }
             is EngineEvent.PositionUpdated -> {
-                lost = false
-                val dur = e.durationMs?.toLong()
-                dock.updateProgress(dur?.takeIf { it > 0 }?.let { e.positionMs.toFloat() / it })
-                home.featured.updatePosition(e.positionMs.toLong(), dur)
-                remoteSheet?.takeIf { it.isShowing }?.bind(engine.playbackStatus().let { RemoteModel(selectedName() ?: "TV", it, stalled, lost, isLocal(it.mediaUrl)) })
-                saveProgress(force = false)
+                if (dlnaIsTarget()) onTvPosition(e.positionMs, e.durationMs)
             }
             is EngineEvent.PlaybackStalled -> {
+                if (!dlnaIsTarget()) return
                 stalled = true
                 Snackbar.make(root, "${selectedName() ?: "The TV"} has been buffering for a while.", Snackbar.LENGTH_LONG)
                     .setAction("Options") { openRemote() }.setAnchorView(anchorForSnack()).show()
                 render()
             }
             is EngineEvent.CastFailed -> {
-                Log.w(TAG, "CastFailed event: ${e.error.code}: ${e.error.message}")
+                if (!dlnaIsTarget()) return
+                Log.w(TAG, "CastFailed event: ${e.error.code}: ${UrlRedaction.scrub(e.error.message)}")
                 val cancelledRecently = System.currentTimeMillis() - userCancelledAt < 30_000
                 if (castJob?.isActive != true && !cancelledRecently) { // one message per failure; none after Cancel
                     connectingTv = null
-                    snack(ErrorText.describe(e.error.code, ErrorText.Action.CAST, selectedName(), e.error.message))
+                    reportCastFailure(describeCastError(e.error.code, selectedName(), UrlRedaction.scrub(e.error.message), lastCastIsAudio))
                 }
                 render()
             }
@@ -565,6 +1767,8 @@ class MainActivity : AppCompatActivity() {
                 wifi = e.available
                 banner.visibility = if (e.available) View.GONE else View.VISIBLE
                 bannerText.text = "Not connected to Wi-Fi. Casting is unavailable until you reconnect."
+                placeBanner()
+                applyTopInsets()
                 if (e.available) startDiscovery()
                 updateDeviceSheet()
             }
@@ -597,23 +1801,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun clearPendingCast() {
+        pendingCast = null
+        pendingCastIsAudio = false
+        pendingPhoneAction = null
+        pendingCastPhoto = null
+        pendingTvSlideshow = null
+    }
+
     private fun openDevices() {
         if (!ready) return
-        val sheet = deviceSheet?.takeIf { it.isShowing } ?: DeviceSheet(this, ::selectRenderer, { startDiscovery() }, ::addByAddress).also {
-            it.afterDismiss = { pendingCast = null } // X, Back or outside tap: a later connect must not cast
+        val pending = pendingCast
+        val pendingAudio = pendingCastIsAudio
+        val phoneAction = pendingPhoneAction
+        val pendingPhoto = pendingCastPhoto
+        val pendingSlideshow = pendingTvSlideshow
+        val sheet = deviceSheet?.takeIf { it.isShowing } ?: DeviceSheet(this, ::selectRenderer, { startDiscovery() }, ::addByAddress,
+            media = pending?.let { (u, t, _) ->
+                val kind = if (pendingAudio && Input.mediaKind(u) == "Video") "Audio" else Input.mediaKind(u)
+                t to "$kind · ${if (u.startsWith("content://")) "On this phone" else UrlRedaction.playlistLabel(u)}"
+            } ?: pendingPhoto?.let { item ->
+                Zui.readableName(item.title) to "Photo · On this phone"
+            } ?: pendingSlideshow?.let {
+                "Photo slideshow" to "Photos · On this phone"
+            },
+            onCancelConnect = { dock.onCancelConnecting?.invoke() },
+            onPhone = pending?.let { (u, t, _) ->
+                {
+                    clearPendingCast()
+                    if (phoneAction != null) phoneAction() else playOnPhone(u, t)
+                }
+            },
+            phoneSubtitle = if (pendingAudio) "Listen here instead of on a TV" else "Watch here instead of on a TV",
+            onSelectChromecast = ::selectChromecast,
+        ).also {
+            it.afterDismiss = {
+                clearPendingCast() // X, Back or outside tap: a later connect must not cast
+                chromecast.setDiscovery(false)
+            }
             deviceSheet = it
         }
         sheet.show()
+        chromecast.setDiscovery(true)
         updateDeviceSheet()
         startDiscovery()
     }
 
     private fun updateDeviceSheet() {
         if (!ready) return
-        deviceSheet?.takeIf { it.isShowing }?.update(engine.renderers(), engineSelected()?.id, scanJob?.isActive == true, wifi)
+        val selectedId = when {
+            chromecast.isActive -> chromecast.connectedRouteId()?.let { ChromecastManager.ID_PREFIX + it }
+            dlnaSuppressed -> null
+            else -> engineSelected()?.id
+        }
+        deviceSheet?.takeIf { it.isShowing }?.update(engine.renderers(), selectedId, scanJob?.isActive == true, wifi,
+            chromecast.devices(), castAvailable = chromecast.available != false)
     }
 
     private fun selectRenderer(r: Renderer) {
+        if (chromecast.isActive) {
+            // One active target: choosing a DLNA TV ends the Chromecast session (and its cast) now;
+            // the session's late callbacks are ignored by the manager.
+            chromecastConnectRequested = false
+            chromecastConnectingId = null
+            lastChromecastState = null
+            castJob?.cancel()
+            lost = false
+            endPhotoCastSession()
+            chromecast.disconnect(stopCasting = true)
+            stopAnyShare() // a phone file shared with the Chromecast (C2) is for it only
+        }
+        dlnaSuppressed = false
+        val previousId = engineSelected()?.id
         deviceSheet?.setConnecting(r.id)
         connectingTv = r.name; render()
         selectJob?.cancel()
@@ -621,12 +1880,10 @@ class MainActivity : AppCompatActivity() {
             try {
                 val chosen = engine.selectRenderer(r.id)
                 connectingTv = null; lost = false
-                val pending = pendingCast
-                pendingCast = null
-                deviceSheet?.setConnecting(null)
-                deviceSheet?.dismiss()
-                render()
-                pending?.let { (u, t, at) -> castMedia(u, t, at) } ?: snack("Connected to ${chosen.name}")
+                if (previousId != null && previousId != chosen.id) {
+                    endPhotoCastSession()
+                }
+                runPendingAfterConnect(chosen.name)
             } catch (e: CancellationException) {
                 deviceSheet?.setConnecting(null)
                 throw e
@@ -634,6 +1891,106 @@ class MainActivity : AppCompatActivity() {
                 connectingTv = null
                 deviceSheet?.setFailed(r.id, ErrorText.describe(errorCode(e), ErrorText.Action.CONNECT, r.name))
                 render()
+            }
+        }
+    }
+
+    /** After a TV (DLNA or Chromecast) is connected: send what the user was casting, if anything. */
+    private fun runPendingAfterConnect(name: String) {
+        val pending = pendingCast
+        val pendingAudio = pendingCastIsAudio
+        val pendingPhoto = pendingCastPhoto
+        val pendingSlideshow = pendingTvSlideshow
+        clearPendingCast()
+        deviceSheet?.setConnecting(null)
+        deviceSheet?.dismiss()
+        render()
+        when {
+            pending != null -> castMedia(pending.first, pending.second, pending.third, isAudio = pendingAudio)
+            pendingPhoto != null -> {
+                photoCastJob?.cancel()
+                photoCastJob = lifecycleScope.launch { castPhoto(pendingPhoto, fromSlideshow = false) }
+            }
+            pendingSlideshow != null -> startTvSlideshow(pendingSlideshow)
+            else -> snack("Connected to $name")
+        }
+    }
+
+    /** Connects to a Chromecast; the session outcome arrives in [chromecastListener]. */
+    private fun selectChromecast(d: ChromecastManager.Device) {
+        val id = ChromecastManager.ID_PREFIX + d.routeId
+        selectJob?.cancel()
+        // One active target: stop what a DLNA TV is playing for us before switching.
+        if (engineSelected() != null && (castJob?.isActive == true || isCasting())) {
+            castJob?.cancel()
+            lifecycleScope.launch { runCatching { engine.stop() } }
+        }
+        endPhotoCastSession()
+        if (engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this) }
+        dlnaSuppressed = true
+        chromecastConnectRequested = true
+        chromecastConnectingId = id
+        deviceSheet?.setConnecting(id)
+        connectingTv = d.name; render()
+        if (!chromecast.connect(d.routeId)) {
+            chromecastConnectRequested = false
+            connectingTv = null
+            deviceSheet?.setFailed(id, ChromecastMedia.SESSION_FAILED)
+            render()
+        }
+    }
+
+    private val chromecastListener = object : ChromecastManager.Listener {
+        override fun onDevicesChanged() = updateDeviceSheet()
+
+        override fun onSessionChanged(state: ChromecastManager.SessionState, deviceName: String?, error: String?) {
+            when (state) {
+                ChromecastManager.SessionState.CONNECTING -> connectingTv = deviceName ?: "Chromecast"
+                ChromecastManager.SessionState.CONNECTED -> {
+                    connectingTv = null; lost = false; stalled = false
+                    chromecastConnectingId = null
+                    if (chromecastConnectRequested) {
+                        chromecastConnectRequested = false
+                        runPendingAfterConnect(deviceName ?: "Chromecast")
+                    }
+                }
+                ChromecastManager.SessionState.SUSPENDED -> lost = true
+                ChromecastManager.SessionState.NONE -> {
+                    // Only ends the app didn't ask for arrive here (the manager drops callbacks of
+                    // sessions the user ended): the TV slideshow can't continue.
+                    connectingTv = null; lost = false; lastChromecastState = null
+                    PhotoSlideshow.onRemoteEnded()
+                    // Nothing can fetch a phone file shared with this Chromecast any more (C2).
+                    // DLNA stays suppressed here, so no DLNA share is affected.
+                    stopAnyShare()
+                    val failedId = chromecastConnectingId
+                    chromecastConnectingId = null
+                    if (chromecastConnectRequested) {
+                        chromecastConnectRequested = false
+                        val msg = error ?: ChromecastMedia.SESSION_FAILED
+                        val sheet = deviceSheet?.takeIf { it.isShowing }
+                        if (sheet != null && failedId != null) sheet.setFailed(failedId, msg) else snack(msg)
+                    } else if (error != null) {
+                        snack(error)
+                    }
+                }
+            }
+            updateDeviceSheet()
+            render()
+        }
+
+        override fun onStatus(status: com.zinccast.core.PlaybackStatus) {
+            if (!chromecast.isActive) return
+            if (status.state != lastChromecastState) {
+                lastChromecastState = status.state
+                onTvPlaybackState(status)
+                if (chromecast.lastLoadFailed() && castJob?.isActive != true && !chromecastFailureReported) {
+                    chromecastFailureReported = true
+                    connectingTv = null
+                    reportCastFailure(ChromecastMedia.LOAD_FAILED)
+                }
+            } else {
+                onTvPosition(status.positionMs, status.durationMs)
             }
         }
     }
@@ -651,83 +2008,546 @@ class MainActivity : AppCompatActivity() {
 
     // ================================================================ casting
 
-    private fun castMedia(url: String, title: String, startAtMs: Long = 0) {
-        if (!ready) return
-        val sel = engine.selectedRenderer()
-        if (sel == null) { pendingCast = Triple(url, title, startAtMs); openDevices(); return }
-        val st = engine.playbackStatus()
-        if (isCasting() && st.mediaUrl != null && stableUrl(st.mediaUrl) != url) {
+    /** Restricted services (YouTube, DRM platforms): no cast, phone or external-player hand-off. True = refused. */
+    private fun refuseRestricted(url: String): Boolean {
+        return when (val h = RestrictedSites.handoff(url)) {
+            is Handoff.Refused -> {
+                Log.i(TAG, "restricted hand-off refused: ${UrlRedaction.playlistLabel(url)}")
+                Snackbar.make(root, RestrictedSites.refusal(h.site), Snackbar.LENGTH_LONG).setAnchorView(anchorForSnack()).apply {
+                    view.findViewById<android.widget.TextView>(com.google.android.material.R.id.snackbar_text)?.maxLines = 4
+                    h.appUrl?.let { u -> setAction("Open app") { openOfficialApp(u, h.site.provider) } }
+                }.show()
+                true
+            }
+            Handoff.Malformed -> {
+                Log.i(TAG, "malformed hand-off refused")
+                snack("This link can't be opened.")
+                true
+            }
+            Handoff.Allowed -> false
+        }
+    }
+    private fun openOfficialApp(url: String, provider: String) {
+        if (!OfficialApp.open(this, url)) snack("The $provider app isn't installed. You can keep watching here in the Browser.")
+    }
+
+    private fun castMedia(
+        url: String,
+        title: String,
+        startAtMs: Long = 0,
+        isAudio: Boolean = false,
+        isPhoto: Boolean = false,
+        photoItem: QueueItem? = null,
+        fromSlideshow: Boolean = false,
+        castResult: CompletableDeferred<Boolean>? = null,
+        phoneAction: (() -> Unit)? = null,
+    ) {
+        if (refuseRestricted(url)) {
+            castResult?.complete(false)
+            return
+        }
+        if (!ready) {
+            castResult?.complete(false)
+            return
+        }
+        val audio = !isPhoto && (isAudio || isAudioUrl(url))
+        // Diagnostics without the full link (tokens stay out of logs).
+        val loggedTitle = when {
+            isPhoto -> "local photo"
+            url.startsWith("content://", ignoreCase = true) || url.startsWith("file://", ignoreCase = true) ->
+                if (audio) "local audio" else "local video"
+            else -> UrlRedaction.safeTitle(title)
+        }
+        val kindLabel = when {
+            isPhoto -> "Photo"
+            audio && Input.mediaKind(url) == "Video" -> "Audio"
+            else -> Input.mediaKind(url)
+        }
+        Log.i(TAG, "cast requested: ${UrlRedaction.playlistLabel(url)} $kindLabel \"$loggedTitle\"")
+        val sel = activeTarget()
+        if (sel == null) {
+            if (fromSlideshow) {
+                PhotoSlideshow.stop()
+            } else if (isPhoto && photoItem != null) {
+                clearPendingCast()
+                pendingCastPhoto = photoItem
+                openDevices()
+            } else {
+                clearPendingCast()
+                pendingCast = Triple(url, title, startAtMs)
+                pendingCastIsAudio = audio
+                pendingPhoneAction = phoneAction
+                openDevices()
+            }
+            castResult?.complete(false)
+            return
+        }
+        val st = castStatus()
+        val skipReplacePrompt = fromSlideshow || (isPhoto && lastCastPhoto != null && isLocal(st.mediaUrl))
+        if (!skipReplacePrompt && isCasting() && st.mediaUrl != null && stableUrl(st.mediaUrl) != url) {
             // ZC-UX-003: a second cast replaces the first only after an explicit confirmation.
             val current = st.mediaTitle ?: Input.mediaTitle(st.mediaUrl!!)
             Snackbar.make(root, "Replace “$current” on ${sel.name}?", 6000)
-                .setAction("Cast") { executeCast(url, title, sel, startAtMs) }
+                .setAction("Cast") {
+                    executeCast(url, title, sel, startAtMs, audio, isPhoto, photoItem, castResult)
+                }
+                .addCallback(object : Snackbar.Callback() {
+                    override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                        if (event != DISMISS_EVENT_ACTION) {
+                            castResult?.complete(false)
+                        }
+                    }
+                })
                 .setAnchorView(anchorForSnack()).show()
             return
         }
-        executeCast(url, title, sel, startAtMs)
+        executeCast(url, title, sel, startAtMs, audio, isPhoto, photoItem, castResult)
     }
 
-    private fun executeCast(url: String, title: String, r: Renderer, startAtMs: Long) {
+    /** Engine-reported cast failure: the Dock shows it with Try again; elsewhere a snackbar. */
+    private fun reportCastFailure(message: String) {
+        castFailure = (selectedName() ?: "the TV") to message
+        render()
+        if (stack.visibility != View.VISIBLE) snack(message)
+        else root.announceForAccessibility("Couldn't play on ${castFailure!!.first}. $message")
+    }
+
+    private fun executeCast(
+        url: String,
+        title: String,
+        r: CastTarget,
+        startAtMs: Long,
+        isAudio: Boolean = false,
+        isPhoto: Boolean = false,
+        photoItem: QueueItem? = null,
+        castResult: CompletableDeferred<Boolean>? = null,
+    ) {
+        if (refuseRestricted(url)) {
+            castResult?.complete(false)
+            return
+        }
+        val audio = !isPhoto && (isAudio || isAudioUrl(url))
+        if (url != liveChannelUrl) { liveChannelUrl = null; liveChannelHeaders = null }
+        // Only a Live TV channel's own URL carries its request headers (ADR-0002).
+        val streamHeaders = liveChannelHeaders.takeIf { !isPhoto && url == liveChannelUrl }
         castJob?.cancel()
-        connectingTv = r.name; stalled = false; lost = false
+        if (!isPhoto) {
+            photoCastJob?.cancel()
+            endPhotoCastSession()
+        }
+        castFailure = null
+        if (isPhoto) {
+            lastCastRequest = null
+            lastCastIsAudio = false
+            lastCastPhoto = photoItem
+        } else {
+            lastCastRequest = Triple(url, title, startAtMs)
+            lastCastIsAudio = audio
+            lastCastPhoto = null
+        }
+        if (!(isPhoto && PhotoSlideshow.state.value.target == SlideTarget.TV && isCasting())) {
+            connectingTv = r.name
+        }
+        stalled = false; lost = false
         render()
         askForNotificationsOnce()
-        castJob = lifecycleScope.launch {
+        lastAppCastAtMs = android.os.SystemClock.elapsedRealtime()
+        sawPlayingSinceAppCast = false
+        // While this cast runs, no timer or older cast may end the share it is creating (DL-31).
+        val castToken = shares.beginCast()
+        val job = lifecycleScope.launch {
             try {
-                val target = if (url.startsWith("content://")) shareFromPhone(url, title) else {
-                    if (engine.isSharing()) { engine.stopSharing(); localShare = null; LocalCastService.stop(this@MainActivity) }
-                    url
+                if (r.chromecast) {
+                    // Chromecast: the receiver fetches the media itself. Public http/https goes
+                    // direct (no relay or proxy); phone files are served by the engine to this
+                    // Chromecast's address only (Batch C2).
+                    val phoneFile = url.startsWith("content://", ignoreCase = true) || isCastCopyUrl(url)
+                    val (loadUrl, mimeHint) = if (phoneFile) {
+                        val peer = chromecast.peerAddress() ?: throw ChromecastManager.LoadException(
+                            // Connected but no IPv4 address: the phone's server can't reach it.
+                            if (chromecast.isConnected) ChromecastMedia.PHONE_FILE_UNREACHABLE else ChromecastMedia.SESSION_LOST
+                        )
+                        try {
+                            shareFromPhone(url, title, audio, peerAddress = peer)
+                        } catch (e: ZincException.InvalidEndpoint) {
+                            // The engine's LAN policy refused the Chromecast's address (not a private network).
+                            Log.w(TAG, "Chromecast share refused: ${errorCode(e)}")
+                            throw ChromecastManager.LoadException(ChromecastMedia.PHONE_FILE_UNREACHABLE)
+                        }
+                    } else {
+                        url to null
+                    }
+                    val live = !phoneFile && url == liveChannelUrl
+                    val needsHeaders = !phoneFile && streamHeaders != null
+                    when (val d = ChromecastMedia.plan(loadUrl, title, isAudio = audio, isPhoto = isPhoto, live = live, mimeHint = mimeHint, needsHeaders = needsHeaders)) {
+                        is ChromecastMedia.Decision.Refuse -> {
+                            // A refused link leaves whatever the TV plays (and its share) alone.
+                            if (phoneFile) revokeShare(loadUrl, castToken)
+                            connectingTv = null; render()
+                            snack(d.userMessage)
+                            castResult?.complete(false)
+                            return@launch
+                        }
+                        is ChromecastMedia.Decision.Load -> {
+                            if (!phoneFile && engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this@MainActivity) }
+                            lastAppCastAtMs = android.os.SystemClock.elapsedRealtime()
+                            sawPlayingSinceAppCast = false
+                            lastChromecastState = null
+                            chromecastFailureReported = false
+                            var loaded = false
+                            try {
+                                chromecast.load(d.plan, if (isPhoto) 0L else startAtMs)
+                                loaded = true
+                            } finally {
+                                // Failed or cancelled (Cancel, a newer cast): end this share unless a
+                                // newer one replaced it.
+                                if (phoneFile && !loaded) revokeShare(loadUrl, castToken)
+                            }
+                            // The phone keeps serving the Chromecast with the screen off, until the
+                            // receiver stops playing this file (the service watches the session).
+                            if (phoneFile) LocalCastService.start(this@MainActivity, servedUrl = loadUrl, chromecast = true)
+                        }
+                    }
+                } else {
+                    val phoneFile = url.startsWith("content://") || isCastCopyUrl(url)
+                    val target = if (phoneFile) {
+                        shareFromPhone(url, title, audio).first
+                    } else {
+                        if (engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this@MainActivity) }
+                        url
+                    }
+                    lastAppCastAtMs = android.os.SystemClock.elapsedRealtime()
+                    sawPlayingSinceAppCast = false
+                    var cast = false
+                    try {
+                        // A channel's headers: the engine relays/proxies it with them, or refuses it.
+                        if (!phoneFile && streamHeaders != null) {
+                            engine.castWithHeaders(target, title, streamHeaders.toFfi())
+                        } else {
+                            engine.cast(target, title)
+                        }
+                        cast = true
+                    } finally {
+                        // Failed or cancelled: the TV never got this file, so end its share.
+                        if (phoneFile && !cast) revokeShare(target, castToken)
+                    }
+                    // Phone files and live channels (relayed through this phone) both need the phone
+                    // to keep serving the TV with the screen off.
+                    if (phoneFile || engine.isSharing()) {
+                        LocalCastService.start(this@MainActivity, servedUrl = target.takeIf { phoneFile })
+                    }
                 }
-                engine.cast(target, title)
-                if (url.startsWith("content://")) LocalCastService.start(this@MainActivity)
+                pausePhoneMusicIfPlaying()
                 connectingTv = null
-                app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name))
+                if (!isPhoto) {
+                    app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name))
+                }
                 render()
-                if (startAtMs > 5_000) { resumePending = true; resumeAt(startAtMs) }
+                castResult?.complete(true)
+                // DLNA seeks after the TV starts; a Chromecast got the start position in the load request.
+                if (!isPhoto && !r.chromecast && startAtMs > 5_000) { resumePending = true; resumeAt(startAtMs) }
             } catch (e: CancellationException) {
                 connectingTv = null; render()
+                castResult?.complete(false)
                 throw e
             } catch (e: java.io.IOException) {
                 connectingTv = null; render()
-                snack("This video can't be opened. It may have been moved or deleted.")
+                snack(
+                    when {
+                        isPhoto -> "This photo can't be opened. It may have been moved or deleted."
+                        audio -> "This can't be opened. It may have been moved or deleted."
+                        else -> "This video can't be opened. It may have been moved or deleted."
+                    }
+                )
+                castResult?.complete(false)
             } catch (e: SecurityException) {
                 connectingTv = null; render()
-                snack("Zinc Cast no longer has access to this video.")
+                snack(
+                    when {
+                        isPhoto -> "Zinc Cast no longer has access to this photo."
+                        audio -> "Zinc Cast no longer has access to this file."
+                        else -> "Zinc Cast no longer has access to this video."
+                    }
+                )
+                castResult?.complete(false)
+            } catch (e: ChromecastManager.LoadException) {
+                connectingTv = null
+                chromecastFailureReported = true
+                reportCastFailure(e.userMessage)
+                castResult?.complete(false)
             } catch (e: ZincException) {
                 connectingTv = null
-                Log.w(TAG, "cast failed: ${errorCode(e)}: ${e.message}")
-                snack(ErrorText.describe(errorCode(e), ErrorText.Action.CAST, r.name, e.message))
-                render()
+                Log.w(TAG, "cast failed: ${errorCode(e)}: ${UrlRedaction.scrub(e.message)}")
+                reportCastFailure(describeCastError(errorCode(e), r.name, UrlRedaction.scrub(e.message), audio))
+                castResult?.complete(false)
+            }
+        }
+        job.invokeOnCompletion {
+            // A revoke deferred while this cast ran may end a share now: release the service too.
+            if (shares.endCast(castToken)) LocalCastService.stop(this)
+            castResult?.complete(false)
+        }
+        castJob = job
+        if (isPhoto && castResult != null) photoCastExec = castResult to job
+    }
+
+    private fun isAudioUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        if (lower.contains("/audio/")) return true
+        val path = runCatching { java.net.URI(url).path }.getOrNull()?.lowercase() ?: return false
+        return path.endsWith(".mp3") || path.endsWith(".aac") || path.endsWith(".m4a") ||
+            path.endsWith(".flac") || path.endsWith(".ogg") || path.endsWith(".wav") ||
+            path.endsWith(".opus")
+    }
+
+    private fun describeCastError(code: String, tv: String?, detail: String?, isAudio: Boolean): String {
+        if (!isAudio) return ErrorText.describe(code, ErrorText.Action.CAST, tv, detail)
+        val t = tv ?: "The TV"
+        return when (code) {
+            "source_unavailable" ->
+                if (detail != null && Regex("HTTP (401|403|451)\\b").containsMatchIn(detail)) {
+                    "This site only lets its own player load this media, so it can't be cast. You can keep playing it in the Browser."
+                } else {
+                    "This can't be played on the TV right now. It may be unavailable."
+                }
+            "unsupported_media" ->
+                "This can't be played on the TV${detail?.let { " ($it)" } ?: ""}. Try playing it on this phone."
+            "playback_failed", "soap_fault" -> {
+                val upnp = ErrorText.upnpCode(detail)
+                val ref = upnp?.let { " (UPnP $it)" } ?: ""
+                when {
+                    detail?.contains("before any video arrived") == true ->
+                        "This can't be played on the TV before playback started. Try again, or play it on this phone."
+                    upnp == 716 ->
+                        ErrorText.describe(code, ErrorText.Action.CAST, tv, detail)
+                    else ->
+                        "This can't be played on the TV. $t may not support the format$ref."
+                }
+            }
+            else -> ErrorText.describe(code, ErrorText.Action.CAST, tv, detail)
+        }
+    }
+
+    private fun isLocal(url: String?) = shares.isLive(url)
+
+    /**
+     * Ends the phone's share if [servedUrl] is still the current one, from inside the cast [byCast]
+     * that created it (a newer cast's share survives; another cast in flight defers it).
+     */
+    private fun revokeShare(servedUrl: String, byCast: Long) {
+        if (shares.revokeIfCurrent(servedUrl, byCast) == PhoneShares.Revoke.REVOKED) LocalCastService.stop(this)
+    }
+
+    /** Ends whatever the phone is sharing (the target it was shared with is going away). */
+    private fun stopAnyShare() {
+        if (shares.current != null || engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this) }
+    }
+
+    private fun isCastCopyUrl(url: String): Boolean =
+        url.startsWith("file://", ignoreCase = true)
+
+    /**
+     * Opens a phone file (or sanitized cast-copy JPEG in `cacheDir/cast/`) and shares it through
+     * the engine's local media server: with the selected DLNA TV, or with the receiver at
+     * [peerAddress] (a Chromecast, Batch C2). The descriptor's ownership moves to the engine (it
+     * closes it when the share ends). Returns the served URL and the file's MIME type, if known.
+     */
+    private suspend fun shareFromPhone(
+        contentUri: String,
+        title: String,
+        isAudio: Boolean = false,
+        peerAddress: String? = null,
+    ): Pair<String, String?> {
+        val uri = android.net.Uri.parse(contentUri)
+        // Owns the descriptor from detachFd on (DL-23, ADR-0002): adopted synchronously, so a
+        // cancellation at any later point can't leak it. A share takes it exactly once; discard()
+        // is idempotent and only closes a descriptor no share took.
+        val owned = java.util.concurrent.atomic.AtomicReference<OwnedFile?>(null)
+        try {
+            val mime = withContext(Dispatchers.IO) {
+                val (pfd, resolvedMime) = if (uri.scheme.equals("file", ignoreCase = true)) {
+                    val castDir = File(cacheDir, "cast").canonicalFile
+                    val targetFile = uri.path?.let { File(it).canonicalFile }
+                        ?: throw SecurityException("Invalid cast file URI")
+                    val castPrefix = castDir.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
+                    if (!targetFile.path.startsWith(castPrefix) || !targetFile.isFile) {
+                        throw SecurityException("Cast file outside cacheDir/cast")
+                    }
+                    ParcelFileDescriptor.open(targetFile, ParcelFileDescriptor.MODE_READ_ONLY) to PHOTO_CAST_MIME
+                } else {
+                    // Resolve the type first: nothing that can throw may run between open and detachFd.
+                    val type = contentResolver.getType(uri)
+                    val opened = contentResolver.openFileDescriptor(uri, "r")
+                        ?: throw ZincException.UnsupportedMedia(if (isAudio) "This file can't be opened." else "This video can't be opened.")
+                    opened to type
+                }
+                val detached = pfd.detachFd()
+                // No suspension point between detachFd and adopt: Rust owns it from here.
+                val file = try {
+                    OwnedFile.adopt(detached)
+                } catch (t: Throwable) {
+                    runCatching { ParcelFileDescriptor.adoptFd(detached).close() }
+                    throw t
+                }
+                if (!owned.compareAndSet(null, file)) {
+                    file.discard(); file.destroy()
+                    throw CancellationException("Duplicate fd in shareFromPhone")
+                }
+                resolvedMime
+            }
+            coroutineContext.ensureActive()
+            val file = owned.get() ?: throw CancellationException("Missing fd in shareFromPhone")
+            val served = if (peerAddress == null) {
+                engine.shareFile(file, mime, title)
+            } else {
+                engine.shareFileTo(file, mime, title, peerAddress)
+            }
+            shares.record(served, contentUri)
+            return served to mime
+        } finally {
+            // Closes the descriptor only if no share took it (refused, cancelled, failed), then
+            // frees the handle; the share itself keeps the taken file open until it ends.
+            owned.getAndSet(null)?.let { f -> runCatching { f.discard() }; f.destroy() }
+        }
+    }
+
+    private fun castPhotoItem(item: QueueItem) {
+        if (PhotoSlideshow.state.value.target == SlideTarget.TV) {
+            PhotoSlideshow.stop()
+        }
+        photoCastJob?.cancel()
+        photoCastJob = lifecycleScope.launch {
+            castPhoto(item, fromSlideshow = false)
+        }
+    }
+
+    /** Photos → Cast: confirm or adjust the slideshow first (§9.2); nothing casts before Start. */
+    private fun showPhotoCastOptions(startEntryId: Long) {
+        if (!ready) return
+        val count = app.queues.store(QueueKind.PHOTOS).queue.items.size
+        if (count == 0) { snack("Add photos first."); return }
+        PhotoSlideshow.init(app)
+        PhotoCastOptionsSheet(this, count, activeTarget()?.name) { startTvSlideshow(startEntryId) }.show()
+    }
+
+    private fun startTvSlideshow(startEntryId: Long) {
+        if (!ready) return
+        val target = activeTarget()
+        if (target == null) {
+            clearPendingCast()
+            pendingTvSlideshow = startEntryId
+            openDevices()
+            return
+        }
+        photoCastJob?.cancel()
+        photoCastJob = null
+        castJob?.cancel()
+        castJob = null
+        PhotoSlideshow.init(app)
+        PhotoSlideshow.bindCaster(this) { castPhoto(it, fromSlideshow = true) }
+        PhotoSlideshow.startTv(startEntryId)
+    }
+
+    private fun genericPhotoTitle(item: QueueItem): String {
+        val idx = app.queues.store(QueueKind.PHOTOS).queue.indexOf(item.entryId)
+        val n = if (idx >= 0) idx + 1 else photoCastSeq.incrementAndGet().toInt()
+        return "Photo $n"
+    }
+
+    private suspend fun castPhoto(item: QueueItem, fromSlideshow: Boolean = false): Boolean {
+        if (!ready) return false
+        val sel = activeTarget()
+        if (sel == null) {
+            if (fromSlideshow) {
+                PhotoSlideshow.stop()
+            } else {
+                clearPendingCast()
+                pendingCastPhoto = item
+                openDevices()
+            }
+            return false
+        }
+        val uri = runCatching { android.net.Uri.parse(item.uri) }.getOrNull() ?: return false
+
+        // One photo cast at a time, and no cast-copy cleanup while one runs: writeCastCopy deletes
+        // other copies, and the cleanup must not delete this copy before the share opens it.
+        return castCopyMutex.withLock {
+            castPhotoInFlight.incrementAndGet()
+            try {
+                val castFile = PhotoMedia.writeCastCopy(this, uri)
+                if (castFile == null) {
+                    connectingTv = null
+                    render()
+                    snack("This photo can't be opened. It may have been moved or deleted.")
+                    return@withLock false
+                }
+                currentCastCopyFile = castFile
+                val castUrl = android.net.Uri.fromFile(castFile).toString()
+                val title = genericPhotoTitle(item)
+                val result = CompletableDeferred<Boolean>()
+                castMedia(
+                    url = castUrl,
+                    title = title,
+                    startAtMs = 0L,
+                    isAudio = false,
+                    isPhoto = true,
+                    photoItem = item,
+                    fromSlideshow = fromSlideshow,
+                    castResult = result,
+                )
+                try {
+                    result.await()
+                } catch (ce: CancellationException) {
+                    // The caller (slideshow stop/pause/TV end, or a newer photo cast) gave up: stop the
+                    // share + cast this call started, so the TV doesn't show a photo after Stop.
+                    val exec = photoCastExec
+                    if (exec != null && exec.first === result) {
+                        exec.second.cancel()
+                        if (castJob === exec.second) castJob = null
+                        photoCastExec = null
+                    }
+                    throw ce
+                } finally {
+                    if (photoCastExec?.first === result) photoCastExec = null
+                    // The engine now reads the copy through its own descriptor (or the cast never
+                    // started): the file itself is no longer needed in cacheDir/cast (DL-24).
+                    if (currentCastCopyFile == castFile) currentCastCopyFile = null
+                    withContext(NonCancellable + Dispatchers.IO) { runCatching { castFile.delete() } }
+                }
+            } finally {
+                castPhotoInFlight.decrementAndGet()
             }
         }
     }
 
-    private fun isLocal(url: String?) = url != null && localShare?.first == url
-
-    /**
-     * Opens a phone file and shares it with the selected TV through the engine's local media
-     * server. The descriptor's ownership moves to the engine (it closes it when the share ends).
-     */
-    private suspend fun shareFromPhone(contentUri: String, title: String): String {
-        val uri = android.net.Uri.parse(contentUri)
-        val (fd, mime) = withContext(Dispatchers.IO) {
-            val pfd = contentResolver.openFileDescriptor(uri, "r")
-                ?: throw ZincException.UnsupportedMedia("This video can't be opened.")
-            pfd.detachFd() to contentResolver.getType(uri)
+    private fun endPhotoCastSession() {
+        if (PhotoSlideshow.state.value.target == SlideTarget.TV) {
+            PhotoSlideshow.stop()
         }
-        val served = engine.shareLocalMedia(fd, mime, title)
-        localShare = served to contentUri
-        return served
+        currentCastCopyFile = null
+        launchClearCastCopies()
+    }
+
+    /** Deletes cast copies except the current one, read under the lock (a newer cast's copy survives). */
+    private fun launchClearCastCopies() {
+        if (castPhotoInFlight.get() > 0) return
+        val appCtx = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            castCopyMutex.withLock {
+                if (castPhotoInFlight.get() > 0) return@withLock
+                PhotoMedia.clearCastCopies(appCtx, keep = currentCastCopyFile)
+            }
+        }
     }
 
     /** DLNA renderers reject Seek while TRANSITIONING; wait (≤ 10 s) for PLAYING, then seek. */
     private suspend fun resumeAt(ms: Long) {
         val playing = withTimeoutOrNull(10_000) {
-            while (engine.playbackStatus().state != PlaybackState.PLAYING) delay(300)
+            while (castStatus().state != PlaybackState.PLAYING) delay(300)
             true
         }
         try {
-            if (playing == true) engine.seek(ms.toULong())
+            if (playing == true) tvSeek(ms.toULong())
             else snack("${selectedName() ?: "The TV"} started from the beginning. It wasn't ready to jump to ${Zui.formatTime(ms)}.")
         } catch (e: ZincException) {
             snack("${selectedName() ?: "The TV"} couldn't jump to ${Zui.formatTime(ms)}. It's playing from the beginning.")
@@ -740,8 +2560,10 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         if (resumePending) return // don't overwrite the resume point before the seek lands
         if (!force && now - lastSavedAt < 15_000) return
-        val st = engine.playbackStatus()
+        val st = castStatus()
+        if (lastCastPhoto != null && isLocal(st.mediaUrl)) return
         val url = stableUrl(st.mediaUrl) ?: return
+        if (url.startsWith("file:")) return
         if (st.positionMs.toLong() <= 0) return
         lastSavedAt = now
         app.stores.recordCast(CastRecord(url, st.mediaTitle ?: Input.mediaTitle(url), st.positionMs.toLong(),
@@ -749,29 +2571,61 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun togglePlay() {
-        if (engine.playbackStatus().state == PlaybackState.PLAYING) control { engine.pause() } else control { engine.play() }
+        if (castStatus().state == PlaybackState.PLAYING) control { tvPause() } else control { tvPlay() }
+    }
+
+    private var skipTarget: Long? = null
+    private var skipAt = 0L
+
+    /**
+     * Relative skip (remote ±10 s, notification, media buttons). The TV's reported position lags
+     * a seek by a poll interval, so taps within [SKIP_CHAIN_MS] build on the previous target:
+     * three quick taps of +10 s move 30 s, not 10.
+     */
+    private fun skipBy(deltaMs: Long) {
+        val st = castStatus()
+        val dur = st.durationMs?.toLong()?.takeIf { it > 0 } ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val base = skipTarget?.takeIf { now - skipAt < SKIP_CHAIN_MS } ?: st.positionMs.toLong()
+        val target = (base + deltaMs).coerceIn(0, dur)
+        skipTarget = target; skipAt = now
+        control { tvSeek(target.toULong()) }
     }
 
     private fun stopWithUndo() {
-        val st = engine.playbackStatus()
+        val st = castStatus()
+        val wasPhoto = lastCastPhoto != null && isLocal(st.mediaUrl)
         val url = stableUrl(st.mediaUrl); val title = st.mediaTitle ?: url?.let { Input.mediaTitle(it) }; val pos = st.positionMs.toLong()
         saveProgress(force = true)
         control {
-            engine.stop()
-            if (localShare != null) { engine.stopSharing(); localShare = null; LocalCastService.stop(this) }
+            tvStop()
+            if (shares.current != null) { shares.stopAll(); LocalCastService.stop(this) }
+            // A live channel's relay ends with the cast (engine.stop); release the service too.
+            else if (!engine.isSharing()) LocalCastService.stop(this)
         }
-        if (url != null && title != null) {
+        endPhotoCastSession()
+        if (!wasPhoto && url != null && title != null) {
             // ZC-UX-009: 5-second undo
-            Snackbar.make(root, "Stopped casting", 5000).setAction("Undo") { castMedia(url, title, pos) }
+            Snackbar.make(root, "Stopped casting", 5000).setAction("Undo") { castMedia(url, title, pos, isAudio = lastCastIsAudio) }
                 .setAnchorView(anchorForSnack()).show()
         }
     }
 
     private fun reconnect() {
-        val sel = engineSelected() ?: return openDevices()
+        if (chromecast.isActive) {
+            // The Cast SDK resumes a suspended session by itself; never claim it is back before it is.
+            if (chromecast.sessionState == ChromecastManager.SessionState.SUSPENDED) {
+                snack("Reconnecting to ${chromecast.deviceName() ?: "the Chromecast"}…")
+            } else {
+                lost = false
+            }
+            render()
+            return
+        }
+        val sel = activeTarget() ?: return openDevices()
         lifecycleScope.launch {
             try {
-                engine.refreshStatus() // the session still exists; ask the TV again
+                tvRefreshStatus() // the session still exists; ask the TV again
                 lost = false; render()
             } catch (e: CancellationException) {
                 throw e
@@ -793,59 +2647,636 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRemote() {
         if (!ready) return
-        val sel = engine.selectedRenderer() ?: return openDevices()
+        val sel = activeTarget() ?: return openDevices()
         val sheet = RemoteSheet(this,
-            onPlay = { control { engine.play() } }, onPause = { control { engine.pause() } },
-            onSeek = { ms -> control { engine.seek(ms.toULong()) } },
-            onVolume = { v -> control { engine.setVolume(v.toUByte()) } },
+            onPlay = { control { tvPlay() } }, onPause = { control { tvPause() } },
+            onSeek = { ms -> skipTarget = null; control { tvSeek(ms.toULong()) } },
+            onSkip = { delta -> skipBy(delta) },
+            onVolume = { v -> control { tvSetVolume(v.toUByte()) } },
             onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
-            onPhone = { u, t -> control { engine.stop() }; playOnPhone(stableUrl(u) ?: u, t) },
+            onPhone = { u, t ->
+                val photoItem = lastCastPhoto?.takeIf { isLocal(u) }
+                control { tvStop() }
+                endPhotoCastSession()
+                if (photoItem != null) {
+                    nav.cancelGesture()
+                    nav.close(announce = false)
+                    photoViewer.show(photoItem.entryId, slideshow = false)
+                    updateChrome()
+                    updateBackEnabled()
+                } else {
+                    playOnPhone(stableUrl(u) ?: u, t)
+                }
+            },
             onReplay = {
-                val st = engine.playbackStatus()
-                st.mediaUrl?.let { executeCast(it, st.mediaTitle ?: Input.mediaTitle(it), sel, 0) }
+                val st = castStatus()
+                val photoItem = lastCastPhoto?.takeIf { isLocal(st.mediaUrl) }
+                if (photoItem != null) {
+                    photoCastJob?.cancel()
+                    photoCastJob = lifecycleScope.launch { castPhoto(photoItem, fromSlideshow = false) }
+                } else {
+                    val now = activeTarget()
+                    if (now == null) openDevices()
+                    else st.mediaUrl?.let {
+                        // Always the phone file itself (a fresh share): a served URL is not a phone
+                        // file to executeCast, which would end its share and cast a 404 (DL-30).
+                        val u = stableUrl(it) ?: it
+                        executeCast(u, st.mediaTitle ?: Input.mediaTitle(u), now, 0, isAudio = lastCastIsAudio)
+                    }
+                }
             },
         )
         remoteSheet = sheet
         sheet.show()
-        sheet.bind(engine.playbackStatus().let { RemoteModel(sel.name, it, stalled, lost, isLocal(it.mediaUrl)) })
+        sheet.bind(castStatus().let { RemoteModel(sel.name, it, stalled, lost, isLocal(it.mediaUrl)) })
         lifecycleScope.launch {
-            val v = try { engine.volume().toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
+            val v = try { tvVolume()?.toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
             if (sheet.isShowing) sheet.setVolume(v)
         }
     }
 
-    private fun playOnPhone(url: String, title: String?, mime: String? = null) {
-        if (!PhonePlayback.play(this, url, title, mime)) snack("No video player on this phone can open this link.")
-    }
+    // ================================================================ Browser › video on this page
 
-    // ================================================================ Live import
-
-    private fun importPlaylist(link: String) {
-        live.showImporting(link)
-        lifecycleScope.launch {
-            try {
-                val text = PlaylistFetcher.fetch(link)
-                val parsed = withContext(Dispatchers.Default) { M3u.parse(text) }
-                val favs = app.stores.playlist?.channels?.filter { it.favorite }?.map { it.url }?.toSet() ?: emptySet()
-                val channels = parsed.channels.map { if (it.url in favs) it.copy(favorite = true) else it }
-                withContext(Dispatchers.IO) { app.stores.savePlaylist(Playlist(link, channels, System.currentTimeMillis())) }
-                lastPlaylist = app.stores.playlist; live.bind(app.stores.playlist)
-                snack("${channels.size} channels added" + if (parsed.skipped > 0) " · ${parsed.skipped} entries skipped" else "")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: M3u.NotAPlaylist) {
-                live.showOnboarding(link, e.message)
-            } catch (e: Exception) {
-                val why = when (e) {
-                    is java.net.UnknownHostException -> "Couldn't find ${Zui.displayHost(link)}. Check the link and your connection."
-                    is java.net.SocketTimeoutException -> "${Zui.displayHost(link)} took too long to answer. Try again."
-                    is javax.net.ssl.SSLException -> "The secure connection to ${Zui.displayHost(link)} failed."
-                    is java.io.IOException -> e.message ?: "Couldn't download the playlist. Try again."
-                    else -> { Log.e(TAG, "playlist import", e); "Couldn't import the playlist. Try again." }
+    /**
+     * The page's selected player and other sources, each checked by the Rust core the way the TV
+     * would load it before Cast is offered. Checks are cancelled when the sheet closes.
+     */
+    private fun openPageVideo(d: Detection) {
+        if (!ready) return
+        val title = d.pageTitle ?: browser.currentTitle
+        val sheet = PageVideoSheet(this, d, selectedName(),
+            onCast = { s -> castMedia(s.url, title ?: Input.mediaTitle(s.url)) },
+            onPhone = { s -> playOnPhone(s.url, title ?: Input.mediaTitle(s.url)) })
+        val jobs = sheet.sources.map { s ->
+            lifecycleScope.launch {
+                val r = try {
+                    Readiness.Known(engine.checkMedia(s.url))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ZincException) {
+                    Readiness.Failed(ErrorText.describe(errorCode(e), ErrorText.Action.CAST, selectedName(), UrlRedaction.scrub(e.message)))
                 }
-                live.showOnboarding(link, why)
+                Log.i(TAG, "source check ${s.provider} ${s.kind}: ${(r as? Readiness.Known)?.check?.verdict ?: r}")
+                sheet.bind(s.url, r)
             }
         }
+        sheet.setOnDismissListener { jobs.forEach { it.cancel() } }
+        sheet.show()
+    }
+
+    /**
+     * Built-in player; `http` links (refused by the network security config) go to another app.
+     * [queue] (channel list + position) enables channel up/down inside the player.
+     */
+    private fun playOnPhone(
+        url: String,
+        title: String?,
+        mime: String? = null,
+        queue: ChannelQueue? = null,
+        headers: StreamRequestHeaders? = null,
+    ) {
+        if (refuseRestricted(url)) return
+        if (PlayerActivity.canPlay(url)) { PlayerActivity.start(this, url, title, mime, queue, headers); return }
+        if (!PhonePlayback.play(this, url, title, mime)) snack("This link isn't secure (http), and no other video player on this phone can open it.")
+    }
+
+    // ================================================================ Live › user playlists
+
+    private fun <T> liveIo(block: () -> T, done: (T) -> Unit) {
+        lifecycleScope.launch {
+            try {
+                val result = withContext(app.liveWriter) { block() }
+                done(result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Live operation failed: ${t.javaClass.simpleName}")
+                snack("Something went wrong. Try again.")
+            }
+        }
+    }
+
+    private fun scheduleRepair() {
+        repairJob?.cancel()
+        repairJob = lifecycleScope.launch {
+            delay(5_000)
+            liveIo({ app.live.store.repairDegraded() }) { }
+        }
+    }
+
+    private fun refreshLive() {
+        val failureTitles = synchronized(lastFailureTitles) { lastFailureTitles.toMap() }
+        liveIo(
+            block = {
+                val store = app.live.store
+                val cache = app.live.cache
+                val playlists = store.playlists()
+                val rows = playlists.map { rec ->
+                    val header = cache.readHeader(rec.id)
+                    LiveScreen.Row(
+                        record = rec,
+                        channelCount = header?.count,
+                        updatedAt = header?.fetchedAt,
+                        lastFailureTitle = failureTitles[rec.id],
+                    )
+                }
+                val notices = store.noticeStore.pending()
+                rows to notices
+            },
+            done = { (rows, notices) ->
+                live.bindPlaylists(rows, canAdd = rows.size < MAX_PLAYLISTS)
+                live.bindNotices(notices)
+            }
+        )
+    }
+
+    private fun metaCache(rec: PlaylistRecord): PlaylistCache = object : PlaylistCache {
+        override fun read(source: PlaylistSource): PlaylistSnapshot? = app.live.cache.read(source)
+        override fun write(source: PlaylistSource, snapshot: PlaylistSnapshot) {
+            val current = app.live.store.playlist(source.id)
+            if (current == null || app.live.fs.exists("${source.id}.removed")) {
+                return
+            }
+            val kindInt = if (current.kind == PlaylistKind.URL) 0 else 1
+            app.live.cache.write(source, snapshot, CacheMeta(kindInt, current.title, current.fileName, current.addedAt))
+        }
+        override fun delete(source: PlaylistSource) {
+            app.live.cache.delete(source)
+        }
+        override fun readValidators(source: PlaylistSource): StoredValidators? =
+            app.live.cache.readValidators(source)
+        override fun writeValidators(source: PlaylistSource, stored: StoredValidators?) {
+            if (stored != null && (app.live.store.playlist(source.id) == null || app.live.fs.exists("${source.id}.removed"))) {
+                return
+            }
+            app.live.cache.writeValidators(source, stored)
+        }
+        override fun fingerprintOf(snapshot: PlaylistSnapshot): Fingerprint =
+            app.live.cache.fingerprintOf(snapshot)
+    }
+
+    private fun handleAddUrl(url: String, userTitle: String?) {
+        lastAddUrl = url
+        live.showAdding(UrlRedaction.playlistLabel(url))
+
+        addJob?.cancel()
+        val generation = ++addGeneration
+        addJob = lifecycleScope.launch {
+            try {
+                app.liveReady.await()
+                if (!isActive || generation != addGeneration) return@launch
+
+                val precheckError = withContext(app.liveWriter) {
+                    val store = app.live.store
+                    val playlists = store.playlists()
+                    when {
+                        playlists.any { it.url == url } -> "duplicate"
+                        playlists.size >= MAX_PLAYLISTS -> "limit"
+                        else -> null
+                    }
+                }
+                if (!isActive || generation != addGeneration) return@launch
+
+                if (precheckError != null) {
+                    when (precheckError) {
+                        "duplicate" -> live.showAddError("Couldn't add the playlist", "This playlist is already in My playlists.")
+                        "limit" -> live.showAddError("Couldn't add the playlist", "You can keep up to 20 playlists. Remove one to add another.")
+                    }
+                    return@launch
+                }
+
+                val fetchResult = try {
+                    val running = EnginePlaylistFetcher(engine).start(url, null)
+                    var poller: Job? = null
+                    try {
+                        coroutineScope {
+                            poller = launch {
+                                while (isActive) {
+                                    delay(250)
+                                    live.updateAddingProgress(PlaylistText.stage(running.progress()))
+                                }
+                            }
+                            try {
+                                running.result()
+                            } finally {
+                                poller?.cancel()
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        running.cancel()
+                        throw e
+                    } finally {
+                        poller?.cancel()
+                        running.close()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (!isActive || generation != addGeneration) return@launch
+                    val failure = PlaylistLoader.classify(e, Connectivity.isOnline(this@MainActivity))
+                    val (failTitle, failBody) = PlaylistText.importFailure(failure.problem, failure.httpStatus, isFile = false)
+                    live.showAddError(failTitle, failBody)
+                    return@launch
+                }
+
+                if (!isActive || generation != addGeneration) return@launch
+
+                val (channels, skipped, validators) = when (fetchResult) {
+                    is FetchResult.Fetched -> Triple(fetchResult.channels, fetchResult.skipped, fetchResult.validators)
+                    is FetchResult.NotModified -> {
+                        val (failTitle, failBody) = PlaylistText.importFailure(PlaylistProblem.UNKNOWN, null, isFile = false)
+                        live.showAddError(failTitle, failBody)
+                        return@launch
+                    }
+                }
+
+                if (channels.isEmpty()) {
+                    val (errTitle, errBody) = PlaylistText.noPlayableChannels(skipped)
+                    live.showAddError(errTitle, errBody)
+                    return@launch
+                }
+
+                val (res, counts) = withContext(app.liveWriter) {
+                    val store = app.live.store
+                    val cache = app.live.cache
+                    val fs = app.live.fs
+                    val id = store.reserveId()
+
+                    if (fs.exists("$id.removed")) {
+                        return@withContext CreateResult.NotCommitted(java.io.IOException("tombstone exists for reserved id $id")) to (0 to 0)
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val title = userTitle?.trim()?.take(60)?.takeUnless { it.isBlank() } ?: UrlRedaction.playlistLabel(url).take(60)
+                    val source = PlaylistSource(id, title, url)
+                    val snap = PlaylistSnapshot(channels, skipped, now)
+                    val meta = CacheMeta(0, title, null, now)
+                    cache.write(source, snap, meta)
+                    val createRes = store.create(PlaylistKind.URL, url, null, title, now, id)
+                    if (createRes !is CreateResult.Committed) {
+                        cache.delete(source)
+                    } else if (!validators.isEmpty) {
+                        runCatching {
+                            cache.writeValidators(source, StoredValidators(validators, now, cache.fingerprintOf(snap)))
+                        }
+                    }
+                    createRes to (channels.size to skipped)
+                }
+
+                val (channelCount, skippedCount) = counts
+                if (res is CreateResult.Committed && res.degraded) {
+                    scheduleRepair()
+                }
+
+                if (!isActive || generation != addGeneration) {
+                    if (res is CreateResult.Committed) {
+                        refreshLive()
+                    }
+                    return@launch
+                }
+
+                when (res) {
+                    is CreateResult.Committed -> {
+                        refreshLive()
+                        live.openPlaylist(res.id)
+                        val skippedMsg = if (skippedCount > 0) " · $skippedCount entries skipped" else ""
+                        snack("${PlaylistText.count(channelCount)} added$skippedMsg")
+                    }
+                    is CreateResult.Invalid -> {
+                        val reasonText = if (res.reason == "duplicate URL") {
+                            "This playlist is already in My playlists."
+                        } else {
+                            "You can keep up to 20 playlists. Remove one to add another."
+                        }
+                        live.showAddError("Couldn't add the playlist", reasonText)
+                    }
+                    is CreateResult.NotCommitted -> {
+                        live.showAddError("Couldn't save the playlist", "Something went wrong while saving. Try again.")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Add URL failed: ${t.javaClass.simpleName}")
+                if (isActive && generation == addGeneration) {
+                    live.showAddError("Couldn't add the playlist", "Something went wrong. Try again.")
+                }
+            }
+        }
+    }
+
+    private fun handlePlaylistPicked(uri: android.net.Uri) {
+        val targetImportId = pendingImportId ?: pendingImportFor?.id
+        pendingImportId = null
+        pendingImportFor = null
+
+        addJob?.cancel()
+        val generation = ++addGeneration
+        addJob = lifecycleScope.launch {
+            fun reportFileError(errTitle: String, errBody: String) {
+                if (targetImportId == null) {
+                    live.showAddError(errTitle, errBody)
+                } else {
+                    snack("$errTitle. $errBody")
+                }
+            }
+
+            try {
+                app.liveReady.await()
+                if (!isActive || generation != addGeneration) return@launch
+
+                val forRecord = if (targetImportId != null) {
+                    val resolved = withContext(app.liveWriter) {
+                        app.live.store.playlist(targetImportId)
+                    }
+                    if (!isActive || generation != addGeneration) return@launch
+                    if (resolved == null) {
+                        snack("That playlist was removed.")
+                        return@launch
+                    }
+                    resolved
+                } else null
+
+                if (forRecord == null) {
+                    live.showAdding("playlist file")
+                }
+
+                val fileResult = try {
+                    withContext(Dispatchers.IO) {
+                        var displayName = "playlist.m3u"
+                        var querySize: Long? = null
+                        try {
+                            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                                if (cursor.moveToFirst()) {
+                                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                    if (nameIdx >= 0) {
+                                        cursor.getString(nameIdx)?.take(200)?.let { displayName = it }
+                                    }
+                                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                        querySize = cursor.getLong(sizeIdx)
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) {
+                        }
+
+                        if ((querySize ?: -1L) > 8 * 1024 * 1024) {
+                            throw ZincException.ResponseTooLarge(8uL)
+                        }
+                        val input = contentResolver.openInputStream(uri)
+                            ?: throw java.io.FileNotFoundException("Could not open stream for uri")
+                        val maxBytes = 8 * 1024 * 1024
+                        val baos = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16 * 1024)
+                        var totalBytes = 0
+                        input.use { s ->
+                            while (true) {
+                                val read = s.read(buffer)
+                                if (read < 0) break
+                                totalBytes += read
+                                if (totalBytes > maxBytes) {
+                                    throw ZincException.ResponseTooLarge(8uL)
+                                }
+                                baos.write(buffer, 0, read)
+                            }
+                        }
+                        val text = String(baos.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
+                        displayName to text
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SecurityException) {
+                    val (t, b) = PlaylistText.fileUnreadable()
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                } catch (e: java.io.FileNotFoundException) {
+                    val (t, b) = PlaylistText.fileUnreadable()
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                } catch (e: java.io.IOException) {
+                    val (t, b) = PlaylistText.fileUnreadable()
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                } catch (e: ZincException.ResponseTooLarge) {
+                    val (t, b) = PlaylistText.importFailure(PlaylistProblem.TOO_LARGE, null, isFile = true)
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                } catch (e: Throwable) {
+                    val (t, b) = PlaylistText.fileUnreadable()
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                }
+
+                if (!isActive || generation != addGeneration) return@launch
+
+                val (displayName, text) = fileResult
+                if (forRecord == null) {
+                    live.showAdding(displayName)
+                }
+
+                val (channels, skipped) = try {
+                    val parsed = withContext(Dispatchers.Default) {
+                        parsePlaylist(text)
+                    }
+                    val list = parsed.channels.map {
+                        it.toLiveChannel()
+                    }
+                    list to parsed.skippedEntries.toInt()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ZincException.InvalidPlaylist) {
+                    val (t, b) = PlaylistText.importFailure(PlaylistProblem.INVALID, null, isFile = true)
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                } catch (e: Throwable) {
+                    val (t, b) = PlaylistText.importFailure(PlaylistProblem.INVALID, null, isFile = true)
+                    if (isActive && generation == addGeneration) reportFileError(t, b)
+                    return@launch
+                }
+
+                if (!isActive || generation != addGeneration) return@launch
+
+                if (channels.isEmpty()) {
+                    val (t, b) = PlaylistText.noPlayableChannels(skipped)
+                    reportFileError(t, b)
+                    return@launch
+                }
+
+                if (forRecord == null) {
+                    val (res, count) = withContext(app.liveWriter) {
+                        val store = app.live.store
+                        val cache = app.live.cache
+                        val fs = app.live.fs
+                        val id = store.reserveId()
+
+                        if (fs.exists("$id.removed")) {
+                            return@withContext CreateResult.NotCommitted(java.io.IOException("tombstone exists for reserved id $id")) to 0
+                        }
+
+                        val now = System.currentTimeMillis()
+                        val baseTitle = displayName.substringBeforeLast('.').take(60)
+                        val title = if (baseTitle.isBlank()) "Imported playlist" else baseTitle
+                        val source = PlaylistSource(id, title, "file-import:$id")
+                        val snap = PlaylistSnapshot(channels, skipped, now)
+                        val meta = CacheMeta(1, title, displayName, now)
+                        cache.write(source, snap, meta)
+                        val createRes = store.create(PlaylistKind.FILE, null, displayName, title, now, id)
+                        if (createRes !is CreateResult.Committed) {
+                            cache.delete(source)
+                        }
+                        createRes to channels.size
+                    }
+
+                    if (res is CreateResult.Committed && res.degraded) {
+                        scheduleRepair()
+                    }
+
+                    if (!isActive || generation != addGeneration) {
+                        if (res is CreateResult.Committed) {
+                            refreshLive()
+                        }
+                        return@launch
+                    }
+
+                    when (res) {
+                        is CreateResult.Committed -> {
+                            refreshLive()
+                            live.openPlaylist(res.id)
+                            snack("${PlaylistText.count(count)} imported from $displayName")
+                        }
+                        is CreateResult.Invalid -> {
+                            live.showAddError("Couldn't add the playlist", "You can keep up to 20 playlists. Remove one to add another.")
+                        }
+                        is CreateResult.NotCommitted -> {
+                            live.showAddError("Couldn't save the playlist", "Something went wrong while saving. Try again.")
+                        }
+                    }
+                } else {
+                    val rec = forRecord
+                    val count = withContext(app.liveWriter) {
+                        val store = app.live.store
+                        val cache = app.live.cache
+                        val fs = app.live.fs
+                        if (store.playlist(rec.id) == null || fs.exists("${rec.id}.removed")) {
+                            return@withContext 0
+                        }
+                        val now = System.currentTimeMillis()
+                        val snap = PlaylistSnapshot(channels, skipped, now)
+                        val source = PlaylistSource(rec.id, rec.title, rec.url ?: "file-import:${rec.id}")
+                        val meta = CacheMeta(1, rec.title, rec.fileName, rec.addedAt)
+                        cache.write(source, snap, meta)
+                        channels.size
+                    }
+
+                    if (!isActive || generation != addGeneration) {
+                        refreshLive()
+                        return@launch
+                    }
+
+                    live.reloadPlaylist(rec.id)
+                    refreshLive()
+                    snack("${PlaylistText.count(count)} imported from ${rec.fileName ?: displayName}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "File import failed: ${t.javaClass.simpleName}")
+                if (isActive && generation == addGeneration) {
+                    reportFileError("Couldn't add the playlist", "Something went wrong. Try again.")
+                }
+            }
+        }
+    }
+
+    /** Channel → the existing cast flow (TV) or the phone's player. The stream URL is passed unchanged. */
+    private fun openLiveChannel(c: LiveChannel, list: List<LiveChannel> = listOf(c)) {
+        if (!ready) return
+        val plan = ChannelHandoff.plan(c)
+        LiveChannelSheet(this, plan, c.group, selectedName(),
+            onTv = { liveChannelUrl = plan.url; liveChannelHeaders = plan.headers; castMedia(plan.url, plan.title) },
+            onPhone = {
+                playOnPhone(
+                    plan.url, plan.title,
+                    queue = PlayerActivity.queueOf(list.filterNot { RestrictedSites.isRestricted(it.streamUrl) }, c),
+                    headers = plan.headers,
+                )
+            }).show()
+    }
+
+    private fun copyPlaylistLink(url: String) {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = android.content.ClipData.newPlainText("Playlist link", url).apply {
+            val extras = description.extras ?: android.os.PersistableBundle()
+            if (Build.VERSION.SDK_INT >= 33) {
+                extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+            } else {
+                extras.putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            description.extras = extras
+        }
+        cm.setPrimaryClip(clip)
+        snack("Playlist link copied")
+    }
+
+    // ================================================================ Music
+
+    private fun openNowPlaying() {
+        NowPlayingSheet(
+            this,
+            object : NowPlayingSheet.Actions {
+                override fun openQueue() {
+                    openMusicQueueSheet()
+                }
+
+                override fun castCurrent() {
+                    val item = MusicPlayback.state.value.item
+                        ?: app.queues.store(QueueKind.MUSIC).queue.current
+                        ?: return
+                    castMedia(item.uri, item.title, isAudio = true)
+                }
+
+                override fun selectedTvName(): String? = selectedName()
+            },
+        ).show()
+    }
+
+    private fun openMusicQueueSheet() {
+        val store = app.queues.store(QueueKind.MUSIC)
+        QueueSheet(
+            this,
+            store,
+            object : QueueSheet.Actions {
+                override fun playOnPhone() {
+                    MusicPlayback.playQueue(this@MainActivity)
+                }
+
+                override fun cast(item: QueueItem) {
+                    castMedia(item.uri, item.title, isAudio = true)
+                }
+
+                override fun selectedTvName(): String? = selectedName()
+            },
+        ).show()
+    }
+
+    private fun pausePhoneMusicIfPlaying() {
+        val phase = MusicPlayback.state.value.phase
+        if (phase == MusicUiState.Phase.PLAYING || phase == MusicUiState.Phase.PREPARING) {
+            MusicPlayback.togglePlayPause(this)
+        }
+    }
+
+    private fun handleOpenIntent(intent: Intent?): Boolean {
+        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_MUSIC) {
+            intent.removeExtra(EXTRA_OPEN)
+            if (::navigation.isInitialized) {
+                navigation.navigateTo(Screen.MUSIC)
+                updateBackEnabled()
+            }
+            return true
+        }
+        return false
     }
 
     // ================================================================ misc
@@ -860,11 +3291,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun anchorForSnack(): View? = when {
-        navigation.current == Screen.BROWSER -> browser.bar
-        stack.visibility == View.VISIBLE -> dock
-        else -> null
-    }
+    private fun anchorForSnack(): View? = if (::snackAnchor.isInitialized && snackAnchor.translationY > 0) snackAnchor else null
 
     private fun snack(msg: String) {
         Snackbar.make(root, msg, Snackbar.LENGTH_LONG).setAnchorView(anchorForSnack()).apply {
@@ -872,16 +3299,46 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
+    /** "Cast" from the phone player: same flow as any other cast (renderer pick, replace confirmation). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (handleOpenIntent(intent)) return
+        if (intent.action == PlayerActivity.ACTION_CAST) {
+            // Only the in-app player may hand over a cast (MainActivity is exported, DL-20).
+            val fromPlayer = com.zinccast.app.core.CastIntents.accepts(intent.getStringExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE))
+            intent.removeExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE)
+            if (!fromPlayer) { Log.w(TAG, "cast intent without the in-app nonce ignored"); return }
+            val url = intent.getStringExtra(PlayerActivity.EXTRA_CAST_URL) ?: return
+            val title = intent.getStringExtra(PlayerActivity.EXTRA_CAST_TITLE) ?: Input.mediaTitle(url)
+            val at = intent.getLongExtra(PlayerActivity.EXTRA_CAST_POSITION, 0)
+            // A channel played on the phone keeps its request headers (and is cast as live).
+            PlayerActivity.headersOf(intent)?.let { liveChannelUrl = url; liveChannelHeaders = it }
+            if (ready) castMedia(url, title, at) else snack("Zinc Cast is still starting. Try Cast again in a moment.")
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        browser.onHostResume()
-        if (::navigation.isInitialized && navigation.current == Screen.LIBRARY) library.refresh() // returning from app settings
+        browserSlot.ifBuilt { it.onHostResume() }
+        if (::navigation.isInitialized && navigation.current == Screen.VIDEOS) library.refresh() // returning from app settings
+        if (::navigation.isInitialized && navigation.current == Screen.MUSIC) {
+            val hasPerm = MusicMedia.hasPermission(this)
+            val changed = lastMusicPermission != null && lastMusicPermission != hasPerm
+            lastMusicPermission = hasPerm
+            if (hasPerm) {
+                music.setPermissionDeniedPermanently(false)
+            }
+            if (changed) music.refresh(force = true) else music.refresh()
+        }
+        if (::navigation.isInitialized && navigation.current == Screen.PHOTOS) photos.refresh()
+        updateBackEnabled()
     }
 
     override fun onPause() {
         super.onPause()
         nav.cancelGesture() // backgrounding cancels a scrub
-        browser.onHostPause()
+        browserSlot.ifBuilt { it.onHostPause() }
         if (ready) saveProgress(force = true)
     }
 
@@ -893,15 +3350,147 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (duplicateInstance) return // finished in onCreate before anything was set up
         app.stores.removeListener(storesListener)
-        if (SheetCoordinator.onSheetOpening != null) SheetCoordinator.onSheetOpening = null
+        // Both are process-wide and capture this activity: clearing them lets a finished activity
+        // (and its views, WebViews and Dock) be collected instead of living until the next launch.
+        // Only our own hooks are cleared, never ones a newer instance has already installed.
+        if (SheetCoordinator.onSheetOpening === sheetOpening) SheetCoordinator.onSheetOpening = null
+        if (SheetCoordinator.windowBlurAllowed === blurAllowed) SheetCoordinator.windowBlurAllowed = { true }
         notifications?.release()
-        browser.destroy()
+        chromecast.release()
+        android.os.Looper.myQueue().removeIdleHandler(deferredBuild)
+        browserSlot.ifBuilt { it.destroy() } // a Browser that was never built has nothing to free
+    }
+
+    /** Set when this instance finished itself in onCreate as a duplicate (nothing else was initialised). */
+    private var duplicateInstance = false
+
+    /**
+     * True for a fresh MainActivity that is not its task's root while that task (one of ours) is rooted
+     * at a MainActivity: singleTop only reuses the instance when it is on top, so an outside start with
+     * the player on top would otherwise stack a second main screen without saved state (LDPlayer R1 F3).
+     * Starts into another app's task are not ours and are left alone.
+     */
+    private fun isDuplicateInOwnTask(savedInstanceState: Bundle?): Boolean {
+        if (savedInstanceState != null || isTaskRoot) return false
+        val am = getSystemService(android.app.ActivityManager::class.java) ?: return false
+        return runCatching {
+            am.appTasks.any { t ->
+                val info = t.taskInfo
+                @Suppress("DEPRECATION")
+                val id = if (Build.VERSION.SDK_INT >= 29) info.taskId else info.persistentId
+                id == taskId && info.baseActivity?.className == MainActivity::class.java.name
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun pickerMaxItems(): Int {
+        val cap = PhotoLibrary.maxPhotosFor(Build.VERSION.SDK_INT)
+        val hasSystemLimit = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                android.os.ext.SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2)
+        val platformMax = if (hasSystemLimit) {
+            runCatching { MediaStore.getPickImagesMaxLimit() }.getOrDefault(cap)
+        } else {
+            cap
+        }
+        return platformMax.coerceIn(2, cap)
     }
 
     private companion object {
+        // Process-lifetime, like the engine and the Cast session (survive Activity recreation).
+        /** Set when the user picks a Chromecast: the engine's DLNA selection (no deselect API) is ignored until a DLNA TV is picked again. */
+        var dlnaSuppressed = false
+        /** URL of the Live TV channel last sent to a TV: cast as a live stream (no seek bar). */
+        var liveChannelUrl: String? = null
+        /** Request headers of [liveChannelUrl] (ADR-0002); null when it needs none. */
+        var liveChannelHeaders: StreamRequestHeaders? = null
+
         const val TAG = "ZincMain"
         const val SCAN_MS = 6_000
+        const val SKIP_CHAIN_MS = 2_500L
+        const val PHOTO_CAST_MIME = "image/jpeg"
+        const val STATE_SCREEN = "zinc.screen"
+        /** How long a browsing-data clear waits for startup before clearing WebView data alone. */
+        private const val CLEAR_BOOT_WAIT_MS = 20_000L
+        const val STATE_TABS = "zinc.tabs"
+        const val STATE_TAB = "zinc.tab"
+        const val STATE_ASKED_MUSIC_BEFORE = "zinc.asked_music_before"
+        const val STATE_PENDING_PHOTO_PICK_MAX = "zinc.pending_photo_pick_max"
+        const val EXTRA_OPEN = "zinc.open"
+        const val OPEN_MUSIC = "MUSIC"
+        val PLAYLIST_MIMES = arrayOf(
+            "audio/x-mpegurl",
+            "audio/mpegurl",
+            "application/x-mpegurl",
+            "application/vnd.apple.mpegurl",
+            "text/plain",
+            "application/octet-stream",
+        )
+    }
+}
+
+internal fun PlaylistProgress.toFetchProgress(): FetchProgress = FetchProgress(
+    stage = when (stage) {
+        PlaylistStage.CONNECTING -> FetchStage.CONNECTING
+        PlaylistStage.DOWNLOADING -> FetchStage.DOWNLOADING
+        PlaylistStage.READING -> FetchStage.READING
+        PlaylistStage.DONE -> FetchStage.DONE
+    },
+    bytesReceived = bytesReceived.toLong(),
+    bytesTotal = bytesTotal?.toLong(),
+    channels = if (channels > Int.MAX_VALUE.toUInt()) Int.MAX_VALUE else channels.toInt(),
+)
+
+/** Parser channel → UI channel; headers re-checked in Kotlin (ADR-0002). */
+internal fun PlaylistChannel.toLiveChannel(): LiveChannel = LiveChannel(
+    name, streamUrl, group, logoUrl, needsHeaders, tvgId,
+    requestHeaders?.let { StreamRequestHeaders.of(it.userAgent, it.referer, it.origin) },
+)
+
+internal fun StreamRequestHeaders.toFfi(): StreamHeaders = StreamHeaders(userAgent, referer, origin)
+
+internal fun PlaylistFetchOutcome.toFetchResult(): FetchResult = when (this) {
+    is PlaylistFetchOutcome.NotModified ->
+        FetchResult.NotModified(CacheValidators(validators.etag, validators.lastModified))
+    is PlaylistFetchOutcome.Fetched ->
+        FetchResult.Fetched(
+            channels = playlist.channels.map {
+                it.toLiveChannel()
+            },
+            skipped = playlist.skippedEntries.toInt(),
+            validators = CacheValidators(validators.etag, validators.lastModified),
+        )
+}
+
+internal class EnginePlaylistFetcher(
+    private val engine: ZincEngineInterface,
+) : PlaylistFetcher {
+    override fun start(url: String, validators: CacheValidators?): RunningFetch {
+        val fetch = engine.startPlaylistFetch(
+            url,
+            validators?.let { PlaylistValidators(it.etag, it.lastModified) },
+        )
+        return object : RunningFetch {
+            private val closed = AtomicBoolean(false)
+
+            override fun progress(): FetchProgress = fetch.progress().toFetchProgress()
+
+            override suspend fun result(): FetchResult = withContext(Dispatchers.Default) { fetch.result().toFetchResult() }
+
+            override fun cancel() {
+                if (!closed.get()) {
+                    fetch.cancel()
+                }
+            }
+
+            override fun close() {
+                if (closed.compareAndSet(false, true)) {
+                    fetch.close()
+                }
+            }
+        }
     }
 }
 

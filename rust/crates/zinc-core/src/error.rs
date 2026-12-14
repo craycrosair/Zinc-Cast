@@ -33,6 +33,8 @@ pub enum ErrorKind {
     OperationCancelled,
     ShutDown,
     Internal,
+    InvalidPlaylist,
+    SourceUnavailable,
 }
 
 /// Errors produced by the Zinc Cast core.
@@ -105,6 +107,19 @@ pub enum CoreError {
     /// A bug or an unexpected internal condition.
     #[error("internal error: {detail}")]
     Internal { detail: String },
+
+    /// A downloaded document is not a usable M3U playlist (web page, binary data, no
+    /// `#EXTM3U`/`#EXTINF` structure).
+    #[error("invalid playlist: {detail}")]
+    InvalidPlaylist { detail: String },
+
+    /// A public source (playlist server) could not be reached or answered with a non-success
+    /// HTTP status. `http_status` is set when the server answered.
+    #[error("source unavailable: {detail}")]
+    SourceUnavailable {
+        detail: String,
+        http_status: Option<u16>,
+    },
 }
 
 impl CoreError {
@@ -128,6 +143,8 @@ impl CoreError {
             Self::OperationCancelled => ErrorKind::OperationCancelled,
             Self::ShutDown => ErrorKind::ShutDown,
             Self::Internal { .. } => ErrorKind::Internal,
+            Self::InvalidPlaylist { .. } => ErrorKind::InvalidPlaylist,
+            Self::SourceUnavailable { .. } => ErrorKind::SourceUnavailable,
         }
     }
 
@@ -151,6 +168,8 @@ impl CoreError {
             ErrorKind::OperationCancelled => "operation_cancelled",
             ErrorKind::ShutDown => "shut_down",
             ErrorKind::Internal => "internal",
+            ErrorKind::InvalidPlaylist => "invalid_playlist",
+            ErrorKind::SourceUnavailable => "source_unavailable",
         }
     }
 
@@ -271,6 +290,19 @@ mod tests {
             (CoreError::OperationCancelled, "operation_cancelled"),
             (CoreError::ShutDown, "shut_down"),
             (CoreError::internal("x"), "internal"),
+            (
+                CoreError::InvalidPlaylist {
+                    detail: String::new(),
+                },
+                "invalid_playlist",
+            ),
+            (
+                CoreError::SourceUnavailable {
+                    detail: String::new(),
+                    http_status: Some(404),
+                },
+                "source_unavailable",
+            ),
         ];
         for (err, code) in cases {
             assert_eq!(err.code(), code, "{err:?}");

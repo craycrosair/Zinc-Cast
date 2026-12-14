@@ -7,7 +7,7 @@
   `armv7-linux-androideabi`, `x86_64-linux-android`, `i686-linux-android`, `x86_64-unknown-linux-gnu`.
 - **Cargo tools**: `cargo-ndk` 4.1.2+, `cargo-audit` 0.23+, `cargo-deny` 0.21+
   (`cargo install --locked cargo-audit cargo-deny`).
-- **JDK**: OpenJDK 21. **Android SDK**: Platform 35. **NDK**: 28.2.13676358. **Gradle**: 9.5.0, **AGP** 9.3.1.
+- **JDK**: OpenJDK 21. **Android SDK**: Platform 36. **NDK**: 28.2.13676358. **Gradle**: 9.5.0, **AGP** 9.3.1.
 - **iOS (future)**: macOS with Xcode is required. It is not available on the current host.
 
 ## 2. One-command build and verification
@@ -57,5 +57,7 @@ together with the Rust change that caused them.
 - **TLS on Android** requires `ZincPlatform.init(context)` before the first network call. It is
   done in `ZincApplication.onCreate()`. The Gradle build resolves `org.rustls:rustls-platform-verifier`
   to the version pinned in `rust/Cargo.lock`.
-- **Release minification** stays disabled until the keep rules in `android/app/proguard-rules.pro`
-  are verified on a release build.
+- **Release minification** is enabled (`isMinifyEnabled = true`, `isShrinkResources = true` in the
+  release build type). The keep rules in `android/app/proguard-rules.pro` (JNA, UniFFI,
+  `org.rustls.platformverifier`, JNI entry point) are guarded by unit tests but **not yet verified on a
+  release build**: release builds are deferred until the keystore decision (D-11).

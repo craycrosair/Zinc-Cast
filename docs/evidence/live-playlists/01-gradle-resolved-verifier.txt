@@ -1,0 +1,20 @@
+\--- org.rustls:rustls-platform-verifier -> 0.2.0
+org.rustls:rustls-platform-verifier:0.2.0
+  Variant runtime:
+    | Attribute Name                                  | Provided     | Requested    |
+    |-------------------------------------------------|--------------|--------------|
+    | org.gradle.libraryelements                      | jar          |              |
+    | org.gradle.status                               | release      |              |
+    | org.gradle.category                             | library      | library      |
+    | org.gradle.usage                                | java-runtime | java-runtime |
+    | com.android.build.api.attributes.AgpVersionAttr |              | 9.3.1        |
+    | com.android.build.api.attributes.BuildTypeAttr  |              | debug        |
+    | org.gradle.jvm.environment                      |              | android      |
+    | org.jetbrains.kotlin.platform.type              |              | androidJvm   |
+   Selection reasons:
+      - Selected by rule: native component version must be identical to version of rustls-platform-verifier-android
+
+org.rustls:rustls-platform-verifier -> 0.2.0
+\--- debugRuntimeClasspath
+
+A web-based, searchable dependency report is available by adding the --scan option.

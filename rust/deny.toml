@@ -43,6 +43,12 @@ multiple-versions = "warn"
 wildcards = "deny"
 # Workspace-internal path dependencies (zinc-ffi -> zinc-core) are not wildcards in practice.
 allow-wildcard-paths = true
+# TLS is rustls + ring only (F-26): OpenSSL and native-tls must never enter the graph.
+deny = [
+    { crate = "openssl-sys", reason = "rustls only (F-26)" },
+    { crate = "openssl", reason = "rustls only (F-26)" },
+    { crate = "native-tls", reason = "rustls only (F-26)" },
+]
 
 [sources]
 unknown-registry = "deny"

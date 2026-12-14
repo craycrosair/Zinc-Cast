@@ -1,0 +1,4 @@
+11-19 20:24:15.422 13573 13594 I ZincUiTest: volume {"max":15,"after":7}
+11-19 20:24:18.326 13573 13594 I ZincUiTest: channel {"errorText":"00:00 | · | 00:00 | Harvest TV (dead link) | The channel's server says this stream doesn't exist (HTTP 404). The playlist entry is probably out of date. | Try again | Next channel | Open in another app","nextPlayed":true,"title":"Asianet News"}
+11-19 20:24:24.325 13573 13594 I ZincUiTest: mkv {"seekable":true,"durationMs":87336,"afterBack":20099,"resumed":61473,"chapter2":20016,"rotate":"20457->22492"}
+11-19 20:24:27.168 13573 13594 I ZincUiTest: brightness {"lowered":0.20000002,"systemBefore":102,"systemAfter":102}

@@ -69,6 +69,15 @@ pub struct RemoteStatus {
 pub struct MediaRequest {
     pub url: ValidatedMediaUrl,
     pub title: Option<String>,
+    /// The URL is known to honour HTTP byte ranges (it is served by this device's media
+    /// server), so the renderer may be told it can seek by bytes.
+    pub byte_seekable: bool,
+    /// The URL is this device's live relay ([`crate::relay`]): an endless MPEG-TS stream with
+    /// no length and no seeking.
+    pub live: bool,
+    /// What the user asked to cast, when `url` is a relay for it. Reported as the status
+    /// `media_url`, so the app sees the channel's own link rather than the relay address.
+    pub origin: Option<String>,
 }
 
 /// Whether the renderer advertises support for a media type. This is advisory only: Phase 0

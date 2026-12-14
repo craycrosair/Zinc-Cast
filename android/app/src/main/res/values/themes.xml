@@ -1,12 +1,13 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Base.Theme.ZincCast" parent="Theme.MaterialComponents.NoActionBar">
+    <style name="Base.Theme.ZincCast" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/zinc_brand_ember</item>
         <item name="colorPrimaryVariant">@color/zinc_cta_top</item>
         <item name="colorOnPrimary">@color/zinc_brand_pearl</item>
         <item name="colorSecondary">@color/zinc_brand_ember</item>
         <item name="colorOnSecondary">@color/zinc_text_on_accent</item>
         <item name="colorAccent">@color/zinc_accent</item>
-        <item name="android:windowBackground">@color/zinc_surface_0</item>
+        <!-- Cold start shows the approved dark loader in every theme: no light flash before it. -->
+        <item name="android:windowBackground">@color/zinc_boot_bg</item>
         <item name="android:colorBackground">@color/zinc_surface_0</item>
         <item name="colorSurface">@color/zinc_surface_overlay</item>
         <item name="colorOnSurface">@color/zinc_text_primary</item>
@@ -57,6 +58,12 @@
     <style name="Widget.ZincCast.Snackbar" parent="Widget.MaterialComponents.Snackbar">
         <item name="backgroundTint">@color/zinc_surface_raised</item>
         <item name="actionTextColorAlpha">1</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.ZincCast.Snackbar</item>
+    </style>
+
+    <style name="ShapeAppearance.ZincCast.Snackbar" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
     </style>
 
     <style name="Widget.ZincCast.SnackbarText" parent="Widget.MaterialComponents.Snackbar.TextView">
@@ -67,7 +74,7 @@
     </style>
 
     <style name="Widget.ZincCast.SnackbarButton" parent="Widget.MaterialComponents.Button.TextButton.Snackbar">
-        <item name="android:textColor">@color/zinc_accent</item>
+        <item name="android:textColor">@color/zinc_accent_text</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:fontFamily">@font/inter_semibold</item>
     </style>

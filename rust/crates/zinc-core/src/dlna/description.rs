@@ -28,6 +28,7 @@ pub struct ServiceElement {
     pub service_type: String,
     pub control_url: String,
     pub event_sub_url: String,
+    pub scpd_url: String,
 }
 
 /// Raw parse result.
@@ -139,6 +140,7 @@ fn apply_text(
                 "serviceType" => s.service_type = text,
                 "controlURL" => s.control_url = text,
                 "eventSubURL" => s.event_sub_url = text,
+                "SCPDURL" => s.scpd_url = text,
                 _ => {}
             }
         }
@@ -196,6 +198,8 @@ pub struct DlnaEndpoints {
     pub av_transport_control: Url,
     pub av_transport_event: Option<Url>,
     pub rendering_control: Option<Url>,
+    /// RenderingControl service description (declares the volume range, DL-05).
+    pub rendering_control_scpd: Option<Url>,
     pub connection_manager: Option<Url>,
 }
 
@@ -267,6 +271,7 @@ pub fn validate_renderer(
     let mut avt: Option<Result<Url>> = None;
     let mut avt_event = None;
     let mut rc = None;
+    let mut rc_scpd = None;
     let mut cm = None;
     for s in &parsed.services {
         if s.service_type.contains(":service:AVTransport:") && avt.is_none() {
@@ -274,6 +279,7 @@ pub fn validate_renderer(
             avt_event = resolve(&s.event_sub_url).and_then(|r| log_drop("AVTransport event", r));
         } else if s.service_type.contains(":service:RenderingControl:") && rc.is_none() {
             rc = resolve(&s.control_url).and_then(|r| log_drop("RenderingControl", r));
+            rc_scpd = resolve(&s.scpd_url).and_then(|r| log_drop("RenderingControl SCPD", r));
         } else if s.service_type.contains(":service:ConnectionManager:") && cm.is_none() {
             cm = resolve(&s.control_url).and_then(|r| log_drop("ConnectionManager", r));
         }
@@ -303,6 +309,7 @@ pub fn validate_renderer(
             av_transport_control,
             av_transport_event: avt_event,
             rendering_control: rc,
+            rendering_control_scpd: rc_scpd,
             connection_manager: cm,
         },
     })

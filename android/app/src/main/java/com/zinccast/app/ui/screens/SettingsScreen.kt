@@ -10,6 +10,7 @@ import com.zinccast.app.R
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.ui.sheets.confirmClearBrowsingData
 import com.zinccast.app.zinc
 
 /**
@@ -21,6 +22,8 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
     var onClose: (() -> Unit)? = null
     var onClearBrowsingData: (() -> Unit)? = null
     var onNavigationSettingsChanged: (() -> Unit)? = null
+    var onTransparencyChanged: (() -> Unit)? = null
+    var onAppearanceChanged: ((Int) -> Unit)? = null
 
     private val column = Zui.vbox(context)
     private val prefs = context.zinc.prefs
@@ -35,6 +38,7 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         setBackgroundColor(context.getColor(R.color.zinc_surface_0))
         isFillViewport = true
         column.setPadding(Zui.dp(context, 8), Zui.dp(context, 8), Zui.dp(context, Zui.S5), Zui.dp(context, 48))
+        column.layoutParams = LayoutParams(-1, -2)
         column.addView(Zui.hbox(context).apply {
             minimumHeight = Zui.dp(context, 56)
             addView(Zui.iconButton(context, R.drawable.ic_zinc_back, "Back") { onClose?.invoke() })
@@ -43,15 +47,23 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         val inner = Zui.vbox(context).apply { setPadding(Zui.dp(context, 12), 0, 0, 0) }
         column.addView(inner)
 
+        inner.addView(section("Appearance"))
+        inner.addView(group(
+            appearanceRow(),
+            switchRow("Reduce transparency", "Solid backgrounds instead of frosted glass.", prefs.reduceTransparency) {
+                prefs.reduceTransparency = it; onTransparencyChanged?.invoke()
+            },
+        ))
+
         inner.addView(section("Navigation and accessibility"))
         inner.addView(group(
-            switchRow("Left-handed", "Put the navigation button in the bottom-left corner.", prefs.leftHanded) {
+            switchRow("Left-handed", "Navigation button bottom-left.", prefs.leftHanded) {
                 prefs.leftHanded = it; onNavigationSettingsChanged?.invoke()
             },
-            switchRow("List navigation", "Open a list of destinations instead of the corner ring. Useful with switch access or if dragging is hard.", prefs.listNavigation) {
+            switchRow("List navigation", "A list instead of the corner ring.", prefs.listNavigation) {
                 prefs.listNavigation = it; onNavigationSettingsChanged?.invoke()
             },
-            switchRow("Reduce motion", "Use simple fades instead of movement. Android's “Remove animations” also turns this on.", prefs.reduceMotion) {
+            switchRow("Reduce motion", "Simple fades instead of movement.", prefs.reduceMotion) {
                 prefs.reduceMotion = it
             },
         ))
@@ -59,33 +71,77 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         inner.addView(section("Privacy"))
         inner.addView(group(
             Zui.listRow(context, R.drawable.ic_zinc_trash, "Clear browsing data",
-                "History, cookies, site data, cache and what you cast. Your shortcuts and playlist stay.") {
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
-                    .setTitle("Clear browsing data?")
-                    .setMessage("This removes your history, cookies, site data, cache and the list of what you cast. Your shortcuts and playlist stay.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Clear") { _, _ -> onClearBrowsingData?.invoke() }
-                    .show()
+                "History, cookies and cache.") {
+                confirmClearBrowsingData(context) { onClearBrowsingData?.invoke() }
             }.apply { background = null },
         ))
 
         inner.addView(section("About"))
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
         inner.addView(group(
-            Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version",
-                "Works with DLNA / UPnP TVs on your Wi-Fi. Chromecast and AirPlay aren't supported yet.").apply {
-                background = null; isFocusable = true
-            },
+            // R-10: one short line; the compatibility details open on demand.
+            Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version", "TVs and compatibility") {
+                showAbout(version)
+            }.apply { background = null },
             engineLine,
         ))
         addView(column)
     }
 
-    private fun section(title: String) = Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, title.uppercase()).apply {
-        letterSpacing = 0.06f
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        Zui.constrainWidth(column, w, baseDp = 8)
+    }
+
+    private fun showAbout(version: String) {
+        com.zinccast.app.ui.kit.ZincSheet(context, "Zinc Cast $version", engineLine.text?.toString()?.takeIf { it.isNotBlank() }).apply {
+            listOf(
+                "Casts to DLNA / UPnP TVs and Chromecast on your Wi-Fi.",
+                "Chromecast needs Google Play services.",
+                "AirPlay isn't supported. Fire TV works through a DLNA receiver app.",
+            ).forEach { body.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, it).margins(bottom = 8)) }
+        }.show()
+    }
+
+    private fun section(title: String) = Zui.text(context, ZType.BODY_STRONG, R.color.zinc_text_secondary, title).apply {
         androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-        contentDescription = title
+        setPadding(Zui.dp(context, 4), 0, 0, 0)
     }.margins(top = Zui.S6, bottom = 8)
+
+    /** Dark (default) / Light / Match system as a three-way segmented control. */
+    private fun appearanceRow(): View {
+        val options = listOf(com.zinccast.app.core.ZincPrefs.APPEARANCE_DARK to "Dark",
+            com.zinccast.app.core.ZincPrefs.APPEARANCE_LIGHT to "Light",
+            com.zinccast.app.core.ZincPrefs.APPEARANCE_SYSTEM to "System")
+        val seg = Zui.hbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_control, 24f)
+            setPadding(Zui.dp(context, 4), Zui.dp(context, 4), Zui.dp(context, 4), Zui.dp(context, 4))
+        }
+        options.forEach { (value, label) ->
+            val on = prefs.appearance == value
+            seg.addView(Zui.text(context, ZType.LABEL, if (on) R.color.zinc_text_primary else R.color.zinc_text_secondary, label, 1).apply {
+                gravity = android.view.Gravity.CENTER
+                minHeight = Zui.dp(context, 48)
+                background = if (on) Zui.surface(context, R.color.zinc_surface_raised, 20f, R.color.zinc_line_field) else null
+                isSelected = on
+                contentDescription = if (label == "System") "Match system theme" else "$label theme"
+                Zui.pressable(this, 20f)
+                ViewCompat.setAccessibilityDelegate(this, object : androidx.core.view.AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = "android.widget.RadioButton"; info.isCheckable = true; info.isChecked = on
+                    }
+                })
+                setOnClickListener { if (!on) { prefs.appearance = value; onAppearanceChanged?.invoke(value) } }
+            }, Zui.lp(0, -2, 1f))
+        }
+        return Zui.vbox(context).apply {
+            setPadding(Zui.dp(context, 16), Zui.dp(context, 12), Zui.dp(context, 12), Zui.dp(context, 14))
+            addView(Zui.text(context, ZType.BODY_STRONG, value = "Theme"))
+            addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, "Dark is designed for watching in low light.").margins(top = 2, bottom = 10))
+            addView(seg, Zui.lp())
+        }
+    }
 
     private fun group(vararg rows: View) = Zui.vbox(context).apply {
         background = Zui.surface(context, R.color.zinc_surface_card, Zui.R_LG)
@@ -106,10 +162,10 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             thumbTintList = android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(context.getColor(R.color.zinc_text_on_accent), context.getColor(R.color.zinc_text_secondary)))
+                intArrayOf(context.getColor(R.color.zinc_text_on_accent), context.getColor(R.color.zinc_text_primary)))
             trackTintList = android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(context.getColor(R.color.zinc_cta_top), context.getColor(R.color.zinc_surface_selected)))
+                intArrayOf(context.getColor(R.color.zinc_cta_top), context.getColor(R.color.zinc_line_control)))
         }
         val row = Zui.hbox(context).apply {
             minimumHeight = Zui.dp(context, 64)
@@ -120,7 +176,7 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
                 addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, summary).margins(top = 2))
             })
             addView(sw)
-            Zui.pressable(this, Zui.R_LG)
+            Zui.pressable(this, Zui.R_LG, scale = false)
             setOnClickListener {
                 sw.isChecked = !sw.isChecked
                 onChange(sw.isChecked)

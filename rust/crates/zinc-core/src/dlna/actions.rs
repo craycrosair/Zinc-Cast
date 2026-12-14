@@ -119,6 +119,112 @@ pub fn parse_volume(values: &HashMap<String, String>) -> Result<u8> {
         .ok_or_else(|| CoreError::protocol(format!("invalid CurrentVolume '{raw}'")))
 }
 
+/// The volume range a renderer declares (`Volume` state variable, `allowedValueRange`), DL-05.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VolumeRange {
+    pub min: u32,
+    pub max: u32,
+}
+
+impl VolumeRange {
+    /// UPnP's usual range, used when a renderer declares none (or nothing sensible).
+    pub const DEFAULT: Self = Self { min: 0, max: 100 };
+    /// Largest accepted maximum (UPnP volume is a ui2).
+    pub const LIMIT: u32 = 65_535;
+
+    /// A declared range, if usable (max > min, max ≤ 65535).
+    #[must_use]
+    pub fn new(min: u32, max: u32) -> Option<Self> {
+        (max > min && max <= Self::LIMIT).then_some(Self { min, max })
+    }
+
+    /// App percent (0–100) → device value: `min + round(p·(max−min)/100)`.
+    #[must_use]
+    pub fn to_device(self, percent: u8) -> u32 {
+        let p = u64::from(percent.min(100));
+        let span = u64::from(self.max - self.min);
+        self.min + u32::try_from((p * span + 50) / 100).unwrap_or(0)
+    }
+
+    /// Device value → app percent, clamped into the range first.
+    #[must_use]
+    pub fn to_percent(self, device: u32) -> u8 {
+        let v = u64::from(device.clamp(self.min, self.max) - self.min);
+        let span = u64::from(self.max - self.min);
+        u8::try_from((v * 100 + span / 2) / span)
+            .unwrap_or(100)
+            .min(100)
+    }
+}
+
+/// Reads `Volume`'s `allowedValueRange` from a RenderingControl SCPD document. `None` when the
+/// document has no usable range (the caller then uses [`VolumeRange::DEFAULT`]).
+#[must_use]
+pub fn parse_volume_range(scpd: &str) -> Option<VolumeRange> {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(scpd);
+    let mut path: Vec<String> = Vec::new();
+    let (mut name, mut min, mut max) = (None::<String>, None::<u32>, None::<u32>);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                if tag == "stateVariable" {
+                    (name, min, max) = (None, None, None);
+                }
+                path.push(tag);
+                if path.len() > 16 {
+                    return None;
+                }
+            }
+            Ok(Event::Text(t)) => {
+                let text = t.decode().ok()?.trim().to_string();
+                let leaf = path.last().map_or("", String::as_str);
+                let parent = path.len().checked_sub(2).map_or("", |i| path[i].as_str());
+                match (parent, leaf) {
+                    ("stateVariable", "name") => name = Some(text),
+                    ("allowedValueRange", "minimum") => min = text.parse().ok(),
+                    ("allowedValueRange", "maximum") => max = text.parse().ok(),
+                    _ => {}
+                }
+            }
+            Ok(Event::End(e)) => {
+                let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
+                path.pop();
+                if tag == "stateVariable" && name.as_deref() == Some("Volume") {
+                    return VolumeRange::new(min?, max?);
+                }
+            }
+            Ok(Event::Eof) | Err(_) => return None,
+            _ => {}
+        }
+    }
+}
+
+/// `SetVolume` arguments for a device-scale value.
+#[must_use]
+pub fn set_device_volume_args(volume: u32) -> String {
+    format!(
+        "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>{}</DesiredVolume>",
+        volume.min(VolumeRange::LIMIT)
+    )
+}
+
+/// Parses `CurrentVolume` on the device's own scale (0–65535).
+///
+/// # Errors
+/// [`CoreError::ProtocolError`] if missing or not a number in 0–65535.
+pub fn parse_device_volume(values: &HashMap<String, String>) -> Result<u32> {
+    let raw = values
+        .get("CurrentVolume")
+        .ok_or_else(|| CoreError::protocol("GetVolume response lacks CurrentVolume"))?;
+    raw.trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|v| *v <= VolumeRange::LIMIT)
+        .ok_or_else(|| CoreError::protocol(format!("invalid CurrentVolume '{raw}'")))
+}
+
 /// Parses `GetProtocolInfo` `Sink` into its entries.
 #[must_use]
 pub fn parse_sink_protocols(values: &HashMap<String, String>) -> Vec<String> {
@@ -188,6 +294,67 @@ pub fn format_upnp_duration(d: Duration) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    const SCPD: &str = r#"<?xml version="1.0"?>
+<scpd xmlns="urn:schemas-upnp-org:service-1-0"><serviceStateTable>
+  <stateVariable sendEvents="no"><name>Mute</name><dataType>boolean</dataType></stateVariable>
+  <stateVariable sendEvents="no"><name>Volume</name><dataType>ui2</dataType>
+    <allowedValueRange><minimum>0</minimum><maximum>60</maximum><step>1</step></allowedValueRange>
+  </stateVariable>
+</serviceStateTable></scpd>"#;
+
+    #[test]
+    fn volume_range_is_read_from_the_scpd() {
+        assert_eq!(
+            parse_volume_range(SCPD),
+            Some(VolumeRange { min: 0, max: 60 })
+        );
+        let none = SCPD.replace("<name>Volume</name>", "<name>Loudness</name>");
+        assert_eq!(parse_volume_range(&none), None);
+        assert_eq!(
+            parse_volume_range(&SCPD.replace("<maximum>60</maximum>", "<maximum>0</maximum>")),
+            None
+        );
+        assert_eq!(
+            parse_volume_range(&SCPD.replace("<maximum>60</maximum>", "<maximum>70000</maximum>")),
+            None
+        );
+        assert_eq!(parse_volume_range("not xml <"), None);
+        assert_eq!(parse_volume_range(""), None);
+    }
+
+    #[test]
+    fn volume_maps_between_percent_and_device_scale() {
+        let r = VolumeRange::new(0, 60).unwrap();
+        assert_eq!(r.to_device(0), 0);
+        assert_eq!(r.to_device(50), 30);
+        assert_eq!(r.to_device(100), 60);
+        assert_eq!(r.to_device(255), 60);
+        assert_eq!(r.to_percent(30), 50);
+        assert_eq!(r.to_percent(60), 100);
+        assert_eq!(r.to_percent(999), 100, "out-of-range readings are clamped");
+        let d = VolumeRange::DEFAULT;
+        for p in 0..=100u8 {
+            assert_eq!(d.to_percent(d.to_device(p)), p, "0-100 is the identity");
+        }
+        let odd = VolumeRange::new(10, 20).unwrap();
+        assert_eq!(odd.to_device(0), 10);
+        assert_eq!(odd.to_percent(5), 0);
+        assert!(VolumeRange::new(5, 5).is_none());
+    }
+
+    #[test]
+    fn device_volume_parsing() {
+        let mut v = HashMap::new();
+        v.insert("CurrentVolume".to_string(), "250".to_string());
+        assert_eq!(parse_device_volume(&v).unwrap(), 250);
+        v.insert("CurrentVolume".to_string(), "70000".to_string());
+        assert!(parse_device_volume(&v).is_err());
+        v.insert("CurrentVolume".to_string(), "-1".to_string());
+        assert!(parse_device_volume(&v).is_err());
+        assert!(set_device_volume_args(99_999).contains("<DesiredVolume>65535</DesiredVolume>"));
+    }
+
     use super::*;
 
     fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {

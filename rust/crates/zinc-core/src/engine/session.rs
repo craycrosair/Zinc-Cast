@@ -20,6 +20,9 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 const MAX_POLL_FAILURES: u32 = 3;
+/// A live relay counts as playing if it delivered data to the TV this recently. The relay
+/// writes a segment every few seconds (target durations are typically 2–10 s).
+const LIVE_ACTIVE_WINDOW: Duration = Duration::from_secs(15);
 
 pub(crate) enum Command {
     Load(MediaRequest),
@@ -69,6 +72,8 @@ pub(crate) struct SessionHandle {
 pub(crate) struct ActorConfig {
     pub poll_interval: Duration,
     pub stall_threshold: Duration,
+    /// The engine's media server, consulted for live relay delivery.
+    pub media: Option<crate::serve::MediaServer>,
 }
 
 pub(crate) fn spawn(
@@ -90,6 +95,7 @@ pub(crate) fn spawn(
         loading_since: None,
         stall_reported: false,
         poll_failures: 0,
+        live: false,
     };
     actor.publish(PlaybackStatus {
         renderer_id: Some(info.id.clone()),
@@ -110,6 +116,8 @@ struct Actor {
     loading_since: Option<Instant>,
     stall_reported: bool,
     poll_failures: u32,
+    /// The loaded media is this device's live relay.
+    live: bool,
 }
 
 impl Actor {
@@ -229,7 +237,13 @@ impl Actor {
         let mut s = self.current();
         s.state = PlaybackState::Loading;
         s.raw_transport_state.clear();
-        s.media_url = Some(media.url.as_str().to_string());
+        s.media_url = Some(
+            media
+                .origin
+                .clone()
+                .unwrap_or_else(|| media.url.as_str().to_string()),
+        );
+        self.live = media.live;
         s.media_title = media
             .title
             .clone()
@@ -283,7 +297,42 @@ impl Actor {
         }
     }
 
-    fn apply(&mut self, rs: RemoteStatus) -> PlaybackStatus {
+    fn apply(&mut self, mut rs: RemoteStatus) -> PlaybackStatus {
+        // LG webOS reports a live MPEG-TS stream as LG_TRANSITIONING for as long as it plays.
+        // While it keeps reading from the relay, it is playing (raw state is kept as reported).
+        if rs.state == PlaybackState::Loading
+            && self.live
+            && self
+                .cfg
+                .media
+                .as_ref()
+                .is_some_and(|m| m.live_feed_active(LIVE_ACTIVE_WINDOW))
+        {
+            rs.state = PlaybackState::Playing;
+        }
+        // The TV hung up on the relay before any video reached it: it will sit in
+        // (LG_)TRANSITIONING forever. Report the cast as failed instead of "loading".
+        if rs.state == PlaybackState::Loading
+            && self.live
+            && self
+                .cfg
+                .media
+                .as_ref()
+                .is_some_and(crate::serve::MediaServer::live_feed_failed)
+        {
+            self.live = false;
+            let err = CoreError::PlaybackFailed {
+                detail: "the TV closed the stream from this phone before any video arrived".into(),
+            };
+            log::warn!("[session] live relay delivered nothing; cast failed");
+            let mut s = self.current();
+            s.state = PlaybackState::Unknown;
+            s.raw_transport_state.clone_from(&rs.raw_state);
+            s.last_error = Some(err.clone());
+            self.publish(s.clone());
+            self.emit(EngineEvent::CastFailed { error: err });
+            return s;
+        }
         let mut s = self.current();
         s.state = rs.state;
         s.raw_transport_state.clone_from(&rs.raw_state);

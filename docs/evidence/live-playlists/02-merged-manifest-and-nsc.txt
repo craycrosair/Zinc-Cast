@@ -1,0 +1,52 @@
+# merged manifest: build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
+33-      Network Security Configuration comes from the rustls-platform-verifier AAR
+34-      (org.rustls:rustls-platform-verifier, version pinned to Cargo.lock). Its manifest sets
+35:      android:networkSecurityConfig="@xml/network_security_config" and its config:
+36-        - base-config: cleartext NOT permitted (all Java/WebView traffic must be TLS);
+37-        - domain-config: cleartext permitted ONLY for the CRL distribution hosts of public CAs,
+--
+53-        android:icon="@mipmap/ic_launcher"
+54-        android:label="@string/app_name"
+55:        android:networkSecurityConfig="@xml/network_security_config"
+56-        android:roundIcon="@mipmap/ic_launcher_round"
+57-        android:supportsRtl="true"
+
+# manifest-merger blame for networkSecurityConfig
+149:	android:networkSecurityConfig
+150-		ADDED from [org.rustls:rustls-platform-verifier:0.2.0] /home/kali/zc/.gradle/caches/9.5.0/transforms/b4278492c55ecf278d955636f43d4338/transformed/rustls-platform-verifier-0.2.0/AndroidManifest.xml:11:9-69
+151-	android:theme
+152-		ADDED from /home/kali/zc/android/app/src/main/AndroidManifest.xml:40:9-46
+
+# APK: aapt2 dump of res/xml/network_security_config.xml (first 25 lines + counts)
+E: network-security-config (line=2)
+    E: base-config (line=3)
+      A: cleartextTrafficPermitted=false
+    E: domain-config (line=9)
+      A: cleartextTrafficPermitted=true
+        E: domain (line=10)
+          A: includeSubdomains=true
+            T: 'abitabdv.crl.certum.pl'
+        E: domain (line=11)
+          A: includeSubdomains=true
+            T: 'abitabev.crl.certum.pl'
+        E: domain (line=12)
+          A: includeSubdomains=true
+            T: 'abitabov.crl.certum.pl'
+        E: domain (line=13)
+          A: includeSubdomains=true
+            T: 'alpiro.crl.sectigo.com'
+        E: domain (line=14)
+          A: includeSubdomains=true
+            T: 'anticdv.crl.certum.pl'
+        E: domain (line=15)
+          A: includeSubdomains=true
+            T: 'antrustovsslg2r30ca.crl.certum.pl'
+        E: domain (line=16)
+          A: includeSubdomains=true
+domain entries: 376
+domain-config blocks: 1
+base-config cleartext:       A: cleartextTrafficPermitted=false
+yr1.c.lencr.org present: 1   (Let's Encrypt YR1 CRL host used by all seven sources)
+
+# APK manifest
+        A: http://schemas.android.com/apk/res/android:networkSecurityConfig(0x01010527)=@0x7f130000

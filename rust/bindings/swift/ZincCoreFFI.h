@@ -268,6 +268,56 @@ uint64_t uniffi_zinc_ffi_fn_method_eventstream_next(uint64_t ptr
 void uniffi_zinc_ffi_fn_method_eventstream_unsubscribe(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_OWNEDFILE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_OWNEDFILE
+uint64_t uniffi_zinc_ffi_fn_clone_ownedfile(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_OWNEDFILE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_OWNEDFILE
+void uniffi_zinc_ffi_fn_free_ownedfile(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_OWNEDFILE_ADOPT
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_OWNEDFILE_ADOPT
+uint64_t uniffi_zinc_ffi_fn_constructor_ownedfile_adopt(int32_t fd, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_OWNEDFILE_DISCARD
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_OWNEDFILE_DISCARD
+void uniffi_zinc_ffi_fn_method_ownedfile_discard(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_OWNEDFILE_IS_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_OWNEDFILE_IS_OPEN
+int8_t uniffi_zinc_ffi_fn_method_ownedfile_is_open(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_PLAYLISTFETCH
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_PLAYLISTFETCH
+uint64_t uniffi_zinc_ffi_fn_clone_playlistfetch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_PLAYLISTFETCH
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_PLAYLISTFETCH
+void uniffi_zinc_ffi_fn_free_playlistfetch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_PLAYLISTFETCH_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_PLAYLISTFETCH_CANCEL
+void uniffi_zinc_ffi_fn_method_playlistfetch_cancel(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_PLAYLISTFETCH_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_PLAYLISTFETCH_PROGRESS
+RustBuffer uniffi_zinc_ffi_fn_method_playlistfetch_progress(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_PLAYLISTFETCH_RESULT
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_PLAYLISTFETCH_RESULT
+uint64_t uniffi_zinc_ffi_fn_method_playlistfetch_result(uint64_t ptr
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_ZINCENGINE
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_ZINCENGINE
 uint64_t uniffi_zinc_ffi_fn_clone_zincengine(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -297,6 +347,21 @@ uint64_t uniffi_zinc_ffi_fn_method_zincengine_add_renderer(uint64_t ptr, RustBuf
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST
 uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast(uint64_t ptr, RustBuffer url, RustBuffer title
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_WITH_HEADERS
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_WITH_HEADERS
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(uint64_t ptr, RustBuffer url, RustBuffer title, RustBuffer headers
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CHECK_MEDIA
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CHECK_MEDIA
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_check_media(uint64_t ptr, RustBuffer url
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_PLAYLIST
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_PLAYLIST
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_fetch_playlist(uint64_t ptr, RustBuffer url
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_IS_DISCOVERING
@@ -369,9 +434,24 @@ RustBuffer uniffi_zinc_ffi_fn_method_zincengine_selected_renderer(uint64_t ptr, 
 uint64_t uniffi_zinc_ffi_fn_method_zincengine_set_volume(uint64_t ptr, uint8_t volume
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_FILE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_FILE
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_share_file(uint64_t ptr, uint64_t file, RustBuffer mime, RustBuffer file_name
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_FILE_TO
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_FILE_TO
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_share_file_to(uint64_t ptr, uint64_t file, RustBuffer mime, RustBuffer file_name, RustBuffer peer_address
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
 uint64_t uniffi_zinc_ffi_fn_method_zincengine_share_local_media(uint64_t ptr, int32_t fd, RustBuffer mime, RustBuffer file_name
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA_TO
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA_TO
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_share_local_media_to(uint64_t ptr, int32_t fd, RustBuffer mime, RustBuffer file_name, RustBuffer peer_address
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SHUTDOWN
@@ -382,6 +462,11 @@ void uniffi_zinc_ffi_fn_method_zincengine_shutdown(uint64_t ptr, RustCallStatus 
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_START_DISCOVERY
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_START_DISCOVERY
 void uniffi_zinc_ffi_fn_method_zincengine_start_discovery(uint64_t ptr, uint32_t scan_duration_ms, uint32_t interval_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_START_PLAYLIST_FETCH
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_START_PLAYLIST_FETCH
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_start_playlist_fetch(uint64_t ptr, RustBuffer url, RustBuffer validators, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP
@@ -429,6 +514,11 @@ RustBuffer uniffi_zinc_ffi_fn_func_default_engine_options(RustCallStatus *_Nonnu
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FUNC_ERROR_CODE
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FUNC_ERROR_CODE
 RustBuffer uniffi_zinc_ffi_fn_func_error_code(RustBuffer error, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FUNC_PARSE_PLAYLIST
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FUNC_PARSE_PLAYLIST
+RustBuffer uniffi_zinc_ffi_fn_func_parse_playlist(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_ZINC_FFI_RUSTBUFFER_ALLOC
@@ -709,6 +799,12 @@ uint16_t uniffi_zinc_ffi_checksum_func_error_code(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_FUNC_PARSE_PLAYLIST
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_FUNC_PARSE_PLAYLIST
+uint16_t uniffi_zinc_ffi_checksum_func_parse_playlist(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_EVENTSTREAM_IS_CLOSED
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_EVENTSTREAM_IS_CLOSED
 uint16_t uniffi_zinc_ffi_checksum_method_eventstream_is_closed(void
@@ -727,6 +823,36 @@ uint16_t uniffi_zinc_ffi_checksum_method_eventstream_unsubscribe(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_OWNEDFILE_DISCARD
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_OWNEDFILE_DISCARD
+uint16_t uniffi_zinc_ffi_checksum_method_ownedfile_discard(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_OWNEDFILE_IS_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_OWNEDFILE_IS_OPEN
+uint16_t uniffi_zinc_ffi_checksum_method_ownedfile_is_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_PLAYLISTFETCH_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_PLAYLISTFETCH_CANCEL
+uint16_t uniffi_zinc_ffi_checksum_method_playlistfetch_cancel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_PLAYLISTFETCH_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_PLAYLISTFETCH_PROGRESS
+uint16_t uniffi_zinc_ffi_checksum_method_playlistfetch_progress(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_PLAYLISTFETCH_RESULT
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_PLAYLISTFETCH_RESULT
+uint16_t uniffi_zinc_ffi_checksum_method_playlistfetch_result(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_ADD_RENDERER
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_ADD_RENDERER
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_add_renderer(void
@@ -736,6 +862,24 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_add_renderer(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_cast(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST_WITH_HEADERS
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST_WITH_HEADERS
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CHECK_MEDIA
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CHECK_MEDIA
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_check_media(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_FETCH_PLAYLIST
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_FETCH_PLAYLIST
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist(void
     
 );
 #endif
@@ -823,9 +967,27 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_set_volume(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_FILE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_FILE
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_share_file(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_FILE_TO
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_FILE_TO
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_share_file_to(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_share_local_media(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA_TO
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SHARE_LOCAL_MEDIA_TO
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_share_local_media_to(void
     
 );
 #endif
@@ -838,6 +1000,12 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_shutdown(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_START_DISCOVERY
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_START_DISCOVERY
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_start_discovery(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_START_PLAYLIST_FETCH
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_START_PLAYLIST_FETCH
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_start_playlist_fetch(void
     
 );
 #endif
@@ -874,6 +1042,12 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_subscriber_count(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_VOLUME
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_VOLUME
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_volume(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_OWNEDFILE_ADOPT
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_OWNEDFILE_ADOPT
+uint16_t uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt(void
     
 );
 #endif

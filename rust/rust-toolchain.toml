@@ -1,0 +1,7 @@
+# Pins the toolchain already in use (F-26; no version change): rustc 1.100.0 with the components and the four
+# Android targets the build needs, all installed locally (checked 2026-12-01), so nothing is downloaded.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android", "i686-linux-android"]
+profile = "minimal"

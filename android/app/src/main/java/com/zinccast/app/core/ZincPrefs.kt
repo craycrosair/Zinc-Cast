@@ -2,6 +2,7 @@ package com.zinccast.app.core
 
 import android.content.Context
 import android.provider.Settings
+import androidx.core.content.edit
 import com.zinccast.app.zinc
 
 /**
@@ -27,6 +28,19 @@ class ZincPrefs(context: Context) {
         get() = sp.getBoolean(K_LIST, false)
         set(v) = put(K_LIST, v)
 
+    /**
+     * Reduce transparency: glass surfaces draw solid (#1A1B22 chrome, #1C1D25 sheets) and no
+     * backdrop or window blur is used. Combined with system signals by [ZincGlass].
+     */
+    var reduceTransparency: Boolean
+        get() = sp.getBoolean(K_TRANSPARENCY, false)
+        set(v) = put(K_TRANSPARENCY, v)
+
+    /** Appearance: [APPEARANCE_DARK] (default, the approved dark-first look), light, or system. */
+    var appearance: Int
+        get() = sp.getInt(K_APPEARANCE, APPEARANCE_DARK)
+        set(v) { sp.edit().putInt(K_APPEARANCE, v).apply(); listeners.forEach { it() } }
+
     var coachmarkDone: Boolean
         get() = sp.getBoolean(K_COACH, false)
         set(v) = put(K_COACH, v)
@@ -41,6 +55,36 @@ class ZincPrefs(context: Context) {
         get() = sp.getString(K_CLIP, null)
         set(v) { sp.edit().putString(K_CLIP, v).apply() }
 
+    /** Sort order for the Videos destination ([VideoSort.name]). */
+    var videoSort: String
+        get() = sp.getString(K_VIDEO_SORT, "RECENT") ?: "RECENT"
+        set(v) { sp.edit().putString(K_VIDEO_SORT, v).apply() }
+
+    /** Sort order for Music songs ([TrackSort.name]). */
+    var musicTrackSort: String
+        get() = sp.getString(K_MUSIC_TRACK_SORT, "TITLE") ?: "TITLE"
+        set(v) { sp.edit().putString(K_MUSIC_TRACK_SORT, v).apply() }
+
+    /** Sort order for Music albums ([AlbumSort.name]). */
+    var musicAlbumSort: String
+        get() = sp.getString(K_MUSIC_ALBUM_SORT, "NAME") ?: "NAME"
+        set(v) { sp.edit().putString(K_MUSIC_ALBUM_SORT, v).apply() }
+
+    /** Sort order for Music artists ([ArtistSort.name]). */
+    var musicArtistSort: String
+        get() = sp.getString(K_MUSIC_ARTIST_SORT, "NAME") ?: "NAME"
+        set(v) { sp.edit().putString(K_MUSIC_ARTIST_SORT, v).apply() }
+
+    /** Slideshow interval for the Photos destination ([SlideInterval.name]). */
+    var photoInterval: String
+        get() = sp.getString(K_PHOTO_INTERVAL, "SEC_5") ?: "SEC_5"
+        set(v) { sp.edit().putString(K_PHOTO_INTERVAL, v).apply() }
+
+    /** Photo slideshow on a TV plays in a shuffled order (the Photos queue keeps its own order). */
+    var photoShuffle: Boolean
+        get() = sp.getBoolean(K_PHOTO_SHUFFLE, false)
+        set(v) { sp.edit { putBoolean(K_PHOTO_SHUFFLE, v) } }
+
     fun addListener(l: () -> Unit) { listeners += l }
 
     private fun put(key: String, v: Boolean) {
@@ -48,13 +92,32 @@ class ZincPrefs(context: Context) {
         listeners.forEach { it() }
     }
 
-    private companion object {
-        const val K_LEFT = "left_handed"
-        const val K_MOTION = "reduce_motion"
-        const val K_LIST = "list_navigation"
-        const val K_COACH = "coachmark_done"
-        const val K_DESKTOP = "desktop_site"
-        const val K_CLIP = "dismissed_clip"
+    companion object {
+        const val APPEARANCE_DARK = 0
+        const val APPEARANCE_LIGHT = 1
+        const val APPEARANCE_SYSTEM = 2
+
+        /** AppCompat night mode for an appearance value. */
+        fun nightModeFor(appearance: Int): Int = when (appearance) {
+            APPEARANCE_LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            APPEARANCE_SYSTEM -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+        }
+
+        private const val K_TRANSPARENCY = "reduce_transparency"
+        private const val K_APPEARANCE = "appearance"
+        private const val K_LEFT = "left_handed"
+        private const val K_MOTION = "reduce_motion"
+        private const val K_LIST = "list_navigation"
+        private const val K_COACH = "coachmark_done"
+        private const val K_DESKTOP = "desktop_site"
+        private const val K_CLIP = "dismissed_clip"
+        private const val K_VIDEO_SORT = "video_sort"
+        private const val K_MUSIC_TRACK_SORT = "music_track_sort"
+        private const val K_MUSIC_ALBUM_SORT = "music_album_sort"
+        private const val K_MUSIC_ARTIST_SORT = "music_artist_sort"
+        private const val K_PHOTO_INTERVAL = "photo_interval"
+        private const val K_PHOTO_SHUFFLE = "photo_shuffle"
     }
 }
 

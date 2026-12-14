@@ -15,14 +15,17 @@
 //! * Locks: `std::sync::Mutex` only, and never held across an `.await`.
 
 pub mod events;
+mod playlist_fetch;
 mod session;
 
 pub use events::{EngineEvent, EventSubscription, Operation, PlaybackStatus};
+pub use playlist_fetch::{FetchOutcome, FetchProgress, FetchStage, PlaylistFetch};
 
 use crate::cast::{CastBackend, MediaRequest, RendererChange, RendererInfo, ScanRequest};
 use crate::dlna::{DlnaBackend, DlnaConfig};
 use crate::error::{CoreError, Result};
 use crate::media::ValidatedMediaUrl;
+use crate::net::public::Validators;
 use session::{ActorConfig, Command, Reply, Request, SessionHandle};
 use std::future::Future;
 use std::net::Ipv4Addr;
@@ -47,6 +50,31 @@ pub struct EngineConfig {
     pub event_capacity: usize,
     /// Bound on graceful runtime shutdown.
     pub shutdown_timeout: Duration,
+    /// Live TV playlist downloads from public sources.
+    pub playlist: PlaylistConfig,
+}
+
+/// Limits for playlist downloads (see [`crate::net::public`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaylistConfig {
+    pub policy: crate::net::PublicPolicy,
+    /// Largest accepted **decoded** playlist body.
+    pub max_bytes: u64,
+    /// Overall ceiling for one download, including redirects.
+    pub timeout: Duration,
+    /// No-data timeout: headers after connect, and between body chunks.
+    pub read_idle: Duration,
+}
+
+impl Default for PlaylistConfig {
+    fn default() -> Self {
+        Self {
+            policy: crate::net::PublicPolicy::strict(),
+            max_bytes: 16 * 1024 * 1024,
+            timeout: Duration::from_secs(180),
+            read_idle: Duration::from_secs(20),
+        }
+    }
 }
 
 impl Default for EngineConfig {
@@ -58,6 +86,7 @@ impl Default for EngineConfig {
             stall_threshold: Duration::from_secs(20),
             event_capacity: 256,
             shutdown_timeout: Duration::from_secs(2),
+            playlist: PlaylistConfig::default(),
         }
     }
 }
@@ -96,6 +125,12 @@ struct Inner {
     interface: Mutex<Option<Ipv4Addr>>,
     network_changed: Notify,
     media: crate::serve::MediaServer,
+    /// Created on first use: TLS needs the platform verifier, which Android initialises
+    /// after process start.
+    public_http: Mutex<Option<crate::net::PublicHttpClient>>,
+    /// Client for the live-stream relay ([`crate::net::PublicPolicy::streams`]), created on
+    /// first use for the same reason.
+    stream_http: Mutex<Option<crate::net::PublicHttpClient>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -155,6 +190,8 @@ impl Engine {
                 interface: Mutex::new(None),
                 network_changed: Notify::new(),
                 media,
+                public_http: Mutex::new(None),
+                stream_http: Mutex::new(None),
             }),
         })
     }
@@ -330,6 +367,7 @@ impl Engine {
                 ActorConfig {
                     poll_interval: inner.config.status_poll_interval,
                     stall_threshold: inner.config.stall_threshold,
+                    media: Some(inner.media.clone()),
                 },
                 inner.shutdown.child_token(),
             );
@@ -353,14 +391,231 @@ impl Engine {
     ///
     /// # Errors
     /// [`CoreError::UnsupportedMedia`], [`CoreError::NoRendererSelected`], renderer errors.
+    ///
+    /// HLS links (`.m3u8`, i.e. live TV) are not given to the TV directly: they are relayed
+    /// through this device as continuous MPEG-TS (see [`crate::relay`] for why). The stream is
+    /// checked first, so an unplayable channel fails here with a clear error.
     pub async fn cast(&self, url: String, title: Option<String>) -> Result<()> {
         let url = ValidatedMediaUrl::parse(&url)?;
         let title = title
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
-        self.command(Command::Load(MediaRequest { url, title }))
+        // Only public sources are relayed (the relay never fetches from the LAN). HLS on the
+        // LAN, e.g. a home media server, is handed to the TV directly as before.
+        let public = crate::net::PublicPolicy::streams()
+            .validate_url(url.as_str())
+            .is_ok();
+        if url.is_hls() && public {
+            return self.cast_via_relay(url, title).await;
+        }
+        // Public https files go through the phone too: TVs such as the LG webOS TV can't fetch
+        // https at all (UPnP 716). DASH is refused by the probe as a web page / unsupported.
+        if public && url.url().scheme() == "https" {
+            return self.cast_via_proxy(url, title).await;
+        }
+        let byte_seekable = self.inner.media.serves(url.url());
+        if !byte_seekable {
+            // Something else replaces a live channel: end its relay.
+            self.inner.media.stop_relays();
+        }
+        self.command(Command::Load(MediaRequest {
+            url,
+            title,
+            byte_seekable,
+            live: false,
+            origin: None,
+        }))
+        .await
+        .map(drop)
+    }
+
+    /// Casts a playlist stream that needs request headers (DL-06, ADR-0002). A DLNA TV can't
+    /// send them, so the phone fetches the source with them: public HLS through the relay,
+    /// public https through the proxy. Anything else is refused (it would fail on the TV).
+    /// Empty `headers` behave exactly like [`Self::cast`].
+    ///
+    /// # Errors
+    /// [`CoreError::UnsupportedMedia`] for a headered source the phone can't carry, plus the
+    /// errors of [`Self::cast`].
+    pub async fn cast_with_headers(
+        &self,
+        url: String,
+        title: Option<String>,
+        headers: crate::stream_headers::StreamHeaders,
+    ) -> Result<()> {
+        if headers.is_empty() {
+            return self.cast(url, title).await;
+        }
+        let url = ValidatedMediaUrl::parse(&url)?;
+        let title = title
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+        let public = crate::net::PublicPolicy::streams()
+            .validate_url(url.as_str())
+            .is_ok();
+        let client = self.stream_client()?.with_request_headers(&headers);
+        if public && url.is_hls() {
+            return self.cast_via_relay_with(url, title, client).await;
+        }
+        if public && url.url().scheme() == "https" {
+            return self.cast_via_proxy_with(url, title, client).await;
+        }
+        Err(CoreError::UnsupportedMedia {
+            detail: "this channel needs request headers the TV can't send".into(),
+        })
+    }
+
+    async fn cast_via_relay(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
+        let client = self.stream_client()?;
+        self.cast_via_relay_with(url, title, client).await
+    }
+
+    async fn cast_via_relay_with(
+        &self,
+        url: ValidatedMediaUrl,
+        title: Option<String>,
+        client: crate::net::PublicHttpClient,
+    ) -> Result<()> {
+        self.ensure_running()?;
+        let renderer = self
+            .selected_renderer()
+            .ok_or(CoreError::NoRendererSelected)?;
+        let peer = renderer.address;
+        let local = match *lock(&self.inner.interface) {
+            Some(ip) => ip,
+            None => crate::serve::local_address_towards(peer)?,
+        };
+        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
+        let fetcher: Arc<dyn crate::relay::Fetch> = Arc::new(client);
+        let server = self.inner.media.clone();
+        let handle = self.handle.clone();
+        let relay_url = self
+            .run(async move {
+                crate::relay::probe(&*fetcher, &source).await?;
+                server
+                    .share_live(&handle, source, fetcher, peer, local)
+                    .await
+            })
+            .await?;
+        log::info!("[engine] casting a live stream through the relay");
+        let result = self
+            .command(Command::Load(MediaRequest {
+                url: ValidatedMediaUrl::parse(&relay_url)?,
+                title,
+                byte_seekable: false,
+                live: true,
+                origin: Some(url.as_str().to_string()),
+            }))
             .await
-            .map(drop)
+            .map(drop);
+        if result.is_err() {
+            self.inner.media.stop_relays();
+        }
+        result
+    }
+
+    async fn cast_via_proxy(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
+        let client = self.stream_client()?;
+        self.cast_via_proxy_with(url, title, client).await
+    }
+
+    async fn cast_via_proxy_with(
+        &self,
+        url: ValidatedMediaUrl,
+        title: Option<String>,
+        client: crate::net::PublicHttpClient,
+    ) -> Result<()> {
+        self.ensure_running()?;
+        let renderer = self
+            .selected_renderer()
+            .ok_or(CoreError::NoRendererSelected)?;
+        let peer = renderer.address;
+        let local = match *lock(&self.inner.interface) {
+            Some(ip) => ip,
+            None => crate::serve::local_address_towards(peer)?,
+        };
+        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
+        if crate::source::kind_of(&source) == crate::source::SourceKind::Dash {
+            return Err(CoreError::UnsupportedMedia {
+                detail: "DASH streams can't be sent to DLNA TVs".into(),
+            });
+        }
+        let server = self.inner.media.clone();
+        let handle = self.handle.clone();
+        let name = url.default_title();
+        let (proxy_url, seekable) = self
+            .run(async move {
+                let info = crate::source::probe_progressive(&client, &source).await?;
+                let seekable = info.ranges && info.size.is_some();
+                let u = server
+                    .share_proxy(&handle, source, client, info, &name, peer, local)
+                    .await?;
+                Ok((u, seekable))
+            })
+            .await?;
+        log::info!("[engine] casting a web video through the phone (seekable: {seekable})");
+        let result = self
+            .command(Command::Load(MediaRequest {
+                url: ValidatedMediaUrl::parse(&proxy_url)?,
+                title,
+                byte_seekable: seekable,
+                live: false,
+                origin: Some(url.as_str().to_string()),
+            }))
+            .await
+            .map(drop);
+        if result.is_err() {
+            self.inner.media.stop_relays();
+        }
+        result
+    }
+
+    /// The client for stream relays, proxies and checks ([`crate::net::PublicPolicy::streams`]).
+    fn stream_client(&self) -> Result<crate::net::PublicHttpClient> {
+        let mut slot = lock(&self.inner.stream_http);
+        if let Some(c) = slot.as_ref() {
+            return Ok(c.clone());
+        }
+        let c = crate::net::PublicHttpClient::for_streams(crate::net::PublicPolicy::streams())?;
+        *slot = Some(c.clone());
+        Ok(c)
+    }
+
+    /// Checks whether a media URL found on a web page can be cast, without casting it: it
+    /// fetches exactly what the TV path would (see [`crate::source`]). A source on the local
+    /// network is not fetched from the phone and reports [`crate::source::Verdict::LocalNetwork`].
+    ///
+    /// # Errors
+    /// [`CoreError::UnsupportedMedia`] for a URL that is not http(s); [`CoreError::ShutDown`].
+    pub async fn check_media(&self, url: String) -> Result<crate::source::MediaCheck> {
+        let media = ValidatedMediaUrl::parse(&url)?;
+        let kind = crate::source::kind_of(media.url());
+        let Ok(source) = crate::net::PublicPolicy::streams().validate_url(media.as_str()) else {
+            let lan = match media.url().host() {
+                Some(url::Host::Ipv4(ip)) => ip.is_private() || ip.is_link_local(),
+                _ => false,
+            };
+            return Ok(crate::source::MediaCheck {
+                verdict: if lan {
+                    crate::source::Verdict::LocalNetwork
+                } else {
+                    crate::source::Verdict::Unsupported
+                },
+                kind,
+                mime: Some(media.mime_type().to_string()),
+                http_status: None,
+                size: None,
+                seekable: false,
+                detail: if lan {
+                    "on your local network; the TV loads it directly".into()
+                } else {
+                    "this link can't be opened safely".into()
+                },
+            });
+        };
+        let client = self.stream_client()?;
+        self.run(async move { Ok(crate::source::check(&client, &source).await) })
+            .await
     }
 
     /// # Errors
@@ -378,7 +633,10 @@ impl Engine {
     /// # Errors
     /// See [`Engine::cast`].
     pub async fn stop(&self) -> Result<()> {
-        self.command(Command::Stop).await.map(drop)
+        let r = self.command(Command::Stop).await.map(drop);
+        // A live relay has nothing to resume from; end it with the cast.
+        self.inner.media.stop_relays();
+        r
     }
 
     /// Seeks (REL_TIME, whole seconds). Refused unless the renderer is playing or paused
@@ -443,13 +701,47 @@ impl Engine {
         let renderer = self
             .selected_renderer()
             .ok_or(CoreError::NoRendererSelected)?;
-        let peer = renderer.address;
+        self.share_file_with(file, mime, file_name, renderer.address)
+            .await
+    }
+
+    /// Shares a file on this device with a receiver the engine did not discover — a Chromecast,
+    /// whose address the app's Google Cast session knows — and returns the URL for that receiver
+    /// to load. Same server, token, expiry and one-share rules as [`Engine::share_file`]: only
+    /// `peer` may fetch the file, and any previous share is revoked.
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidEndpoint`] unless `peer` is a unicast IPv4 address on a private or
+    /// link-local network (the DLNA endpoint policy: no public, loopback, multicast or IPv6
+    /// peers), [`CoreError::NetworkUnavailable`] (no route), [`CoreError::UnsupportedMedia`].
+    pub async fn share_file_to(
+        &self,
+        file: std::fs::File,
+        mime: Option<String>,
+        file_name: String,
+        peer: std::net::IpAddr,
+    ) -> Result<String> {
+        self.ensure_running()?;
+        let peer = self.inner.config.dlna.policy.check_peer_ip(peer)?;
+        self.share_file_with(file, mime, file_name, peer).await
+    }
+
+    async fn share_file_with(
+        &self,
+        file: std::fs::File,
+        mime: Option<String>,
+        file_name: String,
+        peer: std::net::Ipv4Addr,
+    ) -> Result<String> {
         let local = match *lock(&self.inner.interface) {
             Some(ip) => ip,
             None => crate::serve::local_address_towards(peer)?,
         };
+        // The type comes from the platform (a content provider): it must be a clean media type
+        // before it reaches the response header and DIDL metadata.
         let mime = mime
-            .filter(|m| m.contains('/'))
+            .as_deref()
+            .and_then(crate::media::valid_mime_type)
             .unwrap_or_else(|| crate::media::detect_mime_type(&file_name).to_string());
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
@@ -470,6 +762,83 @@ impl Engine {
     #[must_use]
     pub fn is_sharing(&self) -> bool {
         self.inner.media.is_sharing()
+    }
+
+    // ---------------------------------------------------------------- live playlists
+
+    /// Downloads and parses an M3U playlist from a public HTTPS source.
+    ///
+    /// The download runs on the engine runtime under [`crate::net::public`]'s policy
+    /// (HTTPS only, public addresses only, size cap, deadline). Redirects are followed
+    /// and re-validated per hop. Dropping the returned future aborts the download.
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidEndpoint`] (URL or redirect hop refused by policy, TLS failure),
+    /// [`CoreError::SourceUnavailable`] (unreachable, HTTP error status, cut off),
+    /// [`CoreError::Timeout`], [`CoreError::ResponseTooLarge`],
+    /// [`CoreError::InvalidPlaylist`], [`CoreError::OperationCancelled`],
+    /// [`CoreError::ShutDown`].
+    pub async fn fetch_playlist(&self, url: String) -> Result<crate::playlist::ParsedPlaylist> {
+        self.ensure_running()?;
+        let cfg = self.inner.config.playlist;
+        let url = cfg.policy.validate_url(&url)?;
+        let client = {
+            let mut slot = lock(&self.inner.public_http);
+            match slot.as_ref() {
+                Some(c) => c.clone(),
+                None => {
+                    let c = crate::net::PublicHttpClient::new(cfg.policy)?;
+                    *slot = Some(c.clone());
+                    c
+                }
+            }
+        };
+        self.run(async move {
+            let resp = client
+                .get_with_idle(&url, cfg.max_bytes, cfg.read_idle, cfg.timeout)
+                .await?;
+            // Parsing is CPU-bound (bounded by max_bytes); keep it off the async workers that
+            // poll the TV.
+            tokio::task::spawn_blocking(move || crate::playlist::parse_m3u(&resp.body))
+                .await
+                .map_err(|_| CoreError::internal("playlist parser task failed"))?
+        })
+        .await
+    }
+
+    /// Starts a playlist download with progress and cancellation (WP-4b). Same network rules as
+    /// [`Engine::fetch_playlist`]. With `validators` the request is conditional and may end in `NotModified`.
+    ///
+    /// # Errors
+    /// [`CoreError::ShutDown`] if the engine is stopped; [`CoreError::InvalidEndpoint`] if the URL is refused by policy;
+    /// [`CoreError::Internal`] if the HTTP client can't be created. Download errors arrive through `PlaylistFetch::result`.
+    pub fn start_playlist_fetch(
+        &self,
+        url: String,
+        validators: Option<Validators>,
+    ) -> Result<PlaylistFetch> {
+        self.ensure_running()?;
+        let cfg = self.inner.config.playlist;
+        let url = cfg.policy.validate_url(&url)?;
+        let client = {
+            let mut slot = lock(&self.inner.public_http);
+            match slot.as_ref() {
+                Some(c) => c.clone(),
+                None => {
+                    let c = crate::net::PublicHttpClient::new(cfg.policy)?;
+                    *slot = Some(c.clone());
+                    c
+                }
+            }
+        };
+        Ok(playlist_fetch::start(
+            &self.handle,
+            self.inner.shutdown.clone(),
+            client,
+            cfg,
+            url,
+            validators.map(Validators::sanitized),
+        ))
     }
 
     // ---------------------------------------------------------------- platform signals
@@ -636,5 +1005,19 @@ impl<T> Future for AbortOnDrop<T> {
 impl<T> Drop for AbortOnDrop<T> {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn playlist_defaults_match_owner_decision() {
+        let cfg = PlaylistConfig::default();
+        assert_eq!(cfg.max_bytes, 16 * 1024 * 1024);
+        assert_eq!(cfg.timeout, Duration::from_secs(180));
+        assert_eq!(cfg.read_idle, Duration::from_secs(20));
+        assert_eq!(cfg.policy, crate::net::PublicPolicy::strict());
     }
 }

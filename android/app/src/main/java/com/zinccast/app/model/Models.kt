@@ -39,7 +39,9 @@ data class LocalVideo(
     val durationMs: Long,
     val sizeBytes: Long,
     val mime: String?,
+    val folder: String = "",
+    val dateModifiedSec: Long = 0,
+    val width: Int = 0,
+    val height: Int = 0,
+    val bucketId: String = "",
 )
-
-/** A media resource detected on the current web page. */
-data class SniffedVideo(val url: String, val label: String, val kind: String)
