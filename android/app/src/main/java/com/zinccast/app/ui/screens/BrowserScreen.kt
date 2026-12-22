@@ -169,6 +169,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         var lastVisitedUrl: String? = null
         /** The page asked for last has replaced the one before it (WebView history holds it). */
         var committed = true
+        /** What WebView still named after a load was stopped: no longer on its way (see [askedPagePending]). */
+        var stoppedUrl: String? = null
         /** Back was pressed after a page failed but before its error page entered the history. */
         var backAfterError = false
         /** The page the tab shows; null on the start page. */
@@ -1346,6 +1348,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
     /** Asks for [url]; from this moment on Back and Stop treat it as loading. */
     private fun load(t: Tab, w: WebView, url: String) {
+        t.stoppedUrl = null
         w.loadUrl(url)
         loadBegan(t)
     }
@@ -1476,7 +1479,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         editing = search.edit.hasFocus(),
         onPage = isOnPage(tab),
         hasOlderPage = if (tab.web != null) web?.canGoBack() == true || errorOnItsWay(tab) else tab.rendererGone && tab.lostHistory != null && tab.lostCanGoBack,
-        nextPagePending = tab.web != null && tab.loading && !tab.committed && tab.lastVisitedUrl != null,
+        nextPagePending = tab.web != null && tab.lastVisitedUrl != null && (tab.loading && !tab.committed || askedPagePending(tab)),
         openerOpen = tab.opener in tabs,
     )
 
@@ -1484,7 +1487,18 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
      * A page failed over an older one, and WebView is about to add the error page to the history.
      * Until it has, its own goBack would count from the older page and go one too far.
      */
-    private fun errorOnItsWay(t: Tab) = t.error != null && !t.loading && !t.committed && t.lastVisitedUrl != null && !t.backAfterError
+    private fun errorOnItsWay(t: Tab) = t.error != null && t.lastVisitedUrl != null && !t.backAfterError &&
+        (!t.loading && !t.committed || askedPagePending(t))
+
+    /**
+     * WebView itself says that an address the app asked for hasn't replaced the page in its history
+     * yet. The callbacks alone can't tell: a late "finished" of the page before looks like this one's.
+     */
+    private fun askedPagePending(t: Tab): Boolean {
+        val w = t.web ?: return false
+        val asked = w.url ?: return false
+        return asked != t.stoppedUrl && asked != w.copyBackForwardList().currentItem?.url
+    }
 
     /** True while Back has something to do inside the Browser. */
     fun canGoBack() = backStep() != BrowserBackStep.LEAVE
@@ -1513,7 +1527,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private fun cancelLoad() {
         val t = tab
         stopLoading()
-        t.lastVisitedUrl?.let { showAddress(it) }
+        (t.web?.copyBackForwardList()?.currentItem?.url ?: t.lastVisitedUrl)?.let { showAddress(it) }
         scheduleDetection(t)
     }
 
@@ -1575,7 +1589,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             web?.reload()
         }
     }
-    fun stopLoading() { web?.stopLoading(); tab.loading = false; tab.committed = true; progress.visibility = GONE; hideNotice(); updateChrome() }
+    fun stopLoading() { web?.stopLoading(); tab.stoppedUrl = web?.url; tab.loading = false; tab.committed = true; progress.visibility = GONE; hideNotice(); updateChrome() }
 
     fun onHostPause() { hostPaused = true; pauseAllMedia(); web?.onPause() }
     fun onHostResume() { hostPaused = false; if (visibility == VISIBLE && !tab.atStart) web?.onResume() }
