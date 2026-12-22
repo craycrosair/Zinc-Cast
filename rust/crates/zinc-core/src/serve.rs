@@ -662,7 +662,7 @@ fn subtitle_index(path: &str) -> Option<usize> {
         .next()?
         .strip_prefix(SUBTITLE_PREFIX)?
         .strip_suffix(SUBTITLE_SUFFIX)?;
-    let index = n.parse().ok()?;
+    let index: usize = n.parse().ok()?;
     // One spelling per track: not "+1" or "01".
     (index < MAX_SUBTITLE_TRACKS && n == index.to_string()).then_some(index)
 }
