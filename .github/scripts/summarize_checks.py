@@ -1,4 +1,4 @@
-"""Prints counts from the check outputs: Rust test totals, JUnit XML totals and lint by severity."""
+"""Prints counts from one check's output. Usage: summarize_checks.py rust LOG | unit BUILD_DIR | lint BUILD_DIR"""
 import collections
 import glob
 import os
@@ -45,6 +45,4 @@ def lint(build):
         print(f"  {severity} {name}: {n}")
 
 
-rust(sys.argv[1])
-junit(sys.argv[2])
-lint(sys.argv[2])
+{"rust": rust, "unit": junit, "lint": lint}[sys.argv[1]](sys.argv[2])
