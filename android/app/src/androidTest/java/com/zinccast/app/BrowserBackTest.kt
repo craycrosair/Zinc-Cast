@@ -337,9 +337,27 @@ class BrowserBackTest {
             open("https://nothing-here.invalid/")
             waitFor("the next page to be asked for") { browser { b -> b.currentUrl?.contains("invalid") == true } }
             waitFor("Back at once") { main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && pressToolbarBack(b) } } }
+            // The title alone is the old page's until the error page has come and gone.
+            waitFor("the address of Page 1") { browser { b -> b.currentUrl == "https://one.example/1" } }
             waitPage("Page 1")
         }
         back(Back.SYSTEM); waitStartPage()
+    }
+
+    /** Back from a page that just failed waits for its error page; a page asked for meanwhile must win. */
+    @Test fun aPageAskedForRightAfterBackFromAnErrorStays() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        repeat(3) {
+            open("https://nothing-here.invalid/")
+            waitFor("the next page to be asked for") { browser { b -> b.currentUrl?.contains("invalid") == true } }
+            waitFor("Back at once, then another page") {
+                main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && pressToolbarBack(b) && b.open("https://one.example/2").let { true } } }
+            }
+            waitPage("Page 2")
+            Thread.sleep(1_000)
+            waitPage("Page 2")
+            open("https://one.example/1"); waitPage("Page 1")
+        }
     }
 
     /**
