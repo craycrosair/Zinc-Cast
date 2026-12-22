@@ -308,7 +308,8 @@ class PlayerUxTest {
         for ((action, at) in listOf(MotionEvent.ACTION_DOWN to t, MotionEvent.ACTION_UP to t + 40)) {
             val e = MotionEvent.obtain(t, at, action, x, y, 0)
             e.source = InputDevice.SOURCE_TOUCHSCREEN
-            instr.sendPointerSync(e)
+            // Not waiting for the app: on a slow emulator that alone takes longer than a double-tap.
+            assertTrue("touch sent", instr.uiAutomation.injectInputEvent(e, false))
             e.recycle()
         }
     }

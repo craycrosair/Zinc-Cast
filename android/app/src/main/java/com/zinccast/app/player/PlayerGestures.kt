@@ -157,14 +157,17 @@ object PlayerGestures {
         private var centerDoubleTapAtMs: Long? = null
 
         /**
-         * Records a confirmed tap at [nowMs] in [zone]. Returns the cumulative signed seek delta
-         * in milliseconds when this tap triggers or extends a seek stack, or `null` otherwise.
+         * Records a confirmed tap in [zone], finger down at [downMs] and up at [nowMs]. As in the
+         * rest of Android, the time between two taps runs from the first one's up to the second
+         * one's down, so a tap that rests on the glass still counts. Returns the cumulative
+         * signed seek delta in milliseconds when this tap triggers or extends a seek stack, or
+         * `null` otherwise.
          */
-        fun onTap(zone: Zone, nowMs: Long): Long? {
+        fun onTap(zone: Zone, nowMs: Long, downMs: Long = nowMs): Long? {
             centerDoubleTapAtMs = null
 
             val active = stackZone
-            if (active != null && nowMs >= lastSeekAtMs && nowMs - lastSeekAtMs <= stackWindowMs) {
+            if (active != null && nowMs >= lastSeekAtMs && downMs - lastSeekAtMs <= stackWindowMs) {
                 if (zone == active && zone != Zone.CENTER) {
                     stackCount++
                     lastSeekAtMs = nowMs
@@ -182,7 +185,7 @@ object PlayerGestures {
             stackCount = 0
 
             val prevZone = lastTapZone
-            if (prevZone == zone && nowMs >= lastTapAtMs && nowMs - lastTapAtMs <= doubleTapMs) {
+            if (prevZone == zone && nowMs >= lastTapAtMs && downMs - lastTapAtMs <= doubleTapMs) {
                 lastTapZone = null
                 if (zone == Zone.CENTER) {
                     centerDoubleTapAtMs = nowMs
@@ -203,8 +206,8 @@ object PlayerGestures {
          * [onTap] turned into the one thing the player does. Side taps never play or pause; where
          * the media can't seek ([seekAllowed] false) they stay ordinary single taps.
          */
-        fun resolve(zone: Zone, nowMs: Long, seekAllowed: Boolean): Tap {
-            val total = onTap(zone, nowMs)
+        fun resolve(zone: Zone, nowMs: Long, seekAllowed: Boolean, downMs: Long = nowMs): Tap {
+            val total = onTap(zone, nowMs, downMs)
             return when {
                 total != null && seekAllowed -> Tap.Seek(if (total < 0L) -stepMs else stepMs, total)
                 isCenterDoubleTap(zone, nowMs) -> Tap.PlayPause

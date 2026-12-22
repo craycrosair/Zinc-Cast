@@ -192,4 +192,15 @@ class PlayerGesturesTest {
         assertEquals(PlayerGestures.Tap.ToggleControls, centre.resolve(Zone.CENTER, 1_000L, seekAllowed = true))
         assertEquals(PlayerGestures.Tap.PlayPause, centre.resolve(Zone.CENTER, 1_200L, seekAllowed = true))
     }
+
+    @Test
+    fun theGapBetweenTapsRunsFromUpToDown() {
+        val t = TapSeeker()
+        assertEquals(PlayerGestures.Tap.ToggleControls, t.resolve(Zone.RIGHT, 1_000L, seekAllowed = true, downMs = 900L))
+        // Down 280 ms after the first tap and held for another 200: still a double-tap.
+        assertEquals(PlayerGestures.Tap.Seek(10_000L, 10_000L), t.resolve(Zone.RIGHT, 1_480L, seekAllowed = true, downMs = 1_280L))
+        val slow = TapSeeker()
+        slow.resolve(Zone.RIGHT, 1_000L, seekAllowed = true, downMs = 900L)
+        assertEquals(PlayerGestures.Tap.ToggleControls, slow.resolve(Zone.RIGHT, 1_360L, seekAllowed = true, downMs = 1_301L))
+    }
 }

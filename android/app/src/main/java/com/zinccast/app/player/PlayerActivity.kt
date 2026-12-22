@@ -2065,6 +2065,8 @@ class PlayerActivity : AppCompatActivity() {
             downTimeMs = ev.eventTime
             downInArea = inArea
             ownsTouch = !locked && ownsTouchAt(ev.x, ev.y, inArea)
+            // This may be the second tap of two: don't flip the controls under the finger.
+            if (ownsTouch) main.removeCallbacks(toggleControlsRunnable)
             active = PlayerGestures.Drag.NONE
             tapMoved = false
             tapCancelled = false
@@ -2148,10 +2150,10 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        private fun handleTap(nowMs: Long) {
+        private fun handleTap(downMs: Long, nowMs: Long) {
             main.removeCallbacks(toggleControlsRunnable)
             tapSeeker.stepMs = settings.doubleTapSeekSeconds * 1_000L
-            when (val tap = tapSeeker.resolve(PlayerGestures.zoneOf(downX, width), nowMs, seekAllowed())) {
+            when (val tap = tapSeeker.resolve(PlayerGestures.zoneOf(downX, width), nowMs, seekAllowed(), downMs)) {
                 is PlayerGestures.Tap.Seek -> {
                     val p = controller?.player ?: return
                     val pos = p.currentPosition.coerceAtLeast(0L)
@@ -2290,7 +2292,7 @@ class PlayerActivity : AppCompatActivity() {
                         finishDrag(ev)
                     } else if (ownsTouch) {
                         if (!tapMoved && !tapCancelled && (ev.eventTime - downTimeMs) <= tapTimeoutMs) {
-                            handleTap(ev.eventTime)
+                            handleTap(ev.downTime, ev.eventTime)
                         }
                     }
                     active = PlayerGestures.Drag.NONE
