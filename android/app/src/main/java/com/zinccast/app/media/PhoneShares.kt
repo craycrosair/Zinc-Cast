@@ -176,3 +176,16 @@ class ShareIdleWatch(
         idleJob = null
     }
 }
+
+/**
+ * Stops a service unless a newer start is already queued. A plain stop would drop that start: the
+ * new cast would lose its keep-alive, and Android expects startForeground for it.
+ */
+class LatestStart(private val stopAlways: () -> Unit, private val stopIfLatest: (Int) -> Unit) {
+    private var latest = 0
+
+    fun onStart(startId: Int) { latest = startId }
+
+    /** Android itself compares: a start it has queued has a higher id than the latest one seen here. */
+    fun stop() { if (latest == 0) stopAlways() else stopIfLatest(latest) }
+}

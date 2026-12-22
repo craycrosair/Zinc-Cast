@@ -175,6 +175,18 @@ object ChromecastMedia {
         else -> PlaybackState.UNKNOWN
     }
 
+    /**
+     * What the receiver is doing with [servedUrl], a file this phone serves. [playerState] is null
+     * when there is no session or no status yet; [playingUrl] is what the receiver has loaded. Null
+     * while the session is reconnecting: no verdict, so nothing stops being served.
+     */
+    fun servedState(servedUrl: String, reconnecting: Boolean, playerState: Int?, idleReason: Int, playingUrl: String?): PlaybackState? = when {
+        reconnecting -> null
+        playerState == null -> PlaybackState.UNKNOWN
+        playingUrl != servedUrl -> PlaybackState.STOPPED
+        else -> playbackState(playerState, idleReason)
+    }
+
     /** True when the receiver stopped because the media failed (not because it ended or was replaced). */
     fun isLoadError(playerState: Int, idleReason: Int): Boolean =
         playerState == MediaStatus.PLAYER_STATE_IDLE && idleReason == MediaStatus.IDLE_REASON_ERROR

@@ -913,7 +913,12 @@ class FilterRunnerTest {
             val ui = uiExec.asCoroutineDispatcher()
             val scope = CoroutineScope(ui + Job())
 
-            val firstFilterEntered = CountDownLatch(1)
+            // The first filter pauses at a check in the middle of the list until the second submit
+            // is through. Without that it could finish first whenever this thread was held up, and
+            // there was nothing left to cancel. It has already read "still active" when it pauses,
+            // so it is the running filter that has to notice, across threads, at a later check.
+            val firstFilterMidway = CountDownLatch(1)
+            val secondSubmitted = CountDownLatch(1)
             val firstThrew = CountDownLatch(1)
             val secondDelivered = CountDownLatch(1)
             val firstFilterThrewAt = AtomicLong(0L)
@@ -930,9 +935,13 @@ class FilterRunnerTest {
                 debounceMs = 0,
                 filter = { index, query, chip, favs, isActive ->
                     if (isFirst.compareAndSet(true, false)) {
-                        firstFilterEntered.countDown()
+                        var checks = 0
                         val timedIsActive = {
                             val active = isActive()
+                            if (++checks == 50) {
+                                firstFilterMidway.countDown()
+                                check(secondSubmitted.await(5, TimeUnit.SECONDS)) { "no second submit" }
+                            }
                             if (active) cpuAtLastActiveCheck.set(ThreadCpu.nanos())
                             active
                         }
@@ -955,11 +964,11 @@ class FilterRunnerTest {
             )
 
             runner.submit(idx, "a", LiveChip.All, emptySet())
-            assertTrue(firstFilterEntered.await(5, TimeUnit.SECONDS))
-            Thread.sleep(1)
+            assertTrue(firstFilterMidway.await(5, TimeUnit.SECONDS))
 
             secondSubmittedAt = System.nanoTime()
             runner.submit(idx, "b", LiveChip.All, emptySet())
+            secondSubmitted.countDown()
 
             assertTrue(firstThrew.await(5, TimeUnit.SECONDS))
             assertTrue(secondDelivered.await(10, TimeUnit.SECONDS))
@@ -979,6 +988,37 @@ class FilterRunnerTest {
             val delivered = deliveredResults[0]
             assertFalse(delivered.isEmpty())
             assertTrue(delivered.all { it.name.contains("b", ignoreCase = true) })
+        } finally {
+            workerExec.shutdown()
+            uiExec.shutdown()
+        }
+    }
+
+    /** No pauses here: the second submit lands before, during or after the first filter's work. */
+    @Test(timeout = 30_000)
+    fun theLatestSubmitAlwaysWinsWhateverTheTiming() {
+        val idx = PlaylistIndex.build((0 until 20_000).map { LiveChannel(if (it % 2 == 0) "Alpha $it" else "Bob $it", "https://s/$it", null, null, false) })
+        val workerExec = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val uiExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val delivered = java.util.concurrent.LinkedBlockingQueue<List<LiveChannel>>()
+            val runner = ChannelFilterRunner(CoroutineScope(uiExec.asCoroutineDispatcher() + Job()), workerExec.asCoroutineDispatcher(), debounceMs = 0) { delivered.add(it) }
+            val random = java.util.Random(7)
+            repeat(300) { round ->
+                delivered.clear()
+                // As in the app, submits come from the thread that also delivers.
+                uiExec.execute { runner.submit(idx, "alpha", LiveChip.All, emptySet()) }
+                java.util.concurrent.locks.LockSupport.parkNanos(random.nextInt(2_000_000).toLong())
+                uiExec.execute { runner.submit(idx, "bob", LiveChip.All, emptySet()) }
+                val results = ArrayList<String>()
+                while (results.lastOrNull() != "Bob") {
+                    val r = delivered.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("round $round: nothing delivered after $results")
+                    results += r.first().name.substringBefore(' ')
+                }
+                assertTrue("round $round: $results", results == listOf("Bob") || results == listOf("Alpha", "Bob"))
+                uiExec.submit { }.get() // whatever was still on its way to the UI thread has run
+                assertTrue("round $round: a late result", delivered.isEmpty())
+            }
         } finally {
             workerExec.shutdown()
             uiExec.shutdown()

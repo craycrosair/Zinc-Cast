@@ -510,14 +510,16 @@ class ChromecastManager(context: Context) {
         fun receiverState(url: String): PlaybackState? {
             val current = runCatching { CastContext.getSharedInstance() }.getOrNull()
                 ?.sessionManager?.currentCastSession
-                ?: return PlaybackState.UNKNOWN
-            if (current.isSuspended || current.isResuming || current.isConnecting) return null
-            val session = current.takeIf { it.isConnected } ?: return PlaybackState.UNKNOWN
-            val client = session.remoteMediaClient ?: return PlaybackState.UNKNOWN
-            val ms = client.mediaStatus ?: return PlaybackState.UNKNOWN
-            val info = client.mediaInfo
-            if ((info?.contentUrl ?: info?.contentId) != url) return PlaybackState.STOPPED
-            return ChromecastMedia.playbackState(ms.playerState, ms.idleReason)
+            val client = current?.takeIf { it.isConnected }?.remoteMediaClient
+            val ms = client?.mediaStatus
+            val info = client?.mediaInfo
+            return ChromecastMedia.servedState(
+                url,
+                reconnecting = current != null && (current.isSuspended || current.isResuming || current.isConnecting),
+                playerState = ms?.playerState,
+                idleReason = ms?.idleReason ?: MediaStatus.IDLE_REASON_NONE,
+                playingUrl = info?.contentUrl ?: info?.contentId,
+            )
         }
     }
 }

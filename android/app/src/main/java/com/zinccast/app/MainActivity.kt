@@ -37,9 +37,11 @@ import com.zinccast.app.core.FetchResult
 import com.zinccast.app.core.FetchStage
 import com.zinccast.app.core.Fingerprint
 import com.zinccast.app.core.Handoff
+import com.zinccast.app.core.HistoryClear
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.InputIntent
 import com.zinccast.app.core.ChannelHandoff
+import com.zinccast.app.core.ChannelHeaders
 import com.zinccast.app.core.Connectivity
 import com.zinccast.app.core.LEGACY_ID
 import com.zinccast.app.core.LiveChannel
@@ -148,6 +150,9 @@ import com.zinccast.core.errorCode
 import com.zinccast.core.parsePlaylist
 import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastMedia
+import com.zinccast.app.cast.PendingCast
+import com.zinccast.app.cast.PendingCasts
+import com.zinccast.app.cast.PhotoCastRun
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -291,9 +296,7 @@ class MainActivity : AppCompatActivity() {
     private var scanJob: Job? = null
     private var castJob: Job? = null
     private var connectingTv: String? = null
-    private var pendingCast: Triple<String, String, Long>? = null
-    private var pendingCastIsAudio = false
-    private var pendingPhoneAction: (() -> Unit)? = null
+    private val pendingCasts = PendingCasts()
     private var lost = false
     private var stalled = false
     private var wifi = true
@@ -321,8 +324,6 @@ class MainActivity : AppCompatActivity() {
     private var castFailure: Pair<String, String>? = null
     private var lastCastRequest: Triple<String, String, Long>? = null
     private var lastCastIsAudio = false
-    private var pendingCastPhoto: QueueItem? = null
-    private var pendingTvSlideshow: Long? = null
     private var lastCastPhoto: QueueItem? = null
     private var photoCastJob: Job? = null
     private val castPhotoInFlight = AtomicInteger(0)
@@ -331,7 +332,7 @@ class MainActivity : AppCompatActivity() {
     private val photoCastSeq = AtomicLong(0L)
     // Main-thread only. The executeCast job started for the castPhoto call that owns this result,
     // so cancelling castPhoto (slideshow stop/pause/TV end) also cancels the share + cast under way.
-    private var photoCastExec: Pair<CompletableDeferred<Boolean>, Job>? = null
+    private val photoCastRun = PhotoCastRun()
     // Serialises castPhoto and cast-copy cleanup: a copy is never deleted before the share opens it.
     private val castCopyMutex = Mutex()
     // Main-thread only. True once the TV reported PLAYING/PAUSED after the app's latest cast; a later
@@ -751,10 +752,9 @@ class MainActivity : AppCompatActivity() {
         val start = Zui.dp(this, 12) + railW
         val end = Zui.dp(this, 12)
         if (lp.topMargin != top || lp.marginStart != start || lp.marginEnd != end) {
-            lp.topMargin = top
-            lp.marginStart = start
-            lp.marginEnd = end
-            banner.requestLayout()
+            // Assigned anew: start/end are turned into left/right only when layout params are set,
+            // so changing them in place could leave the banner where it was.
+            banner.layoutParams = FrameLayout.LayoutParams(lp).apply { topMargin = top; marginStart = start; marginEnd = end }
         }
     }
 
@@ -1014,7 +1014,7 @@ class MainActivity : AppCompatActivity() {
             val wasCasting = castJob?.isActive == true || photoCastJob?.isActive == true || PhotoSlideshow.state.value.target == SlideTarget.TV
             photoCastJob?.cancel()
             castJob?.cancel(); selectJob?.cancel()
-            clearPendingCast()
+            pendingCasts.clear()
             connectingTv = null; userCancelledAt = System.currentTimeMillis()
             if (chromecast.sessionState == ChromecastManager.SessionState.CONNECTING) {
                 chromecastConnectRequested = false
@@ -1047,14 +1047,14 @@ class MainActivity : AppCompatActivity() {
         home.onOpenUrl = { openInBrowser(it) }
         home.onAddShortcut = { AddShortcutSheet(this, null, null) { app.stores.addShortcut(it) }.show() }
         home.onEditShortcuts = { editShortcuts() }
-        home.onResumeOnTv = { r -> castMedia(r.url, r.title, r.positionMs) }
+        home.onResumeOnTv = ::resumeOnTv
         home.onFeaturedVisibilityChanged = { render() }
         home.featured.onOpenRemote = { openRemote() }
         home.featured.onTogglePlay = { togglePlay() }
         home.featured.onReconnect = { reconnect() }
         home.featured.onStop = { stopWithUndo() }
-        home.featured.onResumeOnTv = { r -> castMedia(r.url, r.title, r.positionMs) }
-        home.featured.onPlayOnPhone = { r -> playOnPhone(r.url, r.title) }
+        home.featured.onResumeOnTv = ::resumeOnTv
+        home.featured.onPlayOnPhone = { r -> withChannelHeaders(r) { playOnPhone(r.url, r.title, headers = it) } }
     }
 
     /** The Browser's callbacks; runs when it is built (browserSlot). */
@@ -1185,7 +1185,7 @@ class MainActivity : AppCompatActivity() {
 
         live.loaderFactory = { rec ->
             val loader = PlaylistLoader(
-                source = PlaylistSource(rec.id, rec.title, rec.url ?: "file-import:${rec.id}"),
+                source = sourceOf(rec),
                 cache = metaCache(rec),
                 downloader = { url ->
                     val p = engine.fetchPlaylist(url)
@@ -1202,6 +1202,7 @@ class MainActivity : AppCompatActivity() {
             )
             val collectorJob = lifecycleScope.launch {
                 var prevSnap: PlaylistSnapshot? = null
+                var prevCheck: Long? = null
                 loader.state.collect { st ->
                     val failureTitle = st.failure?.let { PlaylistText.failure(it, st.snapshot != null).first }
                     val titleChanged = synchronized(lastFailureTitles) {
@@ -1211,7 +1212,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     val snapDownloaded = st.snapshot != null && st.snapshot !== prevSnap && !st.fromCache
                     prevSnap = st.snapshot
-                    if (snapDownloaded || titleChanged) {
+                    // "Not modified" brings no new copy, only a new time for the row (DL-02).
+                    val rechecked = st.upToDate && st.checkedAt != prevCheck
+                    prevCheck = st.checkedAt
+                    if (snapDownloaded || titleChanged || rechecked) {
                         refreshLive()
                     }
                 }
@@ -1468,19 +1472,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runHistoryClear() {
-        val previous = app.stores.clearHistory()
         lifecycleScope.launch {
-            val committed = try {
-                withContext(Dispatchers.IO) { app.stores.commitClearedHistory() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "history clear failed: ${e.javaClass.simpleName}")
-                false
-            }
-            if (!committed) {
-                app.stores.restoreHistory(previous)
-            }
+            val stores = app.stores
+            val committed = HistoryClear.run(
+                Dispatchers.IO, stores::clearHistory, stores::commitClearedHistory, stores::restoreHistory,
+            ) { e -> Log.w(TAG, "history clear failed: ${e.javaClass.simpleName}") }
+            if (!isActive) return@launch // the screen is gone
             snack(if (committed) "History cleared" else "Couldn't clear history. Try again.")
         }
     }
@@ -1804,42 +1801,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun clearPendingCast() {
-        pendingCast = null
-        pendingCastIsAudio = false
-        pendingPhoneAction = null
-        pendingCastPhoto = null
-        pendingTvSlideshow = null
-    }
-
     private fun openDevices() {
         if (!ready) return
-        val pending = pendingCast
-        val pendingAudio = pendingCastIsAudio
-        val phoneAction = pendingPhoneAction
-        val pendingPhoto = pendingCastPhoto
-        val pendingSlideshow = pendingTvSlideshow
+        val pending = pendingCasts.current
+        val media = pending as? PendingCast.Media
         val sheet = deviceSheet?.takeIf { it.isShowing } ?: DeviceSheet(this, ::selectRenderer, { startDiscovery() }, ::addByAddress,
-            media = pending?.let { (u, t, _) ->
-                val kind = if (pendingAudio && Input.mediaKind(u) == "Video") "Audio" else Input.mediaKind(u)
-                t to "$kind · ${if (u.startsWith("content://")) "On this phone" else UrlRedaction.playlistLabel(u)}"
-            } ?: pendingPhoto?.let { item ->
-                Zui.readableName(item.title) to "Photo · On this phone"
-            } ?: pendingSlideshow?.let {
-                "Photo slideshow" to "Photos · On this phone"
+            media = when (pending) {
+                is PendingCast.Media -> {
+                    val u = pending.url
+                    val kind = if (pending.audio && Input.mediaKind(u) == "Video") "Audio" else Input.mediaKind(u)
+                    pending.title to "$kind · ${if (u.startsWith("content://")) "On this phone" else UrlRedaction.playlistLabel(u)}"
+                }
+                is PendingCast.Photo -> Zui.readableName(pending.item.title) to "Photo · On this phone"
+                is PendingCast.Slideshow -> "Photo slideshow" to "Photos · On this phone"
+                null -> null
             },
             onCancelConnect = { dock.onCancelConnecting?.invoke() },
-            onPhone = pending?.let { (u, t, _) ->
+            onPhone = media?.let { m ->
                 {
-                    clearPendingCast()
-                    if (phoneAction != null) phoneAction() else playOnPhone(u, t)
+                    pendingCasts.clear()
+                    if (m.onPhone != null) m.onPhone.invoke() else playOnPhone(m.url, m.title)
                 }
             },
-            phoneSubtitle = if (pendingAudio) "Listen here instead of on a TV" else "Watch here instead of on a TV",
+            phoneSubtitle = if (media?.audio == true) "Listen here instead of on a TV" else "Watch here instead of on a TV",
             onSelectChromecast = ::selectChromecast,
         ).also {
             it.afterDismiss = {
-                clearPendingCast() // X, Back or outside tap: a later connect must not cast
+                pendingCasts.clear() // X, Back or outside tap: a later connect must not cast
                 chromecast.setDiscovery(false)
             }
             deviceSheet = it
@@ -1900,22 +1888,18 @@ class MainActivity : AppCompatActivity() {
 
     /** After a TV (DLNA or Chromecast) is connected: send what the user was casting, if anything. */
     private fun runPendingAfterConnect(name: String) {
-        val pending = pendingCast
-        val pendingAudio = pendingCastIsAudio
-        val pendingPhoto = pendingCastPhoto
-        val pendingSlideshow = pendingTvSlideshow
-        clearPendingCast()
+        val pending = pendingCasts.take() // before the sheet closes: closing it clears the ask
         deviceSheet?.setConnecting(null)
         deviceSheet?.dismiss()
         render()
-        when {
-            pending != null -> castMedia(pending.first, pending.second, pending.third, isAudio = pendingAudio)
-            pendingPhoto != null -> {
+        when (pending) {
+            is PendingCast.Media -> castMedia(pending.url, pending.title, pending.startAtMs, isAudio = pending.audio)
+            is PendingCast.Photo -> {
                 photoCastJob?.cancel()
-                photoCastJob = lifecycleScope.launch { castPhoto(pendingPhoto, fromSlideshow = false) }
+                photoCastJob = lifecycleScope.launch { castPhoto(pending.item, fromSlideshow = false) }
             }
-            pendingSlideshow != null -> startTvSlideshow(pendingSlideshow)
-            else -> snack("Connected to $name")
+            is PendingCast.Slideshow -> startTvSlideshow(pending.startEntryId)
+            null -> snack("Connected to $name")
         }
     }
 
@@ -2087,14 +2071,10 @@ class MainActivity : AppCompatActivity() {
             if (fromSlideshow) {
                 PhotoSlideshow.stop()
             } else if (isPhoto && photoItem != null) {
-                clearPendingCast()
-                pendingCastPhoto = photoItem
+                pendingCasts.ask(PendingCast.Photo(photoItem))
                 openDevices()
             } else {
-                clearPendingCast()
-                pendingCast = Triple(url, title, startAtMs)
-                pendingCastIsAudio = audio
-                pendingPhoneAction = phoneAction
+                pendingCasts.ask(PendingCast.Media(url, title, startAtMs, audio, phoneAction))
                 openDevices()
             }
             castResult?.complete(false)
@@ -2258,7 +2238,7 @@ class MainActivity : AppCompatActivity() {
                 pausePhoneMusicIfPlaying()
                 connectingTv = null
                 if (!isPhoto) {
-                    app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name))
+                    app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name, needsHeaders = streamHeaders != null))
                 }
                 render()
                 castResult?.complete(true)
@@ -2306,7 +2286,7 @@ class MainActivity : AppCompatActivity() {
             castResult?.complete(false)
         }
         castJob = job
-        if (isPhoto && castResult != null) photoCastExec = castResult to job
+        if (isPhoto && castResult != null) photoCastRun.started(castResult, job)
     }
 
     private fun isAudioUrl(url: String): Boolean {
@@ -2452,8 +2432,7 @@ class MainActivity : AppCompatActivity() {
         if (!ready) return
         val target = activeTarget()
         if (target == null) {
-            clearPendingCast()
-            pendingTvSlideshow = startEntryId
+            pendingCasts.ask(PendingCast.Slideshow(startEntryId))
             openDevices()
             return
         }
@@ -2479,8 +2458,7 @@ class MainActivity : AppCompatActivity() {
             if (fromSlideshow) {
                 PhotoSlideshow.stop()
             } else {
-                clearPendingCast()
-                pendingCastPhoto = item
+                pendingCasts.ask(PendingCast.Photo(item))
                 openDevices()
             }
             return false
@@ -2514,19 +2492,8 @@ class MainActivity : AppCompatActivity() {
                     castResult = result,
                 )
                 try {
-                    result.await()
-                } catch (ce: CancellationException) {
-                    // The caller (slideshow stop/pause/TV end, or a newer photo cast) gave up: stop the
-                    // share + cast this call started, so the TV doesn't show a photo after Stop.
-                    val exec = photoCastExec
-                    if (exec != null && exec.first === result) {
-                        exec.second.cancel()
-                        if (castJob === exec.second) castJob = null
-                        photoCastExec = null
-                    }
-                    throw ce
+                    photoCastRun.await(result) { job -> if (castJob === job) castJob = null }
                 } finally {
-                    if (photoCastExec?.first === result) photoCastExec = null
                     // The engine now reads the copy through its own descriptor (or the cast never
                     // started): the file itself is no longer needed in cacheDir/cast (DL-24).
                     if (currentCastCopyFile == castFile) currentCastCopyFile = null
@@ -2585,7 +2552,8 @@ class MainActivity : AppCompatActivity() {
         if (st.positionMs.toLong() <= 0) return
         lastSavedAt = now
         app.stores.recordCast(CastRecord(url, st.mediaTitle ?: Input.mediaTitle(url), st.positionMs.toLong(),
-            st.durationMs?.toLong(), now, selectedName()))
+            st.durationMs?.toLong(), now, selectedName(),
+            needsHeaders = app.stores.casts.any { it.url == url && it.needsHeaders }))
     }
 
     private fun togglePlay() {
@@ -2792,12 +2760,13 @@ class MainActivity : AppCompatActivity() {
                 val cache = app.live.cache
                 val playlists = store.playlists()
                 val rows = playlists.map { rec ->
-                    val header = cache.readHeader(rec.id)
+                    val info = cache.info(sourceOf(rec))
                     LiveScreen.Row(
                         record = rec,
-                        channelCount = header?.count,
-                        updatedAt = header?.fetchedAt,
+                        channelCount = info?.count,
+                        updatedAt = info?.updatedAt,
                         lastFailureTitle = failureTitles[rec.id],
+                        importAgain = rec.kind == PlaylistKind.FILE && info?.lacksHeaders == true,
                     )
                 }
                 val notices = store.noticeStore.pending()
@@ -2809,6 +2778,8 @@ class MainActivity : AppCompatActivity() {
             }
         )
     }
+
+    private fun sourceOf(rec: PlaylistRecord) = PlaylistSource(rec.id, rec.title, rec.url ?: "file-import:${rec.id}")
 
     private fun metaCache(rec: PlaylistRecord): PlaylistCache = object : PlaylistCache {
         override fun read(source: PlaylistSource): PlaylistSnapshot? = app.live.cache.read(source)
@@ -3206,6 +3177,30 @@ class MainActivity : AppCompatActivity() {
                     reportFileError("Couldn't add the playlist", "Something went wrong. Try again.")
                 }
             }
+        }
+    }
+
+    private fun resumeOnTv(r: CastRecord) = withChannelHeaders(r) { castMedia(r.url, r.title, r.positionMs) }
+
+    /**
+     * Runs [then] with the request headers of a Live TV channel from the cast history in place. Only
+     * the running app remembers them; after a restart they come from the saved playlist, and without
+     * that the channel can't play, so say so instead of sending it to fail (DL-33).
+     */
+    private fun withChannelHeaders(r: CastRecord, then: (StreamRequestHeaders?) -> Unit) {
+        if (!r.needsHeaders) { then(null); return }
+        liveChannelHeaders?.takeIf { r.url == liveChannelUrl }?.let { then(it); return }
+        lifecycleScope.launch {
+            app.liveReady.await()
+            val headers = withContext(app.liveWriter) {
+                ChannelHeaders.find(r.url, app.live.store.playlists().asSequence().map { app.live.cache.peek(sourceOf(it)) })
+            }
+            if (headers == null) {
+                snack("This channel's playlist isn't saved any more. Add it again in Live TV, then play the channel from there.")
+                return@launch
+            }
+            liveChannelUrl = r.url; liveChannelHeaders = headers
+            then(headers)
         }
     }
 

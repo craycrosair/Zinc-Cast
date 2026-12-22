@@ -42,7 +42,11 @@ import kotlinx.coroutines.launch
 class LiveScreen(context: Context) : FrameLayout(context) {
 
     /** One row on the Root page. Prepared off the main thread by the activity. */
-    data class Row(val record: PlaylistRecord, val channelCount: Int?, val updatedAt: Long?, val lastFailureTitle: String?)
+    data class Row(
+        val record: PlaylistRecord, val channelCount: Int?, val updatedAt: Long?, val lastFailureTitle: String?,
+        /** An imported file saved before channels kept what they need to play (DL-34). */
+        val importAgain: Boolean = false,
+    )
 
     // ---- set by the activity
     var loaderFactory: ((PlaylistRecord) -> PlaylistLoader)? = null
@@ -361,7 +365,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
                 description = "${UrlRedaction.safeTitle(row.record.title)}, $meta. Double-tap to open. Actions available.",
                 onClick = { openPlaylist(row.record.id) },
                 longPressLabel = "Playlist options",
-                onLongPress = { showPlaylistActions(row.record, meta) },
+                onLongPress = { showPlaylistActions(row.record, formatRowMeta(row)) }, // its age as of now
             )
         }
         // R-09: the rights notice lives on the Add page (MyPlaylistPage), not under every list.
@@ -373,7 +377,11 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     private fun formatRowSummary(row: Row): String {
         val count = row.channelCount ?: return "Not loaded yet"
         val countStr = PlaylistText.count(count)
-        return if (row.lastFailureTitle != null) "$countStr · ${row.lastFailureTitle}" else countStr
+        return when {
+            row.lastFailureTitle != null -> "$countStr · ${row.lastFailureTitle}"
+            row.importAgain -> "$countStr · Import again to play all"
+            else -> countStr
+        }
     }
 
     private fun formatRowMeta(row: Row): String {
@@ -392,6 +400,10 @@ class LiveScreen(context: Context) : FrameLayout(context) {
 
         if (row.lastFailureTitle != null) {
             return "$countStr · ${row.lastFailureTitle}"
+        }
+
+        if (row.importAgain) {
+            return "$countStr · $hostOrFile · An older version saved this file without the details some channels need. Import it again to play them."
         }
 
         if (rec.id == LEGACY_ID) {

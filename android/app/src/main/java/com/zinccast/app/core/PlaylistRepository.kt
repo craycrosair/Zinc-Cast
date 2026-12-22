@@ -102,6 +102,18 @@ data class CacheHeader(val id: String, val kind: Int, val sourceKey: String, val
                        val addedAt: Long, val fetchedAt: Long, val skipped: Int, val count: Int)
 data class Fingerprint(val count: Int, val sha256Hex: String)
 
+/** What "My playlists" says about a saved playlist without opening it. */
+data class SavedPlaylistInfo(
+    val count: Int,
+    /** When the copy was last known to be current: its download, or a later "not modified" answer. */
+    val updatedAt: Long,
+    /**
+     * Saved before request headers were kept, and it has channels that need them. A link gets them
+     * with its next download; a file has to be imported again (DL-34).
+     */
+    val lacksHeaders: Boolean,
+)
+
 object BundledCaches {
     val IDS = listOf("iptv-org-mal","iptv-org-movies","iptv-org-eng","iptv-org-in","fast-plex","fast-pluto","fast-samsung")
 }
@@ -275,13 +287,31 @@ class FilePlaylistCache(
         syncDir(dir)
     }
 
-    fun readHeader(id: String): CacheHeader? {
+    /** Like [read], but leaves a file that belongs to another source or format alone. */
+    fun peek(source: PlaylistSource): PlaylistSnapshot? =
+        source.takeIf { readHeader(it.id)?.sourceKey == it.url }?.let(::read)
+
+    /** Reads the whole copy only when it is in the old format ([SavedPlaylistInfo.lacksHeaders]). */
+    fun info(source: PlaylistSource): SavedPlaylistInfo? {
+        val (header, version) = readVersionedHeader(source.id) ?: return null
+        // The validators' time counts only for this very copy; a newer copy brings its own.
+        val checkedAt = readValidators(source)?.takeIf { it.fingerprint.count == header.count }?.checkedAt ?: 0L
+        val lacksHeaders = version < HEADERS_VERSION &&
+            peek(source)?.channels?.any { it.needsHeaders && it.requestHeaders == null } == true
+        return SavedPlaylistInfo(header.count, maxOf(header.fetchedAt, checkedAt), lacksHeaders)
+    }
+
+    fun readHeader(id: String): CacheHeader? = readVersionedHeader(id)?.first
+
+    private fun readVersionedHeader(id: String): Pair<CacheHeader, Int>? {
         if (!isValidId(id)) return null
         val f = File(dir, "$id.bin")
         if (!f.exists()) return null
         return try {
             DataInputStream(BufferedInputStream(f.inputStream())).use { input ->
-                if (input.readInt() != MAGIC || input.readInt() !in READABLE_VERSIONS) return null
+                if (input.readInt() != MAGIC) return null
+                val version = input.readInt()
+                if (version !in READABLE_VERSIONS) return null
                 val headerId = input.readUTF()
                 val kind = input.readByte().toInt()
                 val sourceKey = input.readUTF()
@@ -292,7 +322,7 @@ class FilePlaylistCache(
                 val fetchedAt = input.readLong()
                 val skipped = input.readInt()
                 val count = input.readInt()
-                CacheHeader(headerId, kind, sourceKey, fileName, title, addedAt, fetchedAt, skipped, count)
+                CacheHeader(headerId, kind, sourceKey, fileName, title, addedAt, fetchedAt, skipped, count) to version
             }
         } catch (_: Exception) {
             null
@@ -458,6 +488,8 @@ class FilePlaylistCache(
         const val VERSION = 3
         /** Formats read: 2 is read as "no headers"; older builds don't read 3 (no downgrade). */
         val READABLE_VERSIONS = setOf(2, 3)
+        /** The first format that keeps a channel's request headers. */
+        private const val HEADERS_VERSION = 3
         const val FLAG_NEEDS_HEADERS = 0x01
         const val FLAG_HAS_HEADERS = 0x02
         const val MAGIC_VAL = 0x5A43564C // "ZCVL"

@@ -30,7 +30,7 @@ class Stores(context: Context) {
             CastRecord(
                 url = it.getString("u"), title = it.getString("t"), positionMs = it.optLong("p"),
                 durationMs = if (it.has("d")) it.getLong("d") else null, at = it.getLong("a"),
-                tvName = it.optString("tv").ifEmpty { null },
+                tvName = it.optString("tv").ifEmpty { null }, needsHeaders = it.optBoolean("h"),
             )
         }
     }
@@ -62,6 +62,9 @@ class Stores(context: Context) {
         if (!url.startsWith("http")) return
         val v = Visit(title.ifBlank { url }, url, System.currentTimeMillis())
         history = (listOf(v) + history.filterNot { it.url == url }).take(MAX_HISTORY)
+        saveHistory()
+    }
+    private fun saveHistory() {
         val a = JSONArray(); history.forEach { a.put(JSONObject().put("t", it.title).put("u", it.url).put("a", it.at)) }
         sp.edit().putString(K_HISTORY, a.toString()).apply(); changed()
     }
@@ -73,6 +76,7 @@ class Stores(context: Context) {
         casts.forEach {
             val o = JSONObject().put("u", it.url).put("t", it.title).put("p", it.positionMs).put("a", it.at)
             it.durationMs?.let { d -> o.put("d", d) }; it.tvName?.let { tv -> o.put("tv", tv) }
+            if (it.needsHeaders) o.put("h", true)
             a.put(o)
         }
         sp.edit().putString(K_CASTS, a.toString()).apply(); changed()
@@ -100,12 +104,12 @@ class Stores(context: Context) {
     /**
      * Restores a previously captured visited-sites history snapshot on the main thread after
      * [commitClearedHistory] fails, keeping any newer visits ahead of [previous] and capping at
-     * [MAX_HISTORY], then notifies listeners. Performs no disk write because the failed commit
-     * left the existing history on disk.
+     * [MAX_HISTORY], then notifies listeners. Saves it again: a failed commit has already taken it
+     * out of the preferences in memory, so the next save of anything else would drop it from the disk.
      */
     fun restoreHistory(previous: List<Visit>) {
-        history = (history + previous).distinctBy { it.url }.take(MAX_HISTORY)
-        changed()
+        history = HistoryClear.merge(history, previous, MAX_HISTORY)
+        saveHistory()
     }
 
     /**

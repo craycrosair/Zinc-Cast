@@ -52,11 +52,10 @@ class LocalCastService : Service() {
     private val idle by lazy {
         ShareIdleWatch(scope, zinc.phoneShares, IDLE_GRACE_MS, RETRY_MS) {
             Log.i(TAG, "playback ended; stopped local media sharing")
-            stopForNow()
+            starts.stop()
         }
     }
-    /** The latest start: stopping with it keeps the service when a newer cast's start is pending. */
-    private var lastStartId = 0
+    private val starts = LatestStart(stopAlways = { stopSelf() }, stopIfLatest = { stopSelfResult(it) })
     /** True while the served file plays on a Chromecast (the service polls the Cast session). */
     private var chromecastMode = false
     private var castWatch: Job? = null
@@ -82,7 +81,7 @@ class LocalCastService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        lastStartId = startId
+        starts.onStart(startId)
         if (!zinc.isEngineReady) return START_NOT_STICKY
         val generation = intent?.getLongExtra(EXTRA_GENERATION, 0L) ?: 0L
         val served = intent?.getStringExtra(EXTRA_SERVED_URL)
@@ -104,16 +103,8 @@ class LocalCastService : Service() {
 
     private fun onState(state: PlaybackState) {
         // Nothing shared (revoked elsewhere) and no cast about to share: nothing to keep alive.
-        if (!zinc.engine.isSharing() && !zinc.phoneShares.castInFlight) { stopForNow(); return }
+        if (!zinc.engine.isSharing() && !zinc.phoneShares.castInFlight) { starts.stop(); return }
         idle.onState(state)
-    }
-
-    /**
-     * Stops unless a newer [start] is already queued (a plain stopSelf would drop it: the new
-     * cast would lose its keep-alive, and Android expects startForeground for that start).
-     */
-    private fun stopForNow() {
-        if (lastStartId == 0) stopSelf() else stopSelfResult(lastStartId)
     }
 
     private fun placeholder(): Notification {

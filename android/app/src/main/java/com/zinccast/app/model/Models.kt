@@ -14,6 +14,11 @@ data class CastRecord(
     val durationMs: Long?,
     val at: Long,
     val tvName: String?,
+    /**
+     * A Live TV channel whose playlist asks for request headers. They can carry tokens, so they stay
+     * in the saved playlist and are looked up there again ([com.zinccast.app.core.ChannelHeaders]).
+     */
+    val needsHeaders: Boolean = false,
 ) {
     /** Unfinished = has progress and more than 30 s left (or unknown length). */
     val isUnfinished: Boolean
