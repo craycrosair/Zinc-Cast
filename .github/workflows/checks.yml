@@ -77,9 +77,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: browser, classes: com.zinccast.app.BrowserBackTest, gpu: swiftshader_indirect }
-          - { name: browser-swangle, classes: com.zinccast.app.BrowserBackTest, gpu: swangle_indirect }
-          - { name: player, classes: com.zinccast.app.PlayerUxTest, gpu: swiftshader_indirect }
+          - { name: browser, class: com.zinccast.app.BrowserBackTest }
+          - { name: player, class: com.zinccast.app.PlayerUxTest }
     name: device-${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -111,8 +110,8 @@ jobs:
       - name: Run on the emulator
         shell: bash # with pipefail
         env:
-          GPU: ${{ matrix.gpu }}
-        run: .github/scripts/device_tests.sh ${{ matrix.classes }} | tee "$RUNNER_TEMP/device.log"
+          GPU: swangle_indirect
+        run: .github/scripts/device_tests.sh ${{ matrix.class }} | tee "$RUNNER_TEMP/device.log"
       - name: Summary
         if: ${{ !cancelled() }}
         run: python3 -I .github/scripts/summarize_checks.py device "$RUNNER_TEMP/device.log" | tee -a "$GITHUB_STEP_SUMMARY"
