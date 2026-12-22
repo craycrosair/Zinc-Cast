@@ -304,7 +304,9 @@ class PlayerUxTest {
     }
 
     private fun hideControls() { on { playerView(it).hideController() }; waitFor("hidden controls") { !on { controlsShown(it) } } }
-    private fun showControls() { on { playerView(it).showController() }; waitFor("shown controls") { on { controlsShown(it) && playerView(it).findViewById<View>(androidx.media3.ui.R.id.exo_play_pause).isShown } } }
+    private fun showControls() { on { playerView(it).showController() }; waitFor("shown controls") { on { controlsShown(it) && fullyVisible(playerView(it).findViewById(androidx.media3.ui.R.id.exo_play_pause)) } } }
+    /** Shown and faded in: the player ignores a button that can't be seen yet, and so would a person. */
+    private fun fullyVisible(v: View) = v.isShown && generateSequence(v) { it.parent as? View }.all { it.alpha == 1f }
     private fun controlsShown(a: PlayerActivity) = byLabel(a.window.decorView, "More options").isShown
 
     /** Every distinct [read] on the main thread for [ms], starting with [during]. */
