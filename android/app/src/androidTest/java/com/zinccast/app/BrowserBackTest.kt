@@ -80,6 +80,9 @@ class BrowserBackTest {
         else -> null
     }
 
+    /** The last page that failed to load, for a failing test's message. */
+    @Volatile private var lastError: String? = null
+
     private inner class Pages(private val app: WebViewClient) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             app.shouldInterceptRequest(view, request)
@@ -91,7 +94,10 @@ class BrowserBackTest {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = app.onPageStarted(view, url, favicon)
         override fun onPageFinished(view: WebView, url: String) = app.onPageFinished(view, url)
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = app.doUpdateVisitedHistory(view, url, isReload)
-        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) = app.onReceivedError(view, request, error)
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) lastError = "${request.url} ${error.errorCode} ${error.description}"
+            app.onReceivedError(view, request, error)
+        }
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = app.shouldOverrideUrlLoading(view, request)
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) = app.onRenderProcessGone(view, detail)
     }
@@ -169,7 +175,7 @@ class BrowserBackTest {
     }
 
     private fun state(): String = runCatching {
-        "screen=${screen()} keyboard=${keyboardUp()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }}"
+        "screen=${screen()} keyboard=${keyboardUp()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }} last error=$lastError"
     }.getOrElse { "state unavailable: $it" }
 
     private fun waitPage(title: String) =
