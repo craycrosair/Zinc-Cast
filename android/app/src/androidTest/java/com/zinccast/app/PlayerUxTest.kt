@@ -91,6 +91,8 @@ class PlayerUxTest {
             Thread.sleep(40)
             gaps += touch(x, y).downDone - first.upSent
             if (gaps.last() <= 220) {
+                // Kept in the log: how slow the emulator was before it was fast enough.
+                instr.addResults(android.os.Bundle().apply { putString("gaps between two touches, ms", gaps.toString()) })
                 waitFor("feedback +10s after ${gaps.last()} ms") { on { "+10s" in texts(it) } }
                 assertEquals(from + 10_000, on { player(it).currentPosition })
                 assertFalse("controls stay hidden", on { controlsShown(it) })
