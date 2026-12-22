@@ -206,13 +206,15 @@ class BrowserBackTest {
                 val m = main { it.resources.displayMetrics }
                 shell("input swipe 1 ${m.heightPixels / 2} ${m.widthPixels / 2} ${m.heightPixels / 2} 250")
             }
-            Back.TOOLBAR -> browser { b ->
-                val out = ArrayList<View>()
-                b.findViewsWithText(out, "Back", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
-                out.single { it.contentDescription == "Back" }.also { assertTrue("toolbar Back is usable", it.isShown && it.isEnabled) }.performClick()
-            }
+            Back.TOOLBAR -> browser(::pressToolbarBack)
         }
         Thread.sleep(500) // a second, unwanted step would show by now
+    }
+
+    private fun pressToolbarBack(b: BrowserScreen): Boolean {
+        val out = ArrayList<View>()
+        b.findViewsWithText(out, "Back", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return out.single { it.contentDescription == "Back" }.also { assertTrue("toolbar Back is usable", it.isShown && it.isEnabled) }.performClick()
     }
 
     private fun browseThreePages() {
@@ -319,7 +321,7 @@ class BrowserBackTest {
         repeat(3) {
             open("https://nothing-here.invalid/")
             waitFor("the next page to be asked for") { browser { b -> b.currentUrl?.contains("invalid") == true } }
-            waitFor("Back at once") { main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && b.handleBack() } } }
+            waitFor("Back at once") { main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && pressToolbarBack(b) } } }
             waitPage("Page 1")
         }
         back(Back.SYSTEM); waitStartPage()
