@@ -79,6 +79,8 @@ jobs:
         include:
           - { name: browser, class: com.zinccast.app.BrowserBackTest }
           - { name: player, class: com.zinccast.app.PlayerUxTest }
+          # Temporary: the same Back tests on the app as it was before the fix. Expected to fail.
+          - { name: browser-before-fix, class: com.zinccast.app.BrowserBackTest, app_from: main }
     name: device-${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -103,6 +105,13 @@ jobs:
           "$sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh x86_64
+      - name: App code from before the fix
+        if: matrix.app_from
+        run: |
+          git fetch --quiet --depth 1 origin "$(git ls-remote origin refs/heads/main | cut -f1)"
+          git checkout FETCH_HEAD -- android/app/src/main android/app/src/debug
+          git log -1 --format='App code: %h %s' FETCH_HEAD
+          rm android/app/src/androidTest/java/com/zinccast/app/PlayerUxTest.kt
       - name: Build the app and its tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
