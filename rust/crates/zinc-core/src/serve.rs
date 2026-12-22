@@ -23,6 +23,13 @@
 //! **Proxy shares** ([`MediaServer::share_proxy`]) pass a public file through for TVs that
 //! can't fetch it themselves (the LG webOS TV can't fetch `https`, UPnP 716). The TV's byte
 //! range is forwarded to the origin through the stream policy's client; nothing is cached.
+//!
+//! **Subtitles** ([`MediaServer::attach_subtitles`]) join the current share: the video and its
+//! WebVTT tracks sit behind the same token, renderer and lifetime
+//! (`/media/<token>/subtitles-0.vtt`), and go when the share goes. Only the subtitle resources
+//! answer cross-origin requests (`Access-Control-Allow-Origin: *`, and `OPTIONS` preflights): a
+//! Chromecast's player loads them from its own web page. The token and the renderer are checked
+//! before anything else, a preflight included, so a page elsewhere learns nothing.
 
 use crate::error::{CoreError, Result};
 use crate::relay::{FeedMeter, FeedTiming, Fetch};
@@ -44,6 +51,8 @@ const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONNECTIONS: usize = 16;
 const CHUNK: usize = 64 * 1024;
+/// Most subtitle tracks on one share.
+pub const MAX_SUBTITLE_TRACKS: usize = 8;
 
 /// What a share serves.
 #[derive(Clone)]
@@ -74,8 +83,16 @@ enum Source {
 /// One share.
 struct Asset {
     source: Source,
+    /// Converted WebVTT documents ([`crate::subtitles`]).
+    subtitles: Vec<Arc<[u8]>>,
     peer: IpAddr,
     expires: Instant,
+}
+
+/// What one request path names inside a share.
+enum Resource {
+    Media(Source),
+    Subtitle(Arc<[u8]>),
 }
 
 impl Asset {
@@ -175,6 +192,7 @@ impl MediaServer {
                     size: meta.len(),
                     mime: mime.to_string(),
                 },
+                subtitles: Vec::new(),
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
@@ -219,6 +237,7 @@ impl MediaServer {
                     meter: Arc::new(FeedMeter::new()),
                     cancel,
                 },
+                subtitles: Vec::new(),
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
@@ -269,11 +288,55 @@ impl MediaServer {
                     ranges: info.ranges,
                     cancel,
                 },
+                subtitles: Vec::new(),
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
         );
         Ok(format!("http://{addr}/media/{token}/{path_name}"))
+    }
+
+    /// Adds WebVTT `tracks` to the share behind `media_url` and returns one URL per track, in
+    /// order. Tracks attached before are replaced (a new timing offset, another language). The
+    /// tracks must come from [`crate::subtitles::to_webvtt`], which makes them safe to serve.
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidState`] if `media_url` is not an active share of this server,
+    /// [`CoreError::UnsupportedMedia`] for more than [`MAX_SUBTITLE_TRACKS`] or a track larger
+    /// than [`crate::subtitles::MAX_OUTPUT_BYTES`].
+    pub fn attach_subtitles(
+        &self,
+        media_url: &url::Url,
+        tracks: Vec<crate::subtitles::WebVtt>,
+    ) -> Result<Vec<String>> {
+        if tracks.len() > MAX_SUBTITLE_TRACKS
+            || tracks
+                .iter()
+                .any(|t| t.text.len() > crate::subtitles::MAX_OUTPUT_BYTES)
+        {
+            return Err(CoreError::UnsupportedMedia {
+                detail: "too many or too large subtitle tracks".into(),
+            });
+        }
+        let not_shared = || CoreError::InvalidState {
+            detail: "subtitles need an active share".into(),
+        };
+        let mut st = lock(&self.state);
+        let addr = st
+            .listening
+            .as_ref()
+            .filter(|l| !l.cancel.is_cancelled() && is_listener(media_url, l.addr))
+            .map(|l| l.addr)
+            .ok_or_else(not_shared)?;
+        let token = token_from_path(media_url.path()).ok_or_else(not_shared)?;
+        let asset = st.assets.get_mut(token).ok_or_else(not_shared)?;
+        asset.subtitles = tracks
+            .into_iter()
+            .map(|t| Arc::from(t.text.into_bytes()))
+            .collect();
+        Ok((0..asset.subtitles.len())
+            .map(|i| format!("http://{addr}/media/{token}/{SUBTITLE_PREFIX}{i}{SUBTITLE_SUFFIX}"))
+            .collect())
     }
 
     /// Revokes every share and closes the listener. Idempotent.
@@ -330,10 +393,8 @@ impl MediaServer {
         let Some(l) = st.listening.as_ref().filter(|l| !l.cancel.is_cancelled()) else {
             return false;
         };
-        let same_listener = url.scheme() == "http"
-            && url.host_str() == Some(l.addr.ip().to_string().as_str())
-            && url.port() == Some(l.addr.port());
-        same_listener
+        is_listener(url, l.addr)
+            && subtitle_index(url.path()).is_none()
             && token_from_path(url.path()).is_some_and(|t| {
                 st.assets
                     .get(t)
@@ -376,6 +437,12 @@ impl MediaServer {
         log::info!("media server listening on {addr}");
         Ok(addr)
     }
+}
+
+fn is_listener(url: &url::Url, addr: SocketAddrV4) -> bool {
+    url.scheme() == "http"
+        && url.host_str() == Some(addr.ip().to_string().as_str())
+        && url.port() == Some(addr.port())
 }
 
 /// The local IPv4 address the OS would use to reach `peer` (no packet is sent).
@@ -584,6 +651,22 @@ pub(crate) fn token_from_path(path: &str) -> Option<&str> {
     ok.then_some(token)
 }
 
+const SUBTITLE_PREFIX: &str = "subtitles-";
+const SUBTITLE_SUFFIX: &str = ".vtt";
+
+/// `/media/<token>/subtitles-<n>.vtt` → n. Shared media never has such a name: its extension
+/// comes from its MIME type ([`safe_file_name`]).
+fn subtitle_index(path: &str) -> Option<usize> {
+    let n = path
+        .rsplit('/')
+        .next()?
+        .strip_prefix(SUBTITLE_PREFIX)?
+        .strip_suffix(SUBTITLE_SUFFIX)?;
+    let index = n.parse().ok()?;
+    // One spelling per track: not "+1" or "01".
+    (index < MAX_SUBTITLE_TRACKS && n == index.to_string()).then_some(index)
+}
+
 use crate::media::DLNA_BYTE_SEEK_FEATURES as DLNA_FEATURES;
 
 async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex<State>>) {
@@ -608,15 +691,26 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
                 a.revoke();
             }
         }
-        st.assets
-            .get(t)
-            .filter(|a| a.peer == peer)
-            .map(|a| a.source.clone())
+        st.assets.get(t).filter(|a| a.peer == peer).and_then(|a| {
+            if req.path.ends_with(SUBTITLE_SUFFIX) {
+                let i = subtitle_index(&req.path)?;
+                a.subtitles.get(i).cloned().map(Resource::Subtitle)
+            } else {
+                Some(Resource::Media(a.source.clone()))
+            }
+        })
     });
-    let Some(source) = asset else {
+    let Some(resource) = asset else {
         log::info!("media server: 404 for {peer} {}", req.method);
         let _ = respond_empty(&mut stream, 404, &[]).await;
         return;
+    };
+    let source = match resource {
+        Resource::Media(source) => source,
+        Resource::Subtitle(vtt) => {
+            let _ = serve_subtitle(&mut stream, &req, &vtt).await;
+            return;
+        }
     };
     let is_head = match req.method.as_str() {
         "GET" => false,
@@ -719,6 +813,76 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         }
     }
     let _ = stream.flush().await;
+}
+
+/// Answers a request for a subtitle track. Reached only with the right token and renderer.
+async fn serve_subtitle(
+    stream: &mut TcpStream,
+    req: &RequestHead,
+    vtt: &[u8],
+) -> std::io::Result<()> {
+    let origin = ("Access-Control-Allow-Origin", "*".to_string());
+    let is_head = match req.method.as_str() {
+        "GET" => false,
+        "HEAD" => true,
+        "OPTIONS" => {
+            let headers = [
+                origin,
+                (
+                    "Access-Control-Allow-Methods",
+                    "GET, HEAD, OPTIONS".to_string(),
+                ),
+                (
+                    "Access-Control-Allow-Headers",
+                    "Content-Type, Accept-Encoding, Range".to_string(),
+                ),
+                ("Access-Control-Max-Age", "600".to_string()),
+            ];
+            write_head(stream, 204, &headers).await?;
+            return stream.flush().await;
+        }
+        _ => {
+            let allow = ("Allow", "GET, HEAD, OPTIONS".to_string());
+            return respond_empty(stream, 405, &[allow]).await;
+        }
+    };
+    let size = vtt.len() as u64;
+    let (status, start, end) = match parse_range(req.range.as_deref(), size) {
+        RangeSpec::Full => (200, 0, size),
+        RangeSpec::Partial(s, e) => (206, s, e + 1),
+        RangeSpec::Unsatisfiable => {
+            let range = ("Content-Range", format!("bytes */{size}"));
+            return respond_empty(stream, 416, &[origin, range]).await;
+        }
+    };
+    let mut headers = vec![
+        origin,
+        (
+            "Access-Control-Expose-Headers",
+            "Content-Length, Content-Range".to_string(),
+        ),
+        ("Content-Type", "text/vtt; charset=utf-8".to_string()),
+        ("X-Content-Type-Options", "nosniff".to_string()),
+        ("Content-Length", (end - start).to_string()),
+        ("Accept-Ranges", "bytes".to_string()),
+    ];
+    if status == 206 {
+        headers.push(("Content-Range", format!("bytes {start}-{}/{size}", end - 1)));
+    }
+    write_head(stream, status, &headers).await?;
+    if is_head {
+        return Ok(());
+    }
+    let slice = usize::try_from(start)
+        .ok()
+        .zip(usize::try_from(end).ok())
+        .and_then(|(s, e)| vtt.get(s..e))
+        .unwrap_or_default();
+    match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(slice)).await {
+        Ok(r) => r?,
+        Err(_) => return Err(std::io::ErrorKind::TimedOut.into()),
+    }
+    stream.flush().await
 }
 
 /// Answers a request for a live relay share: headers, then (for `GET`) the MPEG-TS feed until
@@ -913,6 +1077,7 @@ async fn read_head(stream: &mut TcpStream) -> std::result::Result<String, u16> {
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        204 => "No Content",
         206 => "Partial Content",
         400 => "Bad Request",
         404 => "Not Found",
@@ -1487,5 +1652,180 @@ mod tests {
         );
 
         server.stop();
+    }
+
+    fn track(text: &str) -> crate::subtitles::WebVtt {
+        crate::subtitles::to_webvtt(
+            format!("00:00:01,000 --> 00:00:02,000\n{text}\n").as_bytes(),
+            None,
+            0,
+        )
+        .unwrap()
+    }
+
+    /// A shared video with two subtitle tracks: listener address, video path, track paths.
+    async fn bundle(server: &MediaServer, peer: Ipv4Addr) -> (String, String, Vec<String>) {
+        let lo = Ipv4Addr::LOCALHOST;
+        let video = server
+            .share(
+                &Handle::current(),
+                temp_file(b"0123456789"),
+                "video/mp4",
+                "Film.mp4",
+                peer,
+                lo,
+            )
+            .await
+            .unwrap();
+        let tracks = server
+            .attach_subtitles(&video.parse().unwrap(), vec![track("eins"), track("zwei")])
+            .unwrap();
+        let path = |u: &str| {
+            let (addr, p) = u.strip_prefix("http://").unwrap().split_once('/').unwrap();
+            (addr.to_string(), format!("/{p}"))
+        };
+        let (addr, video_path) = path(&video);
+        let paths = tracks.iter().map(|t| path(t).1).collect();
+        (addr, video_path, paths)
+    }
+
+    #[tokio::test]
+    async fn subtitles_share_the_videos_token_and_answer_cross_origin_requests() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let (addr, video, subs) = bundle(&server, Ipv4Addr::LOCALHOST).await;
+        assert_eq!(subs.len(), 2);
+        let token = token_from_path(&video).unwrap();
+        assert!(subs.iter().all(|s| token_from_path(s) == Some(token)));
+
+        let (h, body) = request(&addr, &format!("GET {} HTTP/1.1\r\n\r\n", subs[1])).await;
+        assert!(h.starts_with("HTTP/1.1 200"), "{h}");
+        assert!(
+            h.contains("Content-Type: text/vtt; charset=utf-8\r\n"),
+            "{h}"
+        );
+        assert!(h.contains("Access-Control-Allow-Origin: *\r\n"), "{h}");
+        assert_eq!(body, track("zwei").text.as_bytes());
+
+        let (h, body) = request(&addr, &format!("HEAD {} HTTP/1.1\r\n\r\n", subs[0])).await;
+        assert!(h.starts_with("HTTP/1.1 200") && body.is_empty(), "{h}");
+        let (h, body) = request(
+            &addr,
+            &format!("GET {} HTTP/1.1\r\nRange: bytes=0-5\r\n\r\n", subs[0]),
+        )
+        .await;
+        assert!(h.starts_with("HTTP/1.1 206"), "{h}");
+        assert_eq!(body, b"WEBVTT");
+        let (h, _) = request(
+            &addr,
+            &format!("GET {} HTTP/1.1\r\nRange: bytes=99999-\r\n\r\n", subs[0]),
+        )
+        .await;
+        assert!(h.starts_with("HTTP/1.1 416"), "{h}");
+
+        let (h, body) = request(
+            &addr,
+            &format!("OPTIONS {} HTTP/1.1\r\nOrigin: https://www.gstatic.com\r\nAccess-Control-Request-Method: GET\r\n\r\n", subs[0]),
+        )
+        .await;
+        assert!(h.starts_with("HTTP/1.1 204") && body.is_empty(), "{h}");
+        assert!(
+            h.contains("Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"),
+            "{h}"
+        );
+        let (h, _) = request(&addr, &format!("POST {} HTTP/1.1\r\n\r\n", subs[0])).await;
+        assert!(h.starts_with("HTTP/1.1 405"), "{h}");
+
+        // The video itself never becomes readable to other web pages.
+        for method in ["GET", "HEAD", "OPTIONS"] {
+            let (h, _) = request(&addr, &format!("{method} {video} HTTP/1.1\r\n\r\n")).await;
+            assert!(!h.contains("Access-Control"), "{h}");
+            assert_eq!(h.starts_with("HTTP/1.1 405"), method == "OPTIONS", "{h}");
+        }
+        server.stop();
+    }
+
+    #[tokio::test]
+    async fn subtitle_paths_give_nothing_away() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let (addr, video, subs) = bundle(&server, Ipv4Addr::LOCALHOST).await;
+        let token = token_from_path(&video).unwrap().to_string();
+        let wrong = "0".repeat(32);
+        for path in [
+            format!("/media/{wrong}/subtitles-0.vtt"),
+            format!("/media/{token}/subtitles-2.vtt"),
+            format!("/media/{token}/subtitles-00.vtt"),
+            format!("/media/{token}/subtitles-+1.vtt"),
+            format!("/media/{token}/subtitles--1.vtt"),
+            format!("/media/{token}/subtitles-99999999999999999999.vtt"),
+            format!("/media/{token}/.vtt"),
+            format!("/media/{token}/../{token}/subtitles-0.vtt"),
+            format!("/media/{token}/%2e%2e/subtitles-0.vtt"),
+            format!("/media/{token}/"),
+            format!("/media/{token}"),
+            "/media//subtitles-0.vtt".to_string(),
+            "/subtitles-0.vtt".to_string(),
+            "/../../etc/passwd".to_string(),
+            "/".to_string(),
+        ] {
+            for method in ["GET", "OPTIONS"] {
+                let (h, body) = request(&addr, &format!("{method} {path} HTTP/1.1\r\n\r\n")).await;
+                assert!(
+                    h.starts_with("HTTP/1.1 404") && body.is_empty(),
+                    "{method} {path}: {h}"
+                );
+                assert!(!h.contains("Access-Control"), "{method} {path}: {h}");
+            }
+        }
+        // The same share for another TV: a preflight learns no more than a GET.
+        let (addr, _, other) = bundle(&server, Ipv4Addr::new(192, 168, 1, 45)).await;
+        let (h, _) = request(&addr, &format!("OPTIONS {} HTTP/1.1\r\n\r\n", other[0])).await;
+        assert!(
+            h.starts_with("HTTP/1.1 404") && !h.contains("Access-Control"),
+            "{h}"
+        );
+        // And the first share's tracks went with it.
+        let (h, _) = request(&addr, &format!("GET {} HTTP/1.1\r\n\r\n", subs[0])).await;
+        assert!(h.starts_with("HTTP/1.1 404"), "{h}");
+        server.stop();
+    }
+
+    #[tokio::test]
+    async fn subtitles_can_be_replaced_and_need_an_active_share() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let (addr, video, subs) = bundle(&server, Ipv4Addr::LOCALHOST).await;
+        let url: url::Url = format!("http://{addr}{video}").parse().unwrap();
+        assert_eq!(
+            server
+                .attach_subtitles(&url, vec![track("neu")])
+                .unwrap()
+                .len(),
+            1
+        );
+        let (_, body) = request(&addr, &format!("GET {} HTTP/1.1\r\n\r\n", subs[0])).await;
+        assert!(String::from_utf8(body).unwrap().contains("neu"));
+        let (h, _) = request(&addr, &format!("GET {} HTTP/1.1\r\n\r\n", subs[1])).await;
+        assert!(h.starts_with("HTTP/1.1 404"), "{h}");
+
+        let many = vec![track("x"); MAX_SUBTITLE_TRACKS + 1];
+        assert!(matches!(
+            server.attach_subtitles(&url, many),
+            Err(CoreError::UnsupportedMedia { .. })
+        ));
+        let foreign: url::Url = format!("http://192.168.1.9:80{video}").parse().unwrap();
+        for u in [
+            &foreign,
+            &format!("http://{addr}/media/{}/a.mp4", "0".repeat(32))
+                .parse()
+                .unwrap(),
+        ] {
+            assert!(matches!(
+                server.attach_subtitles(u, vec![]),
+                Err(CoreError::InvalidState { .. })
+            ));
+        }
+        assert!(server.serves(&url));
+        assert!(!server.serves(&format!("http://{addr}{}", subs[0]).parse().unwrap()));
+        server.stop();
+        assert!(server.attach_subtitles(&url, vec![track("x")]).is_err());
     }
 }
