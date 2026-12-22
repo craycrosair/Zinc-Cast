@@ -327,17 +327,12 @@ pub enum EngineEvent {
     EngineShutDown,
 }
 
-/// The core reports something the app's enums can't carry (see [`VolumeStream`]).
-#[derive(Debug)]
-struct NotInThisApi;
-
-impl TryFrom<zc::EngineEvent> for EngineEvent {
-    type Error = NotInThisApi;
-
-    fn try_from(e: zc::EngineEvent) -> Result<Self, NotInThisApi> {
+impl EngineEvent {
+    /// `None` for what this enum can't carry (see [`VolumeStream`]).
+    fn from_core(e: zc::EngineEvent) -> Option<Self> {
         use zc::EngineEvent as E;
-        Ok(match e {
-            E::VolumeChanged { .. } => return Err(NotInThisApi),
+        Some(match e {
+            E::VolumeChanged { .. } => return None,
             E::RendererDiscovered(r) => Self::RendererDiscovered { renderer: r.into() },
             E::RendererUpdated(r) => Self::RendererUpdated { renderer: r.into() },
             E::RendererLost(r) => Self::RendererLost { renderer: r.into() },
@@ -387,7 +382,7 @@ impl TryFrom<zc::EngineEvent> for EngineEvent {
                 interface_address: interface.map(|i| i.to_string()),
             },
             E::OperationCompleted { operation, error } => Self::OperationCompleted {
-                operation: operation.try_into()?,
+                operation: Operation::from_core(operation)?,
                 error: error.as_ref().map(ErrorInfo::from),
             },
             E::EventsDropped { count } => Self::EventsDropped { count },
@@ -396,13 +391,12 @@ impl TryFrom<zc::EngineEvent> for EngineEvent {
     }
 }
 
-impl TryFrom<zc::Operation> for Operation {
-    type Error = NotInThisApi;
-
-    fn try_from(o: zc::Operation) -> Result<Self, NotInThisApi> {
+impl Operation {
+    /// `None` for what this enum can't carry.
+    fn from_core(o: zc::Operation) -> Option<Self> {
         use zc::Operation as O;
-        Ok(match o {
-            O::SetMute | O::GetMute => return Err(NotInThisApi),
+        Some(match o {
+            O::SetMute | O::GetMute => return None,
             O::Scan => Self::Scan,
             O::AddRenderer => Self::AddRenderer,
             O::SelectRenderer => Self::SelectRenderer,
@@ -1235,7 +1229,7 @@ impl EventStream {
     /// Next event, or `None` once closed or after engine shutdown.
     pub async fn next(&self) -> Option<EngineEvent> {
         loop {
-            if let Ok(e) = EngineEvent::try_from(self.inner.next().await?) {
+            if let Some(e) = EngineEvent::from_core(self.inner.next().await?) {
                 return Some(e);
             }
         }
