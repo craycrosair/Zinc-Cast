@@ -83,12 +83,12 @@ object PhotoMedia {
     }
 
     /**
-     * Releases every persisted READ grant held by this app for a URI not in [keepUris].
+     * Releases every persisted READ grant held by this app for a photo not in [keepUris].
      *
-     * Photos (Photo Picker / documents URIs) is the only feature in Zinc Cast that takes
-     * `persistedUriPermissions`, so iterating all persisted grants on the resolver targets only
-     * photo grants. Any future feature that persists URI grants must be excluded here (pass its
-     * URIs in [keepUris]) or its grants will be released.
+     * Photos keeps grants for single files only. The player keeps grants for whole folders
+     * (subtitle folders, `PlayerSettings.sidecarTrees`): those are never released here
+     * ([isStalePhotoGrant]). Any future feature that persists single-file grants must pass its
+     * URIs in [keepUris] or its grants will be released.
      */
     suspend fun reconcileGrants(ctx: Context, keepUris: Set<String>) {
         val resolver = ctx.applicationContext?.contentResolver ?: ctx.contentResolver
@@ -105,7 +105,7 @@ object PhotoMedia {
                 ensureActive()
                 if (!perm.isReadPermission) continue
                 val uri = perm.uri ?: continue
-                if (uri.toString() !in keepUris) {
+                if (isStalePhotoGrant(uri.toString(), keepUris)) {
                     try {
                         resolver.releasePersistableUriPermission(
                             uri,
@@ -117,6 +117,10 @@ object PhotoMedia {
             }
         }
     }
+
+    /** True for a single-file grant outside [keepUris]; folder grants (`content://…/tree/…`) are not Photos' own. */
+    internal fun isStalePhotoGrant(uri: String, keepUris: Set<String>): Boolean =
+        uri !in keepUris && uri.substringAfter("://", "").split('/').getOrNull(1) != "tree"
 
     private fun isNonPersistableGrant(se: SecurityException): Boolean =
         se.message?.contains("persistable", ignoreCase = true) == true

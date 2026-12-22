@@ -1,11 +1,13 @@
 package com.zinccast.app
 
 import com.zinccast.app.core.PhotoLibrary
+import com.zinccast.app.core.PhotoMedia
 import com.zinccast.app.core.PhotoMeta
 import com.zinccast.app.core.SlideInterval
 import com.zinccast.app.core.Transform
 import com.zinccast.app.core.queue.QueueKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -292,5 +294,18 @@ class PhotoLibraryTest {
         )
         assertEquals("Photo", unnamed.title)
         assertNull(unnamed.mime)
+    }
+
+    @Test
+    fun stalePhotoGrant_neverCoversSubtitleFoldersKeptByThePlayer() {
+        val kept = "content://media/picker/0/com.android.providers.media.photopicker/media/1"
+        val gone = "content://media/picker/0/com.android.providers.media.photopicker/media/2"
+        val document = "content://com.android.providers.media.documents/document/image%3A7"
+        val folder = "content://com.android.externalstorage.documents/tree/primary%3AMovies"
+        assertFalse(PhotoMedia.isStalePhotoGrant(kept, setOf(kept)))
+        assertTrue(PhotoMedia.isStalePhotoGrant(gone, setOf(kept)))
+        assertTrue(PhotoMedia.isStalePhotoGrant(document, emptySet()))
+        assertFalse(PhotoMedia.isStalePhotoGrant(folder, setOf(kept)))
+        assertFalse(PhotoMedia.isStalePhotoGrant(folder, emptySet()))
     }
 }
