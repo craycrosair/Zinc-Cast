@@ -2,14 +2,19 @@ package com.zinccast.app.cast
 
 import android.content.Context
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
+import com.google.android.gms.cast.Cast
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaSeekOptions
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -46,6 +51,8 @@ class ChromecastManager(context: Context) {
         /** [error] is a user-facing message when the change was a failure. */
         fun onSessionChanged(state: SessionState, deviceName: String?, error: String?)
         fun onStatus(status: PlaybackStatus)
+        /** Volume, mute, standby, capabilities or a command's progress changed. */
+        fun onRemoteChanged(state: RemoteSessionState)
     }
 
     /** A load that failed; [userMessage] is a fixed ChromecastMedia text, never receiver or error detail. */
@@ -56,12 +63,25 @@ class ChromecastManager(context: Context) {
     private var router: MediaRouter? = null
     private var discovering = false
     private var attachedClient: RemoteMediaClient? = null
+    private var attachedReports: DeviceReports? = null
     private var connectingName: String? = null
     private var released = false
     /** True from [connect] until that session starts or fails; a start nobody awaits is dropped. */
     private var awaitingStart = false
     /** Ignores late callbacks of sessions the app already ended or replaced (see [CastSessionGate]). */
     private val gate = CastSessionGate<CastSession>()
+
+    private val main = Handler(Looper.getMainLooper())
+    private val remotePort = object : RemoteSession.Port {
+        private val deadline = Runnable { remote.onDeadline() }
+        override fun send(ticket: RemoteSession.Ticket) = sendCommand(ticket)
+        override fun refresh() { client()?.requestStatus() }
+        override fun schedule(delayMs: Long) { main.removeCallbacks(deadline); main.postDelayed(deadline, delayMs) }
+    }
+    private val remote: RemoteSession = RemoteSession(remotePort, SystemClock::elapsedRealtime) { listener?.onRemoteChanged(it) }
+
+    /** What the remote shows about the Chromecast itself (volume, mute, standby, capabilities, pending commands). */
+    val remoteState: RemoteSessionState get() = remote.state
 
     var listener: Listener? = null
 
@@ -116,6 +136,7 @@ class ChromecastManager(context: Context) {
         listener = null
         setDiscovery(false)
         detach()
+        main.removeCallbacksAndMessages(null)
         castContext?.sessionManager?.removeSessionManagerListener(sessionListener, CastSession::class.java)
     }
 
@@ -259,6 +280,7 @@ class ChromecastManager(context: Context) {
         }
         override fun onSessionSuspended(session: CastSession, reason: Int) {
             if (!gate.shouldDeliver(session)) return
+            remote.suspended()
             setState(SessionState.SUSPENDED, deviceName(), null)
         }
     }
@@ -276,6 +298,7 @@ class ChromecastManager(context: Context) {
 
     private fun setState(state: SessionState, name: String?, error: String?) {
         sessionState = state
+        if (state == SessionState.CONNECTING) remote.connecting(name)
         if (state == SessionState.NONE || state == SessionState.CONNECTED) connectingName = null
         listener?.onSessionChanged(state, name, error)
     }
@@ -286,21 +309,77 @@ class ChromecastManager(context: Context) {
     }
 
     private val clientCallback = object : RemoteMediaClient.Callback() {
-        override fun onStatusUpdated() { listener?.onStatus(status()) }
+        override fun onStatusUpdated() {
+            attachedReports?.report()
+            listener?.onStatus(status())
+        }
         override fun onMetadataUpdated() { listener?.onStatus(status()) }
     }
     private val progressListener = RemoteMediaClient.ProgressListener { _, _ -> listener?.onStatus(status()) }
 
+    /**
+     * The device's own reports for one session. The callbacks carry no value (volume) or only their
+     * own, so each one reads the session afresh; a report of a session left behind changes nothing.
+     */
+    private inner class DeviceReports(val session: CastSession) : Cast.Listener() {
+        override fun onVolumeChanged() = report()
+        override fun onStandbyStateChanged(standbyState: Int) = report()
+        fun report() = remote.onReading(session, reading(session))
+    }
+
     private fun attach(session: CastSession) {
-        val c = session.remoteMediaClient ?: return
-        if (attachedClient === c) return
-        detach()
-        c.registerCallback(clientCallback)
-        c.addProgressListener(progressListener, PROGRESS_INTERVAL_MS)
-        attachedClient = c
+        if (attachedReports?.session !== session) {
+            detachReports()
+            attachedReports = DeviceReports(session).also { session.addCastListener(it) }
+        }
+        val c = session.remoteMediaClient
+        if (c != null && attachedClient !== c) {
+            detachClient()
+            c.registerCallback(clientCallback)
+            c.addProgressListener(progressListener, PROGRESS_INTERVAL_MS)
+            attachedClient = c
+        }
+        remote.attach(session, session.castDevice?.friendlyName, reading(session))
+        // The session counts as connected only after this call, so refresh() above may find no client yet.
+        c?.requestStatus()
     }
 
     private fun detach() {
+        detachReports()
+        detachClient()
+        remote.detach()
+    }
+
+    private fun detachReports() {
+        attachedReports?.let { it.session.removeCastListener(it) }
+        attachedReports = null
+    }
+
+    /** What [s] says now. Nothing is assumed: what the receiver doesn't report stays unknown. */
+    private fun reading(s: CastSession): ReceiverReading {
+        if (!s.isConnected) return ReceiverReading()
+        val volume = when (router?.selectedRoute?.takeIf { !it.isDefault && it.matchesSelector(selector) }?.volumeHandling) {
+            MediaRouter.RouteInfo.PLAYBACK_VOLUME_FIXED -> Capability.UNAVAILABLE
+            MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE -> Capability.AVAILABLE
+            else -> Capability.UNKNOWN
+        }
+        return ReceiverReading(
+            volumePercent = ChromecastMedia.toPercent(s.volume),
+            muted = s.isMute,
+            standby = when (s.standbyState) {
+                Cast.STANDBY_STATE_YES -> Standby.STANDBY
+                Cast.STANDBY_STATE_NO -> Standby.ACTIVE
+                else -> Standby.UNKNOWN
+            },
+            volumeControl = volume,
+            muteControl = volume, // the SDK reports no separate mute capability
+            seekControl = s.remoteMediaClient?.mediaStatus?.let {
+                if (it.isMediaCommandSupported(MediaStatus.COMMAND_SEEK)) Capability.AVAILABLE else Capability.UNAVAILABLE
+            } ?: Capability.UNKNOWN,
+        )
+    }
+
+    private fun detachClient() {
         attachedClient?.let {
             it.unregisterCallback(clientCallback)
             it.removeProgressListener(progressListener)
@@ -338,21 +417,44 @@ class ChromecastManager(context: Context) {
         }
     }
 
-    suspend fun play() { client()?.let { await(it.play()) } }
-    suspend fun pause() { client()?.let { await(it.pause()) } }
-    suspend fun stop() { client()?.let { await(it.stop()) } }
-    suspend fun seek(positionMs: Long) {
-        client()?.let { await(it.seek(MediaSeekOptions.Builder().setPosition(positionMs.coerceAtLeast(0L)).build())) }
-    }
+    // Each returns at once; the outcome arrives through [Listener.onRemoteChanged] and [Listener.onStatus].
+    fun play() = remote.submit(RemoteSession.Command.Play)
+    fun pause() = remote.submit(RemoteSession.Command.Pause)
+    fun stop() = remote.submit(RemoteSession.Command.Stop)
+    fun seek(positionMs: Long) = remote.submit(RemoteSession.Command.Seek(positionMs.coerceAtLeast(0L)))
+    /** The Chromecast's own volume; the phone's is never touched. */
+    fun setVolume(percent: Int) = remote.submit(RemoteSession.Command.Volume(percent.coerceIn(0, 100)))
+    fun setMuted(on: Boolean) = remote.submit(RemoteSession.Command.Mute(on))
 
-    fun setVolume(percent: Int) {
-        val s = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected } ?: return
-        runCatching { s.volume = ChromecastMedia.fromPercent(percent) }
-            .onFailure { Log.w(TAG, "Chromecast volume failed: ${it.javaClass.simpleName}") }
+    /** Sends to the attached session only: a session that was replaced or dropped gets nothing. */
+    private fun sendCommand(ticket: RemoteSession.Ticket): Boolean {
+        val s = attachedReports?.session?.takeIf { it.isConnected && gate.shouldDeliver(it) } ?: return false
+        fun media(send: (RemoteMediaClient) -> PendingResult<RemoteMediaClient.MediaChannelResult>): Boolean {
+            val c = s.remoteMediaClient ?: return false
+            send(c).setResultCallback { r ->
+                val code = r.status.statusCode
+                if (!r.status.isSuccess) Log.w(TAG, "Chromecast command failed: ${ticket.command.control} $code")
+                remote.onResult(ticket, r.status.isSuccess || code == RemoteMediaClient.STATUS_REPLACED)
+            }
+            return true
+        }
+        return try {
+            when (val c = ticket.command) {
+                RemoteSession.Command.Play -> media { it.play() }
+                RemoteSession.Command.Pause -> media { it.pause() }
+                RemoteSession.Command.Stop -> media { it.stop() }
+                is RemoteSession.Command.Seek -> media { it.seek(MediaSeekOptions.Builder().setPosition(c.positionMs).build()) }
+                is RemoteSession.Command.Volume -> { s.volume = ChromecastMedia.fromPercent(c.percent); true }
+                is RemoteSession.Command.Mute -> { s.isMute = c.on; true }
+            }
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "Chromecast command not sent: ${ticket.command.control} ${e.javaClass.simpleName}")
+            false
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Chromecast command not sent: ${ticket.command.control} ${e.javaClass.simpleName}")
+            false
+        }
     }
-
-    fun volumePercent(): Int? =
-        castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }?.let { ChromecastMedia.toPercent(it.volume) }
 
     /** Current receiver state in the protocol-neutral model. */
     fun status(): PlaybackStatus {

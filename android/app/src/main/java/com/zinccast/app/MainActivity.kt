@@ -341,6 +341,7 @@ class MainActivity : AppCompatActivity() {
     private val chromecast by lazy { ChromecastManager(this) }
     private var chromecastConnectRequested = false
     private var lastChromecastState: PlaybackState? = null
+    private var lastRemoteFailure: com.zinccast.app.cast.RemoteControl? = null
     private var chromecastConnectingId: String? = null
     /** One failure message per Chromecast load (the catch and the receiver status may both report it). */
     private var chromecastFailureReported = false
@@ -568,6 +569,7 @@ class MainActivity : AppCompatActivity() {
             onStopAction = { stopWithUndo() },
             onSeekAction = { pos -> control { tvSeek(pos.toULong()) } },
             onSkipAction = { delta -> skipBy(delta) },
+            acceptsEpoch = { epoch -> castTargets.of(castTargetKey()); castTargets.accepts(epoch) },
         )
         settingsSlot.ifBuilt { it.showEngineVersion(com.zinccast.core.coreVersion()) } // else when built
         nav.leftHanded = app.prefs.leftHanded
@@ -1588,6 +1590,14 @@ class MainActivity : AppCompatActivity() {
         else -> engineSelected()?.let { CastTarget(it.id, it.name, chromecast = false) }
     }
 
+    /** Numbers the targets, so a button on a notification made for one TV never controls the next. */
+    private val castTargets = com.zinccast.app.cast.TargetEpoch()
+
+    private fun castTargetKey(): String? = when {
+        chromecast.isActive -> "cast ${chromecast.remoteState.key} ${chromecast.connectedRouteId()}"
+        else -> activeTarget()?.let { "dlna ${it.id}" }
+    }
+
     /** DLNA engine playback events drive the UI only while the DLNA TV is the active target. */
     private fun dlnaIsTarget(): Boolean = !chromecast.isActive && !dlnaSuppressed
 
@@ -1604,17 +1614,17 @@ class MainActivity : AppCompatActivity() {
     )
 
     // Controls for the active target (Dock, Remote, notification). DLNA calls go to the Rust engine.
-    private suspend fun tvPlay() { if (chromecast.isActive) chromecast.play() else if (dlnaIsTarget()) engine.play() }
-    private suspend fun tvPause() { if (chromecast.isActive) chromecast.pause() else if (dlnaIsTarget()) engine.pause() }
-    private suspend fun tvStop() { if (chromecast.isActive) chromecast.stop() else if (dlnaIsTarget()) engine.stop() }
+    private suspend fun tvPlay() { if (chromecast.isActive) { chromecast.play() } else if (dlnaIsTarget()) engine.play() }
+    private suspend fun tvPause() { if (chromecast.isActive) { chromecast.pause() } else if (dlnaIsTarget()) engine.pause() }
+    private suspend fun tvStop() { if (chromecast.isActive) { chromecast.stop() } else if (dlnaIsTarget()) engine.stop() }
     private suspend fun tvSeek(positionMs: ULong) {
-        if (chromecast.isActive) chromecast.seek(positionMs.toLong()) else if (dlnaIsTarget()) engine.seek(positionMs)
+        if (chromecast.isActive) { chromecast.seek(positionMs.toLong()) } else if (dlnaIsTarget()) engine.seek(positionMs)
     }
     private suspend fun tvSetVolume(volume: UByte) {
-        if (chromecast.isActive) chromecast.setVolume(volume.toInt()) else if (dlnaIsTarget()) engine.setVolume(volume)
+        if (chromecast.isActive) { chromecast.setVolume(volume.toInt()) } else if (dlnaIsTarget()) engine.setVolume(volume)
     }
-    private suspend fun tvVolume(): UByte? =
-        if (chromecast.isActive) chromecast.volumePercent()?.toUByte() else if (dlnaIsTarget()) engine.volume() else null
+    /** A DLNA TV's volume; a Chromecast reports its own through [ChromecastManager.remoteState]. */
+    private suspend fun dlnaVolume(): UByte? = if (dlnaIsTarget()) engine.volume() else null
     private suspend fun tvRefreshStatus() {
         if (!dlnaIsTarget()) render() else engine.refreshStatus()
     }
@@ -1664,7 +1674,7 @@ class MainActivity : AppCompatActivity() {
         photosSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost, isLocal(st.mediaUrl)))
-        notifications?.updatePlayback(sel?.name, st)
+        notifications?.updatePlayback(sel?.name, st, castTargets.of(castTargetKey()))
         stack.post { updateAnchor() }
     }
 
@@ -1970,6 +1980,21 @@ class MainActivity : AppCompatActivity() {
             }
             updateDeviceSheet()
             render()
+        }
+
+        override fun onRemoteChanged(state: com.zinccast.app.cast.RemoteSessionState) {
+            remoteSheet?.takeIf { it.isShowing }?.bindCast(state.takeIf { chromecast.isActive })
+            val failed = state.failed
+            if (failed != null && failed != lastRemoteFailure) {
+                snack(
+                    if (failed == com.zinccast.app.cast.RemoteControl.VOLUME || failed == com.zinccast.app.cast.RemoteControl.MUTE) {
+                        "The Chromecast's volume didn't change. Try again."
+                    } else {
+                        "The Chromecast didn't respond. Try again."
+                    },
+                )
+            }
+            lastRemoteFailure = failed
         }
 
         override fun onStatus(status: com.zinccast.core.PlaybackStatus) {
@@ -2646,6 +2671,7 @@ class MainActivity : AppCompatActivity() {
             onSeek = { ms -> skipTarget = null; control { tvSeek(ms.toULong()) } },
             onSkip = { delta -> skipBy(delta) },
             onVolume = { v -> control { tvSetVolume(v.toUByte()) } },
+            onMute = { on -> chromecast.setMuted(on) },
             onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
             onPhone = { u, t ->
                 val photoItem = lastCastPhoto?.takeIf { isLocal(u) }
@@ -2682,8 +2708,9 @@ class MainActivity : AppCompatActivity() {
         remoteSheet = sheet
         sheet.show()
         sheet.bind(castStatus().let { RemoteModel(sel.name, it, stalled, lost, isLocal(it.mediaUrl)) })
+        if (chromecast.isActive) { sheet.bindCast(chromecast.remoteState); return }
         lifecycleScope.launch {
-            val v = try { tvVolume()?.toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
+            val v = try { dlnaVolume()?.toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
             if (sheet.isShowing) sheet.setVolume(v)
         }
     }

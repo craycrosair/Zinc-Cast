@@ -9,6 +9,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import com.zinccast.app.R
+import com.zinccast.app.cast.Capability
+import com.zinccast.app.cast.RemoteControl
+import com.zinccast.app.cast.RemoteSessionState
+import com.zinccast.app.cast.Standby
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
@@ -38,6 +42,8 @@ class RemoteSheet(
     private val onSeek: (Long) -> Unit,
     private val onSkip: (Long) -> Unit,
     private val onVolume: (Int) -> Unit,
+    /** Mutes or unmutes the Chromecast (never the phone). */
+    private val onMute: (Boolean) -> Unit,
     private val onStopCasting: () -> Unit,
     private val onSwitchTv: () -> Unit,
     private val onReconnect: () -> Unit,
@@ -55,18 +61,26 @@ class RemoteSheet(
     private val tNow = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
     private val tEnd = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
     private val limited = Zui.text(context, ZType.META, R.color.zinc_text_secondary,
-        "This TV doesn't report the length of this video, so seeking isn't available.")
+        "Seeking isn't available for this video on this TV.")
     private val transport = Zui.hbox(context)
     private val back10: ImageView
     private val fwd10: ImageView
     private val play: ImageView
     private val buffering = ProgressBar(context)
+    private val standby = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "The TV says it is on standby.")
+    private val volumeLabel = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "TV volume")
     private val volumeRow = Zui.hbox(context)
+    private val volumeIcon = Zui.iconButton(context, R.drawable.ic_zinc_volume, "Mute", R.color.zinc_text_secondary) {
+        cast?.muted?.let { onMute(!it) }
+    }
     private val volume = SeekBar(context)
     private val volumeValue = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum"; gravity = android.view.Gravity.END }
     private val actions = Zui.hbox(context)
     private var model: RemoteModel? = null
     private var dragging = false
+    private var volumeDragging = false
+    /** Set while the target is a Chromecast. */
+    private var cast: RemoteSessionState? = null
 
     init {
         body.addView(Zui.hbox(context).apply {
@@ -127,23 +141,28 @@ class RemoteSheet(
         transport.addView(fwd10)
         body.addView(transport.margins(top = 20))
 
+        standby.visibility = View.GONE
+        body.addView(standby.margins(top = 12))
+        volumeLabel.visibility = View.GONE
         volumeRow.visibility = View.GONE
         volume.max = 100
         tint(volume)
         volume.contentDescription = "TV volume"
         volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { volumeValue.text = "$p" }
-            override fun onStartTrackingTouch(s: SeekBar) = Unit
-            override fun onStopTrackingTouch(s: SeekBar) = onVolume(s.progress) // one SetVolume per gesture
+            override fun onStartTrackingTouch(s: SeekBar) { volumeDragging = true }
+            override fun onStopTrackingTouch(s: SeekBar) { volumeDragging = false; onVolume(s.progress) } // one SetVolume per gesture
         })
         // TV volume capsule: only after the TV answered GetVolume (setVolume).
         volumeRow.background = Zui.surface(context, R.color.zinc_surface_control, 26f, R.color.zinc_line_field)
-        volumeRow.setPadding(Zui.dp(context, 16), 0, Zui.dp(context, 16), 0)
+        volumeRow.setPadding(Zui.dp(context, 4), 0, Zui.dp(context, 16), 0)
         volumeRow.minimumHeight = Zui.dp(context, 52)
-        volumeRow.addView(Zui.icon(context, R.drawable.ic_zinc_volume, 18, R.color.zinc_text_secondary))
+        volumeRow.addView(volumeIcon)
         volumeRow.addView(volume, Zui.lp(0, Zui.dp(context, 48), 1f))
         volumeRow.addView(volumeValue, Zui.lp(Zui.dp(context, 30), -2))
-        body.addView(volumeRow.margins(top = 24))
+        body.addView(volumeLabel.margins(top = 24))
+        body.addView(volumeRow.margins(top = 6))
+        showMuteButton(null)
 
         actions.addView(Zui.secondaryButton(context, "Switch TV", R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }, Zui.lp(0, Zui.dp(context, 48), 1f))
         actions.addView(Zui.secondaryButton(context, "Stop casting", R.drawable.ic_zinc_stop) { dismiss(); onStopCasting() }.apply {
@@ -164,9 +183,39 @@ class RemoteSheet(
         if ((model?.status?.durationMs?.toLong() ?: 0L) > 0) onSkip(delta)
     }
 
-    fun setVolume(level: Int?) {
-        volumeRow.visibility = if (level == null) View.GONE else View.VISIBLE
-        if (level != null) { volume.progress = level; volumeValue.text = "$level" }
+    /** A DLNA TV's volume, or null when it doesn't report one. */
+    fun setVolume(level: Int?) = showVolume("TV volume", level)
+
+    private fun showVolume(label: String, level: Int?) {
+        volumeLabel.text = label
+        volume.contentDescription = label
+        val visible = if (level == null) View.GONE else View.VISIBLE
+        volumeLabel.visibility = visible
+        volumeRow.visibility = visible
+        if (level != null && !volumeDragging) { volume.progress = level; volumeValue.text = "$level" }
+    }
+
+    /** With [muted] null the icon is only a picture (no mute control for this TV). */
+    private fun showMuteButton(muted: Boolean?) {
+        volumeIcon.setImageResource(if (muted == true) R.drawable.ic_zinc_mute else R.drawable.ic_zinc_volume)
+        volumeIcon.isClickable = muted != null
+        volumeIcon.isFocusable = muted != null
+        volumeIcon.importantForAccessibility = if (muted != null) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        volumeIcon.contentDescription = if (muted == true) "Unmute the Chromecast" else "Mute the Chromecast"
+    }
+
+    /** The Chromecast's own state; null while the target is a DLNA TV. */
+    fun bindCast(state: RemoteSessionState?) {
+        cast = state
+        if (state != null) {
+            showVolume("Cast volume", state.volumePercent.takeIf { state.showsVolume })
+            showMuteButton(state.muted.takeIf { state.showsMute })
+            volumeValue.alpha = if (RemoteControl.VOLUME in state.pending) 0.5f else 1f
+            volumeIcon.alpha = if (RemoteControl.MUTE in state.pending) 0.5f else 1f
+            play.alpha = if (RemoteControl.PLAY_PAUSE in state.pending) 0.6f else 1f
+        }
+        standby.visibility = if (state?.standby == Standby.STANDBY) View.VISIBLE else View.GONE
+        model?.let(::bind)
     }
 
     fun bind(m: RemoteModel) {
@@ -208,7 +257,7 @@ class RemoteSheet(
         st.lastError?.let { if (!m.lost) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
 
         val dur = st.durationMs?.toLong() ?: 0L
-        val seekable = dur > 0 && !finished && !m.lost
+        val seekable = dur > 0 && !finished && !m.lost && cast?.seekControl != Capability.UNAVAILABLE
         seekBox.visibility = if (seekable) View.VISIBLE else View.GONE
         limited.visibility = if (!seekable && !finished && !m.lost && !buffering) View.VISIBLE else View.GONE
         back10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE

@@ -35,6 +35,8 @@ class MediaNotificationManager(
     private val onSeekAction: (Long) -> Unit,
     /** Relative skip in ms (negative = back); notification buttons, headset and car keys. */
     private val onSkipAction: (Long) -> Unit,
+    /** False when the notification that was tapped was made for an earlier TV or session. */
+    private val acceptsEpoch: (Int) -> Boolean,
 ) {
 
     companion object {
@@ -59,6 +61,8 @@ class MediaNotificationManager(
         const val ACTION_BACK = "com.zinccast.app.ACTION_BACK10"
         const val ACTION_FORWARD = "com.zinccast.app.ACTION_FWD10"
         const val SKIP_MS = 10_000L
+        private const val EXTRA_EPOCH = "com.zinccast.app.TARGET_EPOCH"
+        private const val REQUEST_CODES = 8
     }
 
     private val notificationManager =
@@ -81,7 +85,8 @@ class MediaNotificationManager(
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            when (intent?.action) {
+            if (intent == null || !acceptsEpoch(intent.getIntExtra(EXTRA_EPOCH, -1))) return
+            when (intent.action) {
                 ACTION_PLAY -> onPlayAction()
                 ACTION_PAUSE -> onPauseAction()
                 ACTION_STOP -> onStopAction()
@@ -134,8 +139,11 @@ class MediaNotificationManager(
         }
     }
 
-    /** [tvName] is the active cast target's name (DLNA TV or Chromecast). */
-    fun updatePlayback(tvName: String?, status: PlaybackStatus) {
+    /**
+     * [tvName] is the active cast target's name (DLNA TV or Chromecast) and [epoch] its number
+     * ([com.zinccast.app.cast.TargetEpoch]), which every button carries back.
+     */
+    fun updatePlayback(tvName: String?, status: PlaybackStatus, epoch: Int) {
         val isCasting = status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
         if (!isCasting) {
             // Called on every engine event (e.g. each TV found during discovery). Once dismissed,
@@ -191,27 +199,19 @@ class MediaNotificationManager(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val playPauseIntent = PendingIntent.getBroadcast(
-            context,
-            1,
-            Intent(if (isPlaying) ACTION_PAUSE else ACTION_PLAY).setPackage(context.packageName),
+        // A request code per target: refreshing the intent of the new target must not hand the new
+        // number to a button of the old notification.
+        fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(
+            context, epoch * REQUEST_CODES + code,
+            Intent(action).setPackage(context.packageName).putExtra(EXTRA_EPOCH, epoch),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = PendingIntent.getBroadcast(
-            context,
-            2,
-            Intent(ACTION_STOP).setPackage(context.packageName),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val playPauseIntent = broadcast(1, if (isPlaying) ACTION_PAUSE else ACTION_PLAY)
+        val stopIntent = broadcast(2, ACTION_STOP)
 
         val playPauseIcon = if (isPlaying) R.drawable.ic_zinc_pause else R.drawable.ic_zinc_play
         val playPauseTitle = if (isPlaying) "Pause" else "Play"
-
-        fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(
-            context, code, Intent(action).setPackage(context.packageName),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_zinc_tv)
