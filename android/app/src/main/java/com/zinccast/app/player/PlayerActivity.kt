@@ -551,7 +551,6 @@ class PlayerActivity : AppCompatActivity() {
                 else -> C.TIME_UNSET
             }
             c.open(r.copy(subtitles = subs), start, playWhenReady)
-            if (backgroundActive) setVideoTrackDisabled(c, true)
             lastTracksSession = c.state.value.session
             lastTracksVersion = c.state.value.tracksVersion
             c.subtitleOffset.ms = restoredSubOffsetMs?.also { restoredSubOffsetMs = null }
@@ -2296,19 +2295,13 @@ class PlayerActivity : AppCompatActivity() {
         return p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
     }
 
-    private fun setVideoTrackDisabled(c: PlaybackController, disabled: Boolean) {
-        c.player.trackSelectionParameters = c.player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, disabled)
-            .build()
-    }
-
     /** Keeps the player for sound only; false if the system would not allow it (then onStop releases as before). */
     private fun startBackgroundPlayback(): Boolean {
         val c = controller ?: return false
-        setVideoTrackDisabled(c, true)
+        c.setVideoSuspended(true)
         c.player.setWakeMode(C.WAKE_MODE_NETWORK)
         if (!VideoBackground.start(this, backgroundHost)) {
-            setVideoTrackDisabled(c, false)
+            c.setVideoSuspended(false)
             c.player.setWakeMode(C.WAKE_MODE_NONE)
             return false
         }
@@ -2320,9 +2313,9 @@ class PlayerActivity : AppCompatActivity() {
     private fun endBackgroundPlayback() {
         if (!backgroundActive) return
         backgroundActive = false
-        VideoBackground.stop(this, backgroundHost)
+        VideoBackground.stop(backgroundHost)
         controller?.let {
-            setVideoTrackDisabled(it, false)
+            it.setVideoSuspended(false)
             it.player.setWakeMode(C.WAKE_MODE_NONE)
         }
     }

@@ -106,6 +106,10 @@ class PlaybackController(
     private var trackNotice: String? = null
     /** Set when a track type was switched off after its decoder failed; lasts for the session. */
     private var fallbackNotice: String? = null
+    /** Video switched off because its decoder failed in this session; [setVideoSuspended] must not undo it. */
+    private var videoFailed = false
+    /** Video switched off while only the sound plays (the screen is away). */
+    private var videoSuspended = false
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val netCallback = object : ConnectivityManager.NetworkCallback() {
@@ -166,12 +170,13 @@ class PlaybackController(
         recovery.reset()
         trackNotice = null
         fallbackNotice = null
+        videoFailed = false
         if (!keepSubtitleOffset) subtitleOffset.reset()
         // Track types disabled or overridden for the previous item must not carry over to this one;
         // preferred audio/text languages remain intact.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, videoSuspended)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -200,6 +205,7 @@ class PlaybackController(
         if (_state.value.phase == Phase.FAILED && player.currentMediaItem == null) { open(req); return }
         recovery.reset()
         reprepare("user retry")
+        player.playWhenReady = true
     }
 
     /**
@@ -231,6 +237,18 @@ class PlaybackController(
             .setTrackTypeDisabled(type, false)
             .build()
         return true
+    }
+
+    /**
+     * Stops ([suspended]) or resumes decoding the picture while the sound goes on. Kept across items;
+     * a video track that is off because its decoder failed stays off.
+     */
+    fun setVideoSuspended(suspended: Boolean) {
+        videoSuspended = suspended
+        if (released) return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, suspended || videoFailed)
+            .build()
     }
 
     /** Disables subtitle/text rendering without re-preparing. */
@@ -333,7 +351,8 @@ class PlaybackController(
             val other = if (type == C.TRACK_TYPE_AUDIO) C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO
             val params = player.trackSelectionParameters
             if ((type == C.TRACK_TYPE_AUDIO || type == C.TRACK_TYPE_VIDEO) && type !in params.disabledTrackTypes &&
-                player.currentTracks.containsType(other)) {
+                other !in params.disabledTrackTypes && player.currentTracks.containsType(other)) {
+                if (type == C.TRACK_TYPE_VIDEO) videoFailed = true
                 val name = PlaybackFailure.codecName(mime!!)
                 fallbackNotice = if (type == C.TRACK_TYPE_AUDIO) "No sound: this phone's decoder for $name couldn't start."
                     else "Sound only: this phone's decoder for $name couldn't start."
@@ -449,8 +468,8 @@ class PlaybackController(
         publish(_state.value.copy(phase = if (_state.value.phase == Phase.FAILED) Phase.OPENING else _state.value.phase,
             failure = null, status = _state.value.status ?: "Opening…"))
         if (player.playbackState != Player.STATE_IDLE) player.stop()
+        // Play or pause stays as the person (or a lost audio focus) left it: a recovery never starts sound.
         player.prepare()
-        player.playWhenReady = true
     }
 
     private fun endSession() {

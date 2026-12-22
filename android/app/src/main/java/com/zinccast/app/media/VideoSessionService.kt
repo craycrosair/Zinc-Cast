@@ -39,6 +39,8 @@ class VideoSessionService : Service() {
     private lateinit var notifications: NotificationManager
     private var attached: Player? = null
     private var inForeground = false
+    /** The latest start: stopping with it keeps the service when a newer start is already queued. */
+    private var lastStartId = 0
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -59,11 +61,12 @@ class VideoSessionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = this
         notifications = getSystemService(NotificationManager::class.java)
         ensureChannel()
         session = MediaSessionCompat(this, "ZincVideoSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() { attached?.play() }
+                override fun onPlay() { attached?.let(::playOrRestart) }
                 override fun onPause() { attached?.pause() }
                 override fun onStop() { requestStop() }
                 override fun onSeekTo(pos: Long) { attached?.seekTo(pos.coerceAtLeast(0L)) }
@@ -74,15 +77,17 @@ class VideoSessionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val host = VideoBackground.host
+        // Promote first, even when the screen is already back and there is nothing to play: Android
+        // ends the app if a service begun with startForegroundService stops before startForeground.
+        if (!inForeground && !promote(host?.let(::buildNotification) ?: placeholder())) return START_NOT_STICKY
         if (host == null) {
             stopNow()
             return START_NOT_STICKY
         }
-        // Promote first: the system requires startForeground soon after startForegroundService.
-        if (!inForeground && !promote(buildNotification(host))) return START_NOT_STICKY
         when (intent?.action) {
-            ACTION_TOGGLE -> attached?.let { if (it.isPlaying) it.pause() else it.play() }
+            ACTION_TOGGLE -> attached?.let { if (it.isPlaying) it.pause() else playOrRestart(it) }
             ACTION_FORWARD -> attached?.seekForward()
             ACTION_BACK -> attached?.seekBack()
             ACTION_STOP -> { requestStop(); return START_NOT_STICKY }
@@ -90,6 +95,12 @@ class VideoSessionService : Service() {
         attach(host.player)
         publish()
         return START_NOT_STICKY
+    }
+
+    /** Play; from the start again when the video has ended (play alone does nothing there). */
+    private fun playOrRestart(p: Player) {
+        if (p.playbackState == Player.STATE_ENDED) p.seekTo(0L)
+        p.play()
     }
 
     private fun attach(player: Player) {
@@ -187,6 +198,13 @@ class VideoSessionService : Service() {
         return builder.build()
     }
 
+    /** Shown for a moment when the screen came back before this service could start. */
+    private fun placeholder(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_zinc_videos)
+        .setContentTitle("Video")
+        .setSilent(true)
+        .build()
+
     /** Brings the existing player screen back (it is singleTop and still in its task). */
     private fun contentIntent(): PendingIntent = PendingIntent.getActivity(
         this,
@@ -233,7 +251,7 @@ class VideoSessionService : Service() {
             inForeground = false
         }
         notifications.cancel(NOTIFICATION_ID)
-        stopSelf()
+        if (lastStartId == 0) stopSelf() else stopSelfResult(lastStartId)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -243,6 +261,7 @@ class VideoSessionService : Service() {
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
         attached?.removeListener(listener)
         attached = null
         session.isActive = false
@@ -266,6 +285,17 @@ class VideoSessionService : Service() {
 
     companion object {
         private const val TAG = "ZincVideoSession"
+        /** Main thread only; cleared in onDestroy. */
+        @android.annotation.SuppressLint("StaticFieldLeak")
+        private var running: VideoSessionService? = null
+
+        /**
+         * Ends the service from outside. One that hasn't reached the foreground yet is left to stop
+         * itself in onStartCommand: stopping it earlier is what Android answers with a crash.
+         */
+        internal fun endIfRunning() {
+            running?.takeIf { it.inForeground }?.stopNow()
+        }
         const val CHANNEL_ID = "zinc_video_background_channel"
         private const val NOTIFICATION_ID = 0x5A1D
         private const val REQ_TOGGLE = 1
@@ -313,9 +343,9 @@ object VideoBackground {
     }
 
     /** Ends background audio started by [h] (no-op for another host). */
-    fun stop(context: Context, h: Host) {
+    fun stop(h: Host) {
         if (host !== h) return
         host = null
-        context.stopService(Intent(context, VideoSessionService::class.java))
+        VideoSessionService.endIfRunning()
     }
 }
