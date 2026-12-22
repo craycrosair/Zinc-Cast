@@ -7,6 +7,8 @@
 # From nothing, on a new PC (also the way to build again later):
 #   [ -d ~/zinc-cast-build ] || git clone https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && scripts/build-app.sh
 #
+# Until this branch is merged, clone it with: git clone -b claude/project-thread-x6fs4g …
+#
 # It asks before installing anything, and Google's SDK licences are shown for you to answer.
 # It never regenerates the UniFFI bindings, never changes tracked files and never uninstalls or deletes.
 set -euo pipefail

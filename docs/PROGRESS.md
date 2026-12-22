@@ -15,7 +15,7 @@
 | Work | Status |
 |---|---|
 | Browser Back (P1) | Emulator-verified; device-pending |
-| Double-tap seek interval, single buffering ring | @PLAYER@; device-pending |
+| Double-tap seek interval, single buffering ring | Emulator-verified; device-pending |
 | Stage B2 player audit | five defects fixed; Host-tested, background sound Emulator-verified; device-pending |
 | Batch 4 Chromecast remote | Host-tested with fakes; TV-pending |
 | Batch 5 GENA, polling, mute, subtitles (Rust) | Host-tested with a scripted TV; TV-pending |
@@ -24,7 +24,11 @@
 | DL-01, 02, 25, 33, 34, 37, 38, 39, banner, flaky filter test | closed; evidence in the register |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-@RUN@
+Commit 5101830, run 51107022129 (later commits change only tests, this script's help text and docs):
+- `cargo test --workspace --locked`: 271 passed, 0 failed, 7 ignored. `cargo fmt --check` and `cargo clippy -D warnings`: clean.
+- `testDebugUnitTest`: 749 tests, 0 failures, 2 skipped. `lintDebug`: 0 errors, 172 warnings (170 at the start).
+- Emulator, Android 15, gesture navigation: BrowserBackTest 19/19, PlayerUxTest 15/15, ScreensTest 2/2.
+- `assembleRelease`, unsigned, R8, 4 ABIs: builds, not run.
 
 ## Still open
 1. A real phone, a real Chromecast, a real DLNA TV: nothing on this branch was tried on one.
