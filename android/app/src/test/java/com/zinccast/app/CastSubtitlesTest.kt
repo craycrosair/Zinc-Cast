@@ -9,15 +9,12 @@ import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleImport.Format
-import com.zinccast.app.player.SubtitleLibrary
 import com.zinccast.app.player.SubtitleLibrary.ImportedSubtitle
 import com.zinccast.core.ZincException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class CastSubtitlesTest {
@@ -66,24 +63,20 @@ class CastSubtitlesTest {
 
     // ------------------------------------------------------------------ from the player's memory to the cast
 
-    @get:Rule val tmp = TemporaryFolder()
     private val video = "content://media/external/video/media/7"
-    private val id = "0123456789abcdef"
 
-    /** The player's stores as they are after "[id].srt" was imported and chosen for [video]. */
-    private fun source(choice: SubtitleChoice? = imported(id), attach: (String, ByteArray, Long) -> List<String>): CastSubtitleSource {
-        storeSubtitle(tmp.root, PlaybackKeys.of(video), id, "srt text")
-        val memory = PlaybackMemory(File(tmp.root, "memory.json")).apply { load() }
+    private fun source(choice: SubtitleChoice? = imported("a"), attach: (String, ByteArray, Long) -> List<String>): CastSubtitleSource {
+        val memory = PlaybackMemory(File("unused"))
         memory.put(PlaybackKeys.of(video), ItemMemory(60_000, 600_000, null, choice, -750, 1))
-        return CastSubtitleSource(memory, SubtitleLibrary(tmp.root), attach)
+        return CastSubtitleSource(memory, filesOf(video, files), attach)
     }
 
     @Test fun theChosenFileAndItsOffsetReachTheServer() {
         val asked = ArrayList<Triple<String, String, Long>>()
         val r = source { url, file, offset -> asked += Triple(url, String(file), offset); listOf("$url/s0") }
             .prepare(video, chromecast = true, servedUrl = "http://192.168.1.5/v")
-        assertEquals(listOf(Triple("http://192.168.1.5/v", "srt text", -750L)), asked)
-        assertEquals(listOf(ChromecastMedia.SubtitleTrack("http://192.168.1.5/v/s0", "Film.srt", "und")), r.tracks)
+        assertEquals(listOf(Triple("http://192.168.1.5/v", "text of a", -750L)), asked)
+        assertEquals(listOf(ChromecastMedia.SubtitleTrack("http://192.168.1.5/v/s0", "Film.en.srt", "und")), r.tracks)
         assertNull(r.note)
     }
 
@@ -111,9 +104,9 @@ class CastSubtitlesTest {
     }
 }
 
-/** Writes a subtitle file the way [SubtitleLibrary] stores an import. */
-internal fun storeSubtitle(root: File, key: String, id: String, text: String) {
-    val dir = File(root, key).apply { mkdirs() }
-    File(dir, "$id.srt").writeText(text)
-    File(dir, "index.json").writeText("""{"v":1,"subs":[{"id":"$id","label":"Film.srt","fmt":"SRT","cs":"UTF-8","cues":1,"at":1}]}""")
-}
+/** [subs] as the imported files of [video]; each one reads as "text of <id>". */
+internal fun filesOf(video: String, subs: List<ImportedSubtitle>, text: (ImportedSubtitle) -> String = { "text of ${it.id}" }) =
+    object : CastSubtitleSource.Files {
+        override fun list(key: String) = if (key == PlaybackKeys.of(video)) subs else emptyList()
+        override fun read(key: String, file: ImportedSubtitle) = text(file).toByteArray()
+    }

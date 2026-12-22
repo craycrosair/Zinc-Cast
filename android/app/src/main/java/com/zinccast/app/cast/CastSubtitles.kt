@@ -62,22 +62,34 @@ object CastSubtitles {
  */
 class CastSubtitleSource(
     private val memory: PlaybackMemory,
-    private val library: SubtitleLibrary,
+    private val files: Files,
     /** Serves the file, moved by the offset (positive = later), beside the media; returns its URLs. */
     private val attach: (servedUrl: String, file: ByteArray, offsetMs: Long) -> List<String>,
 ) {
+    /** The imported files of a video, by the player's key for it. */
+    interface Files {
+        fun list(key: String): List<ImportedSubtitle>
+        /** Throws [IOException] when the file is gone. */
+        fun read(key: String, file: ImportedSubtitle): ByteArray
+
+        class Of(private val library: SubtitleLibrary) : Files {
+            override fun list(key: String) = library.list(key)
+            override fun read(key: String, file: ImportedSubtitle) = library.fileOf(key, file).readBytes()
+        }
+    }
+
     class Result(val tracks: List<ChromecastMedia.SubtitleTrack> = emptyList(), val note: String? = null)
 
     /** [servedUrl]: where the phone serves the video [url], null when the TV loads it from the web. */
     fun prepare(url: String, chromecast: Boolean, servedUrl: String?): Result {
         val key = PlaybackKeys.of(url)
         val chosen = memory.get(key) ?: return Result()
-        if (chosen.subtitle !is SubtitleChoice.Imported) return Result() // no need to read the library
-        return when (val d = CastSubtitles.decide(chosen.subtitle, library.list(key), chromecast, phoneFile = servedUrl != null)) {
+        if (chosen.subtitle !is SubtitleChoice.Imported) return Result() // no need to list files
+        return when (val d = CastSubtitles.decide(chosen.subtitle, files.list(key), chromecast, phoneFile = servedUrl != null)) {
             CastSubtitles.Decision.Nothing -> Result()
             is CastSubtitles.Decision.Tell -> Result(note = d.userMessage)
             is CastSubtitles.Decision.Send -> try {
-                val served = attach(servedUrl.orEmpty(), library.fileOf(key, d.file).readBytes(), chosen.subtitleOffsetMs)
+                val served = attach(servedUrl.orEmpty(), files.read(key, d.file), chosen.subtitleOffsetMs)
                 Result(tracks = served.map { CastSubtitles.track(d.file, it) })
             } catch (e: IOException) {
                 log(e.javaClass.simpleName)

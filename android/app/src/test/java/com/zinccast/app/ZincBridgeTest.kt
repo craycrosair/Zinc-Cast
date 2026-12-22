@@ -8,6 +8,7 @@ import com.zinccast.app.player.ItemMemory
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.SubtitleChoice
+import com.zinccast.app.player.SubtitleImport
 import com.zinccast.app.player.SubtitleLibrary
 import com.zinccast.core.EngineEvent
 import com.zinccast.core.EngineOptions
@@ -479,13 +480,11 @@ class ZincBridgeTest {
         owned.destroy()
         // The way the app does it: the file and the offset the player remembers for this video.
         val video = "content://media/external/video/media/7"
-        val dir = kotlin.io.path.createTempDirectory("zc-subs").toFile()
-        storeSubtitle(dir, PlaybackKeys.of(video), "0123456789abcdef", String(srt))
-        val memory = PlaybackMemory(java.io.File(dir, "memory.json")).apply { load() }
-        memory.put(PlaybackKeys.of(video), ItemMemory(0, 0, null, SubtitleChoice.Imported("0123456789abcdef"), 1_500, 1))
-        val track = CastSubtitleSource(memory, SubtitleLibrary(dir)) { media, f, offset -> engine.attachSubtitles(media, listOf(f), offset) }
+        val sub = SubtitleLibrary.ImportedSubtitle("a", "Film.srt", null, SubtitleImport.Format.SRT, "UTF-8", cues = 1, addedAt = 1)
+        val memory = PlaybackMemory(java.io.File("unused"))
+        memory.put(PlaybackKeys.of(video), ItemMemory(0, 0, null, SubtitleChoice.Imported(sub.id), 1_500, 1))
+        val track = CastSubtitleSource(memory, filesOf(video, listOf(sub)) { String(srt) }) { media, f, offset -> engine.attachSubtitles(media, listOf(f), offset) }
             .prepare(video, chromecast = true, servedUrl = url).tracks.single().url
-        dir.deleteRecursively()
         val conn = java.net.URI(track).toURL().openConnection() as java.net.HttpURLConnection
         try {
             assertEquals(200, conn.responseCode)

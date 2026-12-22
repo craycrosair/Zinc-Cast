@@ -2308,7 +2308,7 @@ class MainActivity : AppCompatActivity() {
     private suspend fun subtitlesFor(url: String, chromecast: Boolean, servedUrl: String?) = withContext(Dispatchers.IO) {
         CastSubtitleSource(
             PlaybackMemory.shared(this@MainActivity).also { it.load() },
-            SubtitleLibrary(File(filesDir, "subtitles")),
+            CastSubtitleSource.Files.Of(SubtitleLibrary(File(filesDir, "subtitles"))),
         ) { media, file, offsetMs -> engine.attachSubtitles(media, listOf(file), offsetMs) }.prepare(url, chromecast, servedUrl)
     }
 
