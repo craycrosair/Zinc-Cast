@@ -171,6 +171,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         var committed = true
         /** What WebView still named after a load was stopped: no longer on its way (see [askedPagePending]). */
         var stoppedUrl: String? = null
+        /** A load was stopped: progress that WebView still reports for it is not a new load. */
+        var stopped = false
         /** Back was pressed after a page failed but before its error page entered the history. */
         var backAfterError = false
         /** The page the tab shows; null on the start page. */
@@ -251,7 +253,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
     private var casting = false
     var desktopMode = false
-        set(v) { field = v; tabs.forEach { t -> t.web?.let { applyUserAgent(it) } }; web?.takeIf { it.url != null && !tab.atStart }?.reload() }
+        set(v) { field = v; tabs.forEach { t -> t.web?.let { applyUserAgent(it) } }; web?.takeIf { it.url != null && !tab.atStart }?.let { tab.stopped = false; it.reload() } }
 
     /** A WebView is on screen, with or without a page in it. */
     val isWebViewShown: Boolean get() = isShown && web?.visibility == VISIBLE
@@ -1165,12 +1167,12 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 // arrives, which is too late for Stop and for Back while a server isn't answering.
                 val before = t.progress
                 t.progress = p
-                if (p < before) loadBegan(t)
+                if (p < before) { if (!t.stopped) loadBegan(t) }
                 // The load ended and brought no page: a download, or an empty answer.
                 else if (p >= 100 && t.loading && !t.committed) { t.loading = false; t.committed = true; if (isShowingPage(t)) { hideNotice(); updateChrome() } }
                 if (!isShowingPage(t)) return
                 progress.progress = p
-                progress.visibility = if (p in 1..99) VISIBLE else GONE
+                progress.visibility = if (p in 1..99 && !t.stopped) VISIBLE else GONE
             }
 
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -1219,6 +1221,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 }
                 t.progress = 0 // what WebView reports from here on belongs to this page
                 t.backAfterError = false
+                t.stopped = false
                 loadBegan(t)
                 t.pageFailed = false
                 t.error = null
@@ -1288,6 +1291,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val scheme = request.url.scheme ?: return true
+                if (request.isForMainFrame) t.stopped = false // a link was followed
                 return scheme != "http" && scheme != "https" // no intent://, file:// or custom schemes
             }
 
@@ -1349,6 +1353,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     /** Asks for [url]; from this moment on Back and Stop treat it as loading. */
     private fun load(t: Tab, w: WebView, url: String) {
         t.stoppedUrl = null
+        t.stopped = false
         w.loadUrl(url)
         loadBegan(t)
     }
@@ -1414,6 +1419,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         t.reporterInstalled = false
         t.lastVisitedUrl = null
         t.committed = true
+        t.stopped = false
         t.backAfterError = false
         resetDetection(t)
     }
@@ -1513,7 +1519,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             BrowserBackStep.PAGE_HISTORY -> when {
                 tab.web == null -> goBackAfterCrash()
                 errorOnItsWay(tab) -> tab.backAfterError = true // onPageFinished goes back
-                else -> web?.goBack()
+                else -> { tab.stopped = false; web?.goBack() }
             }
             BrowserBackStep.CANCEL_LOAD -> cancelLoad()
             BrowserBackStep.CLOSE_TO_OPENER -> tab.let { child -> switchTo(child.opener!!); closeTab(child) }
@@ -1573,7 +1579,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             tab.atStart = false
             showWeb(tab)
             renderTab()
-        } else web?.goForward()
+        } else { tab.stopped = false; web?.goForward() }
     }
 
     fun reload() {
@@ -1586,10 +1592,11 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             renderTab()
         } else {
             tab.error = null
+            tab.stopped = false
             web?.reload()
         }
     }
-    fun stopLoading() { web?.stopLoading(); tab.stoppedUrl = web?.url; tab.loading = false; tab.committed = true; progress.visibility = GONE; hideNotice(); updateChrome() }
+    fun stopLoading() { web?.stopLoading(); tab.stoppedUrl = web?.url; tab.stopped = true; tab.loading = false; tab.committed = true; progress.visibility = GONE; hideNotice(); updateChrome() }
 
     fun onHostPause() { hostPaused = true; pauseAllMedia(); web?.onPause() }
     fun onHostResume() { hostPaused = false; if (visibility == VISIBLE && !tab.atStart) web?.onResume() }

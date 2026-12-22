@@ -342,18 +342,25 @@ class BrowserBackTest {
      */
     @Test fun aLateReportOfThePageBeforeDoesNotLoseIt() {
         openFromHome("https://one.example/1"); waitPage("Page 1")
-        for (next in listOf("https://nothing-here.invalid/", silentUrl)) {
+        // Also without a late report: Back as fast as it can be, and nothing keeps looking like it loads.
+        for (late in listOf(true, false)) for (next in listOf("https://nothing-here.invalid/", silentUrl, "https://one.example/2")) {
             browser { b ->
                 val w = find<WebView>(b)!!
                 b.open(next)
-                w.webChromeClient!!.onProgressChanged(w, 100)
-                w.webViewClient.onPageFinished(w, "https://one.example/1")
+                if (late) {
+                    w.webChromeClient!!.onProgressChanged(w, 100)
+                    w.webViewClient.onPageFinished(w, "https://one.example/1")
+                }
                 assertTrue("Back is taken", b.handleBack())
                 assertTrue("a page is still shown", b.hasPage)
             }
             waitPage("Page 1")
+            Thread.sleep(500) // for what WebView still says about the stopped page
+            waitPage("Page 1")
             assertEquals("https://one.example/1", browser { it.currentUrl })
         }
+        tapPage(); waitPage("Page 2") // a link still loads after all that
+        back(Back.SYSTEM); waitPage("Page 1")
         back(Back.SYSTEM); waitStartPage()
         back(Back.SYSTEM); waitHome()
     }
