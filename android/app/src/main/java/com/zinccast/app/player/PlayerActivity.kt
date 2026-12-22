@@ -184,7 +184,7 @@ class PlayerActivity : AppCompatActivity() {
         override fun run() {
             val p = controller?.player ?: return
             abLoop.check(p.currentPosition)?.let { p.seekTo(it) }
-            if (abLoop.active && p.isPlaying) main.postDelayed(this, AbLoop.TICK_MS)
+            if (abLoop.active && p.isPlaying) main.postDelayed(this, AbLoop.tickMs(p.playbackParameters.speed))
         }
     }
     private val sleepRunnable = Runnable { onSleepTick() }
@@ -939,6 +939,12 @@ class PlayerActivity : AppCompatActivity() {
             updateAudioButton()
         }
         updateQueueButtons()
+        if (s.phase == PlaybackController.Phase.ENDED && !s.isLive && sleepTimer.choice != SleepTimer.Choice.EndOfItem &&
+            controller?.let { itemInTransition(it) } == false
+        ) {
+            // A-B repeat with B at the very end: the item ended before the tick saw B.
+            abLoop.restartAtEnd()?.let { controller?.player?.seekTo(it); return }
+        }
         if (s.phase == PlaybackController.Phase.ENDED && !s.isLive && handledMemoryEndedSession != s.session &&
             controller?.let { itemInTransition(it) } == false
         ) {

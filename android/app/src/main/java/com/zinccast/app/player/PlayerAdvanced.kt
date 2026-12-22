@@ -138,10 +138,18 @@ class AbLoop {
         return if (positionMs >= end) start else null
     }
 
+    /** Seek target when the item ended inside an active loop (B set at the very end), else null. */
+    fun restartAtEnd(): Long? = if (active) a else null
+
     companion object {
         const val MIN_SPAN_MS = 1_000L
-        /** Tick while looping: B is detected within one tick, well inside the 300 ms target. */
+        /** Media time between two checks: B is detected within one of them, inside the 300 ms target. */
         const val TICK_MS = 100L
+        private const val MIN_TICK_MS = 25L
+
+        /** Wall-clock wait between checks at [speed]: at 4× the video covers 100 ms in 25 ms. */
+        fun tickMs(speed: Float): Long =
+            if (speed.isNaN() || speed <= 1f) TICK_MS else (TICK_MS / speed).roundToLong().coerceAtLeast(MIN_TICK_MS)
     }
 }
 

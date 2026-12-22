@@ -117,6 +117,26 @@ class PlayerStageBTest {
 
     // ---- sleep timer
 
+    @Test fun abTickCoversTheSameMediaTimeAtEverySpeed() {
+        for (speed in SpeedSteps.CHIPS) {
+            val overshootMs = AbLoop.tickMs(speed) * speed
+            assertTrue("$speed×: B may be passed by $overshootMs ms", overshootMs <= 300f)
+            assertTrue(AbLoop.tickMs(speed) in 25L..100L)
+        }
+        assertEquals(100L, AbLoop.tickMs(Float.NaN))
+    }
+
+    @Test fun abLoopRestartsWhenTheItemEndsInsideIt() {
+        val loop = AbLoop()
+        assertNull(loop.restartAtEnd())
+        loop.mark(5_000L)
+        assertNull("only A is set", loop.restartAtEnd())
+        loop.mark(9_990L)
+        assertEquals(5_000L, loop.restartAtEnd())
+        loop.clear()
+        assertNull(loop.restartAtEnd())
+    }
+
     @Test fun sleepTimerCountsDownAndExpires() {
         val t = SleepTimer()
         assertEquals("Off", t.status(0))
