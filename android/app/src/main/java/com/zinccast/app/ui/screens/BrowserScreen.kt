@@ -151,7 +151,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         var reporterInstalled = false
         var loading = false
         var pageFailed = false
-        var progress = 0
+        /** 0..100 as WebView reports it; below 100 while a page loads. */
+        var progress = 100
         var error: Pair<String, String?>? = null
         var lastUsed = SystemClock.uptimeMillis()
         var openedByPage = false
@@ -785,7 +786,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         if (!background) { t.opener = from; switchTo(t); open(url); return }
         val w = ensureWeb(t)
         w.onPause()
-        w.loadUrl(url)
+        load(t, w, url)
         updateChrome()
         onMessage?.invoke("Opened in a background tab")
     }
@@ -824,7 +825,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             val t = if (i == 0 && tab.web == null && !tab.rendererGone) tab else addTab()
             b.getString(KEY_URL)?.let { url ->
                 val w = ensureWeb(t).apply { if (t !== tab) onPause() }
-                if (!restoreHistory(w, b.getBundle(KEY_HISTORY))) w.loadUrl(url)
+                if (!restoreHistory(w, b.getBundle(KEY_HISTORY))) load(t, w, url)
             }
             t
         }
@@ -1156,7 +1157,13 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         installReporter(t, w)
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, p: Int) {
+                // Going down means that a new load started. onPageStarted comes only once its page
+                // arrives, which is too late for Stop and for Back while a server isn't answering.
+                val before = t.progress
                 t.progress = p
+                if (p < before) loadBegan(t)
+                // The load ended and brought no page: a download, or an empty answer.
+                else if (p >= 100 && t.loading && !t.committed) { t.loading = false; t.committed = true; if (isShowingPage(t)) { hideNotice(); updateChrome() } }
                 if (!isShowingPage(t)) return
                 progress.progress = p
                 progress.visibility = if (p in 1..99) VISIBLE else GONE
@@ -1206,17 +1213,15 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     if (isShowingPage(t)) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
                     return
                 }
-                t.loading = true
-                t.committed = false
+                t.progress = 0 // what WebView reports from here on belongs to this page
                 t.backAfterError = false
+                loadBegan(t)
                 t.pageFailed = false
                 t.error = null
                 resetDetection(t)
                 if (!isShowingPage(t)) return
                 showAddress(url)
                 errorView.visibility = GONE
-                hideNotice()
-                postDelayed(slowCheck, BrowserText.SLOW_MS)
                 showChrome(true)
                 updateChrome()
             }
@@ -1224,7 +1229,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 t.committed = true
                 val changed = url != t.lastVisitedUrl
-                t.lastVisitedUrl = url
+                if (!url.startsWith("about:")) t.lastVisitedUrl = url // a pop-up's blank first page is nothing to stay on
                 if (isShowingPage(t)) {
                     if (changed) showChrome(true)
                     updateChrome()
@@ -1233,6 +1238,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (url.startsWith("about:")) {
+                    t.loading = false
+                    t.committed = true
                     if (isShowingPage(t)) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
                     return
                 }
@@ -1256,6 +1263,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 if (!request.isForMainFrame) return
                 t.pageFailed = true
                 t.loading = false
+                t.committed = false // its error page is yet to enter the history (see errorOnItsWay)
                 t.error = request.url.toString() to error.description?.toString()
                 if (!isShowingPage(t)) return
                 hideNotice()
@@ -1305,7 +1313,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 view.destroy()
                 found.web = null
                 found.loading = false
-                found.progress = 0
+                found.progress = 100
                 found.reporterInstalled = false
                 // Behind the start page there is nothing to report: it simply has no Forward any more.
                 found.rendererGone = !wasAtStart
@@ -1322,6 +1330,22 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val top = if (chromeShown) capsuleInset() else 0
         addView(w, 1, LayoutParams(-1, -1).apply { topMargin = top; bottomMargin = contentBottom() })
         t.web = w
+    }
+
+    /** A page was asked for and hasn't arrived: the one before it, if any, is still on screen. */
+    private fun loadBegan(t: Tab) {
+        t.loading = true
+        t.committed = false
+        if (!isShowingPage(t)) return
+        hideNotice()
+        postDelayed(slowCheck, BrowserText.SLOW_MS)
+        updateChrome()
+    }
+
+    /** Asks for [url]; from this moment on Back and Stop treat it as loading. */
+    private fun load(t: Tab, w: WebView, url: String) {
+        w.loadUrl(url)
+        loadBegan(t)
     }
 
     private fun applyUserAgent(w: WebView) {
@@ -1370,8 +1394,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         newTab.visibility = GONE
         w.visibility = VISIBLE
         showAddress(url)
-        w.loadUrl(url)
-        updateChrome()
+        load(tab, w, url)
     }
 
     /** A new page opened from the start page replaces what Forward would have returned to. */
@@ -1381,7 +1404,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         t.web?.let { w -> w.animate().cancel(); removeView(w); w.destroy() }
         t.web = null
         t.loading = false
-        t.progress = 0
+        t.progress = 100
         t.openedByPage = false
         t.reporterInstalled = false
         t.lastVisitedUrl = null
@@ -1459,7 +1482,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
      * A page failed over an older one, and WebView is about to add the error page to the history.
      * Until it has, its own goBack would count from the older page and go one too far.
      */
-    private fun errorOnItsWay(t: Tab) = t.error != null && !t.committed && t.lastVisitedUrl != null && !t.backAfterError
+    private fun errorOnItsWay(t: Tab) = t.error != null && !t.loading && !t.committed && t.lastVisitedUrl != null && !t.backAfterError
 
     /** True while Back has something to do inside the Browser. */
     fun canGoBack() = backStep() != BrowserBackStep.LEAVE
@@ -1488,7 +1511,6 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private fun cancelLoad() {
         val t = tab
         stopLoading()
-        t.committed = true
         t.lastVisitedUrl?.let { showAddress(it) }
         scheduleDetection(t)
     }
@@ -1524,7 +1546,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val history = takeLostHistory(t)
         t.crashedUrl = null; t.rendererGone = false; t.error = null
         val w = ensureWeb(t)
-        if (!restoreHistory(w, history) && url != null) w.loadUrl(url)
+        if (!restoreHistory(w, history) && url != null) load(t, w, url)
         renderTab()
     }
 
@@ -1551,7 +1573,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             web?.reload()
         }
     }
-    fun stopLoading() { web?.stopLoading(); tab.loading = false; progress.visibility = GONE; hideNotice(); updateChrome() }
+    fun stopLoading() { web?.stopLoading(); tab.loading = false; tab.committed = true; progress.visibility = GONE; hideNotice(); updateChrome() }
 
     fun onHostPause() { hostPaused = true; pauseAllMedia(); web?.onPause() }
     fun onHostResume() { hostPaused = false; if (visibility == VISIBLE && !tab.atStart) web?.onResume() }

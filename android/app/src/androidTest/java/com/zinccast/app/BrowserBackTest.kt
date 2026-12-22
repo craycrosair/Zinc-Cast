@@ -12,6 +12,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
@@ -165,7 +166,7 @@ class BrowserBackTest {
     }
 
     private fun state(): String = runCatching {
-        "screen=${screen()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }}"
+        "screen=${screen()} keyboard=${keyboardUp()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }}"
     }.getOrElse { "state unavailable: $it" }
 
     private fun waitPage(title: String) =
@@ -210,6 +211,11 @@ class BrowserBackTest {
         }
         Thread.sleep(500) // a second, unwanted step would show by now
     }
+
+    private fun keyboardUp() = main { it.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+
+    /** The keyboard slides in and out over a few hundred ms (much longer on a slow emulator). */
+    private fun settleKeyboard() { Thread.sleep(2_000); instr.waitForIdleSync() }
 
     private fun pressToolbarBack(b: BrowserScreen): Boolean {
         val out = ArrayList<View>()
@@ -401,9 +407,11 @@ class BrowserBackTest {
         browser { it.search.beginEditing() }
         waitFor("the address field") { browser { it.search.edit.hasFocus() } }
         // With an on-screen keyboard up the system hides it first; at most one more Back ends editing.
-        repeat(2) { if (browser { it.search.edit.hasFocus() }) back(Back.SYSTEM) }
+        settleKeyboard()
+        repeat(2) { if (browser { it.search.edit.hasFocus() }) { back(Back.SYSTEM); settleKeyboard() } }
         assertFalse(browser { it.search.edit.hasFocus() })
         waitPage("Page 3")
+        waitFor("the keyboard to be gone") { !keyboardUp() }
         back(Back.SYSTEM); waitPage("Page 2")
     }
 
