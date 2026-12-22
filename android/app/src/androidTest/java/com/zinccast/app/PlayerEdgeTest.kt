@@ -92,7 +92,7 @@ class PlayerEdgeTest {
 
     private fun check(name: String, aspect: Float, fullscreen: Boolean, controls: Boolean, scaled: Boolean = false) {
         val m = on(::measure)
-        val shot = instr.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val shot = settledScreen()
         val found = ArrayList<String>()
         val w = shot.width; val h = shot.height
         if (m.player != Rect(0, 0, w, h)) found += "the player covers ${m.player} of ${w}x$h"
@@ -126,9 +126,22 @@ class PlayerEdgeTest {
         if (found.isNotEmpty()) { problems += "$name: ${found.joinToString("; ")}"; if (problems.size <= 6) report("shot $name", picture(shot)) }
     }
 
+    /** The screen once it stands still: on a slow emulator the last frame of a fade can come late. */
+    private fun settledScreen(): Bitmap {
+        fun shot() = instr.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        var last = shot()
+        repeat(20) {
+            Thread.sleep(400)
+            val next = shot()
+            if (next.sameAs(last)) return next
+            last = next
+        }
+        return last
+    }
+
     /** Fill and Stretch leave nothing of the screen uncovered. */
     private fun checkWhole(name: String) {
-        val shot = instr.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val shot = settledScreen()
         val w = shot.width; val h = shot.height
         val edges = mapOf(
             "bottom" to (1..39).map { shot.getPixel(w * it / 40, h - 3) }, "top" to (1..39).map { shot.getPixel(w * it / 40, 2) },
