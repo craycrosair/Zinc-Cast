@@ -1,0 +1,44 @@
+# The one build command from the handoff, on a fresh Kali with none of the tools installed.
+# Read-only: no secrets, no signing material, nothing published.
+name: kali-build
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - scripts/build-app.sh
+      - scripts/build-native.sh
+      - .github/workflows/kali-build.yml
+      - .github/scripts/answer_prompts.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kali-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      # The licences that GitHub's runner image already holds; the owner answers them on a real PC.
+      - name: Build with the one command
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          docker run --rm -e BRANCH -v "$ANDROID_HOME/licenses:/licenses:ro" \
+            -v "$PWD/.github/scripts:/ci:ro" docker.io/kalilinux/kali-rolling:latest bash -euc '
+              apt-get update -qq
+              # What a Kali desktop has and the bare image lacks.
+              DEBIAN_FRONTEND=noninteractive apt-get install -yqq git sudo python3 ca-certificates > /dev/null
+              useradd -m -s /bin/bash kali
+              echo "kali ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/kali
+              install -d -o kali -g kali /home/kali/Android /home/kali/Android/Sdk
+              cp -r /licenses /home/kali/Android/Sdk/licenses
+              chown -R kali: /home/kali/Android
+              sudo -u kali -H --preserve-env=BRANCH python3 -I /ci/answer_prompts.py bash -c "
+                ([ -d ~/zinc-cast-build ] || git clone -q -b \$BRANCH https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build) &&
+                  cd ~/zinc-cast-build && scripts/build-app.sh && git status --short && scripts/build-app.sh --check"
+            '
