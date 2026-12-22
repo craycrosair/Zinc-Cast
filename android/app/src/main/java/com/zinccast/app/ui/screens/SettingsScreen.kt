@@ -7,6 +7,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.widget.NestedScrollView
 import com.zinccast.app.R
+import com.zinccast.app.player.PlayerGestures
+import com.zinccast.app.player.PlayerSettings
+import com.zinccast.app.player.SeekIntervalSheet
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
@@ -30,6 +33,21 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
     // Filled after boot: reading it calls into the native library, which must not load on the main thread first.
     private val engineLine = Zui.text(context, ZType.META, R.color.zinc_text_tertiary, "").apply {
         setPadding(Zui.dp(context, 72), 0, Zui.dp(context, 16), Zui.dp(context, 12))
+    }
+
+    private val playerSettings = PlayerSettings(context)
+    private val seekValue = Zui.text(context, ZType.LABEL, R.color.zinc_accent_text, "", 1).apply {
+        setPadding(Zui.dp(context, 8), 0, Zui.dp(context, 12), 0)
+    }
+
+    private fun showSeekInterval() {
+        seekValue.text = PlayerGestures.SeekInterval.label(playerSettings.doubleTapSeekSeconds)
+    }
+
+    /** The player's own menu can change the interval while this screen waits behind it. */
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) showSeekInterval()
     }
 
     fun showEngineVersion(v: String) { engineLine.text = "Engine $v" }
@@ -67,6 +85,18 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
                 prefs.reduceMotion = it
             },
         ))
+
+        inner.addView(section("Player"))
+        inner.addView(group(
+            Zui.listRow(context, R.drawable.ic_zinc_fwd10, "Double-tap seek interval",
+                "How far a double-tap on a video skips.", trailing = seekValue) {
+                SeekIntervalSheet(context, playerSettings.doubleTapSeekSeconds) {
+                    playerSettings.doubleTapSeekSeconds = it
+                    showSeekInterval()
+                }.show()
+            }.apply { background = null },
+        ))
+        showSeekInterval()
 
         inner.addView(section("Privacy"))
         inner.addView(group(

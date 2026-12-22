@@ -105,13 +105,36 @@ object PlayerGestures {
         }
     }
 
+    /** On-screen feedback for a double-tap seek: `"+10s"`, `"−20s"` (U+2212 minus). */
+    fun seekFeedback(totalMs: Long): String =
+        (if (totalMs < 0L) "\u2212" else "+") + abs(totalMs / 1000L) + "s"
+
     private fun pad2(v: Long): String = if (v < 10L) "0$v" else v.toString()
 
     private const val MAX_SWIPE_SEEK_MS = 120_000L
 
+    /** The seconds one double-tap skips, the same in both directions (Settings → Player). */
+    object SeekInterval {
+        const val DEFAULT_SECONDS = 10
+        val CHOICES = listOf(5, 10, 15, 30, 60)
+
+        /** A stored value that is no longer offered falls back to the default. */
+        fun sanitize(seconds: Int): Int = if (seconds in CHOICES) seconds else DEFAULT_SECONDS
+
+        fun label(seconds: Int): String = "$seconds seconds"
+    }
+
+    /** What a finished tap on the video asks for. */
+    sealed interface Tap {
+        /** Move by [stepMs]; [totalMs] is the sum of this run of taps, for the feedback. */
+        data class Seek(val stepMs: Long, val totalMs: Long) : Tap
+        data object PlayPause : Tap
+        /** A single tap: shows or hides the controls once no second tap can follow. */
+        data object ToggleControls : Tap
+    }
+
     /**
-     * Double-tap seeking with stacking. Call [onTap] for every confirmed tap while the controls
-     * are hidden.
+     * Double-tap seeking with stacking. Call [onTap] (or [resolve]) for every confirmed tap on the video.
      *
      * Returns the cumulative signed seek (ms) to show when this tap is a seek tap, else `null`:
      * - a double tap (second tap within [doubleTapMs] of the first, same [Zone.LEFT]/[Zone.RIGHT]
@@ -122,7 +145,7 @@ object PlayerGestures {
      * - [Zone.CENTER] double taps are reported by [isCenterDoubleTap], never as seeks.
      */
     class TapSeeker(
-        private val stepMs: Long = 10_000,
+        var stepMs: Long = SeekInterval.DEFAULT_SECONDS * 1_000L,
         private val doubleTapMs: Long = 300,
         private val stackWindowMs: Long = 700,
     ) {
@@ -174,6 +197,19 @@ object PlayerGestures {
             lastTapZone = zone
             lastTapAtMs = nowMs
             return null
+        }
+
+        /**
+         * [onTap] turned into the one thing the player does. Side taps never play or pause; where
+         * the media can't seek ([seekAllowed] false) they stay ordinary single taps.
+         */
+        fun resolve(zone: Zone, nowMs: Long, seekAllowed: Boolean): Tap {
+            val total = onTap(zone, nowMs)
+            return when {
+                total != null && seekAllowed -> Tap.Seek(if (total < 0L) -stepMs else stepMs, total)
+                isCenterDoubleTap(zone, nowMs) -> Tap.PlayPause
+                else -> { if (total != null) reset(); Tap.ToggleControls }
+            }
         }
 
         /**

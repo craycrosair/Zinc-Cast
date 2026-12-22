@@ -219,4 +219,15 @@ class PlayerStageBTest {
         assertEquals(60_000L, PipPolicy.forwardTarget(55_000, 60_000))
         assertEquals(15_000L, PipPolicy.forwardTarget(5_000, -1))
     }
+
+    @Test
+    fun bufferingRing_onlyWhileMediaMeantToPlayIsReallyLoading() {
+        for (engine in listOf(true, false)) for (opening in listOf(true, false)) for (play in listOf(true, false)) for (failed in listOf(true, false)) {
+            assertEquals(
+                "engine=$engine opening=$opening play=$play failed=$failed",
+                play && !failed && (engine || opening),
+                com.zinccast.app.player.BufferingIndicator.visible(engine, opening, play, failed),
+            )
+        }
+    }
 }

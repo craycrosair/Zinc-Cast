@@ -138,6 +138,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var chaptersButton: ImageButton
     private lateinit var castButton: ImageButton
     private lateinit var statusChip: TextView
+    private lateinit var bufferingRing: ProgressBar
+    private lateinit var seekFeedback: TextView
     private lateinit var noticeView: TextView
     private lateinit var resumeChip: LinearLayout
     private lateinit var resumeText: TextView
@@ -245,6 +247,18 @@ class PlayerActivity : AppCompatActivity() {
     private val accessibilityManager by lazy { getSystemService(AccessibilityManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
     private val hideHud = Runnable { hud.visibility = View.GONE }
+    private val hideSeekFeedback = Runnable { seekFeedback.visibility = View.GONE }
+    private val showBufferingRing = Runnable { bufferingRing.visibility = View.VISIBLE }
+    private var bufferingWanted = false
+    /** Lets Media3 show its controls by itself again once a double-tap seek has settled. */
+    private val endQuietSeek = object : Runnable {
+        override fun run() {
+            val state = controller?.player?.playbackState
+            if (state == Player.STATE_BUFFERING) { main.postDelayed(this, 250); return }
+            playerView.controllerAutoShow = true
+            if (state == Player.STATE_ENDED && playerView.useController) playerView.showController()
+        }
+    }
     private val hideResumeChipRunnable = Runnable {
         if (::resumeChip.isInitialized) resumeChip.visibility = View.GONE
     }
@@ -355,6 +369,9 @@ class PlayerActivity : AppCompatActivity() {
         main.removeCallbacks(abTick)
         main.removeCallbacks(sleepRunnable)
         main.removeCallbacks(hideHud)
+        main.removeCallbacks(hideSeekFeedback)
+        main.removeCallbacks(showBufferingRing)
+        main.removeCallbacks(endQuietSeek)
         main.removeCallbacks(hideResumeChipRunnable)
         main.removeCallbacks(hideUnlockPillRunnable)
         if (::gestureFrame.isInitialized) gestureFrame.cancelPending()
@@ -870,8 +887,17 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /** The orange ring follows [PlaybackController.UiState.buffering] alone: a short wait to appear, none to go. */
+    private fun setBuffering(on: Boolean) {
+        if (on == bufferingWanted) return
+        bufferingWanted = on
+        main.removeCallbacks(showBufferingRing)
+        if (on) main.postDelayed(showBufferingRing, BufferingIndicator.SHOW_DELAY_MS) else bufferingRing.visibility = View.GONE
+    }
+
     private fun render(s: PlaybackController.UiState) {
         hideMedia3Buttons()
+        setBuffering(s.buffering && queueError == QueueError.NONE)
         if (queueError != QueueError.NONE) {
             if (locked) setLocked(false, showControls = false)
             hideResumeChip()
@@ -1154,6 +1180,22 @@ class PlayerActivity : AppCompatActivity() {
         main.postDelayed(hideHud, 1_200)
     }
 
+    /** "+10s" / "−10s" on the side that was tapped, clear of the centre controls. */
+    private fun showSeekFeedback(totalMs: Long) {
+        val back = totalMs < 0L
+        seekFeedback.text = PlayerGestures.seekFeedback(totalMs)
+        (seekFeedback.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.CENTER_VERTICAL or if (back) Gravity.LEFT else Gravity.RIGHT
+            val side = playerView.width / 10
+            leftMargin = if (back) side else 0
+            rightMargin = if (back) 0 else side
+            seekFeedback.layoutParams = this
+        }
+        seekFeedback.visibility = View.VISIBLE
+        main.removeCallbacks(hideSeekFeedback)
+        main.postDelayed(hideSeekFeedback, 800)
+    }
+
     // ------------------------------------------------------------------------------ fullscreen
 
     private fun applyFullscreen() {
@@ -1266,7 +1308,8 @@ class PlayerActivity : AppCompatActivity() {
         val touchExploration = touchExplorationEnabled()
 
         playerView = PlayerView(this).apply {
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            // One loading indicator only: the orange ring below.
+            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
             setKeepContentOnPlayerReset(true)
             // TalkBack users need the controls to stay until they leave them.
             controllerShowTimeoutMs = if (touchExploration) 0 else 3_500
@@ -1299,6 +1342,21 @@ class PlayerActivity : AppCompatActivity() {
             ?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyVideoFrame() }
         gestureFrame = GestureFrame(this).apply { addView(playerView, FrameLayout.LayoutParams(MATCH, MATCH)) }
         root.addView(gestureFrame, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        bufferingRing = com.zinccast.app.ui.kit.Zui.spinner(this, 56).apply {
+            visibility = View.GONE
+            contentDescription = "Buffering"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            ViewCompat.setAccessibilityLiveRegion(this, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        }
+        root.addView(bufferingRing, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+        seekFeedback = chip().apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            fontFeatureSettings = "tnum"
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(seekFeedback, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Top bar: back, title, chapters, brightness, volume, cast, more.
         topBar = LinearLayout(this).apply {
@@ -1833,6 +1891,8 @@ class PlayerActivity : AppCompatActivity() {
         val items = buildList {
             add(MoreItem(R.drawable.ic_zinc_clock, "Sleep timer", sleepTimer.status(SystemClock.elapsedRealtime())) { showSleepSheet() })
             if (seekable) add(MoreItem(R.drawable.ic_zinc_refresh, "A-B repeat", abMeta) { markAb() })
+            add(MoreItem(R.drawable.ic_zinc_fwd10, "Double-tap seek interval",
+                PlayerGestures.SeekInterval.label(settings.doubleTapSeekSeconds)) { showSeekIntervalSheet() })
             add(MoreItem(R.drawable.ic_zinc_videos, "Picture size", VideoFrameMath.label(aspectMode, zoom)) { showAspectSheet() })
             if (pipSupported()) {
                 add(MoreItem(R.drawable.ic_zinc_tv, "Picture-in-picture on Home", if (settings.pipOnHome) "On" else "Off") {
@@ -1854,6 +1914,13 @@ class PlayerActivity : AppCompatActivity() {
         PlayerMoreSheet(this, items).tracked().show()
     }
 
+    private fun showSeekIntervalSheet() {
+        SeekIntervalSheet(this, settings.doubleTapSeekSeconds) {
+            settings.doubleTapSeekSeconds = it
+            showHud("Double-tap skips ${PlayerGestures.SeekInterval.label(it)}", -1)
+        }.tracked().show()
+    }
+
     private fun showMediaInfo() {
         val c = controller ?: return
         val snap = c.mediaInfo()
@@ -1867,7 +1934,7 @@ class PlayerActivity : AppCompatActivity() {
                 snap.videoDecoder,
                 snap.audioDecoder,
                 hw,
-            )
+            ) + listOfNotNull(snap.slowSource?.let { "Slow source" to it })
             if (controller !== c) return@launch
             MediaInfoSheet(this@PlayerActivity, rows).tracked().show()
         }
@@ -1911,7 +1978,8 @@ class PlayerActivity : AppCompatActivity() {
 
     /**
      * Gesture surface wrapping [PlayerView] using [PlayerGestures] for brightness/volume/seek drags,
-     * hidden-controls double-tap seeking and center play/pause, and screen-lock touch consumption.
+     * double-tap seeking on both sides and center play/pause, and screen-lock touch consumption. A tap
+     * on a control (button, time bar) always goes to that control.
      */
     private inner class GestureFrame(ctx: Context) : FrameLayout(ctx) {
         /** Two-finger pinch zooms the picture 100–200 % (Stage B, PR-14). */
@@ -1951,17 +2019,19 @@ class PlayerActivity : AppCompatActivity() {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         private val tapTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
         private val tapSeeker = PlayerGestures.TapSeeker()
-        private val showControlsRunnable = Runnable {
-            if (!locked && !controlsVisible && errorBox.visibility != View.VISIBLE && !touchExplorationEnabled()) {
-                playerView.showController()
-            }
+        /** What the pending single tap does; decided when it happened, in case the controls time out meanwhile. */
+        private var toggleShows = true
+        private val toggleControlsRunnable = Runnable {
+            if (locked || errorBox.visibility == View.VISIBLE || touchExplorationEnabled()) return@Runnable
+            if (toggleShows) playerView.showController() else playerView.hideController()
         }
 
         private var downX = 0f
         private var downY = 0f
         private var downTimeMs = 0L
         private var downInArea = false
-        private var downWhileControlsHidden = false
+        /** This touch began on the picture, not on a control: a tap here is ours. */
+        private var ownsTouch = false
         private var active = PlayerGestures.Drag.NONE
         private var tapMoved = false
         private var tapCancelled = false
@@ -1984,7 +2054,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         fun cancelPending() {
-            main.removeCallbacks(showControlsRunnable)
+            main.removeCallbacks(toggleControlsRunnable)
             tapSeeker.reset()
             active = PlayerGestures.Drag.NONE
         }
@@ -1994,15 +2064,36 @@ class PlayerActivity : AppCompatActivity() {
             downY = ev.y
             downTimeMs = ev.eventTime
             downInArea = inArea
-            downWhileControlsHidden = !controlsVisible
+            ownsTouch = !locked && ownsTouchAt(ev.x, ev.y, inArea)
             active = PlayerGestures.Drag.NONE
             tapMoved = false
             tapCancelled = false
         }
 
+        /** With the controls hidden the whole picture takes taps; with them shown, the part between the bars. */
+        private fun ownsTouchAt(x: Float, y: Float, inArea: Boolean): Boolean = when {
+            !controlsVisible -> y > topInsetPx && y < height - bottomInsetPx
+            panelMode != null -> false
+            else -> inArea && !controlAt(playerView, x, y)
+        }
+
+        /** True when a visible Media3 control lies under ([x], [y]), given in [parent]'s coordinates. */
+        private fun controlAt(parent: ViewGroup, x: Float, y: Float): Boolean {
+            for (i in parent.childCount - 1 downTo 0) {
+                val v = parent.getChildAt(i)
+                if (v.visibility != View.VISIBLE || v.alpha == 0f) continue
+                val cx = x - v.x
+                val cy = y - v.y
+                if (cx < 0f || cy < 0f || cx >= v.width || cy >= v.height) continue
+                val control = v.isClickable && v !is androidx.media3.ui.PlayerControlView
+                if (control || v is androidx.media3.ui.TimeBar || (v is ViewGroup && controlAt(v, cx, cy))) return true
+            }
+            return false
+        }
+
         private fun beginDrag(drag: PlayerGestures.Drag) {
             active = drag
-            main.removeCallbacks(showControlsRunnable)
+            main.removeCallbacks(toggleControlsRunnable)
             tapSeeker.reset()
             when (drag) {
                 PlayerGestures.Drag.BRIGHTNESS -> startBrightness = currentBrightness()
@@ -2057,27 +2148,22 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        private fun handleHiddenControlsTap(nowMs: Long) {
-            val zone = PlayerGestures.zoneOf(downX, width)
-            val seekDelta = tapSeeker.onTap(zone, nowMs)
-            when {
-                seekDelta != null -> {
-                    main.removeCallbacks(showControlsRunnable)
-                    val p = controller?.player
-                    if (p != null && seekAllowed()) {
-                        val step = if (seekDelta < 0L) -10_000L else 10_000L
-                        val pos = p.currentPosition.coerceAtLeast(0L)
-                        val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: -1L
-                        p.seekTo(PlayerGestures.seekTarget(pos, step, dur))
-                        val sec = seekDelta / 1000L
-                        showHud(if (sec < 0L) "\u2212${-sec} s" else "+$sec s", -1)
-                    } else {
-                        tapSeeker.reset()
-                        main.postDelayed(showControlsRunnable, 300L)
-                    }
+        private fun handleTap(nowMs: Long) {
+            main.removeCallbacks(toggleControlsRunnable)
+            tapSeeker.stepMs = settings.doubleTapSeekSeconds * 1_000L
+            when (val tap = tapSeeker.resolve(PlayerGestures.zoneOf(downX, width), nowMs, seekAllowed())) {
+                is PlayerGestures.Tap.Seek -> {
+                    val p = controller?.player ?: return
+                    val pos = p.currentPosition.coerceAtLeast(0L)
+                    val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: -1L
+                    // Media3 shows its controls when a paused video buffers: not for a double-tap.
+                    playerView.controllerAutoShow = false
+                    p.seekTo(PlayerGestures.seekTarget(pos, tap.stepMs, dur))
+                    main.removeCallbacks(endQuietSeek)
+                    main.postDelayed(endQuietSeek, 250)
+                    showSeekFeedback(tap.totalMs)
                 }
-                tapSeeker.isCenterDoubleTap(zone, nowMs) -> {
-                    main.removeCallbacks(showControlsRunnable)
+                PlayerGestures.Tap.PlayPause -> {
                     val p = controller?.player ?: return
                     if (p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)) {
                         p.pause()
@@ -2088,9 +2174,9 @@ class PlayerActivity : AppCompatActivity() {
                         showHud("Playing", -1)
                     }
                 }
-                !tapSeeker.stacking(nowMs) -> {
-                    main.removeCallbacks(showControlsRunnable)
-                    main.postDelayed(showControlsRunnable, 300L)
+                PlayerGestures.Tap.ToggleControls -> {
+                    toggleShows = !controlsVisible
+                    main.postDelayed(toggleControlsRunnable, 300L)
                 }
             }
         }
@@ -2114,9 +2200,10 @@ class PlayerActivity : AppCompatActivity() {
                 MotionEvent.ACTION_DOWN -> {
                     val inArea = PlayerGestures.inGestureArea(ev.x, ev.y, currentArea())
                     initDown(ev, inArea = inArea)
-                    // Controls hidden: intercept immediately inside the gesture area; touches outside
-                    // go directly to Media3 so it shows controls itself.
-                    !controlsVisible && inArea
+                    // Controls hidden: every touch on the picture is ours (drags still start in the
+                    // gesture area only).
+                    // Controls shown: the same on the picture between the buttons.
+                    ownsTouch
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     tapCancelled = true
@@ -2169,7 +2256,7 @@ class PlayerActivity : AppCompatActivity() {
                 return false
             }
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> return downWhileControlsHidden && downInArea
+                MotionEvent.ACTION_DOWN -> return ownsTouch
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     if (active == PlayerGestures.Drag.NONE) tapCancelled = true
                 }
@@ -2177,8 +2264,8 @@ class PlayerActivity : AppCompatActivity() {
                     val dx = ev.x - downX
                     val dy = ev.y - downY
                     if (active == PlayerGestures.Drag.NONE) {
-                        if (!downInArea) return false
                         if (abs(dx) >= slop || abs(dy) >= slop) tapMoved = true
+                        if (!downInArea) return ownsTouch
                         if (!tapCancelled) {
                             val drag = PlayerGestures.classify(
                                 dx = dx,
@@ -2201,9 +2288,9 @@ class PlayerActivity : AppCompatActivity() {
                 MotionEvent.ACTION_UP -> {
                     if (active != PlayerGestures.Drag.NONE) {
                         finishDrag(ev)
-                    } else if (downWhileControlsHidden && downInArea) {
+                    } else if (ownsTouch) {
                         if (!tapMoved && !tapCancelled && (ev.eventTime - downTimeMs) <= tapTimeoutMs) {
-                            handleHiddenControlsTap(ev.eventTime)
+                            handleTap(ev.eventTime)
                         }
                     }
                     active = PlayerGestures.Drag.NONE
@@ -2212,7 +2299,7 @@ class PlayerActivity : AppCompatActivity() {
                     active = PlayerGestures.Drag.NONE
                 }
             }
-            return active != PlayerGestures.Drag.NONE || (downWhileControlsHidden && downInArea)
+            return active != PlayerGestures.Drag.NONE || ownsTouch
         }
     }
 
@@ -2449,7 +2536,7 @@ class PlayerActivity : AppCompatActivity() {
             playerView.useController = false
             playerView.hideController()
             panelMode = null
-            listOf(topBar, hud, panel, resumeChip, statusChip, noticeView, unlockPill).forEach { it.visibility = View.GONE }
+            listOf(topBar, hud, seekFeedback, panel, resumeChip, statusChip, noticeView, unlockPill).forEach { it.visibility = View.GONE }
             updateControlStripVisibility()
             return
         }

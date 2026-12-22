@@ -21,6 +21,11 @@ class PlayerSettings(context: Context) {
         get() = prefs.getBoolean(K_BG, false)
         set(v) { prefs.edit().putBoolean(K_BG, v).apply() }
 
+    /** Seconds one double-tap on the video skips, in both directions. Read at every tap, so a change applies at once. */
+    var doubleTapSeekSeconds: Int
+        get() = PlayerGestures.SeekInterval.sanitize(prefs.getInt(K_SEEK, PlayerGestures.SeekInterval.DEFAULT_SECONDS))
+        set(v) { prefs.edit().putInt(K_SEEK, PlayerGestures.SeekInterval.sanitize(v)).apply() }
+
     /** False until the user picks a style: until then the phone's own caption settings apply. */
     val hasSubtitleStyle: Boolean get() = prefs.contains(K_STYLE)
 
@@ -55,6 +60,7 @@ class PlayerSettings(context: Context) {
         private const val FILE = "zinc_player_settings"
         private const val K_PIP = "pip_on_home"
         private const val K_BG = "background_audio"
+        private const val K_SEEK = "double_tap_seek_seconds"
         private const val K_STYLE = "subtitle_style"
         private const val K_TREES = "sidecar_trees"
         const val MAX_TREES = 5

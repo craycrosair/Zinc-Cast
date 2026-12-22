@@ -54,9 +54,11 @@ class PlaybackController(
     data class UiState(
         val session: Int = 0,
         val phase: Phase = Phase.IDLE,
-        /** Short status for the chip ("Buffering 4 s", "Reconnecting 1 of 3…"), or null. */
+        /** The one buffering signal the screen shows ([BufferingIndicator]); set by [publish] only. */
+        val buffering: Boolean = false,
+        /** Short status for the chip ("Reconnecting (1 of 3)…", "Offline…"), or null. Plain buffering has none. */
         val status: String? = null,
-        /** A lasting, non-fatal notice (sound only, slow source). */
+        /** A lasting, non-fatal notice (sound only). */
         val notice: String? = null,
         val failure: PlaybackFailure.Failure? = null,
         val isLive: Boolean = false,
@@ -71,6 +73,8 @@ class PlaybackController(
         val containerMime: String?,
         val videoDecoder: String?,
         val audioDecoder: String?,
+        /** Why playback keeps pausing to load, when the source is measurably too slow. */
+        val slowSource: String? = null,
     )
 
     private val headers = ZincPlayers.HeaderHolder()
@@ -122,6 +126,7 @@ class PlaybackController(
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) = onStateChanged()
             override fun onIsPlayingChanged(isPlaying: Boolean) = onStateChanged()
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = publish(_state.value)
             override fun onPlayerError(error: PlaybackException) = handleError(error)
             override fun onTracksChanged(tracks: Tracks) {
                 assessTracks(tracks)
@@ -185,7 +190,7 @@ class PlaybackController(
         stats = PlaybackStats(mySession, sourceId(req.url), protocolOf(req.url, StreamType.fromUrl(req.url)), now)
         stall.onNotBuffering(); stall.onBuffering(now)
         transfer.lastBytesAtMs.set(now)
-        publish(UiState(session = mySession, phase = Phase.OPENING, status = "Opening…"))
+        publish(UiState(session = mySession, phase = Phase.OPENING))
         player.stop()
         prepareJob = scope.launch {
             val item = ZincPlayers.prepareItem(context, req)
@@ -302,6 +307,7 @@ class PlaybackController(
             ?: player.videoFormat?.containerMimeType,
         videoDecoder = stats?.videoDecoder,
         audioDecoder = stats?.audioDecoder,
+        slowSource = slowSource(),
     )
 
     fun release() {
@@ -319,17 +325,17 @@ class PlaybackController(
         val now = SystemClock.elapsedRealtime()
         val cur = _state.value
         if (cur.phase == Phase.FAILED || cur.phase == Phase.RECONNECTING || cur.phase == Phase.WAITING_FOR_NETWORK) {
-            if (player.playbackState != Player.STATE_READY) return
+            if (player.playbackState != Player.STATE_READY) { publish(cur); return }
         }
         val phase = when (player.playbackState) {
             Player.STATE_READY -> { s.onReady(now); stall.onNotBuffering(); if (player.isPlaying) Phase.PLAYING else Phase.PAUSED }
             Player.STATE_BUFFERING -> { s.onBuffering(now); stall.onBuffering(now); if (cur.phase == Phase.OPENING) Phase.OPENING else Phase.BUFFERING }
             Player.STATE_ENDED -> { stall.onNotBuffering(); Phase.ENDED }
-            else -> return
+            else -> { publish(cur); return }
         }
         publish(cur.copy(
             phase = phase,
-            status = when (phase) { Phase.OPENING -> "Opening…"; Phase.BUFFERING -> "Buffering…"; Phase.ENDED -> if (player.isCurrentMediaItemLive) "The broadcast ended" else null; else -> null },
+            status = if (phase == Phase.ENDED && player.isCurrentMediaItemLive) "The broadcast ended" else null,
             failure = null,
             isLive = player.isCurrentMediaItemLive,
             seekable = player.isCurrentMediaItemSeekable,
@@ -359,7 +365,7 @@ class PlaybackController(
                 s?.recoveries = (s?.recoveries ?: 0) + 1
                 Log.i(TAG, "track fallback session=$session disabled=${if (type == C.TRACK_TYPE_AUDIO) "audio" else "video"} ($mime)")
                 player.trackSelectionParameters = params.buildUpon().setTrackTypeDisabled(type, true).build()
-                publish(_state.value.copy(phase = Phase.RECONNECTING, status = "Opening…", failure = null, notice = combinedNotice()))
+                publish(_state.value.copy(phase = Phase.RECONNECTING, status = null, failure = null, notice = combinedNotice()))
                 reprepare("track fallback")
                 return
             }
@@ -422,15 +428,18 @@ class PlaybackController(
         }
     }
 
-    private fun combinedNotice(): String? {
+    private fun combinedNotice(): String? =
+        listOfNotNull(fallbackNotice, trackNotice).joinToString("\n").ifEmpty { null }
+
+    /** Shown in Media info, never over the picture. */
+    private fun slowSource(): String? {
         val s = stats
-        val slow = when {
+        return when {
             s == null || s.rebuffers < 1 || !s.sourceSlowerThanStream -> null
             s.medianRealTimePercent >= 80 ->
                 "The channel's server is slow: each part of the stream takes ${s.medianRealTimePercent}% of its playing time to download, so playback pauses to buffer."
             else -> "The channel's server is sending ${mbps(s.medianThroughputKbps * 1000)} for a ${mbps(s.bitrateBps)} stream, so it keeps buffering."
         }
-        return listOfNotNull(fallbackNotice, trackNotice, slow).joinToString("\n").ifEmpty { null }
     }
 
     private fun mbps(bps: Long) = "%.1f Mbit/s".format(bps / 1_000_000.0)
@@ -444,8 +453,6 @@ class PlaybackController(
             if (player.isCurrentMediaItemLive) s.liveOffsetMs = player.currentLiveOffset.takeIf { it != C.TIME_UNSET } ?: -1
         }
         if (st.phase == Phase.BUFFERING || st.phase == Phase.OPENING) {
-            val secs = stall.bufferingMs(now) / 1000
-            if (secs >= 3) publish(st.copy(status = (if (st.phase == Phase.OPENING) "Connecting" else "Buffering") + " · ${secs} s", notice = combinedNotice()))
             // Network bytes are the progress signal (covers HLS segments and progressive loads).
             val local = request?.url?.let { it.startsWith("content:") || it.startsWith("file:") } == true
             if (!local) {
@@ -466,7 +473,7 @@ class PlaybackController(
         stall.onNotBuffering(); stall.onBuffering(now)
         transfer.lastBytesAtMs.set(now)
         publish(_state.value.copy(phase = if (_state.value.phase == Phase.FAILED) Phase.OPENING else _state.value.phase,
-            failure = null, status = _state.value.status ?: "Opening…"))
+            failure = null))
         if (player.playbackState != Player.STATE_IDLE) player.stop()
         // Play or pause stays as the person (or a lost audio focus) left it: a recovery never starts sound.
         player.prepare()
@@ -483,7 +490,15 @@ class PlaybackController(
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun publish(s: UiState) { _state.value = s }
+    private fun publish(s: UiState) {
+        val opening = s.phase == Phase.OPENING && player.playbackState == Player.STATE_IDLE
+        _state.value = s.copy(buffering = BufferingIndicator.visible(
+            engineBuffering = player.playbackState == Player.STATE_BUFFERING,
+            opening = opening,
+            playWhenReady = if (opening) pendingPlayWhenReady else player.playWhenReady,
+            failed = s.phase == Phase.FAILED,
+        ))
+    }
 
     private fun log(event: String, s: PlaybackStats) {
         val j = s.toJson().put("event", event)

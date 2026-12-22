@@ -76,6 +76,27 @@ class SleepTimerSheet(
     }
 }
 
+/** Seconds one double-tap on the video skips; opened from Settings and from the player's More menu. */
+class SeekIntervalSheet(
+    context: Context,
+    current: Int,
+    onChoice: (Int) -> Unit,
+) : ZincSheet(context, "Double-tap seek interval") {
+    init {
+        body.addView(
+            Zui.text(
+                ctx, ZType.META, R.color.zinc_text_secondary,
+                "Double-tap the right side of a video to skip forward, the left side to skip back.",
+            ).margins(bottom = Zui.S3),
+        )
+        val chips = ctx.chipRow()
+        for (s in PlayerGestures.SeekInterval.CHOICES) {
+            chips.addView(selectedChip(ctx, "$s s", PlayerGestures.SeekInterval.label(s), s == current) { onChoice(s); dismiss() })
+        }
+        body.addView(chips, Zui.lp())
+    }
+}
+
 /** Subtitle look: size, text colour and background. */
 class SubtitleStyleSheet(
     context: Context,

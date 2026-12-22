@@ -139,4 +139,57 @@ class PlayerGesturesTest {
         assertTrue(seeker.isCenterDoubleTap(Zone.CENTER, 6_200L))
         assertFalse(seeker.stacking(6_200L))
     }
+
+    @Test
+    fun everyIntervalSeeksBothWaysAndAddsUp() {
+        for (sec in PlayerGestures.SeekInterval.CHOICES) {
+            val step = sec * 1_000L
+            for ((zone, sign) in listOf(Zone.RIGHT to 1L, Zone.LEFT to -1L)) {
+                val t = TapSeeker(step)
+                assertEquals(PlayerGestures.Tap.ToggleControls, t.resolve(zone, 1_000L, seekAllowed = true))
+                assertEquals(PlayerGestures.Tap.Seek(sign * step, sign * step), t.resolve(zone, 1_200L, seekAllowed = true))
+                assertEquals(PlayerGestures.Tap.Seek(sign * step, sign * 2 * step), t.resolve(zone, 1_400L, seekAllowed = true))
+                assertEquals(PlayerGestures.Tap.Seek(sign * step, sign * 3 * step), t.resolve(zone, 1_600L, seekAllowed = true))
+            }
+        }
+    }
+
+    @Test
+    fun seekFeedbackNamesTheRealAmount() {
+        assertEquals("+10s", PlayerGestures.seekFeedback(10_000L))
+        assertEquals("\u221210s", PlayerGestures.seekFeedback(-10_000L))
+        assertEquals("+5s", PlayerGestures.seekFeedback(5_000L))
+        assertEquals("\u2212120s", PlayerGestures.seekFeedback(-120_000L))
+    }
+
+    @Test
+    fun seekIntervalOffersFiveChoicesAndFallsBackToTen() {
+        assertEquals(listOf(5, 10, 15, 30, 60), PlayerGestures.SeekInterval.CHOICES)
+        for (sec in PlayerGestures.SeekInterval.CHOICES) assertEquals(sec, PlayerGestures.SeekInterval.sanitize(sec))
+        for (bad in listOf(-10, 0, 7, 3_600)) assertEquals(10, PlayerGestures.SeekInterval.sanitize(bad))
+    }
+
+    @Test
+    fun doubleTapsNearTheEdgesStayInsideTheMedia() {
+        for (sec in PlayerGestures.SeekInterval.CHOICES) {
+            val step = sec * 1_000L
+            assertEquals(0L, PlayerGestures.seekTarget(step - 1, -step, 600_000L))
+            assertEquals(600_000L, PlayerGestures.seekTarget(600_000L - step + 1, step, 600_000L))
+        }
+    }
+
+    @Test
+    fun sideTapsNeverPlayOrPauseAndDoNothingSpecialWithoutSeeking() {
+        for (allowed in listOf(true, false)) for (zone in listOf(Zone.LEFT, Zone.RIGHT)) {
+            val t = TapSeeker()
+            for (i in 0 until 12) {
+                val tap = t.resolve(zone, 1_000L + i * 150L, allowed)
+                assertFalse("$zone $allowed tap $i", tap is PlayerGestures.Tap.PlayPause)
+                if (!allowed) assertEquals(PlayerGestures.Tap.ToggleControls, tap)
+            }
+        }
+        val centre = TapSeeker()
+        assertEquals(PlayerGestures.Tap.ToggleControls, centre.resolve(Zone.CENTER, 1_000L, seekAllowed = true))
+        assertEquals(PlayerGestures.Tap.PlayPause, centre.resolve(Zone.CENTER, 1_200L, seekAllowed = true))
+    }
 }

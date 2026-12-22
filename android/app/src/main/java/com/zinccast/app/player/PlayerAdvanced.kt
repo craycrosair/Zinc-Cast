@@ -325,3 +325,17 @@ object PipPolicy {
         return if (durationMs > 0L) min(target, durationMs) else target
     }
 }
+
+/** The one rule for the player's loading ring, so no two observers can disagree about it. */
+object BufferingIndicator {
+    /** A buffering spell shorter than this (an ordinary seek inside loaded video) shows nothing. */
+    const val SHOW_DELAY_MS = 250L
+
+    /**
+     * True while the engine reports buffering for media that is meant to play, and while the item
+     * is still being opened ([opening]: the engine has nothing to report yet). A failure has its
+     * own message and never spins.
+     */
+    fun visible(engineBuffering: Boolean, opening: Boolean, playWhenReady: Boolean, failed: Boolean): Boolean =
+        !failed && playWhenReady && (engineBuffering || opening)
+}
