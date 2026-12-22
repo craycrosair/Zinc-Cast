@@ -76,6 +76,32 @@ class PlayerUxTest {
         assertTrue("still playing", on { player(it).playWhenReady })
     }
 
+    /**
+     * The same through Android's input system. Only a try in which the emulator itself delivered the
+     * second touch in time counts; the ones before it say nothing about the app.
+     */
+    @Test fun aDoubleTapThroughAndroidItself() {
+        play(wav.toURI().toString(), 100_000, playing = false)
+        val gaps = ArrayList<Long>()
+        repeat(25) {
+            hideControls(); settle()
+            val from = on { player(it).currentPosition }
+            val (x, y) = on { place(it, RIGHT) }
+            val first = touch(x, y)
+            Thread.sleep(40)
+            gaps += touch(x, y).downDone - first.upSent
+            if (gaps.last() <= 220) {
+                waitFor("feedback +10s after ${gaps.last()} ms") { on { "+10s" in texts(it) } }
+                assertEquals(from + 10_000, on { player(it).currentPosition })
+                assertFalse("controls stay hidden", on { controlsShown(it) })
+                assertFalse("still paused", on { player(it).playWhenReady })
+                return
+            }
+            settle()
+        }
+        throw AssertionError("the emulator never delivered two touches in time: $gaps ms")
+    }
+
     @Test fun everyIntervalAppliesAtOnceInBothDirections() {
         play(wav.toURI().toString(), 200_000)
         hideControls()
@@ -293,14 +319,34 @@ class PlayerUxTest {
     private fun tap(side: Float) = taps(side, 1)
 
     /**
-     * Touches at [xPart] of the width, a little under the middle (beside the centre buttons), 80 ms
-     * apart. The place is looked up before the first one: every look into the app waits until its
-     * main thread is idle, which during playback on an emulator takes longer than a double-tap.
+     * Touches at [xPart] of the width, a little under the middle (beside the centre buttons): 40 ms
+     * down, 80 ms apart. They go to the player's window at exact times. Android's own way in for
+     * tests waits for animations around every touch, on a slow emulator for longer than a
+     * double-tap may take; [aDoubleTapThroughAndroidItself] covers that way.
      */
     private fun taps(xPart: Float, count: Int) {
-        val (w, h) = on { playerView(it).let { v -> v.width to v.height } }
-        repeat(count) { i -> if (i > 0) Thread.sleep(80); touch(w * xPart, h * 0.62f) }
+        val done = CountDownLatch(1)
+        on { a ->
+            val (x, y) = place(a, xPart)
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            val start = SystemClock.uptimeMillis() + 30
+            for (i in 0 until count) {
+                val down = start + i * 120L
+                for ((action, at) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to down + 40)) {
+                    main.postAtTime({
+                        val e = MotionEvent.obtain(down, at, action, x, y, 0)
+                        e.source = InputDevice.SOURCE_TOUCHSCREEN
+                        a.dispatchTouchEvent(e)
+                        e.recycle()
+                        if (i == count - 1 && action == MotionEvent.ACTION_UP) done.countDown()
+                    }, at)
+                }
+            }
+        }
+        assertTrue("touches delivered", done.await(20, TimeUnit.SECONDS))
     }
+
+    private fun place(a: PlayerActivity, xPart: Float) = playerView(a).let { it.width * xPart to it.height * 0.62f }
 
     private fun tapView(id: Int) {
         val at = IntArray(2)
@@ -308,15 +354,23 @@ class PlayerUxTest {
         touch(at[0] + size.first / 2f, at[1] + size.second / 2f)
     }
 
-    private fun touch(x: Float, y: Float) {
+    private class Touch(val downDone: Long, val upSent: Long)
+
+    /** Sent by Android itself. */
+    private fun touch(x: Float, y: Float): Touch {
         val t = SystemClock.uptimeMillis()
-        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to t, MotionEvent.ACTION_UP to t + 40)) {
-            val e = MotionEvent.obtain(t, at, action, x, y, 0)
-            e.source = InputDevice.SOURCE_TOUCHSCREEN
-            // Not waiting for the app: on a slow emulator that alone takes longer than a double-tap.
-            assertTrue("touch sent", instr.uiAutomation.injectInputEvent(e, false))
-            e.recycle()
-        }
+        send(MotionEvent.ACTION_DOWN, t, t, x, y)
+        val downDone = SystemClock.uptimeMillis()
+        val up = maxOf(downDone, t + 40)
+        send(MotionEvent.ACTION_UP, t, up, x, y)
+        return Touch(downDone, up)
+    }
+
+    private fun send(action: Int, down: Long, at: Long, x: Float, y: Float) {
+        val e = MotionEvent.obtain(down, at, action, x, y, 0)
+        e.source = InputDevice.SOURCE_TOUCHSCREEN
+        assertTrue("touch sent", instr.uiAutomation.injectInputEvent(e, false))
+        e.recycle()
     }
 
     private fun clickInSheet(label: String) {

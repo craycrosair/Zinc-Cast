@@ -424,7 +424,7 @@ class BrowserBackTest {
     @Test fun theNavigationRingLeavesThePageAlone() {
         openFromHome("https://one.example/green"); waitPage("Green")
         fun ring(a: MainActivity) = find<QuarterDonutNavView>(a.window.decorView)!!
-        assertGreen("before")
+        waitFor("the page to be painted") { runCatching { assertGreen("before") }.isSuccess }
         main { ring(it).openNav() }; Thread.sleep(1_500)
         assertFalse(main { ring(it).blurAllowed() })
         assertGreen("behind the open ring")
