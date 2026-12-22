@@ -336,6 +336,28 @@ class BrowserBackTest {
         back(Back.SYSTEM); waitStartPage()
     }
 
+    /**
+     * The page before reports its end after the next one was asked for (seen once on a slow emulator).
+     * Back must still only drop the next page, not leave the one on screen.
+     */
+    @Test fun aLateReportOfThePageBeforeDoesNotLoseIt() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        for (next in listOf("https://nothing-here.invalid/", silentUrl)) {
+            browser { b ->
+                val w = find<WebView>(b)!!
+                b.open(next)
+                w.webChromeClient!!.onProgressChanged(w, 100)
+                w.webViewClient.onPageFinished(w, "https://one.example/1")
+                assertTrue("Back is taken", b.handleBack())
+                assertTrue("a page is still shown", b.hasPage)
+            }
+            waitPage("Page 1")
+            assertEquals("https://one.example/1", browser { it.currentUrl })
+        }
+        back(Back.SYSTEM); waitStartPage()
+        back(Back.SYSTEM); waitHome()
+    }
+
     // ------------------------------------------------------------------ tabs
 
     @Test fun linkOpenedInANewTabReturnsToItsOpener() {
