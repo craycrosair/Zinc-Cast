@@ -166,6 +166,10 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         var lostHistory: Bundle? = null
         var lostCanGoBack = false
         var lastVisitedUrl: String? = null
+        /** The page asked for last has replaced the one before it (WebView history holds it). */
+        var committed = true
+        /** Back was pressed after a page failed but before its error page entered the history. */
+        var backAfterError = false
         /** The page the tab shows; null on the start page. */
         val url: String? get() = if (atStart) null else web?.url?.takeIf { !it.startsWith("about:") } ?: crashedUrl
         val title: String? get() = url?.let { u -> web?.title?.takeIf { it.isNotBlank() && it != u } ?: BrowserText.displayHost(u) }
@@ -1203,6 +1207,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     return
                 }
                 t.loading = true
+                t.committed = false
+                t.backAfterError = false
                 t.pageFailed = false
                 t.error = null
                 resetDetection(t)
@@ -1216,6 +1222,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                t.committed = true
                 val changed = url != t.lastVisitedUrl
                 t.lastVisitedUrl = url
                 if (isShowingPage(t)) {
@@ -1230,6 +1237,11 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     return
                 }
                 t.loading = false
+                t.committed = true
+                if (t.backAfterError) {
+                    t.backAfterError = false
+                    if (view.canGoBack()) { t.error = null; view.goBack(); return }
+                }
                 if (!t.pageFailed && !clearing) onVisited?.invoke(view.title ?: url, url) // never record error pages or while clearing
                 if (!t.reporterInstalled) fallbackScan(t, view)
                 scheduleDetection(t)
@@ -1373,6 +1385,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         t.openedByPage = false
         t.reporterInstalled = false
         t.lastVisitedUrl = null
+        t.committed = true
+        t.backAfterError = false
         resetDetection(t)
     }
 
@@ -1436,9 +1450,16 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private fun backStep(): BrowserBackStep = BrowserBackPolicy.decide(
         editing = search.edit.hasFocus(),
         onPage = isOnPage(tab),
-        hasOlderPage = if (tab.web != null) web?.canGoBack() == true else tab.rendererGone && tab.lostHistory != null && tab.lostCanGoBack,
+        hasOlderPage = if (tab.web != null) web?.canGoBack() == true || errorOnItsWay(tab) else tab.rendererGone && tab.lostHistory != null && tab.lostCanGoBack,
+        nextPagePending = tab.web != null && tab.loading && !tab.committed && tab.lastVisitedUrl != null,
         openerOpen = tab.opener in tabs,
     )
+
+    /**
+     * A page failed over an older one, and WebView is about to add the error page to the history.
+     * Until it has, its own goBack would count from the older page and go one too far.
+     */
+    private fun errorOnItsWay(t: Tab) = t.error != null && !t.committed && t.lastVisitedUrl != null && !t.backAfterError
 
     /** True while Back has something to do inside the Browser. */
     fun canGoBack() = backStep() != BrowserBackStep.LEAVE
@@ -1450,12 +1471,26 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     fun handleBack(): Boolean {
         when (backStep()) {
             BrowserBackStep.END_EDITING -> search.dismissKeyboard()
-            BrowserBackStep.PAGE_HISTORY -> if (tab.web != null) web?.goBack() else goBackAfterCrash()
+            BrowserBackStep.PAGE_HISTORY -> when {
+                tab.web == null -> goBackAfterCrash()
+                errorOnItsWay(tab) -> tab.backAfterError = true // onPageFinished goes back
+                else -> web?.goBack()
+            }
+            BrowserBackStep.CANCEL_LOAD -> cancelLoad()
             BrowserBackStep.CLOSE_TO_OPENER -> tab.let { child -> switchTo(child.opener!!); closeTab(child) }
             BrowserBackStep.START_PAGE -> showStartPage()
             BrowserBackStep.LEAVE -> return false
         }
         return true
+    }
+
+    /** The next page never arrived: stay on the one that is showing, as if it had not been asked for. */
+    private fun cancelLoad() {
+        val t = tab
+        stopLoading()
+        t.committed = true
+        t.lastVisitedUrl?.let { showAddress(it) }
+        scheduleDetection(t)
     }
 
     /** Back past the oldest page: the start page, with the page kept for Forward. */

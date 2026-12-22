@@ -6,6 +6,8 @@ enum class BrowserBackStep {
     END_EDITING,
     /** The previous page of this tab. */
     PAGE_HISTORY,
+    /** A page is still on its way and the one on screen is the tab's oldest: stop, and stay on it. */
+    CANCEL_LOAD,
     /** A tab a link opened has nothing older: close it and show the page that opened it. */
     CLOSE_TO_OPENER,
     /** The tab's oldest page: show the start page (Forward returns to the page). */
@@ -22,12 +24,14 @@ object BrowserBackPolicy {
     /**
      * [onPage]: the tab shows anything but its start page (a page, one still loading, an error).
      * [hasOlderPage]: the tab's own history has a page to return to.
+     * [nextPagePending]: a page is on screen and the one asked for after it hasn't replaced it yet.
      * [openerOpen]: a link opened this tab and the tab it came from still exists.
      */
-    fun decide(editing: Boolean, onPage: Boolean, hasOlderPage: Boolean, openerOpen: Boolean): BrowserBackStep = when {
+    fun decide(editing: Boolean, onPage: Boolean, hasOlderPage: Boolean, nextPagePending: Boolean, openerOpen: Boolean): BrowserBackStep = when {
         editing -> BrowserBackStep.END_EDITING
         !onPage -> BrowserBackStep.LEAVE
         hasOlderPage -> BrowserBackStep.PAGE_HISTORY
+        nextPagePending -> BrowserBackStep.CANCEL_LOAD
         openerOpen -> BrowserBackStep.CLOSE_TO_OPENER
         else -> BrowserBackStep.START_PAGE
     }

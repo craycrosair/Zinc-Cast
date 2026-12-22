@@ -32,9 +32,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.InputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.net.InetAddress
+import java.net.ServerSocket
 
 /**
  * Back in the Browser, on the real [MainActivity] with real WebViews, real taps and real system Back
@@ -51,7 +50,9 @@ class BrowserBackTest {
     private val app = instr.targetContext.applicationContext as ZincApplication
     private lateinit var scenario: ActivityScenario<MainActivity>
     @Volatile private var activity: MainActivity? = null
-    @Volatile private var slowGate = CountDownLatch(1)
+    /** Accepts connections and never answers: a page on it stays on its way, like one from a dead server. */
+    private val silent = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val silentUrl = "https://127.0.0.1:${silent.localPort}/"
 
     private enum class Back { SYSTEM, SWIPE, TOOLBAR }
 
@@ -71,8 +72,7 @@ class BrowserBackTest {
         path == "/redirect" -> page("Redirect", "<script>location.href='/9'</script>")
         path == "/to-replace" -> page("To replace", link("/replace", "Go"))
         path == "/replace" -> page("Replace", "<script>location.replace('/9')</script>")
-        path == "/to-slow" -> page("To slow", link("/slow", "Go"))
-        path == "/slow" -> page("Slow", "slow")
+        path == "/to-slow" -> page("To slow", link(silentUrl, "Go"))
         else -> null
     }
 
@@ -82,9 +82,7 @@ class BrowserBackTest {
             if (request.url.host?.endsWith(".example") != true) return null
             val body = html(request.url.path.orEmpty())
                 ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
-            val bytes = body.byteInputStream()
-            val stream = if (request.url.path == "/slow") Held(bytes, slowGate) else bytes
-            return WebResourceResponse("text/html", "utf-8", stream)
+            return WebResourceResponse("text/html", "utf-8", body.byteInputStream())
         }
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = app.onPageStarted(view, url, favicon)
         override fun onPageFinished(view: WebView, url: String) = app.onPageFinished(view, url)
@@ -94,18 +92,23 @@ class BrowserBackTest {
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) = app.onRenderProcessGone(view, detail)
     }
 
-    /** A response body that arrives only once [gate] opens (a slow server). */
-    private class Held(private val body: InputStream, private val gate: CountDownLatch) : InputStream() {
-        override fun read(): Int { gate.await(30, TimeUnit.SECONDS); return body.read() }
-        override fun read(b: ByteArray, off: Int, len: Int): Int { gate.await(30, TimeUnit.SECONDS); return body.read(b, off, len) }
-    }
-
     /** Serves the test pages in every WebView the Browser creates, before its first load. */
     private val watcher = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityPostCreated(a: Activity, state: Bundle?) {
             if (a !is MainActivity) return
             activity = a
-            find<BrowserScreen>(a.window.decorView)?.let(::serve)
+            val b = find<BrowserScreen>(a.window.decorView)
+            if (b != null) { serve(b); return }
+            // Built later: catch it as it is added, before its restored pages ask for anything.
+            fun watch(v: View) {
+                if (v !is ViewGroup) return
+                v.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+                    override fun onChildViewAdded(parent: View, child: View) { if (child is BrowserScreen) serve(child) }
+                    override fun onChildViewRemoved(parent: View, child: View) = Unit
+                })
+                for (i in 0 until v.childCount) watch(v.getChildAt(i))
+            }
+            watch(a.window.decorView)
         }
         override fun onActivityCreated(a: Activity, state: Bundle?) = Unit
         override fun onActivityStarted(a: Activity) = Unit
@@ -162,7 +165,7 @@ class BrowserBackTest {
     }
 
     private fun state(): String = runCatching {
-        "screen=${screen()} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }}"
+        "screen=${screen()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }}"
     }.getOrElse { "state unavailable: $it" }
 
     private fun waitPage(title: String) =
@@ -231,7 +234,7 @@ class BrowserBackTest {
     }
 
     @After fun stop() {
-        slowGate.countDown()
+        runCatching { silent.close() }
         runCatching { scenario.close() }
         app.unregisterActivityLifecycleCallbacks(watcher)
     }
@@ -270,15 +273,26 @@ class BrowserBackTest {
         open("https://one.example/to-slow"); waitPage("To slow")
         tapPage(); waitFor("the slow load to start") { browser { it.isLoading } }
         back(Back.SYSTEM); waitPage("Page 1")
-        slowGate.countDown(); Thread.sleep(1_000)
+        silent.close(); Thread.sleep(1_000)
         waitPage("Page 1") // the abandoned load never takes over
+        back(Back.SYSTEM); waitStartPage()
+    }
+
+    @Test fun backWhileThePageAfterTheOldestLoadsStaysOnTheOldest() {
+        openFromHome("https://one.example/to-slow"); waitPage("To slow")
+        tapPage(); waitFor("the slow load to start") { browser { it.isLoading } }
+        back(Back.SWIPE); waitPage("To slow")
+        silent.close(); Thread.sleep(1_000)
+        waitPage("To slow")
+        assertEquals("https://one.example/to-slow", browser { it.currentUrl })
+        back(Back.SWIPE); waitStartPage()
     }
 
     @Test fun backWhileTheFirstPageLoadsShowsTheStartPage() {
-        openFromHome("https://one.example/slow")
+        openFromHome(silentUrl)
         waitFor("the slow load to start") { browser { it.isLoading } }
         back(Back.SYSTEM); waitStartPage()
-        slowGate.countDown(); Thread.sleep(1_000)
+        silent.close(); Thread.sleep(1_000)
         waitStartPage()
     }
 
@@ -301,6 +315,14 @@ class BrowserBackTest {
         open("https://nothing-here.invalid/")
         waitFor("the error") { browser { b -> !b.isLoading && b.currentUrl?.contains("invalid") == true } }
         back(Back.SYSTEM); waitPage("Page 1")
+        // The moment the failure is reported, before WebView has its error page in the history.
+        repeat(3) {
+            open("https://nothing-here.invalid/")
+            waitFor("the next page to be asked for") { browser { b -> b.currentUrl?.contains("invalid") == true } }
+            waitFor("Back at once") { main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && b.handleBack() } } }
+            waitPage("Page 1")
+        }
+        back(Back.SYSTEM); waitStartPage()
     }
 
     // ------------------------------------------------------------------ tabs
@@ -374,7 +396,7 @@ class BrowserBackTest {
 
     @Test fun editingTheAddressIsDismissedBeforeHistory() {
         browseThreePages()
-        browser { it.search.edit.requestFocus() }
+        browser { it.search.beginEditing() }
         waitFor("the address field") { browser { it.search.edit.hasFocus() } }
         // With an on-screen keyboard up the system hides it first; at most one more Back ends editing.
         repeat(2) { if (browser { it.search.edit.hasFocus() }) back(Back.SYSTEM) }

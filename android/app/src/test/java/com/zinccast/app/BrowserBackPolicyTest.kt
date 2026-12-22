@@ -9,8 +9,8 @@ import org.junit.Test
 /** The Browser's Back order and the size limit on saved tab histories. Real gestures: BrowserBackTest (androidTest). */
 class BrowserBackPolicyTest {
 
-    private fun step(editing: Boolean = false, onPage: Boolean = true, older: Boolean = false, opener: Boolean = false) =
-        BrowserBackPolicy.decide(editing, onPage, older, opener)
+    private fun step(editing: Boolean = false, onPage: Boolean = true, older: Boolean = false, pending: Boolean = false, opener: Boolean = false) =
+        BrowserBackPolicy.decide(editing, onPage, older, pending, opener)
 
     @Test fun editingEndsBeforeAnyNavigation() {
         for (onPage in listOf(true, false)) for (older in listOf(true, false)) for (opener in listOf(true, false)) {
@@ -25,6 +25,13 @@ class BrowserBackPolicyTest {
 
     @Test fun aLinkTabWithoutHistoryReturnsToItsOpener() =
         assertEquals(BrowserBackStep.CLOSE_TO_OPENER, step(opener = true))
+
+    @Test fun aLoadOnItsWayIsCancelledOnlyWhenNothingIsOlder() {
+        assertEquals(BrowserBackStep.PAGE_HISTORY, step(older = true, pending = true))
+        assertEquals(BrowserBackStep.CANCEL_LOAD, step(pending = true))
+        assertEquals(BrowserBackStep.CANCEL_LOAD, step(pending = true, opener = true))
+        assertEquals(BrowserBackStep.LEAVE, step(onPage = false, pending = true))
+    }
 
     @Test fun theOldestPageGoesToTheStartPageNotHome() =
         assertEquals(BrowserBackStep.START_PAGE, step())
