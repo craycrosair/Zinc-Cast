@@ -1241,6 +1241,10 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     if (changed) showChrome(true)
                     updateChrome()
                 }
+                if (t.backAfterError) {
+                    t.backAfterError = false
+                    if (view.canGoBack()) { t.error = null; view.goBack() }
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -1251,11 +1255,9 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     return
                 }
                 t.loading = false
-                t.committed = true
-                if (t.backAfterError) {
-                    t.backAfterError = false
-                    if (view.canGoBack()) { t.error = null; view.goBack(); return }
-                }
+                // A page that failed is "finished" before its error page is in the history, which
+                // doUpdateVisitedHistory reports. Until then the page before it is the current one.
+                if (!t.pageFailed) t.committed = true
                 if (!t.pageFailed && !clearing) onVisited?.invoke(view.title ?: url, url) // never record error pages or while clearing
                 if (!t.reporterInstalled) fallbackScan(t, view)
                 scheduleDetection(t)
@@ -1494,8 +1496,11 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
      * A page failed over an older one, and WebView is about to add the error page to the history.
      * Until it has, its own goBack would count from the older page and go one too far.
      */
-    private fun errorOnItsWay(t: Tab) = t.error != null && t.lastVisitedUrl != null && !t.backAfterError &&
-        (!t.loading && !t.committed || askedPagePending(t))
+    private fun errorOnItsWay(t: Tab): Boolean {
+        val failed = t.error?.first ?: return false
+        return !t.loading && !t.committed && t.lastVisitedUrl != null && !t.backAfterError &&
+            t.web?.copyBackForwardList()?.currentItem?.url != failed
+    }
 
     /**
      * WebView itself says that an address the app asked for hasn't replaced the page in its history
@@ -1519,7 +1524,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             BrowserBackStep.END_EDITING -> search.dismissKeyboard()
             BrowserBackStep.PAGE_HISTORY -> when {
                 tab.web == null -> goBackAfterCrash()
-                errorOnItsWay(tab) -> tab.backAfterError = true // onPageFinished goes back
+                errorOnItsWay(tab) -> tab.backAfterError = true // doUpdateVisitedHistory goes back
                 else -> { tab.stopped = false; web?.goBack() }
             }
             BrowserBackStep.CANCEL_LOAD -> cancelLoad()
