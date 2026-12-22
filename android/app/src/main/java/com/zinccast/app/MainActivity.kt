@@ -183,8 +183,11 @@ class MainActivity : AppCompatActivity() {
 
     /** Installed into [SheetCoordinator] in onCreate; kept so onDestroy can clear exactly these. */
     private val sheetOpening: () -> Unit = { nav.cancelGesture(); nav.close(announce = false) }
-    /** Web pages are never blurred: a sheet over a page uses its solid material. */
-    private val blurAllowed: () -> Boolean = { !(::navigation.isInitialized && navigation.current == Screen.BROWSER && browserSlot.value?.hasPage == true) }
+    /**
+     * Web pages are never blurred: a sheet over a page uses its solid material. Asks what is on
+     * screen, not which destination is current: the Browser is still fading out after leaving it.
+     */
+    private val blurAllowed: () -> Boolean = { browserSlot.value?.isWebViewShown != true }
     private var ready = false
 
     // ---------------------------------------------------------------- views

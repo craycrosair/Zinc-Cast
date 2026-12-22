@@ -251,6 +251,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     var desktopMode = false
         set(v) { field = v; tabs.forEach { t -> t.web?.let { applyUserAgent(it) } }; web?.takeIf { it.url != null && !tab.atStart }?.reload() }
 
+    /** A WebView is on screen, with or without a page in it. */
+    val isWebViewShown: Boolean get() = isShown && web?.visibility == VISIBLE
     val hasPage: Boolean get() = web?.url != null && web?.visibility == VISIBLE
     val currentUrl: String? get() = web?.url?.takeIf { hasPage }
     val currentTitle: String? get() = web?.title?.takeIf { hasPage }

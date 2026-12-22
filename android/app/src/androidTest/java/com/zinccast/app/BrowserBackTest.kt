@@ -23,6 +23,8 @@ import android.webkit.WebViewClient
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.zinccast.app.ui.navigation.Destination
+import com.zinccast.app.ui.navigation.QuarterDonutNavView
 import com.zinccast.app.ui.screens.BrowserScreen
 import com.zinccast.app.ui.screens.HomeScreen
 import com.zinccast.app.ui.screens.SettingsScreen
@@ -73,6 +75,7 @@ class BrowserBackTest {
         path == "/redirect" -> page("Redirect", "<script>location.href='/9'</script>")
         path == "/to-replace" -> page("To replace", link("/replace", "Go"))
         path == "/replace" -> page("Replace", "<script>location.replace('/9')</script>")
+        path == "/green" -> "<!doctype html><html><head><title>Green</title></head><body style='background:#00c000'></body></html>"
         path == "/to-slow" -> page("To slow", link(silentUrl, "Go"))
         else -> null
     }
@@ -413,6 +416,42 @@ class BrowserBackTest {
         waitPage("Page 3")
         waitFor("the keyboard to be gone") { !keyboardUp() }
         back(Back.SYSTEM); waitPage("Page 2")
+    }
+
+    // ------------------------------------------------------------------ the navigation ring (DL-01)
+
+    /** Recording a WebView for the ring's blur blanks the page, so it must never happen. */
+    @Test fun theNavigationRingLeavesThePageAlone() {
+        openFromHome("https://one.example/green"); waitPage("Green")
+        fun ring(a: MainActivity) = find<QuarterDonutNavView>(a.window.decorView)!!
+        assertGreen("before")
+        main { ring(it).openNav() }; Thread.sleep(1_500)
+        assertFalse(main { ring(it).blurAllowed() })
+        assertGreen("behind the open ring")
+        main { ring(it).close() }; Thread.sleep(1_000)
+        assertGreen("after closing it")
+        // Leaving: the page still shows for a moment while Home is already the current screen.
+        main { a ->
+            a.onBackPressedDispatcher.onBackPressed(); a.onBackPressedDispatcher.onBackPressed()
+            val b = find<BrowserScreen>(a.window.decorView)!!
+            assertEquals("no blur while a WebView shows", !b.isWebViewShown, ring(a).blurAllowed())
+        }
+        waitHome()
+        openFromHome("https://one.example/green"); waitPage("Green")
+        main { a ->
+            ring(a).onNavigate!!.invoke(Destination.HOME)
+            assertTrue("the Browser is still fading out", find<BrowserScreen>(a.window.decorView)!!.isWebViewShown)
+            assertFalse(ring(a).blurAllowed())
+        }
+        waitHome()
+        waitFor("blur again on Home") { main { ring(it).blurAllowed() } }
+    }
+
+    private fun assertGreen(whenever: String) {
+        val shot = ui.takeScreenshot()
+        val c = shot.copy(Bitmap.Config.ARGB_8888, false).getPixel(shot.width / 2, shot.height / 3)
+        val (r, g, b) = listOf(c shr 16 and 255, c shr 8 and 255, c and 255)
+        assertTrue("page $whenever: rgb $r $g $b", g > 40 && g > 2 * r && g > 2 * b) // the ring dims the page
     }
 
     @Test fun aCancelledSwipeChangesNothing() {
