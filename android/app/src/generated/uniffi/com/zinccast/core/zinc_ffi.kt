@@ -708,7 +708,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_playlistfetch_result(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_method_volumestream_next(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_volumestream_unsubscribe(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_add_renderer(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_attach_subtitles(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_cast(
     ): Int
@@ -723,6 +729,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_is_sharing(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_muted(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_notify_network_changed(
     ): Int
@@ -743,6 +751,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_select_renderer(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_selected_renderer(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_set_muted(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_set_volume(
     ): Int
@@ -771,6 +781,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_subscriber_count(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_volume(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_volume_changes(
     ): Int
     external fun uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt(
     ): Int
@@ -828,6 +840,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_method_playlistfetch_result(`ptr`: Long,
     ): Long
+    external fun uniffi_zinc_ffi_fn_clone_volumestream(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_free_volumestream(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_method_volumestream_next(`ptr`: Long,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_volumestream_unsubscribe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_zinc_ffi_fn_clone_zincengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_zinc_ffi_fn_free_zincengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -838,6 +858,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_add_renderer(`ptr`: Long,`location`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_attach_subtitles(`ptr`: Long,`mediaUrl`: RustBuffer.ByValue,`files`: RustBuffer.ByValue,`offsetMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_method_zincengine_cast(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,
@@ -852,6 +874,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_zinc_ffi_fn_method_zincengine_is_shut_down(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_zinc_ffi_fn_method_zincengine_muted(`ptr`: Long,
+    ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_notify_network_changed(`ptr`: Long,`available`: Byte,`interfaceAddress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_zinc_ffi_fn_method_zincengine_pause(`ptr`: Long,
@@ -872,6 +896,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_selected_renderer(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_zinc_ffi_fn_method_zincengine_set_muted(`ptr`: Long,`muted`: Byte,
+    ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_set_volume(`ptr`: Long,`volume`: Byte,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_share_file(`ptr`: Long,`file`: Long,`mime`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,
@@ -899,6 +925,8 @@ internal object UniffiLib {
     external fun uniffi_zinc_ffi_fn_method_zincengine_subscriber_count(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_zinc_ffi_fn_method_zincengine_volume(`ptr`: Long,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_volume_changes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_zinc_ffi_fn_func_core_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1063,7 +1091,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_playlistfetch_result() and 0xFFFF) != 23541) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zinc_ffi_checksum_method_volumestream_next() and 0xFFFF) != 34299) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_volumestream_unsubscribe() and 0xFFFF) != 52132) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_add_renderer() and 0xFFFF) != 21463) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_attach_subtitles() and 0xFFFF) != 28069) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast() and 0xFFFF) != 60564) {
@@ -1085,6 +1122,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down() and 0xFFFF) != 36944) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_muted() and 0xFFFF) != 45255) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_notify_network_changed() and 0xFFFF) != 17822) {
@@ -1115,6 +1155,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_selected_renderer() and 0xFFFF) != 30190) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_set_muted() and 0xFFFF) != 63783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_set_volume() and 0xFFFF) != 52531) {
@@ -1157,6 +1200,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_volume() and 0xFFFF) != 5685) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_volume_changes() and 0xFFFF) != 52082) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() and 0xFFFF) != 37662) {
@@ -1491,6 +1537,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1565,6 +1634,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         val byteBuf = toUtf8(value)
         buf.putInt(byteBuf.limit())
         buf.put(byteBuf)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
     }
 }
 
@@ -2616,6 +2704,302 @@ public object FfiConverterTypePlaylistFetch: FfiConverter<PlaylistFetch, Long> {
 
 
 /**
+ * Changes of the TV's own volume and mute, whoever made them. A stream of its own, so that
+ * [`EngineEvent`] keeps the variants the app's generated bindings know.
+ */
+public interface VolumeStreamInterface {
+    
+    /**
+     * Next change, or `None` once unsubscribed or after engine shutdown.
+     */
+    suspend fun `next`(): RendererVolume?
+    
+    /**
+     * Unsubscribes; a pending `next()` returns `None`. Idempotent.
+     */
+    fun `unsubscribe`()
+    
+    companion object
+}
+
+/**
+ * Changes of the TV's own volume and mute, whoever made them. A stream of its own, so that
+ * [`EngineEvent`] keeps the variants the app's generated bindings know.
+ */
+open class VolumeStream: Disposable, AutoCloseable, VolumeStreamInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zinc_ffi_fn_free_volumestream(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_zinc_ffi_fn_clone_volumestream(handle, status)
+        }
+    }
+
+    
+    /**
+     * Next change, or `None` once unsubscribed or after engine shutdown.
+     */
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `next`() : RendererVolume? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_volumestream_next(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeRendererVolume.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Unsubscribes; a pending `next()` returns `None`. Idempotent.
+     */override fun `unsubscribe`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_volumestream_unsubscribe(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVolumeStream: FfiConverter<VolumeStream, Long> {
+    override fun lower(value: VolumeStream): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): VolumeStream {
+        return VolumeStream(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): VolumeStream {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: VolumeStream) = 8UL
+
+    override fun write(value: VolumeStream, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The engine. Create one per process and call `shutdown()` when finished. `shutdown()` may
  * block for up to the configured shutdown timeout (2 s by default), so call it off the main
  * thread.
@@ -2629,6 +3013,17 @@ public interface ZincEngineInterface {
      * `InvalidEndpoint`, `InvalidDevice`, network errors.
      */
     suspend fun `addRenderer`(`location`: kotlin.String): Renderer
+    
+    /**
+     * Converts subtitle files (SRT, ASS/SSA or WebVTT, as raw bytes) to clean WebVTT, moved by
+     * `offset_ms` (positive = later), and serves them behind the share at `media_url`. Returns
+     * one URL per file; calling it again replaces them.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a file without usable subtitles or over a limit, `InvalidState` if
+     * `media_url` isn't shared.
+     */
+    fun `attachSubtitles`(`mediaUrl`: kotlin.String, `files`: List<kotlin.ByteArray>, `offsetMs`: kotlin.Long): List<kotlin.String>
     
     /**
      * Casts a direct HTTP(S) media URL to the selected renderer.
@@ -2679,6 +3074,12 @@ public interface ZincEngineInterface {
     fun `isSharing`(): kotlin.Boolean
     
     fun `isShutDown`(): kotlin.Boolean
+    
+    /**
+     * # Errors
+     * As `set_muted`.
+     */
+    suspend fun `muted`(): kotlin.Boolean
     
     /**
      * Reports network availability and the local IPv4 address to discover from.
@@ -2738,6 +3139,14 @@ public interface ZincEngineInterface {
     suspend fun `selectRenderer`(`id`: kotlin.String): Renderer
     
     fun `selectedRenderer`(): Renderer?
+    
+    /**
+     * Mutes or unmutes the selected TV.
+     *
+     * # Errors
+     * Renderer errors; `InvalidState` if the TV has no mute control.
+     */
+    suspend fun `setMuted`(`muted`: kotlin.Boolean)
     
     /**
      * # Errors
@@ -2845,6 +3254,11 @@ public interface ZincEngineInterface {
      * Renderer errors.
      */
     suspend fun `volume`(): kotlin.UByte
+    
+    /**
+     * Changes of the TV's own volume and mute (see [`VolumeStream`]).
+     */
+    fun `volumeChanges`(): VolumeStream
     
     companion object
 }
@@ -2996,6 +3410,32 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
         ZincException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Converts subtitle files (SRT, ASS/SSA or WebVTT, as raw bytes) to clean WebVTT, moved by
+     * `offset_ms` (positive = later), and serves them behind the share at `media_url`. Returns
+     * one URL per file; calling it again replaces them.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a file without usable subtitles or over a limit, `InvalidState` if
+     * `media_url` isn't shared.
+     */
+    @Throws(ZincException::class)override fun `attachSubtitles`(`mediaUrl`: kotlin.String, `files`: List<kotlin.ByteArray>, `offsetMs`: kotlin.Long): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(ZincException) { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_attach_subtitles(
+        it,
+        
+        FfiConverterString.lower(`mediaUrl`),
+        FfiConverterSequenceByteArray.lower(`files`),
+        FfiConverterLong.lower(`offsetMs`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -3164,6 +3604,31 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
     )
     }
     
+
+    
+    /**
+     * # Errors
+     * As `set_muted`.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `muted`() : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_muted(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
 
     
     /**
@@ -3389,6 +3854,35 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
     )
     }
     
+
+    
+    /**
+     * Mutes or unmutes the selected TV.
+     *
+     * # Errors
+     * Renderer errors; `InvalidState` if the TV has no mute control.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setMuted`(`muted`: kotlin.Boolean) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_set_muted(
+                uniffiHandle,
+                
+        FfiConverterBoolean.lower(`muted`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
 
     
     /**
@@ -3725,6 +4219,22 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
         ZincException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Changes of the TV's own volume and mute (see [`VolumeStream`]).
+     */override fun `volumeChanges`(): VolumeStream {
+            return FfiConverterTypeVolumeStream.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_volume_changes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
 
@@ -4293,6 +4803,50 @@ public object FfiConverterTypeRenderer: FfiConverterRustBuffer<Renderer> {
             FfiConverterString.write(value.`manufacturer`, buf)
             FfiConverterString.write(value.`model`, buf)
             FfiConverterString.write(value.`address`, buf)
+    }
+}
+
+
+
+/**
+ * The selected TV's own volume; `None` where it doesn't say.
+ */
+data class RendererVolume (
+    /**
+     * 0–100.
+     */
+    var `volume`: kotlin.UByte?
+    , 
+    var `muted`: kotlin.Boolean?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRendererVolume: FfiConverterRustBuffer<RendererVolume> {
+    override fun read(buf: ByteBuffer): RendererVolume {
+        return RendererVolume(
+            FfiConverterOptionalUByte.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RendererVolume) = (
+            FfiConverterOptionalUByte.allocationSize(value.`volume`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`muted`)
+    )
+
+    override fun write(value: RendererVolume, buf: ByteBuffer) {
+            FfiConverterOptionalUByte.write(value.`volume`, buf)
+            FfiConverterOptionalBoolean.write(value.`muted`, buf)
     }
 }
 
@@ -5594,6 +6148,38 @@ public object FfiConverterTypeZincError : FfiConverterRustBuffer<ZincException> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalUByte: FfiConverterRustBuffer<kotlin.UByte?> {
+    override fun read(buf: ByteBuffer): kotlin.UByte? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUByte.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UByte?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUByte.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UByte?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUByte.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?> {
     override fun read(buf: ByteBuffer): kotlin.UShort? {
         if (buf.get().toInt() == 0) {
@@ -5680,6 +6266,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
         } else {
             buf.put(1)
             FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
         }
     }
 }
@@ -5818,6 +6436,38 @@ public object FfiConverterOptionalTypeRenderer: FfiConverterRustBuffer<Renderer?
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeRendererVolume: FfiConverterRustBuffer<RendererVolume?> {
+    override fun read(buf: ByteBuffer): RendererVolume? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRendererVolume.read(buf)
+    }
+
+    override fun allocationSize(value: RendererVolume?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRendererVolume.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RendererVolume?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRendererVolume.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeStreamHeaders: FfiConverterRustBuffer<StreamHeaders?> {
     override fun read(buf: ByteBuffer): StreamHeaders? {
         if (buf.get().toInt() == 0) {
@@ -5872,6 +6522,62 @@ public object FfiConverterOptionalTypeEngineEvent: FfiConverterRustBuffer<Engine
         } else {
             buf.put(1)
             FfiConverterTypeEngineEvent.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.ByteArray>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ByteArray> {
+        val len = buf.getInt()
+        return List<kotlin.ByteArray>(len) {
+            FfiConverterByteArray.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ByteArray>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterByteArray.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ByteArray>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterByteArray.write(it, buf)
         }
     }
 }

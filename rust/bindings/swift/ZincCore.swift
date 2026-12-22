@@ -545,6 +545,22 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -609,6 +625,24 @@ fileprivate struct FfiConverterString: FfiConverter {
         let len = Int32(value.utf8.count)
         writeInt(&buf, len)
         writeBytes(&buf, value.utf8)
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
     }
 }
 
@@ -1131,6 +1165,161 @@ public func FfiConverterTypePlaylistFetch_lower(_ value: PlaylistFetch) -> UInt6
 
 
 /**
+ * Changes of the TV's own volume and mute, whoever made them. A stream of its own, so that
+ * [`EngineEvent`] keeps the variants the app's generated bindings know.
+ */
+public protocol VolumeStreamProtocol: AnyObject, Sendable {
+    
+    /**
+     * Next change, or `None` once unsubscribed or after engine shutdown.
+     */
+    func next() async  -> RendererVolume?
+    
+    /**
+     * Unsubscribes; a pending `next()` returns `None`. Idempotent.
+     */
+    func unsubscribe() 
+    
+}
+/**
+ * Changes of the TV's own volume and mute, whoever made them. A stream of its own, so that
+ * [`EngineEvent`] keeps the variants the app's generated bindings know.
+ */
+open class VolumeStream: VolumeStreamProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zinc_ffi_fn_clone_volumestream(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_zinc_ffi_fn_free_volumestream(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Next change, or `None` once unsubscribed or after engine shutdown.
+     */
+open func next()async  -> RendererVolume?  {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_volumestream_next(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeRendererVolume.lift,
+            errorHandler: nil
+            
+        )
+}
+    
+    /**
+     * Unsubscribes; a pending `next()` returns `None`. Idempotent.
+     */
+open func unsubscribe()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_volumestream_unsubscribe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVolumeStream: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = VolumeStream
+
+    public static func lift(_ handle: UInt64) throws -> VolumeStream {
+        return VolumeStream(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: VolumeStream) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VolumeStream {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VolumeStream, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVolumeStream_lift(_ handle: UInt64) throws -> VolumeStream {
+    return try FfiConverterTypeVolumeStream.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVolumeStream_lower(_ value: VolumeStream) -> UInt64 {
+    return FfiConverterTypeVolumeStream.lower(value)
+}
+
+
+
+
+
+
+/**
  * The engine. Create one per process and call `shutdown()` when finished. `shutdown()` may
  * block for up to the configured shutdown timeout (2 s by default), so call it off the main
  * thread.
@@ -1144,6 +1333,17 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
      * `InvalidEndpoint`, `InvalidDevice`, network errors.
      */
     func addRenderer(location: String) async throws  -> Renderer
+    
+    /**
+     * Converts subtitle files (SRT, ASS/SSA or WebVTT, as raw bytes) to clean WebVTT, moved by
+     * `offset_ms` (positive = later), and serves them behind the share at `media_url`. Returns
+     * one URL per file; calling it again replaces them.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a file without usable subtitles or over a limit, `InvalidState` if
+     * `media_url` isn't shared.
+     */
+    func attachSubtitles(mediaUrl: String, files: [Data], offsetMs: Int64) throws  -> [String]
     
     /**
      * Casts a direct HTTP(S) media URL to the selected renderer.
@@ -1194,6 +1394,12 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func isSharing()  -> Bool
     
     func isShutDown()  -> Bool
+    
+    /**
+     * # Errors
+     * As `set_muted`.
+     */
+    func muted() async throws  -> Bool
     
     /**
      * Reports network availability and the local IPv4 address to discover from.
@@ -1253,6 +1459,14 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func selectRenderer(id: String) async throws  -> Renderer
     
     func selectedRenderer()  -> Renderer?
+    
+    /**
+     * Mutes or unmutes the selected TV.
+     *
+     * # Errors
+     * Renderer errors; `InvalidState` if the TV has no mute control.
+     */
+    func setMuted(muted: Bool) async throws 
     
     /**
      * # Errors
@@ -1360,6 +1574,11 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
      * Renderer errors.
      */
     func volume() async throws  -> UInt8
+    
+    /**
+     * Changes of the TV's own volume and mute (see [`VolumeStream`]).
+     */
+    func volumeChanges()  -> VolumeStream
     
 }
 /**
@@ -1469,6 +1688,27 @@ open func addRenderer(location: String)async throws  -> Renderer  {
             liftFunc: FfiConverterTypeRenderer_lift,
             errorHandler: FfiConverterTypeZincError_lift
         )
+}
+    
+    /**
+     * Converts subtitle files (SRT, ASS/SSA or WebVTT, as raw bytes) to clean WebVTT, moved by
+     * `offset_ms` (positive = later), and serves them behind the share at `media_url`. Returns
+     * one URL per file; calling it again replaces them.
+     *
+     * # Errors
+     * `UnsupportedMedia` for a file without usable subtitles or over a limit, `InvalidState` if
+     * `media_url` isn't shared.
+     */
+open func attachSubtitles(mediaUrl: String, files: [Data], offsetMs: Int64)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_zincengine_attach_subtitles(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaUrl),
+        FfiConverterSequenceData.lower(files),
+        FfiConverterInt64.lower(offsetMs),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -1596,6 +1836,26 @@ open func isShutDown() -> Bool  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * # Errors
+     * As `set_muted`.
+     */
+open func muted()async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_muted(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_i8,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_i8,
+            freeFunc: ffi_zinc_ffi_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
 }
     
     /**
@@ -1768,6 +2028,28 @@ open func selectedRenderer() -> Renderer?  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Mutes or unmutes the selected TV.
+     *
+     * # Errors
+     * Renderer errors; `InvalidState` if the TV has no mute control.
+     */
+open func setMuted(muted: Bool)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_set_muted(
+                        self.uniffiCloneHandle(),FfiConverterBool.lower(muted)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_void,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_void,
+            freeFunc: ffi_zinc_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeZincError_lift
+        )
 }
     
     /**
@@ -2022,6 +2304,18 @@ open func volume()async throws  -> UInt8  {
             liftFunc: FfiConverterUInt8.lift,
             errorHandler: FfiConverterTypeZincError_lift
         )
+}
+    
+    /**
+     * Changes of the TV's own volume and mute (see [`VolumeStream`]).
+     */
+open func volumeChanges() -> VolumeStream  {
+    return try!  FfiConverterTypeVolumeStream_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_zincengine_volume_changes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
 
@@ -2734,6 +3028,69 @@ public func FfiConverterTypeRenderer_lift(_ buf: RustBuffer) throws -> Renderer 
 #endif
 public func FfiConverterTypeRenderer_lower(_ value: Renderer) -> RustBuffer {
     return FfiConverterTypeRenderer.lower(value)
+}
+
+
+/**
+ * The selected TV's own volume; `None` where it doesn't say.
+ */
+public struct RendererVolume: Equatable, Hashable {
+    /**
+     * 0–100.
+     */
+    public var volume: UInt8?
+    public var muted: Bool?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * 0–100.
+         */volume: UInt8?, muted: Bool?) {
+        self.volume = volume
+        self.muted = muted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RendererVolume: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRendererVolume: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RendererVolume {
+        return
+            try RendererVolume(
+                volume: FfiConverterOptionUInt8.read(from: &buf), 
+                muted: FfiConverterOptionBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RendererVolume, into buf: inout [UInt8]) {
+        FfiConverterOptionUInt8.write(value.volume, into: &buf)
+        FfiConverterOptionBool.write(value.muted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRendererVolume_lift(_ buf: RustBuffer) throws -> RendererVolume {
+    return try FfiConverterTypeRendererVolume.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRendererVolume_lower(_ value: RendererVolume) -> RustBuffer {
+    return FfiConverterTypeRendererVolume.lower(value)
 }
 
 
@@ -3966,6 +4323,30 @@ public func FfiConverterTypeZincError_lower(_ value: ZincError) -> RustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt8: FfiConverterRustBuffer {
+    typealias SwiftType = UInt8?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt8.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt8.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt16: FfiConverterRustBuffer {
     typealias SwiftType = UInt16?
 
@@ -4030,6 +4411,30 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4134,6 +4539,30 @@ fileprivate struct FfiConverterOptionTypeRenderer: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRendererVolume: FfiConverterRustBuffer {
+    typealias SwiftType = RendererVolume?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRendererVolume.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRendererVolume.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeStreamHeaders: FfiConverterRustBuffer {
     typealias SwiftType = StreamHeaders?
 
@@ -4176,6 +4605,56 @@ fileprivate struct FfiConverterOptionTypeEngineEvent: FfiConverterRustBuffer {
         case 1: return try FfiConverterTypeEngineEvent.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]
+
+    public static func write(_ value: [String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
+    typealias SwiftType = [Data]
+
+    public static func write(_ value: [Data], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterData.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Data] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Data]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterData.read(from: &buf))
+        }
+        return seq
     }
 }
 
@@ -4373,7 +4852,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_playlistfetch_result() != 23541) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_volumestream_next() != 34299) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_volumestream_unsubscribe() != 52132) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_zincengine_add_renderer() != 21463) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_attach_subtitles() != 28069) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_cast() != 60564) {
@@ -4395,6 +4883,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_is_shut_down() != 36944) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_muted() != 45255) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_notify_network_changed() != 17822) {
@@ -4425,6 +4916,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_selected_renderer() != 30190) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_set_muted() != 63783) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_set_volume() != 52531) {
@@ -4467,6 +4961,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_volume() != 5685) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_volume_changes() != 52082) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() != 37662) {
