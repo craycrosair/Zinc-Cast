@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: checks-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   rust:
     runs-on: ubuntu-24.04
@@ -74,3 +70,37 @@ jobs:
       - name: Summary
         if: ${{ !cancelled() }}
         run: python3 -I .github/scripts/summarize_checks.py ${{ matrix.check }} android/app/build | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Browser Back on an emulator: real WebViews, system Back and edge swipes.
+  device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-device-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Emulator image and native library
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 &
+          sdk=$!
+          scripts/build-native.sh x86_64
+          wait "$sdk" || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+      - name: Build the app and its tests
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh assembleDebug assembleDebugAndroidTest
+      - name: Run on the emulator
+        run: .github/scripts/device_tests.sh com.zinccast.app.BrowserBackTest | tee "$RUNNER_TEMP/device.log"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 -I .github/scripts/summarize_checks.py device "$RUNNER_TEMP/device.log" | tee -a "$GITHUB_STEP_SUMMARY"

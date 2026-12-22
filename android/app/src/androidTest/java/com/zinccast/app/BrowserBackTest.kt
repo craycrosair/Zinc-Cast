@@ -1,0 +1,413 @@
+package com.zinccast.app
+
+import android.accessibilityservice.AccessibilityService
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.zinccast.app.ui.screens.BrowserScreen
+import com.zinccast.app.ui.screens.HomeScreen
+import com.zinccast.app.ui.screens.SettingsScreen
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Back in the Browser, on the real [MainActivity] with real WebViews, real taps and real system Back
+ * (the Back action and an edge swipe through SystemUI's gesture navigation).
+ *
+ * Pages are answered inside the test (https origins, no network, no server): every WebView the
+ * Browser adds gets a client that serves [html] and passes everything else to the app's own client.
+ * The edge-swipe tests need gesture navigation, which the CI job switches on.
+ */
+@RunWith(AndroidJUnit4::class)
+class BrowserBackTest {
+    private val instr = InstrumentationRegistry.getInstrumentation()
+    private val ui get() = instr.uiAutomation
+    private val app = instr.targetContext.applicationContext as ZincApplication
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    @Volatile private var activity: MainActivity? = null
+    @Volatile private var slowGate = CountDownLatch(1)
+
+    private enum class Back { SYSTEM, SWIPE, TOOLBAR }
+
+    // ------------------------------------------------------------------ pages
+
+    private fun link(href: String, label: String, extra: String = "") =
+        "<a href='$href' $extra style='position:fixed;inset:0;display:block;font-size:32px'>$label</a>"
+
+    private fun page(title: String, body: String) =
+        "<!doctype html><html><head><meta name='viewport' content='width=device-width'><title>$title</title></head><body>$body</body></html>"
+
+    /** `/1` links to `/2`, `/2` to `/3`…; the named pages cover pop-ups, redirects and scrolling. */
+    private fun html(path: String): String? = when {
+        path.trim('/').toIntOrNull() != null -> path.trim('/').toInt().let { page("Page $it", link("/${it + 1}", "Page $it")) }
+        path == "/opener" -> page("Opener", "<div style='height:6000px'></div>" + link("https://two.example/1", "Opener", "target='_blank'"))
+        path == "/to-redirect" -> page("To redirect", link("/redirect", "Go"))
+        path == "/redirect" -> page("Redirect", "<script>location.href='/9'</script>")
+        path == "/to-replace" -> page("To replace", link("/replace", "Go"))
+        path == "/replace" -> page("Replace", "<script>location.replace('/9')</script>")
+        path == "/to-slow" -> page("To slow", link("/slow", "Go"))
+        path == "/slow" -> page("Slow", "slow")
+        else -> null
+    }
+
+    private inner class Pages(private val app: WebViewClient) : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            app.shouldInterceptRequest(view, request)
+            if (request.url.host?.endsWith(".example") != true) return null
+            val body = html(request.url.path.orEmpty())
+                ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+            val bytes = body.byteInputStream()
+            val stream = if (request.url.path == "/slow") Held(bytes, slowGate) else bytes
+            return WebResourceResponse("text/html", "utf-8", stream)
+        }
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = app.onPageStarted(view, url, favicon)
+        override fun onPageFinished(view: WebView, url: String) = app.onPageFinished(view, url)
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = app.doUpdateVisitedHistory(view, url, isReload)
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) = app.onReceivedError(view, request, error)
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = app.shouldOverrideUrlLoading(view, request)
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) = app.onRenderProcessGone(view, detail)
+    }
+
+    /** A response body that arrives only once [gate] opens (a slow server). */
+    private class Held(private val body: InputStream, private val gate: CountDownLatch) : InputStream() {
+        override fun read(): Int { gate.await(30, TimeUnit.SECONDS); return body.read() }
+        override fun read(b: ByteArray, off: Int, len: Int): Int { gate.await(30, TimeUnit.SECONDS); return body.read(b, off, len) }
+    }
+
+    /** Serves the test pages in every WebView the Browser creates, before its first load. */
+    private val watcher = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityPostCreated(a: Activity, state: Bundle?) {
+            if (a !is MainActivity) return
+            activity = a
+            find<BrowserScreen>(a.window.decorView)?.let(::serve)
+        }
+        override fun onActivityCreated(a: Activity, state: Bundle?) = Unit
+        override fun onActivityStarted(a: Activity) = Unit
+        override fun onActivityResumed(a: Activity) = Unit
+        override fun onActivityPaused(a: Activity) = Unit
+        override fun onActivityStopped(a: Activity) = Unit
+        override fun onActivitySaveInstanceState(a: Activity, out: Bundle) = Unit
+        override fun onActivityDestroyed(a: Activity) = Unit
+    }
+
+    private fun serve(b: BrowserScreen) {
+        val wrap = { v: View -> if (v is WebView && v.webViewClient !is Pages) v.webViewClient = Pages(v.webViewClient) }
+        for (i in 0 until b.childCount) wrap(b.getChildAt(i))
+        b.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View, child: View) = wrap(child)
+            override fun onChildViewRemoved(parent: View, child: View) = Unit
+        })
+    }
+
+    // ------------------------------------------------------------------ driving the app
+
+    private inline fun <reified T : View> find(root: View): T? {
+        val queue = ArrayDeque(listOf(root))
+        while (queue.isNotEmpty()) {
+            val v = queue.removeFirst()
+            if (v is T) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) queue.add(v.getChildAt(i))
+        }
+        return null
+    }
+
+    private fun <T> main(block: (MainActivity) -> T): T {
+        var r: Result<T>? = null
+        instr.runOnMainSync { r = runCatching { block(activity!!) } }
+        return r!!.getOrThrow()
+    }
+
+    private fun <T> browser(block: (BrowserScreen) -> T): T = main { block(find<BrowserScreen>(it.window.decorView)!!) }
+
+    private fun waitFor(what: String, ms: Long = 15_000, cond: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + ms
+        while (SystemClock.elapsedRealtime() < end) { if (cond()) return; Thread.sleep(50) }
+        throw AssertionError("timed out waiting for $what; ${state()}")
+    }
+
+    private fun screen(): String = main { a ->
+        val root = a.window.decorView
+        when {
+            find<BrowserScreen>(root)?.isShown == true && find<HomeScreen>(root)?.isShown != true -> "Browser"
+            find<HomeScreen>(root)?.isShown == true && find<BrowserScreen>(root)?.isShown != true -> "Home"
+            find<SettingsScreen>(root)?.isShown == true -> "Settings"
+            else -> "?"
+        }
+    }
+
+    private fun state(): String = runCatching {
+        "screen=${screen()} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }}"
+    }.getOrElse { "state unavailable: $it" }
+
+    private fun waitPage(title: String) =
+        waitFor("page '$title' in Browser") { screen() == "Browser" && browser { it.currentTitle == title && !it.isLoading } }
+
+    /** The Browser's start page: Browser is on screen and no page is. */
+    private fun waitStartPage() = waitFor("the Browser start page") { screen() == "Browser" && browser { !it.hasPage } }
+    private fun waitHome() = waitFor("Home") { screen() == "Home" }
+
+    private fun openFromHome(url: String) {
+        main { a -> find<HomeScreen>(a.window.decorView)!!.onOpenUrl!!.invoke(url) }
+    }
+
+    private fun open(url: String) = browser { it.open(url) }
+
+    /** A real tap in the middle of the page (a user gesture for the page). */
+    private fun tapPage() {
+        Thread.sleep(300) // let the page take input after its first paint
+        val r = Rect()
+        browser { it.getGlobalVisibleRect(r) }
+        val t = SystemClock.uptimeMillis()
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to t, MotionEvent.ACTION_UP to t + 60)) {
+            val e = MotionEvent.obtain(t, at, action, r.exactCenterX(), r.exactCenterY(), 0)
+            e.source = InputDevice.SOURCE_TOUCHSCREEN
+            instr.sendPointerSync(e)
+            e.recycle()
+        }
+    }
+
+    private fun shell(cmd: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd)).bufferedReader().use { it.readText() }
+
+    private fun back(how: Back) {
+        instr.waitForIdleSync()
+        when (how) {
+            Back.SYSTEM -> assertTrue(ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+            Back.SWIPE -> {
+                val m = main { it.resources.displayMetrics }
+                shell("input swipe 1 ${m.heightPixels / 2} ${m.widthPixels / 2} ${m.heightPixels / 2} 250")
+            }
+            Back.TOOLBAR -> browser { b ->
+                val out = ArrayList<View>()
+                b.findViewsWithText(out, "Back", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+                out.single { it.contentDescription == "Back" }.also { assertTrue("toolbar Back is usable", it.isShown && it.isEnabled) }.performClick()
+            }
+        }
+        Thread.sleep(500) // a second, unwanted step would show by now
+    }
+
+    private fun browseThreePages() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        tapPage(); waitPage("Page 2")
+        tapPage(); waitPage("Page 3")
+    }
+
+    @Before fun start() {
+        app.prefs.coachmarkDone = true
+        app.registerActivityLifecycleCallbacks(watcher)
+        shell("input keyevent KEYCODE_WAKEUP")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor("Home after start", 60_000) { screen() == "Home" && main { it.hasWindowFocus() && app.isEngineReady } }
+        // The Browser is built while the app idles; its first page must already find the test's client.
+        waitFor("the Browser to be built") { main { find<BrowserScreen>(it.window.decorView) != null } }
+        browser(::serve)
+        Thread.sleep(1_000)
+    }
+
+    @After fun stop() {
+        slowGate.countDown()
+        runCatching { scenario.close() }
+        app.unregisterActivityLifecycleCallbacks(watcher)
+    }
+
+    // ------------------------------------------------------------------ history
+
+    private fun stepsBackThenLeaves(how: Back) {
+        browseThreePages()
+        back(how); waitPage("Page 2")
+        back(how); waitPage("Page 1")
+        back(how); waitStartPage()
+    }
+
+    @Test fun systemBackWalksHistoryThenStartPageThenHome() {
+        stepsBackThenLeaves(Back.SYSTEM)
+        back(Back.SYSTEM); waitHome()
+    }
+
+    @Test fun edgeSwipeWalksHistoryThenStartPageThenHome() {
+        stepsBackThenLeaves(Back.SWIPE)
+        back(Back.SWIPE); waitHome()
+    }
+
+    @Test fun toolbarBackWalksHistoryThenStartPage() = stepsBackThenLeaves(Back.TOOLBAR)
+
+    @Test fun emptyStartPageGoesHomeAtOnce() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        browser { it.showNewTab() }; waitStartPage()
+        back(Back.SYSTEM); waitHome()
+    }
+
+    // ------------------------------------------------------------------ loading, redirects, failures
+
+    @Test fun backWhileThePageLoadsStaysInBrowser() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        open("https://one.example/to-slow"); waitPage("To slow")
+        tapPage(); waitFor("the slow load to start") { browser { it.isLoading } }
+        back(Back.SYSTEM); waitPage("Page 1")
+        slowGate.countDown(); Thread.sleep(1_000)
+        waitPage("Page 1") // the abandoned load never takes over
+    }
+
+    @Test fun backWhileTheFirstPageLoadsShowsTheStartPage() {
+        openFromHome("https://one.example/slow")
+        waitFor("the slow load to start") { browser { it.isLoading } }
+        back(Back.SYSTEM); waitStartPage()
+        slowGate.countDown(); Thread.sleep(1_000)
+        waitStartPage()
+    }
+
+    @Test fun backAfterAScriptRedirectIsNotTrapped() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        open("https://one.example/to-redirect"); waitPage("To redirect")
+        tapPage(); waitPage("Page 9")
+        back(Back.SYSTEM); waitPage("To redirect")
+        back(Back.SYSTEM); waitPage("Page 1")
+    }
+
+    @Test fun backAfterAReplacingRedirect() {
+        openFromHome("https://one.example/to-replace"); waitPage("To replace")
+        tapPage(); waitPage("Page 9")
+        back(Back.SYSTEM); waitPage("To replace")
+    }
+
+    @Test fun backAfterAFailedPage() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        open("https://nothing-here.invalid/")
+        waitFor("the error") { browser { b -> !b.isLoading && b.currentUrl?.contains("invalid") == true } }
+        back(Back.SYSTEM); waitPage("Page 1")
+    }
+
+    // ------------------------------------------------------------------ tabs
+
+    @Test fun linkOpenedInANewTabReturnsToItsOpener() {
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        open("https://one.example/opener"); waitPage("Opener")
+        browser { b -> find<WebView>(b)!!.scrollTo(0, 900) }
+        tapPage(); waitPage("Page 1") // two.example, in its own tab
+        assertEquals(2, browser { it.tabUrls.size })
+        tapPage(); waitPage("Page 2")
+        back(Back.SYSTEM); waitPage("Page 1")
+        back(Back.SYSTEM); waitPage("Opener")
+        assertEquals(listOf("https://one.example/opener"), browser { it.tabUrls.toList() })
+        assertTrue("the opener keeps its scroll position", browser { b -> find<WebView>(b)!!.scrollY } > 500)
+        back(Back.SYSTEM); waitPage("Page 1")
+        assertEquals("https://one.example/1", browser { it.currentUrl })
+    }
+
+    @Test fun eachTabKeepsItsOwnHistory() {
+        browseThreePages()
+        browser { it.showNewTab() }; waitStartPage()
+        open("https://two.example/6"); waitPage("Page 6")
+        tapPage(); waitPage("Page 7")
+        selectTab("Page 3"); waitPage("Page 3")
+        back(Back.SYSTEM); waitPage("Page 2")
+        selectTab("Page 7"); waitPage("Page 7")
+        back(Back.SYSTEM); waitPage("Page 6")
+        selectTab("Page 2"); waitPage("Page 2")
+        back(Back.SYSTEM); waitPage("Page 1")
+    }
+
+    private fun selectTab(title: String) {
+        browser { b ->
+            val out = ArrayList<View>()
+            b.findViewsWithText(out, "Show tabs", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            out.single().performClick()
+        }
+        waitFor("tab '$title' in the tabs sheet") {
+            var n: AccessibilityNodeInfo? = ui.rootInActiveWindow?.findAccessibilityNodeInfosByText(title)?.firstOrNull()
+            while (n != null && !n.isClickable) n = n.parent
+            n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+        waitFor("the sheet to close") { main { it.hasWindowFocus() } }
+    }
+
+    @Test fun restoredTabsKeepTheirHistory() {
+        browseThreePages()
+        browser { it.showNewTab() }; waitStartPage()
+        open("https://two.example/6"); waitPage("Page 6")
+        tapPage(); waitPage("Page 7")
+        val old = activity
+        scenario.recreate()
+        waitFor("the recreated activity") { activity !== old && main { it.hasWindowFocus() } }
+        waitPage("Page 7")
+        assertEquals(2, browser { it.tabUrls.size })
+        back(Back.SYSTEM); waitPage("Page 6")
+        selectTab("Page 3"); waitPage("Page 3")
+        back(Back.SWIPE); waitPage("Page 2")
+    }
+
+    @Test fun historySurvivesARendererCrash() {
+        browseThreePages()
+        browser { b -> find<WebView>(b)!!.loadUrl("chrome://crash") }
+        waitFor("the crash page") { browser { !it.hasPage } }
+        back(Back.SYSTEM); waitPage("Page 2")
+        back(Back.SYSTEM); waitPage("Page 1")
+    }
+
+    // ------------------------------------------------------------------ keyboard, predictive back, other screens
+
+    @Test fun editingTheAddressIsDismissedBeforeHistory() {
+        browseThreePages()
+        browser { it.search.edit.requestFocus() }
+        waitFor("the address field") { browser { it.search.edit.hasFocus() } }
+        // With an on-screen keyboard up the system hides it first; at most one more Back ends editing.
+        repeat(2) { if (browser { it.search.edit.hasFocus() }) back(Back.SYSTEM) }
+        assertFalse(browser { it.search.edit.hasFocus() })
+        waitPage("Page 3")
+        back(Back.SYSTEM); waitPage("Page 2")
+    }
+
+    @Test fun aCancelledSwipeChangesNothing() {
+        browseThreePages()
+        val m = main { it.resources.displayMetrics }
+        val y = m.heightPixels / 2
+        shell("input motionevent DOWN 1 $y")
+        for (x in listOf(40, 120, 220, 300, 220, 120, 40, 4)) shell("input motionevent MOVE $x $y")
+        shell("input motionevent UP 1 $y")
+        Thread.sleep(800)
+        waitPage("Page 3")
+        back(Back.SWIPE); waitPage("Page 2")
+    }
+
+    @Test fun theAppTakesBackOnlyWhileItHasSomewhereToGo() {
+        val handles = { main { it.onBackPressedDispatcher.hasEnabledCallbacks() } }
+        assertFalse("Home leaves Back to the system", handles())
+        openFromHome("https://one.example/1"); waitPage("Page 1")
+        assertTrue(handles())
+        back(Back.SYSTEM); waitStartPage(); assertTrue(handles())
+        back(Back.SYSTEM); waitHome()
+        waitFor("Home to leave Back to the system") { !handles() }
+    }
+
+    @Test fun otherScreensStillGoHome() {
+        main { a -> find<HomeScreen>(a.window.decorView)!!.onOpenSettings!!.invoke() }
+        waitFor("Settings") { screen() == "Settings" }
+        back(Back.SWIPE); waitHome()
+    }
+}

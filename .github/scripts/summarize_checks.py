@@ -1,4 +1,4 @@
-"""Prints counts from one check's output. Usage: summarize_checks.py rust LOG | unit BUILD_DIR | lint BUILD_DIR"""
+"""Prints counts from one check's output. Usage: summarize_checks.py rust LOG | unit BUILD_DIR | lint BUILD_DIR | device LOG"""
 import collections
 import glob
 import os
@@ -45,4 +45,33 @@ def lint(build):
         print(f"  {severity} {name}: {n}")
 
 
-{"rust": rust, "unit": junit, "lint": lint}[sys.argv[1]](sys.argv[2])
+def device(path):
+    """`am instrument -r` output: one status block per finished test."""
+    results, name, stack, in_stack = [], None, [], False
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if line.startswith("INSTRUMENTATION_STATUS: test="):
+                    name = line.split("=", 1)[1]
+                if line.startswith("INSTRUMENTATION_STATUS: stack="):
+                    stack, in_stack = [line.split("=", 1)[1]], True
+                    continue
+                if line.startswith("INSTRUMENTATION_STATUS_CODE:"):
+                    code = int(line.split(":")[1])
+                    if code != 1:
+                        results.append((name, code, stack))
+                    stack, in_stack = [], False
+                elif line.startswith("INSTRUMENTATION_"):
+                    in_stack = False
+                elif in_stack:
+                    stack.append(line)
+    failed = [r for r in results if r[1] in (-1, -2)]
+    print("Emulator tests:", {"tests": len(results), "failed": len(failed)} if results else "no results")
+    for name, code, stack in results:
+        print(f"  {'PASS' if code == 0 else 'FAIL' if code in (-1, -2) else 'SKIP'} {name}")
+    for name, _, stack in failed:
+        print(f"  {name}: {' | '.join(stack[:2])[:500]}")
+
+
+{"rust": rust, "unit": junit, "lint": lint, "device": device}[sys.argv[1]](sys.argv[2])
