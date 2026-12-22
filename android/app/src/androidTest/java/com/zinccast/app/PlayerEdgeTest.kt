@@ -71,7 +71,13 @@ class PlayerEdgeTest {
                         controls(controls)
                         check("$clip ${if (landscape) "landscape" else "portrait"} ${if (fullscreen) "full screen" else "window bars"} controls=$controls", w.toFloat() / h, fullscreen, controls)
                     }
-                    if (!fullscreen) fullscreen(true)
+                    if (!fullscreen) {
+                        // Under the bars too: they may hold icons, not a strip of their own.
+                        pictureSize("Stretch"); controls(false)
+                        checkWhole("$clip ${if (landscape) "landscape" else "portrait"} Stretch with window bars", least = 24)
+                        pictureSize("Fit")
+                        fullscreen(true)
+                    }
                 }
                 turn(landscape)
                 for (size in listOf("Fill", "Stretch")) {
@@ -140,7 +146,7 @@ class PlayerEdgeTest {
     }
 
     /** Fill and Stretch leave nothing of the screen uncovered. */
-    private fun checkWhole(name: String) {
+    private fun checkWhole(name: String, least: Int = 32) {
         val shot = settledScreen()
         val w = shot.width; val h = shot.height
         val edges = mapOf(
@@ -148,7 +154,11 @@ class PlayerEdgeTest {
             "left" to (1..39).map { shot.getPixel(2, h * it / 40) }, "right" to (1..39).map { shot.getPixel(w - 3, h * it / 40) },
         )
         // Rounded screen corners and the cutout may take a few.
-        val gaps = edges.filter { (_, line) -> line.count(::isVideo) < 32 }.map { (side, line) -> "no picture at the $side edge: ${line.count(::isVideo)} of ${line.size}, ${hex(line[19])}" }
+        val gaps = edges.filter { (_, line) -> line.count(::isVideo) < least }.map { (side, line) -> "no picture at the $side edge: ${line.count(::isVideo)} of ${line.size}, ${hex(line[19])}" }
+        if (least < 32) report("bar", "$name: " + on { a ->
+            val bar = a.window.decorView.findViewById<View>(android.R.id.navigationBarBackground)
+            "own strip ${bar?.let { "${it.isShown} ${place(it)} ${(it.background as? android.graphics.drawable.ColorDrawable)?.color?.let(::hex)}" }}, contrast ${a.window.isNavigationBarContrastEnforced}, colour ${hex(a.window.navigationBarColor)}, bottom ${edges.getValue("bottom").distinct().take(4).map(::hex)}, right ${edges.getValue("right").distinct().take(4).map(::hex)}"
+        })
         report("edge", "$name: ${if (gaps.isEmpty()) "ok" else gaps.joinToString("; ")}")
         if (gaps.isNotEmpty()) { problems += "$name: ${gaps.joinToString("; ")}"; if (problems.size <= 6) report("shot $name", picture(shot)) }
     }
