@@ -77,6 +77,7 @@ enum class BackAction { CLOSE_RING, BROWSER_HISTORY, LIVE_PAGE, GO_HOME, EXIT }
 /**
  * Back order (ZC-UX-018, nav spec "Back order"): keyboard → sheet → navigation → screen history.
  * The keyboard and sheets consume Back before the activity sees it; this decides the rest.
+ * Inside the Browser, BrowserBackPolicy picks the step (page, opener tab, start page).
  * Live's sub-pages (provider list, channel list, My playlist) step back one page before leaving Live.
  */
 object BackPolicy {

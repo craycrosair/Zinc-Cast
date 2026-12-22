@@ -9,9 +9,11 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.Parcel
 import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
@@ -41,6 +43,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.widget.NestedScrollView
 import com.zinccast.app.R
+import com.zinccast.app.core.BrowserBackPolicy
+import com.zinccast.app.core.BrowserBackStep
 import com.zinccast.app.core.BrowserText
 import com.zinccast.app.core.CastControl
 import com.zinccast.app.core.ClearOutcome
@@ -68,6 +72,7 @@ import com.zinccast.app.core.NetworkHit
 import com.zinccast.app.core.PageMeta
 import com.zinccast.app.core.RestrictedSites
 import com.zinccast.app.core.ServerOption
+import com.zinccast.app.core.TabHistoryBudget
 import com.zinccast.app.core.VideoDetection
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.model.Visit
@@ -150,10 +155,24 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         var error: Pair<String, String?>? = null
         var lastUsed = SystemClock.uptimeMillis()
         var openedByPage = false
+        /** The tab whose link opened this one in front; Back returns to it. Null once that tab is closed. */
+        var opener: Tab? = null
+        /**
+         * Back went past the oldest page: the start page shows and [web] waits, hidden, for Forward.
+         * Opening another page from here starts a new history, as in any browser.
+         */
+        var atStart = false
+        /** The page history of a tab whose renderer is gone, for Reload and Back. */
+        var lostHistory: Bundle? = null
+        var lostCanGoBack = false
         var lastVisitedUrl: String? = null
-        val url: String? get() = web?.url?.takeIf { !it.startsWith("about:") } ?: crashedUrl
+        /** The page the tab shows; null on the start page. */
+        val url: String? get() = if (atStart) null else web?.url?.takeIf { !it.startsWith("about:") } ?: crashedUrl
         val title: String? get() = url?.let { u -> web?.title?.takeIf { it.isNotBlank() && it != u } ?: BrowserText.displayHost(u) }
     }
+
+    /** [t] is the active tab and its page (not the start page) is what the person sees. */
+    private fun isShowingPage(t: Tab) = t === tab && !t.atStart
 
     private var nextTabId = 1L
     private val tabs = mutableListOf<Tab>()
@@ -225,7 +244,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
     private var casting = false
     var desktopMode = false
-        set(v) { field = v; tabs.forEach { t -> t.web?.let { applyUserAgent(it) } }; web?.takeIf { it.url != null }?.reload() }
+        set(v) { field = v; tabs.forEach { t -> t.web?.let { applyUserAgent(it) } }; web?.takeIf { it.url != null && !tab.atStart }?.reload() }
 
     val hasPage: Boolean get() = web?.url != null && web?.visibility == VISIBLE
     val currentUrl: String? get() = web?.url?.takeIf { hasPage }
@@ -264,7 +283,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         addView(errorView, LayoutParams(-1, -1))
 
         // ------------------------------------------------------------ the capsule
-        backButton = Zui.iconButton(context, R.drawable.ic_zinc_back, "Back") { goBack() }
+        backButton = Zui.iconButton(context, R.drawable.ic_zinc_back, "Back") { handleBack() }
         reloadButton = Zui.iconButton(context, R.drawable.ic_zinc_x, "Stop loading") { if (tab.loading) stopLoading() else reload() }
         menuButton = Zui.iconButton(context, R.drawable.ic_zinc_more, "Page menu: forward, reload, share and more") { onPageMenu?.invoke() }
         tabsButton = TextView(context).apply {
@@ -555,7 +574,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
     /** Cast control from the real detection result and casting state only. */
     private fun updateCastButton() {
-        val c = CastControl.of(tab.detection, casting, tvName)
+        val c = CastControl.of(if (tab.atStart) NO_DETECTION else tab.detection, casting, tvName)
         val changed = c != control
         control = c
         castPill.visibility = GONE; castIcon.visibility = GONE
@@ -607,7 +626,6 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val editing = search.edit.hasFocus()
         val page = hasPage || ((web?.visibility == VISIBLE || tab.rendererGone || tab.error != null) && errorView.visibility == VISIBLE)
         backButton.visibility = if (!editing && page) VISIBLE else GONE
-        backButton.isEnabled = canGoBack()
         // Reload lives in pull-to-refresh and the page menu; the bar only offers Stop while loading,
         // so the address stays readable at 360 dp next to Cast, Tabs and Menu.
         reloadButton.visibility = if (!editing && page && tab.loading) VISIBLE else GONE
@@ -676,10 +694,15 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             pauseTabMedia(tab)
             tab.web?.let { it.onPause(); it.visibility = GONE }
             tab = t
-            t.web?.let { it.visibility = VISIBLE; it.onResume() }
+            showWeb(t)
         }
         t.lastUsed = SystemClock.uptimeMillis()
         renderTab()
+    }
+
+    /** Brings back the page of [t], unless its start page is what shows. */
+    private fun showWeb(t: Tab) {
+        if (!t.atStart) t.web?.let { it.visibility = VISIBLE; it.onResume() }
     }
 
     /** Shows the active tab: its page or the start page, its error, progress, address and Cast state. */
@@ -687,14 +710,14 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val t = tab
         hideNotice()
         removePuck()
-        newTab.visibility = if (t.web == null && !t.rendererGone && t.error == null) VISIBLE else GONE
+        newTab.visibility = if (t.atStart || (t.web == null && !t.rendererGone && t.error == null)) VISIBLE else GONE
         if (newTab.visibility == VISIBLE) newTab.scrollTo(0, 0)
-        val err = t.error
+        val err = t.error.takeIf { !t.atStart }
         if (err != null) showError(err.first, err.second) else errorView.visibility = GONE
         progress.progress = t.progress
-        progress.visibility = if (t.loading && t.progress in 1..99) VISIBLE else GONE
+        progress.visibility = if (t.loading && !t.atStart && t.progress in 1..99) VISIBLE else GONE
         val u = t.url
-        val blank = if (u == null) addressText(t.web?.url, t.openedByPage) else null
+        val blank = if (u == null && !t.atStart) addressText(t.web?.url, t.openedByPage) else null
         when {
             u != null -> showAddress(u)
             blank != null -> showBlankAddress(blank)
@@ -719,11 +742,13 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         t.web = null
         t.crashedUrl = null
         t.rendererGone = false
+        t.lostHistory = null
         t.proxies.clear()
+        tabs.forEach { if (it.opener === t) it.opener = null }
         if (tabs.isEmpty()) tabs.add(Tab())
         if (t === tab) {
-            tab = tabs.maxByOrNull { it.lastUsed }!!
-            tab.web?.let { it.visibility = VISIBLE; it.onResume() }
+            tab = t.opener?.takeIf { it in tabs } ?: tabs.maxByOrNull { it.lastUsed }!!
+            showWeb(tab)
             renderTab()
         } else updateChrome()
     }
@@ -751,8 +776,9 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             showInfoNotice(BrowserText.CLEARING)
             return
         }
+        val from = tab
         val t = addTab()
-        if (!background) { switchTo(t); open(url); return }
+        if (!background) { t.opener = from; switchTo(t); open(url); return }
         val w = ensureWeb(t)
         w.onPause()
         w.loadUrl(url)
@@ -760,17 +786,63 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         onMessage?.invoke("Opened in a background tab")
     }
 
-    /** Open tab addresses (for restoring after the activity is recreated) and the active one. */
+    /** Addresses of the open tabs that show a page. */
     val tabUrls: ArrayList<String> get() = ArrayList(tabs.mapNotNull { it.url })
-    val activeTabIndex: Int get() = tabs.filter { it.url != null }.indexOf(tab)
 
-    fun restoreTabs(urls: List<String>, active: Int) {
-        if (clearing || urls.isEmpty()) return
-        urls.forEachIndexed { i, u ->
-            val t = if (i == 0 && tab.web == null && !tab.rendererGone) tab else addTab()
-            ensureWeb(t).apply { if (t !== tab) onPause() }.loadUrl(u)
+    /**
+     * Every tab for the recreated activity (theme change, process death): its page, its own history
+     * while [TabHistoryBudget] allows, the tab that opened it and which one is active. Null when only
+     * a blank start page is open.
+     */
+    fun saveTabs(): Bundle? {
+        if (tabs.none { it.url != null }) return null
+        val histories = tabs.map { t -> if (t.atStart) null else t.lostHistory ?: t.web?.let(::historyOf) }
+        val recentFirst = tabs.indices.sortedByDescending { if (tabs[it] === tab) Long.MAX_VALUE else tabs[it].lastUsed }
+        val kept = TabHistoryBudget.keep(histories.map { it?.let(::parcelSize) ?: 0 }, recentFirst)
+        return Bundle().apply {
+            putParcelableArrayList(KEY_TABS, ArrayList(tabs.mapIndexed { i, t ->
+                Bundle().apply {
+                    putString(KEY_URL, t.url)
+                    putInt(KEY_OPENER, tabs.indexOf(t.opener))
+                    if (i in kept) putBundle(KEY_HISTORY, histories[i])
+                }
+            }))
+            putInt(KEY_ACTIVE, tabs.indexOf(tab))
         }
-        tabs.filter { it.url != null || it.web != null }.getOrNull(active)?.let { switchTo(it) } ?: renderTab()
+    }
+
+    /** Reopens the tabs of [saved] ([saveTabs]), each with its own history where it was kept. */
+    @Suppress("DEPRECATION") // the typed getter needs API 33
+    fun restoreTabs(saved: Bundle) {
+        val list = saved.getParcelableArrayList<Bundle>(KEY_TABS).orEmpty()
+        if (clearing || destroyed || list.isEmpty()) return
+        val restored = list.mapIndexed { i, b ->
+            val t = if (i == 0 && tab.web == null && !tab.rendererGone) tab else addTab()
+            b.getString(KEY_URL)?.let { url ->
+                val w = ensureWeb(t).apply { if (t !== tab) onPause() }
+                if (!restoreHistory(w, b.getBundle(KEY_HISTORY))) w.loadUrl(url)
+            }
+            t
+        }
+        list.forEachIndexed { i, b -> restored[i].opener = restored.getOrNull(b.getInt(KEY_OPENER, -1))?.takeIf { it in tabs } }
+        val active = restored.getOrNull(saved.getInt(KEY_ACTIVE, 0))
+        if (active != null && active in tabs) switchTo(active) else renderTab()
+    }
+
+    private fun historyOf(w: WebView): Bundle? = Bundle().takeIf { w.saveState(it) != null }
+
+    /** Loads the current page of [history] into the new [w]. False when there is nothing to restore. */
+    private fun restoreHistory(w: WebView, history: Bundle?): Boolean =
+        history != null && (w.restoreState(history)?.size ?: 0) > 0
+
+    private fun parcelSize(b: Bundle): Int {
+        val p = Parcel.obtain()
+        try {
+            p.writeBundle(b)
+            return p.dataSize()
+        } finally {
+            p.recycle()
+        }
     }
 
     private fun pauseTabMedia(t: Tab) {
@@ -787,12 +859,12 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private fun pauseAllMedia() = tabs.forEach { pauseTabMedia(it) }
 
     /**
-     * A tab whose media must stay paused: a background tab, or any tab while Browser is hidden or the
+     * A tab whose media must stay paused: a background tab, a page behind the start page, or any tab while Browser is hidden or the
      * app is in the background. Its frames are told to pause whenever they message us (reports and
      * the playing heartbeat), which catches frames missed by [pauseTabMedia] (channel evicted at the
      * frame limit, or cleared at page start).
      */
-    private fun isMediaSuspended(t: Tab) = t !== tab || hostPaused || !isShown
+    private fun isMediaSuspended(t: Tab) = !isShowingPage(t) || hostPaused || !isShown
 
     // ================================================================ scrolling, pull-to-refresh, long-press
 
@@ -938,7 +1010,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val d = if (isRestrictedPage(t)) NO_DETECTION else VideoDetection.detect(FrameReports.ordered(t.reports), t.hits.values)
         if (d == t.detection) return
         t.detection = d
-        if (t !== tab) return
+        if (!isShowingPage(t)) return
         updateCastButton()
         val key = d.noticeKey
         if (d.active != null && key != null && t.noticed.add(key)) onVideoFound?.invoke(d)
@@ -1081,13 +1153,13 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, p: Int) {
                 t.progress = p
-                if (t !== tab) return
+                if (!isShowingPage(t)) return
                 progress.progress = p
                 progress.visibility = if (p in 1..99) VISIBLE else GONE
             }
 
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                if (t !== tab || fullscreenCallback != null) { callback.onCustomViewHidden(); return }
+                if (!isShowingPage(t) || fullscreenCallback != null) { callback.onCustomViewHidden(); return }
                 fullscreenCallback = callback
                 fullscreenTab = t
                 onFullscreen?.invoke(view)
@@ -1111,6 +1183,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                 val nt = addTab()
                 nt.openedByPage = true
+                nt.opener = t
                 val w = ensureWeb(nt)
                 exitFullscreen()
                 switchTo(nt)
@@ -1126,14 +1199,14 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         w.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (url.startsWith("about:")) {
-                    if (t === tab) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
+                    if (isShowingPage(t)) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
                     return
                 }
                 t.loading = true
                 t.pageFailed = false
                 t.error = null
                 resetDetection(t)
-                if (t !== tab) return
+                if (!isShowingPage(t)) return
                 showAddress(url)
                 errorView.visibility = GONE
                 hideNotice()
@@ -1145,7 +1218,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 val changed = url != t.lastVisitedUrl
                 t.lastVisitedUrl = url
-                if (t === tab) {
+                if (isShowingPage(t)) {
                     if (changed) showChrome(true)
                     updateChrome()
                 }
@@ -1153,14 +1226,14 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (url.startsWith("about:")) {
-                    if (t === tab) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
+                    if (isShowingPage(t)) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
                     return
                 }
                 t.loading = false
                 if (!t.pageFailed && !clearing) onVisited?.invoke(view.title ?: url, url) // never record error pages or while clearing
                 if (!t.reporterInstalled) fallbackScan(t, view)
                 scheduleDetection(t)
-                if (t !== tab) return
+                if (!isShowingPage(t)) return
                 progress.visibility = GONE
                 hideNotice()
                 showAddress(url)
@@ -1172,7 +1245,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 t.pageFailed = true
                 t.loading = false
                 t.error = request.url.toString() to error.description?.toString()
-                if (t !== tab) return
+                if (!isShowingPage(t)) return
                 hideNotice()
                 showError(request.url.toString(), error.description?.toString())
                 updateChrome()
@@ -1203,6 +1276,14 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 }
                 if (fullscreenTab === found) exitFullscreen()
                 val lastUrl = found.url
+                val wasAtStart = found.atStart
+                // The history lives in the app's process, so it outlives the renderer: keep it for
+                // Reload and Back (Android also ends renderers just to free memory).
+                if (!wasAtStart) {
+                    found.lostCanGoBack = view.canGoBack()
+                    found.lostHistory = historyOf(view)
+                }
+                found.atStart = false
                 if (found === tab) removeCallbacks(slowCheck)
                 removeCallbacks(found.redetect)
                 found.proxies.clear()
@@ -1214,9 +1295,10 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 found.loading = false
                 found.progress = 0
                 found.reporterInstalled = false
-                found.rendererGone = true
+                // Behind the start page there is nothing to report: it simply has no Forward any more.
+                found.rendererGone = !wasAtStart
                 found.crashedUrl = lastUrl
-                found.error = renderGoneText(detail.didCrash())
+                found.error = if (wasAtStart) null else renderGoneText(detail.didCrash())
                 if (found === tab) renderTab() else updateChrome()
                 return true
             }
@@ -1224,7 +1306,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         w.setOnScrollChangeListener { _, _, y, _, oldY -> onPageScrolled(t, y, oldY) }
         w.setOnTouchListener { v, e -> trackTouch(v as WebView, e) }
         w.setOnLongClickListener { onLongPress(w) }
-        w.visibility = if (t === tab) VISIBLE else GONE
+        w.visibility = if (isShowingPage(t)) VISIBLE else GONE
         val top = if (chromeShown) capsuleInset() else 0
         addView(w, 1, LayoutParams(-1, -1).apply { topMargin = top; bottomMargin = contentBottom() })
         t.web = w
@@ -1264,11 +1346,15 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             showInfoNotice(BrowserText.CLEARING)
             return
         }
+        if (tab.atStart) dropPagesBehindStart(tab)
         tab.crashedUrl = null
         tab.rendererGone = false
         tab.error = null
         errorView.visibility = GONE
+        val fresh = tab.web == null
         val w = ensureWeb(tab)
+        // After a crash the new page follows the old ones, as it would have without the crash.
+        if (fresh) restoreHistory(w, takeLostHistory(tab))
         newTab.visibility = GONE
         w.visibility = VISIBLE
         showAddress(url)
@@ -1276,10 +1362,24 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         updateChrome()
     }
 
+    /** A new page opened from the start page replaces what Forward would have returned to. */
+    private fun dropPagesBehindStart(t: Tab) {
+        t.atStart = false
+        removeCallbacks(t.redetect)
+        t.web?.let { w -> w.animate().cancel(); removeView(w); w.destroy() }
+        t.web = null
+        t.loading = false
+        t.progress = 0
+        t.openedByPage = false
+        t.reporterInstalled = false
+        t.lastVisitedUrl = null
+        resetDetection(t)
+    }
+
     /** A fresh tab on the start page (reuses the current tab if it is already a blank start page). */
     fun showNewTab() {
         if (clearing) return
-        if (tab.web != null || tab.rendererGone || tab.error != null) switchTo(addTab()) else renderTab()
+        if (isOnPage(tab)) switchTo(addTab()) else renderTab()
     }
 
     private fun showError(url: String, detail: String?) {
@@ -1330,32 +1430,102 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         errorView.announceForAccessibility(when { offline -> "You're offline"; notFound -> "Couldn't find that site"; else -> "This page can't load" })
     }
 
-    fun canGoBack() = web?.canGoBack() == true && hasPage
-    fun canGoForward() = web?.canGoForward() == true
-    fun goBack() = web?.goBack()
-    fun goForward() = web?.goForward()
-    fun reload() {
-        if (clearing) return
-        val crashed = tab.crashedUrl
-        tab.error = null
-        tab.crashedUrl = null
-        tab.rendererGone = false
-        if (tab.web == null) {
-            if (crashed != null) open(crashed) else { tab.openedByPage = false; renderTab() }
+    /** [t] shows something other than its start page: a page, one still loading, or an error. */
+    private fun isOnPage(t: Tab) = !t.atStart && (t.web != null || t.rendererGone || t.error != null)
+
+    private fun backStep(): BrowserBackStep = BrowserBackPolicy.decide(
+        editing = search.edit.hasFocus(),
+        onPage = isOnPage(tab),
+        hasOlderPage = if (tab.web != null) web?.canGoBack() == true else tab.rendererGone && tab.lostHistory != null && tab.lostCanGoBack,
+        openerOpen = tab.opener in tabs,
+    )
+
+    /** True while Back has something to do inside the Browser. */
+    fun canGoBack() = backStep() != BrowserBackStep.LEAVE
+
+    /**
+     * One Back, from the system (gesture or button) or the toolbar. Read at the moment of the press,
+     * never from an earlier state. Returns false when nothing is left here and the app should go Home.
+     */
+    fun handleBack(): Boolean {
+        when (backStep()) {
+            BrowserBackStep.END_EDITING -> search.dismissKeyboard()
+            BrowserBackStep.PAGE_HISTORY -> if (tab.web != null) web?.goBack() else goBackAfterCrash()
+            BrowserBackStep.CLOSE_TO_OPENER -> tab.let { child -> switchTo(child.opener!!); closeTab(child) }
+            BrowserBackStep.START_PAGE -> showStartPage()
+            BrowserBackStep.LEAVE -> return false
+        }
+        return true
+    }
+
+    /** Back past the oldest page: the start page, with the page kept for Forward. */
+    private fun showStartPage() {
+        val t = tab
+        exitFullscreen()
+        pauseTabMedia(t)
+        t.web?.let { it.stopLoading(); it.onPause(); it.visibility = GONE }
+        t.loading = false
+        if (t.web == null || t.lastVisitedUrl == null) {
+            // A crashed page, or a first load that never arrived: there is nothing to go forward to.
+            dropPagesBehindStart(t)
+            t.crashedUrl = null; t.rendererGone = false; t.error = null; t.lostHistory = null
         } else {
+            t.atStart = true
+        }
+        renderTab()
+    }
+
+    private fun takeLostHistory(t: Tab): Bundle? = t.lostHistory.also { t.lostHistory = null; t.lostCanGoBack = false }
+
+    /** The renderer of this tab is gone: a new WebView takes its history and goes to the page before. */
+    private fun goBackAfterCrash() {
+        reopenAfterCrash()
+        web?.goBack()
+    }
+
+    private fun reopenAfterCrash() {
+        val t = tab
+        val url = t.crashedUrl
+        val history = takeLostHistory(t)
+        t.crashedUrl = null; t.rendererGone = false; t.error = null
+        val w = ensureWeb(t)
+        if (!restoreHistory(w, history) && url != null) w.loadUrl(url)
+        renderTab()
+    }
+
+    fun canGoForward() = web != null && (tab.atStart || web?.canGoForward() == true)
+
+    fun goForward() {
+        if (tab.atStart) {
+            tab.atStart = false
+            showWeb(tab)
+            renderTab()
+        } else web?.goForward()
+    }
+
+    fun reload() {
+        if (clearing || tab.atStart) return
+        if (tab.web == null) {
+            if (tab.crashedUrl != null) { reopenAfterCrash(); return }
+            tab.error = null
+            tab.rendererGone = false
+            tab.openedByPage = false
+            renderTab()
+        } else {
+            tab.error = null
             web?.reload()
         }
     }
     fun stopLoading() { web?.stopLoading(); tab.loading = false; progress.visibility = GONE; hideNotice(); updateChrome() }
 
     fun onHostPause() { hostPaused = true; pauseAllMedia(); web?.onPause() }
-    fun onHostResume() { hostPaused = false; if (visibility == VISIBLE) web?.onResume() }
+    fun onHostResume() { hostPaused = false; if (visibility == VISIBLE && !tab.atStart) web?.onResume() }
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (changedView === this) {
             // F-10 diagnostics (temporary, debug builds only)
             flickerLog(context) { "onVisibilityChanged vis=$visibility at=${SystemClock.uptimeMillis()}" }
-            if (visibility == VISIBLE) { web?.onResume(); showChrome(true, animate = false) } else { exitFullscreen(); pauseAllMedia(); web?.onPause() }
+            if (visibility == VISIBLE) { if (!tab.atStart) web?.onResume(); showChrome(true, animate = false) } else { exitFullscreen(); pauseAllMedia(); web?.onPause() }
         }
     }
 
@@ -1492,6 +1662,11 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         const val PAUSE_MESSAGE = "zinc:pause"
         /** Heartbeat a frame sends while its media plays; carries no data and is not a report. */
         const val ALIVE_MESSAGE = "zinc:alive"
+        const val KEY_TABS = "tabs"
+        const val KEY_ACTIVE = "active"
+        const val KEY_URL = "url"
+        const val KEY_OPENER = "opener"
+        const val KEY_HISTORY = "history"
         val NO_DETECTION = Detection(null, null, emptyList(), 0, null)
         /** Oldest background tab closes beyond this (each tab is a live WebView). */
         const val MAX_TABS = 12

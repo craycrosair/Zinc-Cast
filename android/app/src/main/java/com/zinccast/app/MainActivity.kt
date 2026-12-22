@@ -350,7 +350,7 @@ class MainActivity : AppCompatActivity() {
     private var lastMusicPermission: Boolean? = null
     private var askedMusicBeforePrompt = false
     /** Saved browser tabs (urls, active index) not yet restored: the restore waits for an IO read. */
-    private var pendingTabRestore: Pair<ArrayList<String>, Int>? = null
+    private var pendingTabRestore: Bundle? = null
 
     /** What the engine shares from this phone (app-scoped: survives recreation; DL-30/DL-31). */
     private val shares get() = app.phoneShares
@@ -464,7 +464,7 @@ class MainActivity : AppCompatActivity() {
         handleOpenIntent(intent)
         // Restored after an IO read; until then onSaveInstanceState keeps them (a second rotation
         // in that window must not save the still-empty browser, DL-04).
-        pendingTabRestore = savedInstanceState?.getStringArrayList(STATE_TABS)?.let { it to (savedInstanceState.getInt(STATE_TAB, 0)) }
+        pendingTabRestore = savedInstanceState?.getBundle(STATE_TABS)
         lifecycleScope.launch {
             val pending = withContext(Dispatchers.IO) { app.stores.isClearPending }
             val tabs = pendingTabRestore
@@ -472,7 +472,7 @@ class MainActivity : AppCompatActivity() {
             if (pending) {
                 runBrowsingDataClear(resumed = true)
             } else {
-                tabs?.let { (urls, active) -> browser.restoreTabs(urls, active) }
+                tabs?.let { browser.restoreTabs(it) }
             }
         }
         pendingImportId = savedInstanceState?.getString("pending_import_id")
@@ -498,14 +498,7 @@ class MainActivity : AppCompatActivity() {
         if (handOn || musicSlot.isBuilt) music.saveState(outState)
         if (handOn || photosSlot.isBuilt) photos.saveState(outState)
         outState.putInt(STATE_PENDING_PHOTO_PICK_MAX, pendingPhotoPickMax)
-        val restoring = pendingTabRestore
-        if (restoring != null) {
-            outState.putStringArrayList(STATE_TABS, restoring.first); outState.putInt(STATE_TAB, restoring.second)
-        } else browserSlot.ifBuilt { b ->
-            b.tabUrls.takeIf { it.isNotEmpty() }?.let {
-                outState.putStringArrayList(STATE_TABS, it); outState.putInt(STATE_TAB, b.activeTabIndex.coerceAtLeast(0))
-            }
-        }
+        (pendingTabRestore ?: browserSlot.value?.saveTabs())?.let { outState.putBundle(STATE_TABS, it) }
         (pendingImportId ?: pendingImportFor?.id)?.let { outState.putString("pending_import_id", it) }
         outState.putBoolean(STATE_ASKED_MUSIC_BEFORE, askedMusicBeforePrompt)
     }
@@ -672,7 +665,7 @@ class MainActivity : AppCompatActivity() {
 
         navigation = NavigationManager(
             ::screenView,
-            nav, rail, { browserSlot.value?.canGoBack() == true }, { browser.goBack() }, ::onScreenChanged,
+            nav, rail, { browserSlot.value?.canGoBack() == true }, { browser.handleBack() }, ::onScreenChanged,
             liveCanGoBack = { liveSlot.value?.isShowingSubPage == true }, liveGoBack = { live.handleBack() },
         )
         applyMode()
@@ -3414,8 +3407,7 @@ class MainActivity : AppCompatActivity() {
         const val STATE_SCREEN = "zinc.screen"
         /** How long a browsing-data clear waits for startup before clearing WebView data alone. */
         private const val CLEAR_BOOT_WAIT_MS = 20_000L
-        const val STATE_TABS = "zinc.tabs"
-        const val STATE_TAB = "zinc.tab"
+        const val STATE_TABS = "zinc.browser_tabs"
         const val STATE_ASKED_MUSIC_BEFORE = "zinc.asked_music_before"
         const val STATE_PENDING_PHOTO_PICK_MAX = "zinc.pending_photo_pick_max"
         const val EXTRA_OPEN = "zinc.open"
