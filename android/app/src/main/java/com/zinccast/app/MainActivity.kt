@@ -67,10 +67,8 @@ import com.zinccast.app.core.StoredValidators
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.player.ChannelQueue
-import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.PlayerActivity
-import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleLibrary
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
@@ -152,7 +150,7 @@ import com.zinccast.core.ZincEngineInterface
 import com.zinccast.core.ZincException
 import com.zinccast.core.errorCode
 import com.zinccast.core.parsePlaylist
-import com.zinccast.app.cast.CastSubtitles
+import com.zinccast.app.cast.CastSubtitleSource
 import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.DlnaRemote
@@ -2306,34 +2304,12 @@ class MainActivity : AppCompatActivity() {
         if (isPhoto && castResult != null) photoCastRun.started(castResult, job)
     }
 
-    private class SubtitlesForCast(val tracks: List<ChromecastMedia.SubtitleTrack> = emptyList(), val note: String? = null)
-
-    /**
-     * The subtitle file last chosen in the player for the video [url], with its timing offset, ready
-     * for the TV. A problem with it never stops the video: it becomes [SubtitlesForCast.note].
-     * [servedUrl]: where the phone serves the video, null when the TV loads it from the web.
-     */
-    private suspend fun subtitlesFor(url: String, chromecast: Boolean, servedUrl: String?): SubtitlesForCast = withContext(Dispatchers.IO) {
-        val memory = PlaybackMemory.shared(this@MainActivity).also { it.load() }
-        val key = PlaybackKeys.of(url)
-        val chosen = memory.get(key) ?: return@withContext SubtitlesForCast()
-        if (chosen.subtitle !is SubtitleChoice.Imported) return@withContext SubtitlesForCast()
-        val library = SubtitleLibrary(File(filesDir, "subtitles"))
-        when (val d = CastSubtitles.decide(chosen.subtitle, library.list(key), chromecast, phoneFile = servedUrl != null)) {
-            CastSubtitles.Decision.Nothing -> SubtitlesForCast()
-            is CastSubtitles.Decision.Tell -> SubtitlesForCast(note = d.userMessage)
-            is CastSubtitles.Decision.Send -> try {
-                val bytes = library.fileOf(key, d.file).readBytes()
-                val served = engine.attachSubtitles(servedUrl!!, listOf(bytes), chosen.subtitleOffsetMs)
-                SubtitlesForCast(tracks = served.map { CastSubtitles.track(d.file, it) })
-            } catch (e: java.io.IOException) {
-                Log.w(TAG, "subtitles for cast: ${e.javaClass.simpleName}")
-                SubtitlesForCast(note = CastSubtitles.UNREADABLE)
-            } catch (e: ZincException) {
-                Log.w(TAG, "subtitles for cast: ${errorCode(e)}")
-                SubtitlesForCast(note = if (e is ZincException.UnsupportedMedia) CastSubtitles.UNREADABLE else CastSubtitles.NOT_SENT)
-            }
-        }
+    /** The subtitle file last chosen in the player for [url], served for the TV if it can use one. */
+    private suspend fun subtitlesFor(url: String, chromecast: Boolean, servedUrl: String?) = withContext(Dispatchers.IO) {
+        CastSubtitleSource(
+            PlaybackMemory.shared(this@MainActivity).also { it.load() },
+            SubtitleLibrary(File(filesDir, "subtitles")),
+        ) { media, file, offsetMs -> engine.attachSubtitles(media, listOf(file), offsetMs) }.prepare(url, chromecast, servedUrl)
     }
 
     private fun isAudioUrl(url: String): Boolean {

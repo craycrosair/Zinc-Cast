@@ -1,8 +1,15 @@
 package com.zinccast.app.cast
 
+import android.util.Log
+import com.zinccast.app.player.PlaybackKeys
+import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleImport
+import com.zinccast.app.player.SubtitleLibrary
 import com.zinccast.app.player.SubtitleLibrary.ImportedSubtitle
+import com.zinccast.core.ZincException
+import com.zinccast.core.errorCode
+import java.io.IOException
 
 /**
  * What happens to the subtitle file a person chose for a video when that video goes to a TV. Pure.
@@ -47,4 +54,40 @@ object CastSubtitles {
     /** The served [url] of [file] as the receiver's track. */
     fun track(file: ImportedSubtitle, url: String) =
         ChromecastMedia.SubtitleTrack(url, ChromecastMedia.cleanTitle(file.label), file.language ?: UNKNOWN_LANGUAGE)
+}
+
+/**
+ * Finds the subtitle file the player last showed for a video and has the phone serve it. A problem
+ * with it never stops the video: it becomes [Result.note]. Worker thread only.
+ */
+class CastSubtitleSource(
+    private val memory: PlaybackMemory,
+    private val library: SubtitleLibrary,
+    /** Serves the file, moved by the offset (positive = later), beside the media; returns its URLs. */
+    private val attach: (servedUrl: String, file: ByteArray, offsetMs: Long) -> List<String>,
+) {
+    class Result(val tracks: List<ChromecastMedia.SubtitleTrack> = emptyList(), val note: String? = null)
+
+    /** [servedUrl]: where the phone serves the video [url], null when the TV loads it from the web. */
+    fun prepare(url: String, chromecast: Boolean, servedUrl: String?): Result {
+        val key = PlaybackKeys.of(url)
+        val chosen = memory.get(key) ?: return Result()
+        if (chosen.subtitle !is SubtitleChoice.Imported) return Result() // no need to read the library
+        return when (val d = CastSubtitles.decide(chosen.subtitle, library.list(key), chromecast, phoneFile = servedUrl != null)) {
+            CastSubtitles.Decision.Nothing -> Result()
+            is CastSubtitles.Decision.Tell -> Result(note = d.userMessage)
+            is CastSubtitles.Decision.Send -> try {
+                val served = attach(servedUrl.orEmpty(), library.fileOf(key, d.file).readBytes(), chosen.subtitleOffsetMs)
+                Result(tracks = served.map { CastSubtitles.track(d.file, it) })
+            } catch (e: IOException) {
+                log(e.javaClass.simpleName)
+                Result(note = CastSubtitles.UNREADABLE)
+            } catch (e: ZincException) {
+                log(errorCode(e))
+                Result(note = if (e is ZincException.UnsupportedMedia) CastSubtitles.UNREADABLE else CastSubtitles.NOT_SENT)
+            }
+        }
+    }
+
+    private fun log(what: String) { runCatching { Log.w("ZincCast", "subtitles for cast: $what") } }
 }
