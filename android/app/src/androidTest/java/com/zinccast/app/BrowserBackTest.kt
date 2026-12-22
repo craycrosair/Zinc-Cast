@@ -82,6 +82,13 @@ class BrowserBackTest {
 
     /** The last page that failed to load, for a failing test's message. */
     @Volatile private var lastError: String? = null
+    /** What WebView reported and what the test did, newest last, for a failing test's message. */
+    private val trace = java.util.ArrayDeque<String>()
+    private fun note(what: String, w: WebView?) {
+        val list = w?.copyBackForwardList()
+        trace.add("${SystemClock.uptimeMillis() % 100_000} $what url=${w?.url?.takeLast(12)} at=${list?.currentIndex}/${list?.size} back=${w?.canGoBack()}")
+        while (trace.size > 40) trace.removeFirst()
+    }
 
     private inner class Pages(private val app: WebViewClient) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -91,11 +98,12 @@ class BrowserBackTest {
                 ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
             return WebResourceResponse("text/html", "utf-8", body.byteInputStream())
         }
-        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = app.onPageStarted(view, url, favicon)
-        override fun onPageFinished(view: WebView, url: String) = app.onPageFinished(view, url)
-        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = app.doUpdateVisitedHistory(view, url, isReload)
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) { note("started ${url.takeLast(12)}", view); app.onPageStarted(view, url, favicon) }
+        override fun onPageFinished(view: WebView, url: String) { note("finished ${url.takeLast(12)}", view); app.onPageFinished(view, url) }
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { note("visited ${url.takeLast(12)}", view); app.doUpdateVisitedHistory(view, url, isReload) }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) lastError = "${request.url} ${error.errorCode} ${error.description}"
+            note("error ${request.url.toString().takeLast(12)}", view)
             app.onReceivedError(view, request, error)
         }
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = app.shouldOverrideUrlLoading(view, request)
@@ -175,7 +183,7 @@ class BrowserBackTest {
     }
 
     private fun state(): String = runCatching {
-        "screen=${screen()} keyboard=${keyboardUp()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }} last error=$lastError"
+        "screen=${screen()} keyboard=${keyboardUp()} loading=${browser { it.isLoading }} title=${browser { it.currentTitle }} url=${browser { it.currentUrl }} tabs=${browser { it.tabUrls }} last error=$lastError trace=${main { trace.toList() }}"
     }.getOrElse { "state unavailable: $it" }
 
     private fun waitPage(title: String) =
@@ -189,7 +197,7 @@ class BrowserBackTest {
         main { a -> find<HomeScreen>(a.window.decorView)!!.onOpenUrl!!.invoke(url) }
     }
 
-    private fun open(url: String) = browser { it.open(url) }
+    private fun open(url: String) = browser { it.open(url); note("open ${url.takeLast(12)}", find<WebView>(it)) }
 
     /** A real tap in the middle of the page (a user gesture for the page). */
     private fun tapPage() {
@@ -229,6 +237,7 @@ class BrowserBackTest {
     private fun pressToolbarBack(b: BrowserScreen): Boolean {
         val out = ArrayList<View>()
         b.findViewsWithText(out, "Back", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        note("toolbar Back, loading=${b.isLoading}", find<WebView>(b))
         return out.single { it.contentDescription == "Back" }.also { assertTrue("toolbar Back is usable", it.isShown && it.isEnabled) }.performClick()
     }
 
@@ -333,7 +342,7 @@ class BrowserBackTest {
         waitFor("the error") { browser { b -> !b.isLoading && b.currentUrl?.contains("invalid") == true } }
         back(Back.SYSTEM); waitPage("Page 1")
         // The moment the failure is reported, before WebView has its error page in the history.
-        repeat(3) {
+        repeat(BACK_ROUNDS) {
             open("https://nothing-here.invalid/")
             waitFor("the next page to be asked for") { browser { b -> b.currentUrl?.contains("invalid") == true } }
             waitFor("Back at once") { main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && pressToolbarBack(b) } } }
@@ -533,5 +542,10 @@ class BrowserBackTest {
         main { a -> find<HomeScreen>(a.window.decorView)!!.onOpenSettings!!.invoke() }
         waitFor("Settings") { screen() == "Settings" }
         back(Back.SWIPE); waitHome()
+    }
+
+    private companion object {
+        /** The fault this looks for depends on timing. */
+        const val BACK_ROUNDS = 40
     }
 }
