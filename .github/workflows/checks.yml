@@ -91,10 +91,11 @@ jobs:
       - name: Emulator image and native library
         run: |
           sudo chmod 666 /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 &
-          sdk=$!
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh x86_64
-          wait "$sdk" || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
       - name: Build the app and its tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
