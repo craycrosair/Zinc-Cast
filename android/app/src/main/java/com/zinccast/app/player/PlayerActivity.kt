@@ -1967,6 +1967,7 @@ class PlayerActivity : AppCompatActivity() {
         val p = controller?.player
         val pos = if (p != null && !p.isCurrentMediaItemLive) p.currentPosition else 0L
         p?.pause()
+        saveMemory() // the cast reads the chosen subtitle file and its offset from there
         beforeInternalLaunch()
         startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_CAST)
             .putExtra(EXTRA_CAST_URL, r.url).putExtra(EXTRA_CAST_TITLE, r.title).putExtra(EXTRA_CAST_POSITION, pos)

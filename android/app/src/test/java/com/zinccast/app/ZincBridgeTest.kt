@@ -1,6 +1,7 @@
 package com.zinccast.app
 
 import com.sun.net.httpserver.HttpServer
+import com.zinccast.app.cast.DlnaRemote
 import com.zinccast.app.core.events
 import com.zinccast.core.EngineEvent
 import com.zinccast.core.EngineOptions
@@ -386,6 +387,115 @@ class ZincBridgeTest {
         assertFalse(engine.isDiscovering())
     }
 
+    /** Adds a second mock TV with a volume and, unless [mute] is null, a mute control. */
+    private fun volumeTv(volume: java.util.concurrent.atomic.AtomicInteger, mute: java.util.concurrent.atomic.AtomicBoolean?): String {
+        server.createContext("/tv2.xml") { ex ->
+            val rc = "<service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/rc</controlURL></service>"
+            val body = description().replace(udn, "$udn-2").replace("</serviceList>", "$rc</serviceList>").toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/rc") { ex ->
+            val action = ex.requestHeaders.getFirst("SOAPACTION")!!.trim('"').substringAfter('#')
+            val asked = String(ex.requestBody.readBytes())
+            fun arg(name: String) = asked.substringAfter("<$name>").substringBefore("</$name>")
+            val inner = when (action) {
+                "GetVolume" -> "<CurrentVolume>${volume.get()}</CurrentVolume>"
+                "SetVolume" -> { volume.set(arg("DesiredVolume").toInt()); "" }
+                "GetMute" -> mute?.let { "<CurrentMute>${if (it.get()) 1 else 0}</CurrentMute>" }
+                "SetMute" -> mute?.let { it.set(arg("DesiredMute") == "1"); "" }
+                else -> null
+            }
+            val body = (if (inner != null) soap(action, inner).replace("AVTransport", "RenderingControl") else INVALID_ACTION).toByteArray()
+            ex.sendResponseHeaders(if (inner != null) 200 else 500, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        return "http://127.0.0.1:${server.address.port}/tv2.xml"
+    }
+
+    private fun tvOf(engine: ZincEngine) = object : DlnaRemote.Tv {
+        override fun isTarget() = true
+        override suspend fun volume() = engine.volume().toInt()
+        override suspend fun muted() = engine.muted()
+        override suspend fun setVolume(percent: Int) = engine.setVolume(percent.toUByte())
+        override suspend fun setMuted(on: Boolean) = engine.setMuted(on)
+        override fun changes() = object : DlnaRemote.Changes {
+            private val stream = engine.volumeChanges()
+            override suspend fun next() = stream.next()
+            override fun stop() { stream.unsubscribe(); stream.destroy() }
+        }
+    }
+
+    private suspend fun until(what: String, seen: () -> Boolean) {
+        try { withTimeout(15_000) { while (!seen()) delay(20) } } catch (_: TimeoutCancellationException) { fail("waited for: $what") }
+    }
+
+    @Test
+    fun theRemoteFollowsAndChangesTheTvsVolumeAndMute() = runBlocking {
+        val volume = java.util.concurrent.atomic.AtomicInteger(12)
+        val mute = java.util.concurrent.atomic.AtomicBoolean(false)
+        engine.selectRenderer(engine.addRenderer(volumeTv(volume, mute)).id)
+        engine.cast("http://192.168.1.42/a.mp4", null) // the engine asks for the volume only while something plays
+        val before = engine.subscriberCount()
+        val remote = DlnaRemote(this, tvOf(engine), System::currentTimeMillis, {}, { c, e -> fail("$c failed: $e") })
+        remote.open("TV")
+        until("the first reading") { remote.state.volumePercent == 12 && remote.state.muted == false }
+        assertTrue(remote.state.showsVolume && remote.state.showsMute)
+
+        remote.setMuted(true); remote.setVolume(30)
+        until("the commands at the TV") { mute.get() && volume.get() == 30 && remote.state.pending.isEmpty() }
+        assertEquals(true, remote.state.muted); assertEquals(30, remote.state.volumePercent)
+
+        volume.set(44); mute.set(false) // the TV's own remote control
+        until("the TV's own change") { remote.state.volumePercent == 44 && remote.state.muted == false }
+
+        remote.close()
+        until("the subscription to end") { engine.subscriberCount() == before }
+    }
+
+    @Test
+    fun aTvWithoutMuteControlKeepsItsVolumeOnly() = runBlocking {
+        engine.selectRenderer(engine.addRenderer(volumeTv(java.util.concurrent.atomic.AtomicInteger(5), mute = null)).id)
+        val remote = DlnaRemote(this, tvOf(engine), System::currentTimeMillis, {}, { c, e -> fail("$c failed: $e") })
+        remote.open("TV")
+        until("the volume") { remote.state.showsVolume }
+        delay(300)
+        assertFalse(remote.state.showsMute)
+        remote.close()
+    }
+
+    @Test
+    fun subtitlesAreServedBesideASharedVideoAsWebVttWithTheOffset() = runBlocking {
+        val file = java.io.File.createTempFile("zc-subs", ".mp4").apply { deleteOnExit(); writeBytes(ByteArray(64)) }
+        val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n".toByteArray()
+        val owned = OwnedFile.adopt(openReadOnly(file))
+        val url = engine.shareFileTo(owned, "video/mp4", "clip.mp4", "127.0.0.1")
+        owned.destroy()
+        val track = engine.attachSubtitles(url, listOf(srt), 1_500).single()
+        val conn = java.net.URI(track).toURL().openConnection() as java.net.HttpURLConnection
+        try {
+            assertEquals(200, conn.responseCode)
+            assertTrue(conn.contentType.startsWith("text/vtt"))
+            assertEquals("the receiver's page is another origin", "*", conn.getHeaderField("Access-Control-Allow-Origin"))
+            val vtt = String(conn.inputStream.use { it.readBytes() })
+            assertTrue(vtt, vtt.startsWith("WEBVTT") && vtt.contains("00:00:02.500 --> 00:00:03.500") && vtt.contains("Hello"))
+        } finally {
+            conn.disconnect()
+        }
+        try {
+            engine.attachSubtitles(url, listOf("not subtitles".toByteArray()), 0)
+            fail("expected UnsupportedMedia")
+        } catch (_: ZincException.UnsupportedMedia) {
+        }
+        engine.stopSharing()
+        try {
+            engine.attachSubtitles(url, listOf(srt), 0)
+            fail("expected InvalidState once the video isn't shared")
+        } catch (_: ZincException.InvalidState) {
+        }
+        Unit
+    }
+
     private fun description() = """<?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0"><device>
 <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
@@ -396,4 +506,9 @@ class ZincBridgeTest {
 
     private fun soap(action: String, inner: String) =
         """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action}Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">$inner</u:${action}Response></s:Body></s:Envelope>"""
+
+    private companion object {
+        const val INVALID_ACTION =
+            """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>401</errorCode><errorDescription>Invalid Action</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>"""
+    }
 }

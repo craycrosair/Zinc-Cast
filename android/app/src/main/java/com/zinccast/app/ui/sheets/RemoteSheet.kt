@@ -33,7 +33,7 @@ data class RemoteModel(
 /**
  * Remote (P1 playing, P2 connecting, P3 buffering, P4 lost, P5 limited renderer, P6 finished).
  * Shows only controls the TV supports: seeking needs a reported duration; volume appears only
- * after the TV answered GetVolume.
+ * after the TV reported it, mute only on a TV with a mute control.
  */
 class RemoteSheet(
     context: Context,
@@ -42,7 +42,7 @@ class RemoteSheet(
     private val onSeek: (Long) -> Unit,
     private val onSkip: (Long) -> Unit,
     private val onVolume: (Int) -> Unit,
-    /** Mutes or unmutes the Chromecast (never the phone). */
+    /** Mutes or unmutes the TV or the Chromecast (never the phone). */
     private val onMute: (Boolean) -> Unit,
     private val onStopCasting: () -> Unit,
     private val onSwitchTv: () -> Unit,
@@ -71,7 +71,7 @@ class RemoteSheet(
     private val volumeLabel = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "TV volume")
     private val volumeRow = Zui.hbox(context)
     private val volumeIcon = Zui.iconButton(context, R.drawable.ic_zinc_volume, "Mute", R.color.zinc_text_secondary) {
-        cast?.muted?.let { onMute(!it) }
+        session?.muted?.let { onMute(!it) }
     }
     private val volume = SeekBar(context)
     private val volumeValue = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum"; gravity = android.view.Gravity.END }
@@ -79,8 +79,8 @@ class RemoteSheet(
     private var model: RemoteModel? = null
     private var dragging = false
     private var volumeDragging = false
-    /** Set while the target is a Chromecast. */
-    private var cast: RemoteSessionState? = null
+    /** Volume, mute and capabilities of the current target; null until it is known. */
+    private var session: RemoteSessionState? = null
 
     init {
         body.addView(Zui.hbox(context).apply {
@@ -153,7 +153,7 @@ class RemoteSheet(
             override fun onStartTrackingTouch(s: SeekBar) { volumeDragging = true }
             override fun onStopTrackingTouch(s: SeekBar) { volumeDragging = false; onVolume(s.progress) } // one SetVolume per gesture
         })
-        // TV volume capsule: only after the TV answered GetVolume (setVolume).
+        // Volume capsule: only after the target reported a volume (bindSession).
         volumeRow.background = Zui.surface(context, R.color.zinc_surface_control, 26f, R.color.zinc_line_field)
         volumeRow.setPadding(Zui.dp(context, 4), 0, Zui.dp(context, 16), 0)
         volumeRow.minimumHeight = Zui.dp(context, 52)
@@ -162,7 +162,7 @@ class RemoteSheet(
         volumeRow.addView(volumeValue, Zui.lp(Zui.dp(context, 30), -2))
         body.addView(volumeLabel.margins(top = 24))
         body.addView(volumeRow.margins(top = 6))
-        showMuteButton(null)
+        showMuteButton(null, "the TV")
 
         actions.addView(Zui.secondaryButton(context, "Switch TV", R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }, Zui.lp(0, Zui.dp(context, 48), 1f))
         actions.addView(Zui.secondaryButton(context, "Stop casting", R.drawable.ic_zinc_stop) { dismiss(); onStopCasting() }.apply {
@@ -183,9 +183,6 @@ class RemoteSheet(
         if ((model?.status?.durationMs?.toLong() ?: 0L) > 0) onSkip(delta)
     }
 
-    /** A DLNA TV's volume, or null when it doesn't report one. */
-    fun setVolume(level: Int?) = showVolume("TV volume", level)
-
     private fun showVolume(label: String, level: Int?) {
         volumeLabel.text = label
         volume.contentDescription = label
@@ -196,20 +193,28 @@ class RemoteSheet(
     }
 
     /** With [muted] null the icon is only a picture (no mute control for this TV). */
-    private fun showMuteButton(muted: Boolean?) {
+    private fun showMuteButton(muted: Boolean?, device: String) {
         volumeIcon.setImageResource(if (muted == true) R.drawable.ic_zinc_mute else R.drawable.ic_zinc_volume)
         volumeIcon.isClickable = muted != null
         volumeIcon.isFocusable = muted != null
         volumeIcon.importantForAccessibility = if (muted != null) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        volumeIcon.contentDescription = if (muted == true) "Unmute the Chromecast" else "Mute the Chromecast"
+        volumeIcon.contentDescription = if (muted == true) "Unmute $device" else "Mute $device"
     }
 
-    /** The Chromecast's own state; null while the target is a DLNA TV. */
-    fun bindCast(state: RemoteSessionState?) {
-        cast = state
+    /** The Chromecast's own volume, mute and standby. */
+    fun bindCast(state: RemoteSessionState) = bindSession(state, "Cast volume", "the Chromecast")
+
+    /** A DLNA TV's own volume and mute. */
+    fun bindTv(state: RemoteSessionState) = bindSession(state, "TV volume", "the TV")
+
+    /** The device is gone: nothing it reported still holds. */
+    fun clearSession() = bindSession(null, "TV volume", "the TV")
+
+    private fun bindSession(state: RemoteSessionState?, label: String, device: String) {
+        session = state
+        showVolume(label, state?.volumePercent.takeIf { state?.showsVolume == true })
+        showMuteButton(state?.muted.takeIf { state?.showsMute == true }, device)
         if (state != null) {
-            showVolume("Cast volume", state.volumePercent.takeIf { state.showsVolume })
-            showMuteButton(state.muted.takeIf { state.showsMute })
             volumeValue.alpha = if (RemoteControl.VOLUME in state.pending) 0.5f else 1f
             volumeIcon.alpha = if (RemoteControl.MUTE in state.pending) 0.5f else 1f
             play.alpha = if (RemoteControl.PLAY_PAUSE in state.pending) 0.6f else 1f
@@ -257,7 +262,7 @@ class RemoteSheet(
         st.lastError?.let { if (!m.lost) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
 
         val dur = st.durationMs?.toLong() ?: 0L
-        val seekable = dur > 0 && !finished && !m.lost && cast?.seekControl != Capability.UNAVAILABLE
+        val seekable = dur > 0 && !finished && !m.lost && session?.seekControl != Capability.UNAVAILABLE
         seekBox.visibility = if (seekable) View.VISIBLE else View.GONE
         limited.visibility = if (!seekable && !finished && !m.lost && !buffering) View.VISIBLE else View.GONE
         back10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE

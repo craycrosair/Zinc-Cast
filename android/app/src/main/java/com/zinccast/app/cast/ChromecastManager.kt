@@ -15,6 +15,7 @@ import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaSeekOptions
 import com.google.android.gms.cast.MediaStatus
+import com.google.android.gms.cast.MediaTrack
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -392,25 +393,7 @@ class ChromecastManager(context: Context) {
     /** Loads [plan] on the connected Chromecast. Throws [LoadException] with a user message. */
     suspend fun load(plan: ChromecastMedia.LoadPlan, startAtMs: Long = 0L) {
         val c = client() ?: throw LoadException(ChromecastMedia.SESSION_LOST)
-        val metadata = MediaMetadata(
-            when (plan.kind) {
-                ChromecastMedia.Kind.PHOTO -> MediaMetadata.MEDIA_TYPE_PHOTO
-                ChromecastMedia.Kind.AUDIO -> MediaMetadata.MEDIA_TYPE_MUSIC_TRACK
-                ChromecastMedia.Kind.VIDEO -> MediaMetadata.MEDIA_TYPE_MOVIE
-            }
-        ).apply { putString(MediaMetadata.KEY_TITLE, plan.title) }
-        val info = MediaInfo.Builder(plan.url)
-            .setContentUrl(plan.url)
-            .setContentType(plan.contentType)
-            .setStreamType(if (plan.live) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
-            .setMetadata(metadata)
-            .build()
-        val request = MediaLoadRequestData.Builder()
-            .setMediaInfo(info)
-            .setAutoplay(true)
-            .setCurrentTime(if (plan.live) 0L else startAtMs.coerceAtLeast(0L))
-            .build()
-        val result = await(c.load(request))
+        val result = await(c.load(loadRequest(plan, startAtMs)))
         if (result?.status?.isSuccess != true) {
             Log.w(TAG, "Chromecast load failed: ${result?.status?.statusCode}")
             throw LoadException(ChromecastMedia.LOAD_FAILED)
@@ -497,6 +480,40 @@ class ChromecastManager(context: Context) {
         private const val PROGRESS_INTERVAL_MS = 1000L
         /** Prefix that marks a Chromecast in the device list and in [PlaybackStatus.rendererId]. */
         const val ID_PREFIX = "cast:"
+        private const val FIRST_TRACK_ID = 1L
+
+        /** The Cast SDK's request for [plan]; its first subtitle file, if any, is switched on. */
+        internal fun loadRequest(plan: ChromecastMedia.LoadPlan, startAtMs: Long): MediaLoadRequestData {
+            val metadata = MediaMetadata(
+                when (plan.kind) {
+                    ChromecastMedia.Kind.PHOTO -> MediaMetadata.MEDIA_TYPE_PHOTO
+                    ChromecastMedia.Kind.AUDIO -> MediaMetadata.MEDIA_TYPE_MUSIC_TRACK
+                    ChromecastMedia.Kind.VIDEO -> MediaMetadata.MEDIA_TYPE_MOVIE
+                }
+            ).apply { putString(MediaMetadata.KEY_TITLE, plan.title) }
+            val tracks = plan.subtitles.mapIndexed { i, s ->
+                MediaTrack.Builder(FIRST_TRACK_ID + i, MediaTrack.TYPE_TEXT)
+                    .setSubtype(MediaTrack.SUBTYPE_SUBTITLES)
+                    .setContentId(s.url)
+                    .setContentType(ChromecastMedia.SubtitleTrack.CONTENT_TYPE)
+                    .setName(s.name)
+                    .setLanguage(s.language)
+                    .build()
+            }
+            val info = MediaInfo.Builder(plan.url)
+                .setContentUrl(plan.url)
+                .setContentType(plan.contentType)
+                .setStreamType(if (plan.live) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
+                .setMetadata(metadata)
+                .apply { if (tracks.isNotEmpty()) setMediaTracks(tracks) }
+                .build()
+            return MediaLoadRequestData.Builder()
+                .setMediaInfo(info)
+                .apply { if (tracks.isNotEmpty()) setActiveTrackIds(longArrayOf(FIRST_TRACK_ID)) }
+                .setAutoplay(true)
+                .setCurrentTime(if (plan.live) 0L else startAtMs.coerceAtLeast(0L))
+                .build()
+        }
 
         /**
          * What the current Cast session's receiver is doing with [url] (a file this phone serves),

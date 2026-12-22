@@ -10,6 +10,11 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.cast.MediaTrack
+import com.zinccast.app.cast.ChromecastManager
+import com.zinccast.app.cast.ChromecastManager.SessionState
+import com.zinccast.app.cast.ChromecastMedia
+import com.zinccast.app.cast.RemoteSessionState
 import com.zinccast.app.core.Stores
 import com.zinccast.app.core.queue.QueueItem
 import com.zinccast.app.core.queue.QueueKind
@@ -18,6 +23,7 @@ import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.debug.DesignGalleryActivity
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.screens.PhotosScreen
+import com.zinccast.app.ui.sheets.RemoteSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,6 +90,51 @@ class ScreensTest {
         instr.runOnMainSync { stores.clearHistory() }
         stores.commitClearedHistory()
     }
+
+    /** The remote for a DLNA TV: volume and mute as the TV reported them, and no button for what it lacks. */
+    @Test fun theRemoteShowsATvsVolumeAndItsMuteOnlyIfItHasOne() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<Boolean>()
+            lateinit var sheet: RemoteSheet
+            s.onActivity { a -> sheet = RemoteSheet(a, {}, {}, {}, {}, {}, { asked += it }, {}, {}, {}, { _, _ -> }, {}); sheet.show() }
+            fun button(name: String) = on(s) { shownButton(sheet, name) }
+            fun bind(muted: Boolean?) = s.onActivity {
+                sheet.bindTv(RemoteSessionState(connection = SessionState.CONNECTED, volumePercent = 35, muted = muted))
+            }
+            assertEquals(null, button("Mute the TV"))
+            bind(muted = false)
+            waitFor("the mute button") { button("Mute the TV") != null }
+            on(s) { shownButton(sheet, "Mute the TV")!!.performClick() }
+            bind(muted = true)
+            waitFor("the unmute button") { button("Unmute the TV") != null }
+            on(s) { shownButton(sheet, "Unmute the TV")!!.performClick() }
+            assertEquals(listOf(true, false), asked)
+            bind(muted = null)
+            assertEquals(null, button("Mute the TV")); assertEquals(null, button("Unmute the TV"))
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    /** What the Cast SDK really sends for a video with a subtitle file, and for one without. */
+    @Test fun aChromecastLoadCarriesTheSubtitleFileSwitchedOn() {
+        val plain = ChromecastMedia.LoadPlan("http://192.168.1.5/v.mp4", "video/mp4", ChromecastMedia.Kind.VIDEO, live = false, title = "Film")
+        val without = ChromecastManager.loadRequest(plain, 1_000)
+        assertEquals(null, without.activeTrackIds)
+        assertTrue(without.mediaInfo!!.mediaTracks.isNullOrEmpty())
+        val with = ChromecastManager.loadRequest(plain.copy(subtitles = listOf(ChromecastMedia.SubtitleTrack("http://192.168.1.5/s0.vtt", "Film.srt", "und"))), 1_000)
+        val track = with.mediaInfo!!.mediaTracks!!.single()
+        assertEquals("http://192.168.1.5/s0.vtt", track.contentId)
+        assertEquals("text/vtt", track.contentType)
+        assertEquals(MediaTrack.TYPE_TEXT, track.type)
+        assertEquals(MediaTrack.SUBTYPE_SUBTITLES, track.subtype)
+        assertEquals("Film.srt", track.name)
+        assertEquals(listOf(track.id), with.activeTrackIds!!.toList())
+        assertEquals(1_000L, with.currentTime)
+    }
+
+    private fun shownButton(sheet: RemoteSheet, name: String): View? = arrayListOf<View>().also {
+        sheet.window!!.decorView.findViewsWithText(it, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+    }.firstOrNull { it.isShown && it.isClickable && it.contentDescription == name }
 
     private fun items(n: Int) = (1..n).map { QueueItem(it.toLong(), QueueKind.PHOTOS, "content://media/external/images/media/${900_000 + it}", "Photo $it", "image/jpeg", 0, it.toLong()) }
 

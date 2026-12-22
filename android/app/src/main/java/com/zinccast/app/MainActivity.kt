@@ -67,7 +67,11 @@ import com.zinccast.app.core.StoredValidators
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.player.ChannelQueue
+import com.zinccast.app.player.PlaybackKeys
+import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.PlayerActivity
+import com.zinccast.app.player.SubtitleChoice
+import com.zinccast.app.player.SubtitleLibrary
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.activity.result.PickVisualMediaRequest
@@ -148,8 +152,10 @@ import com.zinccast.core.ZincEngineInterface
 import com.zinccast.core.ZincException
 import com.zinccast.core.errorCode
 import com.zinccast.core.parsePlaylist
+import com.zinccast.app.cast.CastSubtitles
 import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastMedia
+import com.zinccast.app.cast.DlnaRemote
 import com.zinccast.app.cast.PendingCast
 import com.zinccast.app.cast.PendingCasts
 import com.zinccast.app.cast.PhotoCastRun
@@ -296,6 +302,8 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- state
     private var deviceSheet: DeviceSheet? = null
     private var remoteSheet: RemoteSheet? = null
+    /** Volume and mute of a DLNA TV while its remote is open. */
+    private var dlnaRemote: DlnaRemote? = null
     private var scanJob: Job? = null
     private var castJob: Job? = null
     private var connectingTv: String? = null
@@ -1620,11 +1628,6 @@ class MainActivity : AppCompatActivity() {
     private suspend fun tvSeek(positionMs: ULong) {
         if (chromecast.isActive) { chromecast.seek(positionMs.toLong()) } else if (dlnaIsTarget()) engine.seek(positionMs)
     }
-    private suspend fun tvSetVolume(volume: UByte) {
-        if (chromecast.isActive) { chromecast.setVolume(volume.toInt()) } else if (dlnaIsTarget()) engine.setVolume(volume)
-    }
-    /** A DLNA TV's volume; a Chromecast reports its own through [ChromecastManager.remoteState]. */
-    private suspend fun dlnaVolume(): UByte? = if (dlnaIsTarget()) engine.volume() else null
     private suspend fun tvRefreshStatus() {
         if (!dlnaIsTarget()) render() else engine.refreshStatus()
     }
@@ -1970,7 +1973,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onRemoteChanged(state: com.zinccast.app.cast.RemoteSessionState) {
-            remoteSheet?.takeIf { it.isShowing }?.bindCast(state.takeIf { chromecast.isActive })
+            remoteSheet?.takeIf { it.isShowing }?.let { sheet ->
+                if (chromecast.isActive) sheet.bindCast(state) else if (dlnaRemote == null) sheet.clearSession()
+            }
             val failed = state.failed
             if (failed != null && failed != lastRemoteFailure) {
                 snack(
@@ -2157,6 +2162,8 @@ class MainActivity : AppCompatActivity() {
         // While this cast runs, no timer or older cast may end the share it is creating (DL-31).
         val castToken = shares.beginCast()
         val job = lifecycleScope.launch {
+            // Said once the video plays: why the chosen subtitle file isn't there.
+            var subtitleNote: String? = null
             try {
                 if (r.chromecast) {
                     // Chromecast: the receiver fetches the media itself. Public http/https goes
@@ -2197,7 +2204,12 @@ class MainActivity : AppCompatActivity() {
                             chromecastFailureReported = false
                             var loaded = false
                             try {
-                                chromecast.load(d.plan, if (isPhoto) 0L else startAtMs)
+                                val plan = if (d.plan.kind != ChromecastMedia.Kind.VIDEO) d.plan else {
+                                    val subs = subtitlesFor(url, chromecast = true, servedUrl = loadUrl.takeIf { phoneFile })
+                                    subtitleNote = subs.note
+                                    d.plan.copy(subtitles = subs.tracks)
+                                }
+                                chromecast.load(plan, if (isPhoto) 0L else startAtMs)
                                 loaded = true
                             } finally {
                                 // Failed or cancelled (Cancel, a newer cast): end this share unless a
@@ -2237,6 +2249,7 @@ class MainActivity : AppCompatActivity() {
                     if (phoneFile || engine.isSharing()) {
                         LocalCastService.start(this@MainActivity, servedUrl = target.takeIf { phoneFile })
                     }
+                    if (!isPhoto && !audio) subtitleNote = subtitlesFor(url, chromecast = false, servedUrl = null).note
                 }
                 pausePhoneMusicIfPlaying()
                 connectingTv = null
@@ -2244,6 +2257,7 @@ class MainActivity : AppCompatActivity() {
                     app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name, needsHeaders = streamHeaders != null))
                 }
                 render()
+                subtitleNote?.let { snack(it) }
                 castResult?.complete(true)
                 // DLNA seeks after the TV starts; a Chromecast got the start position in the load request.
                 if (!isPhoto && !r.chromecast && startAtMs > 5_000) { resumePending = true; resumeAt(startAtMs) }
@@ -2290,6 +2304,36 @@ class MainActivity : AppCompatActivity() {
         }
         castJob = job
         if (isPhoto && castResult != null) photoCastRun.started(castResult, job)
+    }
+
+    private class SubtitlesForCast(val tracks: List<ChromecastMedia.SubtitleTrack> = emptyList(), val note: String? = null)
+
+    /**
+     * The subtitle file last chosen in the player for the video [url], with its timing offset, ready
+     * for the TV. A problem with it never stops the video: it becomes [SubtitlesForCast.note].
+     * [servedUrl]: where the phone serves the video, null when the TV loads it from the web.
+     */
+    private suspend fun subtitlesFor(url: String, chromecast: Boolean, servedUrl: String?): SubtitlesForCast = withContext(Dispatchers.IO) {
+        val memory = PlaybackMemory.shared(this@MainActivity).also { it.load() }
+        val key = PlaybackKeys.of(url)
+        val chosen = memory.get(key) ?: return@withContext SubtitlesForCast()
+        if (chosen.subtitle !is SubtitleChoice.Imported) return@withContext SubtitlesForCast()
+        val library = SubtitleLibrary(File(filesDir, "subtitles"))
+        when (val d = CastSubtitles.decide(chosen.subtitle, library.list(key), chromecast, phoneFile = servedUrl != null)) {
+            CastSubtitles.Decision.Nothing -> SubtitlesForCast()
+            is CastSubtitles.Decision.Tell -> SubtitlesForCast(note = d.message)
+            is CastSubtitles.Decision.Send -> try {
+                val bytes = library.fileOf(key, d.file).readBytes()
+                val served = engine.attachSubtitles(servedUrl!!, listOf(bytes), chosen.subtitleOffsetMs)
+                SubtitlesForCast(tracks = served.map { CastSubtitles.track(d.file, it) })
+            } catch (e: java.io.IOException) {
+                Log.w(TAG, "subtitles for cast: ${e.javaClass.simpleName}")
+                SubtitlesForCast(note = CastSubtitles.UNREADABLE)
+            } catch (e: ZincException) {
+                Log.w(TAG, "subtitles for cast: ${errorCode(e)}")
+                SubtitlesForCast(note = if (e is ZincException.UnsupportedMedia) CastSubtitles.UNREADABLE else CastSubtitles.NOT_SENT)
+            }
+        }
     }
 
     private fun isAudioUrl(url: String): Boolean {
@@ -2641,8 +2685,8 @@ class MainActivity : AppCompatActivity() {
             onPlay = { control { tvPlay() } }, onPause = { control { tvPause() } },
             onSeek = { ms -> skipTarget = null; control { tvSeek(ms.toULong()) } },
             onSkip = { delta -> skipBy(delta) },
-            onVolume = { v -> control { tvSetVolume(v.toUByte()) } },
-            onMute = { on -> chromecast.setMuted(on) },
+            onVolume = { v -> if (chromecast.isActive) chromecast.setVolume(v) else dlnaRemote?.setVolume(v) },
+            onMute = { on -> if (chromecast.isActive) chromecast.setMuted(on) else dlnaRemote?.setMuted(on) },
             onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
             onPhone = { u, t ->
                 val photoItem = lastCastPhoto?.takeIf { isLocal(u) }
@@ -2680,9 +2724,39 @@ class MainActivity : AppCompatActivity() {
         sheet.show()
         sheet.bind(castStatus().let { RemoteModel(sel.name, it, stalled, lost, isLocal(it.mediaUrl)) })
         if (chromecast.isActive) { sheet.bindCast(chromecast.remoteState); return }
-        lifecycleScope.launch {
-            val v = try { dlnaVolume()?.toInt() } catch (e: CancellationException) { throw e } catch (_: ZincException) { null }
-            if (sheet.isShowing) sheet.setVolume(v)
+        if (dlnaIsTarget()) followTvVolume(sheet, sel)
+    }
+
+    /** Volume and mute of the DLNA TV [target] in [sheet], until the sheet closes. */
+    private fun followTvVolume(sheet: RemoteSheet, target: CastTarget) {
+        dlnaRemote?.close()
+        val remote = DlnaRemote(
+            lifecycleScope, EngineTv(target.id), android.os.SystemClock::elapsedRealtime,
+            onChange = { state -> if (sheet.isShowing) sheet.bindTv(state) },
+            onFailure = { control, e ->
+                snack(when {
+                    e != null -> ErrorText.describe(errorCode(e), ErrorText.Action.CONTROL, target.name)
+                    control == com.zinccast.app.cast.RemoteControl.MUTE -> "${target.name} didn't answer, so the sound may not have changed."
+                    else -> "${target.name} didn't answer, so the volume may not have changed."
+                })
+            },
+        )
+        dlnaRemote = remote
+        sheet.afterDismiss = { remote.close(); if (dlnaRemote === remote) dlnaRemote = null }
+        remote.open(target.name)
+    }
+
+    /** The engine's selected DLNA TV, for as long as it stays [id]. */
+    private inner class EngineTv(private val id: String) : DlnaRemote.Tv {
+        override fun isTarget() = ready && dlnaIsTarget() && engineSelected()?.id == id
+        override suspend fun volume(): Int = engine.volume().toInt()
+        override suspend fun muted(): Boolean = engine.muted()
+        override suspend fun setVolume(percent: Int) = engine.setVolume(percent.toUByte())
+        override suspend fun setMuted(on: Boolean) = engine.setMuted(on)
+        override fun changes(): DlnaRemote.Changes = object : DlnaRemote.Changes {
+            private val stream = engine.volumeChanges()
+            override suspend fun next() = stream.next()
+            override fun stop() { stream.unsubscribe(); stream.destroy() }
         }
     }
 

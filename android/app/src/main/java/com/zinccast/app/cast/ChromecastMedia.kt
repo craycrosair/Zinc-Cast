@@ -27,7 +27,14 @@ object ChromecastMedia {
         val kind: Kind,
         val live: Boolean,
         val title: String,
+        /** Subtitle files served beside [url]; the first one is switched on. */
+        val subtitles: List<SubtitleTrack> = emptyList(),
     )
+
+    /** One WebVTT file the receiver can fetch. */
+    data class SubtitleTrack(val url: String, val name: String, val language: String) {
+        companion object { const val CONTENT_TYPE = "text/vtt" }
+    }
 
     sealed interface Decision {
         data class Load(val plan: LoadPlan) : Decision

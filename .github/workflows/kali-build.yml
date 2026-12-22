@@ -38,7 +38,12 @@ jobs:
               install -d -o kali -g kali /home/kali/Android /home/kali/Android/Sdk
               cp -r /licenses /home/kali/Android/Sdk/licenses
               chown -R kali: /home/kali/Android
-              sudo -u kali -H --preserve-env=BRANCH python3 -I /ci/answer_prompts.py bash -c "
-                ([ -d ~/zinc-cast-build ] || git clone -q -b \$BRANCH https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build) &&
-                  cd ~/zinc-cast-build && scripts/build-app.sh && git status --short && scripts/build-app.sh --check"
+              sudo -u kali -H --preserve-env=BRANCH python3 -I /ci/answer_prompts.py bash -euc "
+                run() { [ -d ~/zinc-cast-build ] || git clone -q -b \$BRANCH https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git pull --ff-only && \"\$@\"; }
+                run true
+                # An older folder with an edit of its own: the same command updates it and keeps the edit.
+                git reset -q --hard HEAD~3 && echo my-edit >> AGENTS.md
+                run scripts/build-app.sh
+                [ \"\$(git rev-parse HEAD)\" = \"\$(git rev-parse origin/\$BRANCH)\" ] && tail -n 1 AGENTS.md | grep -qx my-edit
+                git status --short && scripts/build-app.sh --check"
             '

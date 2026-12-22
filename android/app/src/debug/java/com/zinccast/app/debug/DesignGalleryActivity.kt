@@ -125,7 +125,7 @@ class DesignGalleryActivity : AppCompatActivity() {
         val st = PlaybackStatus(null, PlaybackState.PLAYING, "PLAYING", "https://example.org/sample.mp4", "Sample film title",
             372_000uL, 734_000uL, null)
         RemoteSheet(this, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}).apply {
-            show(); bind(RemoteModel("Living Room TV", st, stalled = false, lost = false)); setVolume(35)
+            show(); bind(RemoteModel("Living Room TV", st, stalled = false, lost = false)); bindTv(com.zinccast.app.cast.RemoteSessionState(connection = com.zinccast.app.cast.ChromecastManager.SessionState.CONNECTED, volumePercent = 35, muted = false))
         }
     }
 
