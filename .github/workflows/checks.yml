@@ -1,0 +1,58 @@
+# Host checks for the work branches: Rust tests, Android unit tests and lint.
+# Read-only: no secrets, no signing material, nothing published. Bindings are never regenerated here.
+name: checks
+
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Tool versions
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          "$JAVA_HOME_21_X64/bin/java" -version
+          (cd rust && rustup toolchain install && rustc --version && cargo --version)
+
+      # The unit tests load the host build of libzinc_ffi.so through JNA, so Rust comes first.
+      - name: Rust tests
+        working-directory: rust
+        run: |
+          set -o pipefail
+          cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/rust.log"
+          cargo build -p zinc-ffi --locked
+
+      - name: Rust format and clippy
+        if: ${{ !cancelled() }}
+        working-directory: rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # gradle.properties points ANDROID_USER_HOME at the owner's machine; override it here.
+      - name: Android unit tests and lint
+        if: ${{ !cancelled() }}
+        working-directory: android
+        run: |
+          mkdir -p "$RUNNER_TEMP/android-user"
+          ./gradlew --no-daemon --continue -DANDROID_USER_HOME="$RUNNER_TEMP/android-user" \
+            testDebugUnitTest lintDebug
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: python3 -I .github/scripts/summarize_checks.py "$RUNNER_TEMP/rust.log" android/app/build | tee -a "$GITHUB_STEP_SUMMARY"
