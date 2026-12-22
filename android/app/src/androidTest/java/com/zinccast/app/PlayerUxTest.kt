@@ -91,9 +91,9 @@ class PlayerUxTest {
     @Test fun repeatedTapsAddUp() {
         play(wav.toURI().toString(), 100_000)
         hideControls()
-        assertJump(+30_000, "+30s") { repeat(4) { tap(RIGHT); Thread.sleep(80) } }
+        assertJump(+30_000, "+30s") { taps(RIGHT, 4) }
         settle()
-        assertJump(-20_000, "\u221220s") { repeat(3) { tap(LEFT); Thread.sleep(80) } }
+        assertJump(-20_000, "\u221220s") { taps(LEFT, 3) }
     }
 
     @Test fun stopsAtTheBeginningAndTheEnd() {
@@ -289,12 +289,17 @@ class PlayerUxTest {
         return seen
     }
 
-    private fun doubleTap(side: Float) { tap(side); Thread.sleep(80); tap(side) }
+    private fun doubleTap(side: Float) = taps(side, 2)
+    private fun tap(side: Float) = taps(side, 1)
 
-    /** A touch at [xPart] of the width, a little under the middle (beside the centre buttons). */
-    private fun tap(xPart: Float) {
+    /**
+     * Touches at [xPart] of the width, a little under the middle (beside the centre buttons), 80 ms
+     * apart. The place is looked up before the first one: every look into the app waits until its
+     * main thread is idle, which during playback on an emulator takes longer than a double-tap.
+     */
+    private fun taps(xPart: Float, count: Int) {
         val (w, h) = on { playerView(it).let { v -> v.width to v.height } }
-        touch(w * xPart, h * 0.62f)
+        repeat(count) { i -> if (i > 0) Thread.sleep(80); touch(w * xPart, h * 0.62f) }
     }
 
     private fun tapView(id: Int) {

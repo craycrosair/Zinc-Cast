@@ -2,10 +2,10 @@ package com.zinccast.app
 
 import com.zinccast.app.core.HistoryClear
 import com.zinccast.app.model.Visit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 
 /** Clear history when the disk doesn't play along (DL-39). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,12 +56,15 @@ class HistoryClearTest {
 
     @Test fun leavingTheScreenMidwayStillBringsItBack() = runTest {
         val s = Store { false }
-        val disk = TestCoroutineScheduler()
-        val screen = launch { HistoryClear.run(StandardTestDispatcher(disk), s::clear, s.commits, s::restore) }
+        val waiting = ArrayDeque<Runnable>()
+        val disk = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        }
+        val screen = launch { HistoryClear.run(disk, s::clear, s.commits, s::restore) }
         runCurrent()
         assertEquals("gone from the screen at once", emptyList<Visit>(), s.shown)
         screen.cancel()
-        disk.runCurrent()
+        waiting.removeFirst().run()
         advanceUntilIdle()
         assertEquals(listOf(b, a), s.shown)
     }
