@@ -327,10 +327,17 @@ pub enum EngineEvent {
     EngineShutDown,
 }
 
-impl From<zc::EngineEvent> for EngineEvent {
-    fn from(e: zc::EngineEvent) -> Self {
+/// The core reports something the app's enums can't carry (see [`VolumeStream`]).
+#[derive(Debug)]
+struct NotInThisApi;
+
+impl TryFrom<zc::EngineEvent> for EngineEvent {
+    type Error = NotInThisApi;
+
+    fn try_from(e: zc::EngineEvent) -> Result<Self, NotInThisApi> {
         use zc::EngineEvent as E;
-        match e {
+        Ok(match e {
+            E::VolumeChanged { .. } => return Err(NotInThisApi),
             E::RendererDiscovered(r) => Self::RendererDiscovered { renderer: r.into() },
             E::RendererUpdated(r) => Self::RendererUpdated { renderer: r.into() },
             E::RendererLost(r) => Self::RendererLost { renderer: r.into() },
@@ -380,19 +387,22 @@ impl From<zc::EngineEvent> for EngineEvent {
                 interface_address: interface.map(|i| i.to_string()),
             },
             E::OperationCompleted { operation, error } => Self::OperationCompleted {
-                operation: operation.into(),
+                operation: operation.try_into()?,
                 error: error.as_ref().map(ErrorInfo::from),
             },
             E::EventsDropped { count } => Self::EventsDropped { count },
             E::EngineShutDown => Self::EngineShutDown,
-        }
+        })
     }
 }
 
-impl From<zc::Operation> for Operation {
-    fn from(o: zc::Operation) -> Self {
+impl TryFrom<zc::Operation> for Operation {
+    type Error = NotInThisApi;
+
+    fn try_from(o: zc::Operation) -> Result<Self, NotInThisApi> {
         use zc::Operation as O;
-        match o {
+        Ok(match o {
+            O::SetMute | O::GetMute => return Err(NotInThisApi),
             O::Scan => Self::Scan,
             O::AddRenderer => Self::AddRenderer,
             O::SelectRenderer => Self::SelectRenderer,
@@ -404,7 +414,7 @@ impl From<zc::Operation> for Operation {
             O::SetVolume => Self::SetVolume,
             O::GetVolume => Self::GetVolume,
             O::RefreshStatus => Self::RefreshStatus,
-        }
+        })
     }
 }
 
@@ -1005,6 +1015,44 @@ impl ZincEngine {
         Ok(self.inner.volume().await?)
     }
 
+    /// Mutes or unmutes the selected TV.
+    ///
+    /// # Errors
+    /// Renderer errors; `InvalidState` if the TV has no mute control.
+    pub async fn set_muted(&self, muted: bool) -> FfiResult<()> {
+        Ok(self.inner.set_muted(muted).await?)
+    }
+
+    /// # Errors
+    /// As `set_muted`.
+    pub async fn muted(&self) -> FfiResult<bool> {
+        Ok(self.inner.muted().await?)
+    }
+
+    /// Changes of the TV's own volume and mute (see [`VolumeStream`]).
+    #[must_use]
+    pub fn volume_changes(&self) -> Arc<VolumeStream> {
+        Arc::new(VolumeStream {
+            inner: self.inner.subscribe(),
+        })
+    }
+
+    /// Converts subtitle files (SRT, ASS/SSA or WebVTT, as raw bytes) to clean WebVTT, moved by
+    /// `offset_ms` (positive = later), and serves them behind the share at `media_url`. Returns
+    /// one URL per file; calling it again replaces them.
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` for a file without usable subtitles or over a limit, `InvalidState` if
+    /// `media_url` isn't shared.
+    pub fn attach_subtitles(
+        &self,
+        media_url: String,
+        files: Vec<Vec<u8>>,
+        offset_ms: i64,
+    ) -> FfiResult<Vec<String>> {
+        Ok(self.inner.attach_subtitles(&media_url, &files, offset_ms)?)
+    }
+
     /// Queries the renderer now.
     ///
     /// # Errors
@@ -1186,7 +1234,11 @@ pub struct EventStream {
 impl EventStream {
     /// Next event, or `None` once closed or after engine shutdown.
     pub async fn next(&self) -> Option<EngineEvent> {
-        self.inner.next().await.map(Into::into)
+        loop {
+            if let Ok(e) = EngineEvent::try_from(self.inner.next().await?) {
+                return Some(e);
+            }
+        }
     }
 
     /// Unsubscribes; a pending `next()` returns `None`. Idempotent. (Named `unsubscribe`
@@ -1198,6 +1250,38 @@ impl EventStream {
     #[must_use]
     pub fn is_closed(&self) -> bool {
         self.inner.is_closed()
+    }
+}
+
+/// The selected TV's own volume; `None` where it doesn't say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RendererVolume {
+    /// 0–100.
+    pub volume: Option<u8>,
+    pub muted: Option<bool>,
+}
+
+/// Changes of the TV's own volume and mute, whoever made them. A stream of its own, so that
+/// [`EngineEvent`] keeps the variants the app's generated bindings know.
+#[derive(uniffi::Object)]
+pub struct VolumeStream {
+    inner: zc::EventSubscription,
+}
+
+#[uniffi::export]
+impl VolumeStream {
+    /// Next change, or `None` once unsubscribed or after engine shutdown.
+    pub async fn next(&self) -> Option<RendererVolume> {
+        loop {
+            if let zc::EngineEvent::VolumeChanged { volume, muted } = self.inner.next().await? {
+                return Some(RendererVolume { volume, muted });
+            }
+        }
+    }
+
+    /// Unsubscribes; a pending `next()` returns `None`. Idempotent.
+    pub fn unsubscribe(&self) {
+        self.inner.close();
     }
 }
 

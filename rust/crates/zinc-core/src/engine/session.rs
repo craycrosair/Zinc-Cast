@@ -11,18 +11,25 @@
 
 use super::events::{EngineEvent, Operation, PlaybackStatus};
 use crate::cast::{
-    MediaRequest, MediaSupport, PlaybackState, RemoteStatus, RendererInfo, RendererSession,
+    MediaRequest, MediaSupport, PlaybackState, RemoteEvent, RemoteStatus, RendererInfo,
+    RendererSession,
 };
 use crate::error::{CoreError, Result};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, mpsc, oneshot, watch};
+use tokio::sync::{broadcast, mpsc, oneshot, watch, Notify};
 use tokio_util::sync::CancellationToken;
 
 const MAX_POLL_FAILURES: u32 = 3;
 /// A live relay counts as playing if it delivered data to the TV this recently. The relay
 /// writes a segment every few seconds (target durations are typically 2–10 s).
 const LIVE_ACTIVE_WINDOW: Duration = Duration::from_secs(15);
+/// While loading, the first picture is what the person waits for.
+const LOADING_POLL: Duration = Duration::from_secs(1);
+/// Shortest pause between two polls asked for by renderer events, however many arrive.
+const EVENT_POLL_GAP: Duration = Duration::from_millis(250);
+/// Volume is asked for this often at most, and only while the renderer doesn't report it itself.
+const VOLUME_POLL: Duration = Duration::from_secs(5);
 
 pub(crate) enum Command {
     Load(MediaRequest),
@@ -33,6 +40,8 @@ pub(crate) enum Command {
     Refresh,
     SetVolume(u8),
     GetVolume,
+    SetMute(bool),
+    GetMute,
 }
 
 impl Command {
@@ -46,6 +55,8 @@ impl Command {
             Self::Refresh => Operation::RefreshStatus,
             Self::SetVolume(_) => Operation::SetVolume,
             Self::GetVolume => Operation::GetVolume,
+            Self::SetMute(_) => Operation::SetMute,
+            Self::GetMute => Operation::GetMute,
         }
     }
 }
@@ -55,6 +66,7 @@ pub(crate) enum Reply {
     Unit,
     Status(PlaybackStatus),
     Volume(u8),
+    Mute(bool),
 }
 
 pub(crate) struct Request {
@@ -71,6 +83,9 @@ pub(crate) struct SessionHandle {
 
 pub(crate) struct ActorConfig {
     pub poll_interval: Duration,
+    pub paused_poll_interval: Duration,
+    /// Fires when somebody subscribes to events.
+    pub observed: Arc<Notify>,
     pub stall_threshold: Duration,
     /// The engine's media server, consulted for live relay delivery.
     pub media: Option<crate::serve::MediaServer>,
@@ -96,6 +111,9 @@ pub(crate) fn spawn(
         stall_reported: false,
         poll_failures: 0,
         live: false,
+        last_poll: None,
+        event_poll_due: false,
+        volume: Level::default(),
     };
     actor.publish(PlaybackStatus {
         renderer_id: Some(info.id.clone()),
@@ -118,12 +136,33 @@ struct Actor {
     poll_failures: u32,
     /// The loaded media is this device's live relay.
     live: bool,
+    last_poll: Option<Instant>,
+    /// The renderer reported a change that a poll has not confirmed yet.
+    event_poll_due: bool,
+    volume: Level,
+}
+
+/// What is known about the renderer's own volume.
+#[derive(Default)]
+struct Level {
+    percent: Option<u8>,
+    muted: Option<bool>,
+    /// The renderer reports changes by itself: no polling.
+    evented: bool,
+    last_poll: Option<Instant>,
+    percent_failures: u32,
+    mute_failures: u32,
 }
 
 impl Actor {
     async fn run(mut self, mut rx: mpsc::Receiver<Request>) {
+        // The event tasks end with this actor, whichever way it ends.
+        let events_cancel = self.cancel.child_token();
+        let _stop_events = events_cancel.clone().drop_guard();
+        let mut remote = self.session.events(events_cancel);
+        let observed = self.cfg.observed.clone();
         loop {
-            let poll = self.should_poll();
+            let next_poll = self.next_poll();
             tokio::select! {
                 biased;
                 () = self.cancel.cancelled() => break,
@@ -131,19 +170,114 @@ impl Actor {
                     Some(req) => self.handle(req).await,
                     None => break,
                 },
-                () = tokio::time::sleep(self.cfg.poll_interval), if poll => {
-                    let _ = self.poll().await;
+                ev = next_event(&mut remote) => match ev {
+                    Some(ev) => self.on_event(ev).await,
+                    None => {
+                        remote = None;
+                        self.volume.evented = false;
+                    }
+                },
+                // Wakes a poll that was suspended because nobody was listening.
+                () = observed.notified() => {},
+                () = tokio::time::sleep(next_poll.unwrap_or_default()), if next_poll.is_some() => {
+                    self.scheduled_poll().await;
                 }
             }
         }
         log::debug!("[session] actor for {} stopped", self.session.info().id);
     }
 
-    fn should_poll(&self) -> bool {
-        matches!(
-            self.current().state,
-            PlaybackState::Loading | PlaybackState::Playing | PlaybackState::Paused
-        ) && self.poll_failures < MAX_POLL_FAILURES
+    /// Time until the next poll, or `None` while there is nothing to poll for: nothing is
+    /// playing, nobody listens to the engine's events, or the renderer stopped answering.
+    fn next_poll(&self) -> Option<Duration> {
+        if self.events.receiver_count() == 0 || self.poll_failures >= MAX_POLL_FAILURES {
+            return None;
+        }
+        let interval = match self.current().state {
+            _ if self.event_poll_due => EVENT_POLL_GAP,
+            PlaybackState::Loading => self.cfg.poll_interval.min(LOADING_POLL),
+            PlaybackState::Playing => self.cfg.poll_interval,
+            PlaybackState::Paused => self.cfg.paused_poll_interval,
+            _ => return None,
+        };
+        let since = self.last_poll.map_or(Duration::MAX, |t| t.elapsed());
+        Some(interval.saturating_sub(since))
+    }
+
+    async fn scheduled_poll(&mut self) {
+        // A request that arrives meanwhile waits for this poll, as it always has.
+        if self.poll().await.is_ok() {
+            self.poll_volume().await;
+        }
+    }
+
+    async fn on_event(&mut self, ev: RemoteEvent) {
+        match ev {
+            // Something else may be using the TV: only our own media's state matters here.
+            RemoteEvent::Transport { raw_state } => {
+                let s = self.current();
+                self.event_poll_due = s.media_url.is_some() && s.raw_transport_state != raw_state;
+            }
+            RemoteEvent::Volume {
+                device_volume,
+                muted,
+            } => {
+                let percent = match device_volume {
+                    Some(v) => Some(self.session.volume_percent(v).await),
+                    None => self.volume.percent,
+                };
+                self.set_level(percent, muted.or(self.volume.muted));
+            }
+            RemoteEvent::Coverage {
+                volume: true,
+                active,
+            } => self.volume.evented = active,
+            // Polling goes on either way: transport events carry no position.
+            RemoteEvent::Coverage { volume: false, .. } => {}
+        }
+    }
+
+    /// Asks for volume and mute if the renderer doesn't report them, each until it has failed
+    /// [`MAX_POLL_FAILURES`] times in a row.
+    async fn poll_volume(&mut self) {
+        let due = self
+            .volume
+            .last_poll
+            .is_none_or(|t| t.elapsed() >= VOLUME_POLL);
+        // Once even with events: a renderer need not send its state when a subscription starts.
+        if !due || (self.volume.evented && self.volume.last_poll.is_some()) {
+            return;
+        }
+        self.volume.last_poll = Some(Instant::now());
+        let (mut percent, mut muted) = (self.volume.percent, self.volume.muted);
+        if self.volume.percent_failures < MAX_POLL_FAILURES {
+            if let Ok(v) = self.session.volume().await {
+                percent = Some(v);
+                self.volume.percent_failures = 0;
+            } else {
+                self.volume.percent_failures += 1;
+            }
+        }
+        if self.volume.mute_failures < MAX_POLL_FAILURES {
+            if let Ok(m) = self.session.mute().await {
+                muted = Some(m);
+                self.volume.mute_failures = 0;
+            } else {
+                self.volume.mute_failures += 1;
+            }
+        }
+        self.set_level(percent, muted);
+    }
+
+    fn set_level(&mut self, percent: Option<u8>, muted: Option<bool>) {
+        if (percent, muted) == (self.volume.percent, self.volume.muted) {
+            return;
+        }
+        (self.volume.percent, self.volume.muted) = (percent, muted);
+        self.emit(EngineEvent::VolumeChanged {
+            volume: percent,
+            muted,
+        });
     }
 
     fn current(&self) -> PlaybackStatus {
@@ -216,8 +350,26 @@ impl Actor {
                 self.poll_failures = 0;
                 self.poll().await.map(Reply::Status)
             }
-            Command::SetVolume(v) => self.session.set_volume(v).await.map(|()| Reply::Unit),
-            Command::GetVolume => self.session.volume().await.map(Reply::Volume),
+            Command::SetVolume(v) => {
+                self.session.set_volume(v).await?;
+                self.set_level(Some(v), self.volume.muted);
+                Ok(Reply::Unit)
+            }
+            Command::GetVolume => {
+                let v = self.session.volume().await?;
+                self.set_level(Some(v), self.volume.muted);
+                Ok(Reply::Volume(v))
+            }
+            Command::SetMute(m) => {
+                self.session.set_mute(m).await?;
+                self.set_level(self.volume.percent, Some(m));
+                Ok(Reply::Unit)
+            }
+            Command::GetMute => {
+                let m = self.session.mute().await?;
+                self.set_level(self.volume.percent, Some(m));
+                Ok(Reply::Mute(m))
+            }
         }
     }
 
@@ -279,7 +431,10 @@ impl Actor {
     }
 
     async fn poll(&mut self) -> Result<PlaybackStatus> {
-        match self.session.status().await {
+        self.event_poll_due = false;
+        let answer = self.session.status().await;
+        self.last_poll = Some(Instant::now());
+        match answer {
             Ok(rs) => {
                 self.poll_failures = 0;
                 Ok(self.apply(rs))
@@ -365,5 +520,13 @@ impl Actor {
             self.stall_reported = false;
         }
         s
+    }
+}
+
+/// The next renderer event; never completes for a renderer without events.
+async fn next_event(remote: &mut Option<mpsc::Receiver<RemoteEvent>>) -> Option<RemoteEvent> {
+    match remote {
+        Some(rx) => rx.recv().await,
+        None => std::future::pending().await,
     }
 }

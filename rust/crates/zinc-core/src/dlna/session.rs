@@ -2,16 +2,19 @@
 
 use super::actions::{self, AV_TRANSPORT_URN, CONNECTION_MANAGER_URN, RENDERING_CONTROL_URN};
 use super::description::DlnaEndpoints;
+use super::gena::{self, GenaConfig, Service};
 use super::soap::{self, SoapOutcome};
 use crate::cast::{
-    BoxFuture, MediaRequest, MediaSupport, RemoteStatus, RendererInfo, RendererSession,
+    BoxFuture, MediaRequest, MediaSupport, RemoteEvent, RemoteStatus, RendererInfo, RendererSession,
 };
 use crate::error::{CoreError, Result};
 use crate::net::http::{soap_timeout_for, MAX_SOAP_RESPONSE_BYTES};
 use crate::net::LanHttpClient;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
-use tokio::sync::OnceCell;
+use tokio::sync::{mpsc, OnceCell};
+use tokio_util::sync::CancellationToken;
 use url::Url;
 
 /// Control session bound to the endpoints that were trusted when it was opened.
@@ -21,16 +24,26 @@ pub struct DlnaSession {
     http: LanHttpClient,
     sinks: OnceCell<Option<Vec<String>>>,
     volume_range: OnceCell<actions::VolumeRange>,
+    /// RenderingControl actions this renderer said it doesn't have; never asked for again.
+    missing: Mutex<HashSet<&'static str>>,
+    gena: GenaConfig,
 }
 
 impl DlnaSession {
-    pub(crate) fn new(info: RendererInfo, endpoints: DlnaEndpoints, http: LanHttpClient) -> Self {
+    pub(crate) fn new(
+        info: RendererInfo,
+        endpoints: DlnaEndpoints,
+        http: LanHttpClient,
+        gena: GenaConfig,
+    ) -> Self {
         Self {
             info,
             endpoints,
             http,
             sinks: OnceCell::new(),
             volume_range: OnceCell::new(),
+            missing: Mutex::new(HashSet::new()),
+            gena,
         }
     }
 
@@ -96,6 +109,23 @@ impl DlnaSession {
             .ok_or_else(|| CoreError::InvalidState {
                 detail: format!("{} has no usable RenderingControl service", self.info.name),
             })
+    }
+
+    /// One RenderingControl action. A renderer that answers "no such action" is not asked again.
+    async fn rc(&self, action: &'static str, args: &str) -> Result<HashMap<String, String>> {
+        let url = self.rc_url()?;
+        let missing = || self.missing.lock().unwrap_or_else(PoisonError::into_inner);
+        if missing().contains(action) {
+            return Err(CoreError::InvalidState {
+                detail: format!("{} doesn't support {action}", self.info.name),
+            });
+        }
+        let r = self.call(url, RENDERING_CONTROL_URN, action, args).await;
+        if r.as_ref().is_err_and(actions::is_unsupported_fault) {
+            log::info!("[dlna] {} has no {action}", self.info.id);
+            missing().insert(action);
+        }
+        r
     }
 
     async fn load_impl(&self, media: &MediaRequest) -> Result<()> {
@@ -257,33 +287,63 @@ impl RendererSession for DlnaSession {
 
     fn set_volume(&self, volume: u8) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
-            let url = self.rc_url()?;
+            self.rc_url()?;
             let device = self.volume_range().await.to_device(volume);
-            self.call(
-                url,
-                RENDERING_CONTROL_URN,
-                "SetVolume",
-                &actions::set_device_volume_args(device),
-            )
-            .await
-            .map(drop)
+            self.rc("SetVolume", &actions::set_device_volume_args(device))
+                .await
+                .map(drop)
         })
     }
 
     fn volume(&self) -> BoxFuture<'_, Result<u8>> {
         Box::pin(async move {
-            let url = self.rc_url()?;
-            let v = self
-                .call(
-                    url,
-                    RENDERING_CONTROL_URN,
-                    "GetVolume",
-                    actions::GET_VOLUME_ARGS,
-                )
-                .await?;
+            let v = self.rc("GetVolume", actions::GET_VOLUME_ARGS).await?;
             let range = self.volume_range().await;
             Ok(range.to_percent(actions::parse_device_volume(&v)?))
         })
+    }
+
+    fn set_mute(&self, muted: bool) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            self.rc("SetMute", &actions::set_mute_args(muted))
+                .await
+                .map(drop)
+        })
+    }
+
+    fn mute(&self) -> BoxFuture<'_, Result<bool>> {
+        // GetMute takes the same arguments as GetVolume.
+        Box::pin(async move {
+            actions::parse_mute(&self.rc("GetMute", actions::GET_VOLUME_ARGS).await?)
+        })
+    }
+
+    fn volume_percent(&self, device_volume: u32) -> BoxFuture<'_, u8> {
+        Box::pin(async move { self.volume_range().await.to_percent(device_volume) })
+    }
+
+    fn events(&self, cancel: CancellationToken) -> Option<mpsc::Receiver<RemoteEvent>> {
+        let e = &self.endpoints;
+        let services: Vec<_> = [
+            (Service::AvTransport, &e.av_transport_event),
+            (Service::RenderingControl, &e.rendering_control_event),
+        ]
+        .into_iter()
+        .filter_map(|(s, url)| Some((s, url.clone()?)))
+        .collect();
+        if services.is_empty() {
+            return None;
+        }
+        let (tx, rx) = mpsc::channel(16);
+        drop(tokio::spawn(gena::run(
+            self.http.clone(),
+            self.info.address,
+            services,
+            self.gena,
+            tx,
+            cancel,
+        )));
+        Some(rx)
     }
 
     fn media_support<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, MediaSupport> {

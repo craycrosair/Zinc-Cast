@@ -466,7 +466,7 @@ pub fn local_address_towards(peer: Ipv4Addr) -> Result<Ipv4Addr> {
     }
 }
 
-fn new_token() -> Result<String> {
+pub(crate) fn new_token() -> Result<String> {
     use ring::rand::SecureRandom;
     let mut b = [0u8; 16];
     ring::rand::SystemRandom::new()

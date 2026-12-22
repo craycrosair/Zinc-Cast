@@ -39,6 +39,8 @@ pub struct DlnaConfig {
     pub max_responses: usize,
     /// Concurrent description fetches.
     pub max_concurrent_fetches: usize,
+    /// Event subscriptions of the selected renderer.
+    pub gena: super::gena::GenaConfig,
 }
 
 impl Default for DlnaConfig {
@@ -51,6 +53,7 @@ impl Default for DlnaConfig {
             mx_secs: 2,
             max_responses: 64,
             max_concurrent_fetches: 8,
+            gena: super::gena::GenaConfig::default(),
         }
     }
 }
@@ -312,6 +315,7 @@ impl CastBackend for DlnaBackend {
             entry.info,
             entry.endpoints,
             self.shared.http.clone(),
+            self.shared.config.gena,
         )))
     }
 }

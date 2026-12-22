@@ -43,8 +43,11 @@ use tokio_util::sync::CancellationToken;
 pub struct EngineConfig {
     pub dlna: DlnaConfig,
     pub worker_threads: usize,
-    /// Interval between renderer status polls while media is loading, playing or paused.
+    /// Longest interval between renderer status polls while media is loading or playing. Nothing
+    /// is polled while nobody is subscribed to events.
     pub status_poll_interval: Duration,
+    /// The same while media is paused.
+    pub paused_poll_interval: Duration,
     /// How long a renderer may stay loading/transitioning before `PlaybackStalled` is emitted.
     pub stall_threshold: Duration,
     pub event_capacity: usize,
@@ -82,7 +85,8 @@ impl Default for EngineConfig {
         Self {
             dlna: DlnaConfig::default(),
             worker_threads: 2,
-            status_poll_interval: Duration::from_secs(1),
+            status_poll_interval: Duration::from_secs(2),
+            paused_poll_interval: Duration::from_secs(5),
             stall_threshold: Duration::from_secs(20),
             event_capacity: 256,
             shutdown_timeout: Duration::from_secs(2),
@@ -124,6 +128,8 @@ struct Inner {
     discovery: Mutex<Option<DiscoveryTask>>,
     interface: Mutex<Option<Ipv4Addr>>,
     network_changed: Notify,
+    /// Fires when somebody subscribes to events (wakes a suspended status poll).
+    observed: Arc<Notify>,
     media: crate::serve::MediaServer,
     /// Created on first use: TLS needs the platform verifier, which Android initialises
     /// after process start.
@@ -189,6 +195,7 @@ impl Engine {
                 discovery: Mutex::new(None),
                 interface: Mutex::new(None),
                 network_changed: Notify::new(),
+                observed: Arc::new(Notify::new()),
                 media,
                 public_http: Mutex::new(None),
                 stream_http: Mutex::new(None),
@@ -201,7 +208,10 @@ impl Engine {
     /// Subscribes to events (see [`events`] for the delivery contract).
     #[must_use]
     pub fn subscribe(&self) -> EventSubscription {
-        EventSubscription::new(self.inner.events.subscribe(), self.inner.shutdown.clone())
+        let sub =
+            EventSubscription::new(self.inner.events.subscribe(), self.inner.shutdown.clone());
+        self.inner.observed.notify_one();
+        sub
     }
 
     /// Number of live event subscriptions (diagnostics).
@@ -366,6 +376,8 @@ impl Engine {
                 inner.events.clone(),
                 ActorConfig {
                     poll_interval: inner.config.status_poll_interval,
+                    paused_poll_interval: inner.config.paused_poll_interval,
+                    observed: inner.observed.clone(),
                     stall_threshold: inner.config.stall_threshold,
                     media: Some(inner.media.clone()),
                 },
@@ -665,6 +677,23 @@ impl Engine {
         }
     }
 
+    /// Mutes or unmutes the renderer.
+    ///
+    /// # Errors
+    /// Renderer errors; [`CoreError::InvalidState`] if it has no mute control.
+    pub async fn set_muted(&self, muted: bool) -> Result<()> {
+        self.command(Command::SetMute(muted)).await.map(drop)
+    }
+
+    /// # Errors
+    /// As [`Self::set_muted`].
+    pub async fn muted(&self) -> Result<bool> {
+        match self.command(Command::GetMute).await? {
+            Reply::Mute(m) => Ok(m),
+            other => Err(CoreError::internal(format!("unexpected reply {other:?}"))),
+        }
+    }
+
     /// Queries the renderer now and returns the updated status.
     ///
     /// # Errors
@@ -683,6 +712,33 @@ impl Engine {
     }
 
     // ---------------------------------------------------------------- local media
+
+    /// Converts subtitle files and serves them next to the video that is shared at `media_url`
+    /// (from [`Engine::share_file`] or a relayed cast), each shifted by `offset`. Returns one URL
+    /// per file; calling it again replaces them. See [`crate::subtitles`] and [`crate::serve`].
+    ///
+    /// # Errors
+    /// [`CoreError::UnsupportedMedia`] for a file without usable subtitles or over a limit,
+    /// [`CoreError::InvalidState`] if `media_url` isn't shared.
+    pub fn attach_subtitles(
+        &self,
+        media_url: &str,
+        files: &[Vec<u8>],
+        offset_ms: i64,
+    ) -> Result<Vec<String>> {
+        self.ensure_running()?;
+        let url = url::Url::parse(media_url).map_err(|_| CoreError::InvalidState {
+            detail: "subtitles need an active share".into(),
+        })?;
+        let tracks = files
+            .iter()
+            .map(|f| crate::subtitles::to_webvtt(f, None, offset_ms))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|e| CoreError::UnsupportedMedia {
+                detail: e.to_string(),
+            })?;
+        self.inner.media.attach_subtitles(&url, tracks)
+    }
 
     /// Shares a file on this device with the selected renderer and returns the URL to pass to
     /// [`Engine::cast`]. Only that renderer may fetch it; any previous share is revoked. See

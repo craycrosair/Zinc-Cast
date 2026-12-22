@@ -68,6 +68,8 @@ pub enum Operation {
     Seek,
     SetVolume,
     GetVolume,
+    SetMute,
+    GetMute,
     RefreshStatus,
 }
 
@@ -97,6 +99,12 @@ pub enum EngineEvent {
     PositionUpdated {
         position: Duration,
         duration: Option<Duration>,
+    },
+    /// The renderer's own volume (0–100) or mute changed, from its remote control for example.
+    /// `None`: it doesn't say.
+    VolumeChanged {
+        volume: Option<u8>,
+        muted: Option<bool>,
     },
     /// The renderer stayed in a loading/transitioning state longer than the stall threshold.
     /// Phase 0 quirk Q05 observed a renderer latched in `LG_TRANSITIONING`. Recovery is not

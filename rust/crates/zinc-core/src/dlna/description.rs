@@ -198,6 +198,7 @@ pub struct DlnaEndpoints {
     pub av_transport_control: Url,
     pub av_transport_event: Option<Url>,
     pub rendering_control: Option<Url>,
+    pub rendering_control_event: Option<Url>,
     /// RenderingControl service description (declares the volume range, DL-05).
     pub rendering_control_scpd: Option<Url>,
     pub connection_manager: Option<Url>,
@@ -271,6 +272,7 @@ pub fn validate_renderer(
     let mut avt: Option<Result<Url>> = None;
     let mut avt_event = None;
     let mut rc = None;
+    let mut rc_event = None;
     let mut rc_scpd = None;
     let mut cm = None;
     for s in &parsed.services {
@@ -279,6 +281,8 @@ pub fn validate_renderer(
             avt_event = resolve(&s.event_sub_url).and_then(|r| log_drop("AVTransport event", r));
         } else if s.service_type.contains(":service:RenderingControl:") && rc.is_none() {
             rc = resolve(&s.control_url).and_then(|r| log_drop("RenderingControl", r));
+            rc_event =
+                resolve(&s.event_sub_url).and_then(|r| log_drop("RenderingControl event", r));
             rc_scpd = resolve(&s.scpd_url).and_then(|r| log_drop("RenderingControl SCPD", r));
         } else if s.service_type.contains(":service:ConnectionManager:") && cm.is_none() {
             cm = resolve(&s.control_url).and_then(|r| log_drop("ConnectionManager", r));
@@ -309,6 +313,7 @@ pub fn validate_renderer(
             av_transport_control,
             av_transport_event: avt_event,
             rendering_control: rc,
+            rendering_control_event: rc_event,
             rendering_control_scpd: rc_scpd,
             connection_manager: cm,
         },

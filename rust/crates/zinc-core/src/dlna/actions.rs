@@ -225,6 +225,48 @@ pub fn parse_device_volume(values: &HashMap<String, String>) -> Result<u32> {
         .ok_or_else(|| CoreError::protocol(format!("invalid CurrentVolume '{raw}'")))
 }
 
+/// `SetMute` arguments.
+#[must_use]
+pub fn set_mute_args(muted: bool) -> String {
+    format!(
+        "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredMute>{}</DesiredMute>",
+        u8::from(muted)
+    )
+}
+
+/// Parses `CurrentMute`.
+///
+/// # Errors
+/// [`CoreError::ProtocolError`] if missing or not a UPnP boolean.
+pub fn parse_mute(values: &HashMap<String, String>) -> Result<bool> {
+    values
+        .get("CurrentMute")
+        .and_then(|v| parse_upnp_bool(v))
+        .ok_or_else(|| CoreError::protocol("GetMute response lacks a usable CurrentMute"))
+}
+
+/// UPnP booleans: `1`/`0`, and `true`/`false`, `yes`/`no`.
+#[must_use]
+pub fn parse_upnp_bool(s: &str) -> Option<bool> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" => Some(true),
+        "0" | "false" | "no" => Some(false),
+        _ => None,
+    }
+}
+
+/// UPnP errors that mean "this renderer has no such action", as opposed to "not now".
+#[must_use]
+pub fn is_unsupported_fault(e: &CoreError) -> bool {
+    matches!(
+        e,
+        CoreError::SoapFault {
+            upnp_code: Some(401 | 602),
+            ..
+        }
+    )
+}
+
 /// Parses `GetProtocolInfo` `Sink` into its entries.
 #[must_use]
 pub fn parse_sink_protocols(values: &HashMap<String, String>) -> Vec<String> {
@@ -341,6 +383,32 @@ mod tests {
         assert_eq!(odd.to_device(0), 10);
         assert_eq!(odd.to_percent(5), 0);
         assert!(VolumeRange::new(5, 5).is_none());
+    }
+
+    #[test]
+    fn mute_values_and_missing_actions() {
+        let mut v = HashMap::new();
+        assert!(parse_mute(&v).is_err());
+        for (raw, want) in [
+            ("1", Some(true)),
+            (" 0 ", Some(false)),
+            ("TRUE", Some(true)),
+            ("no", Some(false)),
+            ("2", None),
+            ("", None),
+        ] {
+            assert_eq!(parse_upnp_bool(raw), want, "{raw}");
+            v.insert("CurrentMute".to_string(), raw.to_string());
+            assert_eq!(parse_mute(&v).ok(), want, "{raw}");
+        }
+        assert!(set_mute_args(true).contains("<DesiredMute>1</DesiredMute>"));
+        let fault = |code| CoreError::SoapFault {
+            action: "GetMute".into(),
+            upnp_code: code,
+            description: String::new(),
+        };
+        assert!(is_unsupported_fault(&fault(Some(401))) && is_unsupported_fault(&fault(Some(602))));
+        assert!(!is_unsupported_fault(&fault(Some(501))) && !is_unsupported_fault(&fault(None)));
     }
 
     #[test]

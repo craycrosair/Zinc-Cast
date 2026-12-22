@@ -46,6 +46,8 @@ pub fn soap_timeout_for(action: &str) -> Duration {
 }
 /// TCP connect timeout.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+/// Event subscriptions are answered at once or not at all.
+const GENA_TIMEOUT: Duration = Duration::from_secs(4);
 
 const USER_AGENT: &str = concat!(
     "ZincCast/",
@@ -73,6 +75,14 @@ impl std::fmt::Debug for LanHttpClient {
 pub struct BoundedResponse {
     pub status: u16,
     pub body: Vec<u8>,
+}
+
+/// Answer to a GENA request: the body, if any, means nothing and is not read.
+#[derive(Debug)]
+pub(crate) struct GenaResponse {
+    pub status: u16,
+    pub sid: Option<String>,
+    pub timeout: Option<String>,
 }
 
 impl LanHttpClient {
@@ -130,6 +140,45 @@ impl LanHttpClient {
             req = req.header(*k, v);
         }
         self.execute(req, url, limit, deadline).await
+    }
+
+    /// `SUBSCRIBE` or `UNSUBSCRIBE` under the same policy as every other request.
+    ///
+    /// # Errors
+    /// See [`Self::execute`].
+    pub(crate) async fn gena(
+        &self,
+        method: &str,
+        url: &Url,
+        headers: &[(&'static str, String)],
+    ) -> Result<GenaResponse> {
+        let method = reqwest::Method::from_bytes(method.as_bytes())
+            .map_err(|_| CoreError::internal("bad HTTP method"))?;
+        let mut req = self.client.request(method, url.clone());
+        for (k, v) in headers {
+            req = req.header(*k, v);
+        }
+        let fut = async {
+            let resp = req.send().await.map_err(|e| map_send_error(&e, url))?;
+            self.policy
+                .check_response_peer(url, resp.remote_addr().map(|a| a.ip()))?;
+            let text = |name: &str| {
+                let v = resp.headers().get(name)?;
+                v.to_str().ok().map(|s| s.trim().to_string())
+            };
+            Ok(GenaResponse {
+                status: resp.status().as_u16(),
+                sid: text("sid"),
+                timeout: text("timeout"),
+            })
+        };
+        match tokio::time::timeout(GENA_TIMEOUT, fut).await {
+            Ok(r) => r,
+            Err(_) => Err(CoreError::Timeout {
+                operation: format!("event subscription at {}", redact_url(url)),
+                after: GENA_TIMEOUT,
+            }),
+        }
     }
 
     /// Sends the request and reads the response under the policy, size limit and deadline.

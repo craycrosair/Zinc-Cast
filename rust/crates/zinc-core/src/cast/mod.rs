@@ -64,6 +64,21 @@ pub struct RemoteStatus {
     pub track_uri: Option<String>,
 }
 
+/// Something a renderer reported by itself, without being asked. Advisory: it makes the remote
+/// quicker, and the poll that follows decides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemoteEvent {
+    /// The transport state changed to (or was first reported as) this vendor state name.
+    Transport { raw_state: String },
+    /// Volume (on the device's own scale) or mute changed.
+    Volume {
+        device_volume: Option<u32>,
+        muted: Option<bool>,
+    },
+    /// Events of one kind (`volume`, else transport) are now arriving, or no longer are.
+    Coverage { volume: bool, active: bool },
+}
+
 /// Media to load on a renderer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaRequest {
@@ -166,6 +181,31 @@ pub trait RendererSession: Send + Sync + 'static {
     fn status(&self) -> BoxFuture<'_, Result<RemoteStatus>>;
     fn set_volume(&self, volume: u8) -> BoxFuture<'_, Result<()>>;
     fn volume(&self) -> BoxFuture<'_, Result<u8>>;
+    /// Mutes or unmutes the renderer. Not every renderer can.
+    fn set_mute(&self, _muted: bool) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async { Err(unsupported("mute")) })
+    }
+    fn mute(&self) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async { Err(unsupported("mute")) })
+    }
+    /// Converts a volume from [`RemoteEvent::Volume`] to 0–100.
+    fn volume_percent(&self, device_volume: u32) -> BoxFuture<'_, u8> {
+        Box::pin(async move { u8::try_from(device_volume.min(100)).unwrap_or(100) })
+    }
+    /// Starts listening to the renderer's own events until `cancel` fires. `None`: it has none.
+    /// Called once, on the engine's runtime.
+    fn events(
+        &self,
+        _cancel: CancellationToken,
+    ) -> Option<tokio::sync::mpsc::Receiver<RemoteEvent>> {
+        None
+    }
     /// Advisory media-type support; must not fail the cast.
     fn media_support<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, MediaSupport>;
+}
+
+fn unsupported(what: &str) -> crate::CoreError {
+    crate::CoreError::InvalidState {
+        detail: format!("this renderer has no {what} control"),
+    }
 }
