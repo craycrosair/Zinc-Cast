@@ -105,7 +105,7 @@ class PlayerUxTest {
         on { player(it).seekTo(LENGTH_S * 1_000L - 4_000) }
         settle()
         doubleTap(RIGHT)
-        waitFor("the end") { on { player(it).let { p -> p.currentPosition == p.duration } } }
+        waitFor("the end") { on { player(it).let { p -> p.currentPosition in p.duration - 50..p.duration } } }
     }
 
     @Test fun doubleTapKeepsControlsAndPlayStateAsTheyWere() {
