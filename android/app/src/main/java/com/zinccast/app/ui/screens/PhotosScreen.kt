@@ -1109,8 +1109,7 @@ class PhotosScreen(context: Context) : FrameLayout(context) {
 
     private fun applyBottomPadding() {
         val effective = bottomInset + miniPlayerHeight
-        val listBottom = compactHeader.bottomPaddingFor(effective + Zui.dp(context, Zui.S6))
-        list.setPadding(list.paddingLeft, 0, list.paddingRight, listBottom)
+        compactHeader.applyBottomPadding(effective + Zui.dp(context, Zui.S6))
         stateContainer.setPadding(0, 0, 0, effective)
     }
 

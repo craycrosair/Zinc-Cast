@@ -1,6 +1,7 @@
 package com.zinccast.app.ui.kit
 
 import android.content.Context
+import android.graphics.Rect
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.MotionEvent
@@ -8,6 +9,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zinccast.app.core.ZincMotion
 
@@ -108,12 +110,56 @@ class CompactHeader(private val header: View, private val list: RecyclerView) {
         return desiredPx.coerceAtMost((list.height - list.paddingTop - minLayout).coerceAtLeast(0))
     }
 
+    /**
+     * Pads the end of [list] by [desiredPx]. What doesn't fit as padding ([bottomPaddingFor]) is added
+     * below the last row instead, so its last row always scrolls clear of the floating controls, also
+     * while the header is shown (DL-37).
+     */
+    fun applyBottomPadding(desiredPx: Int) {
+        val padding = bottomPaddingFor(desiredPx)
+        list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, padding)
+        val missing = (desiredPx - padding).coerceAtLeast(0)
+        if (missing != tailPx) { tailPx = missing; list.invalidateItemDecorations() }
+        val adapter = list.adapter ?: return
+        if (missing > 0 && observed !== adapter) { // another row may become the last one
+            observed?.unregisterAdapterDataObserver(rowsChanged)
+            adapter.registerAdapterDataObserver(rowsChanged)
+            observed = adapter
+        }
+    }
+
+    private var tailPx = 0
+    private var observed: RecyclerView.Adapter<*>? = null
+    private val rowsChanged = object : RecyclerView.AdapterDataObserver() {
+        private fun again() { if (tailPx > 0 && !list.isComputingLayout) list.invalidateItemDecorations() }
+        override fun onChanged() = again()
+        override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = again()
+        override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = again()
+        override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = again()
+    }
+    private val tail = object : RecyclerView.ItemDecoration() {
+        override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+            outRect.setEmpty()
+            if (tailPx > 0 && isInLastRow(parent, parent.getChildLayoutPosition(view), state.itemCount)) outRect.bottom = tailPx
+        }
+    }
+
+    private fun isInLastRow(list: RecyclerView, position: Int, count: Int): Boolean {
+        if (position < 0) return false
+        val grid = list.layoutManager as? GridLayoutManager ?: return position == count - 1
+        val span = grid.spanCount
+        if (position < count - span) return false // no need to add up the rows above
+        val rows = grid.spanSizeLookup
+        return rows.getSpanGroupIndex(position, span) == rows.getSpanGroupIndex(count - 1, span)
+    }
+
     /** Adds the scroll, pull-down and resize listeners once. */
     fun attach() {
         if (attached) return
         attached = true
         list.addOnScrollListener(scrollListener)
         list.addOnItemTouchListener(pullDown)
+        list.addItemDecoration(tail)
         list.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if ((bottom - top) != (oldBottom - oldTop)) list.post { onListResized?.invoke() }
         }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Locale
@@ -221,7 +222,8 @@ object PhotoMedia {
 
     /**
      * Full-size decodes can need up to 64 MiB each before downscaling: one at a time app-wide
-     * (viewer pages and cast copies alike, DL-22). FIFO; a slow source delays the next (DL-25).
+     * (viewer pages and cast copies alike, DL-22). FIFO. Take it inside [PhotoSource.use], so that
+     * nobody waits for the network while holding it (DL-25).
      */
     internal val fullDecodeGate = Semaphore(1)
 
@@ -232,11 +234,10 @@ object PhotoMedia {
      */
     suspend fun writeCastCopy(ctx: Context, uri: Uri): File? {
         val appCtx = ctx.applicationContext ?: ctx
-        val resolver = appCtx.contentResolver
-        return fullDecodeGate.withPermit { writeCastCopyGated(appCtx, resolver, uri) }
+        return PhotoSource.use(appCtx, uri) { open -> fullDecodeGate.withPermit { writeCastCopyGated(appCtx, open) } }
     }
 
-    private suspend fun writeCastCopyGated(appCtx: Context, resolver: android.content.ContentResolver, uri: Uri): File? {
+    private suspend fun writeCastCopyGated(appCtx: Context, open: () -> InputStream?): File? {
         return withContext(Dispatchers.IO) {
             var decoded: Bitmap? = null
             var oriented: Bitmap? = null
@@ -245,12 +246,12 @@ object PhotoMedia {
                 ensureActive()
 
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                val boundsStream = resolver.openInputStream(uri) ?: return@withContext null
+                val boundsStream = open() ?: return@withContext null
                 boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
 
                 ensureActive()
-                val orientation = readExifOrientation(resolver, uri)
+                val orientation = readExifOrientation(open)
 
                 val (dispW, dispH) = PhotoLibrary.orientedSize(bounds.outWidth, bounds.outHeight, orientation)
                 val (targetW, targetH) = PhotoLibrary.castTargetSize(dispW, dispH)
@@ -261,7 +262,7 @@ object PhotoMedia {
                     inSampleSize = PhotoLibrary.sampleSizeFor(dispW, dispH, targetW, targetH)
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
-                val decodeStream = resolver.openInputStream(uri) ?: return@withContext null
+                val decodeStream = open() ?: return@withContext null
                 decoded = decodeStream.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
                     ?: return@withContext null
 
@@ -348,12 +349,9 @@ object PhotoMedia {
         }
     }
 
-    internal fun readExifOrientation(
-        resolver: android.content.ContentResolver,
-        uri: Uri,
-    ): Int {
+    internal fun readExifOrientation(open: () -> InputStream?): Int {
         return try {
-            resolver.openInputStream(uri)?.use { stream ->
+            open()?.use { stream ->
                 ExifInterface(stream).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
                     ExifInterface.ORIENTATION_NORMAL,
@@ -434,17 +432,20 @@ class PhotoLoader(
         if (uri.isBlank() || reqW <= 0 || reqH <= 0) return null
         val key = cacheKey(uri, reqW, reqH, thumbnail)
         cache.get(key)?.let { return it }
-        if (thumbnail) return decode(uri, reqW, reqH, thumbnail, key)
+        val parsed = Uri.parse(uri)
+        if (thumbnail) return decode(uri, reqW, reqH, thumbnail, key) { appContext.contentResolver.openInputStream(parsed) }
         // Full-size decodes can need up to 64 MiB each before downscaling: one at a time app-wide.
-        return PhotoMedia.fullDecodeGate.withPermit {
-            cache.get(key) ?: decode(uri, reqW, reqH, thumbnail = false, key = key)
+        return PhotoSource.use(appContext, parsed) { open ->
+            PhotoMedia.fullDecodeGate.withPermit {
+                cache.get(key) ?: decode(uri, reqW, reqH, thumbnail = false, key = key, open = open)
+            }
         }
     }
 
     /** True when the last failed full load of [uri] failed because the photo is too large to show. */
     fun wasTooLarge(uri: String): Boolean = uri in tooLargeUris
 
-    private suspend fun decode(uri: String, reqW: Int, reqH: Int, thumbnail: Boolean, key: String): Bitmap? {
+    private suspend fun decode(uri: String, reqW: Int, reqH: Int, thumbnail: Boolean, key: String, open: () -> InputStream?): Bitmap? {
         return withContext(loaderDispatcher) {
             cache.get(key)?.let { return@withContext it }
             if (!thumbnail) tooLargeUris.remove(uri)
@@ -453,16 +454,13 @@ class PhotoLoader(
             var result: Bitmap? = null
             try {
                 coroutineContext.ensureActive()
-                val parsedUri = Uri.parse(uri)
-                val resolver = appContext.contentResolver
-
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                val boundsStream = resolver.openInputStream(parsedUri) ?: return@withContext null
+                val boundsStream = open() ?: return@withContext null
                 boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
 
                 coroutineContext.ensureActive()
-                val orientation = PhotoMedia.readExifOrientation(resolver, parsedUri)
+                val orientation = PhotoMedia.readExifOrientation(open)
                 val (dispW, dispH) = PhotoLibrary.orientedSize(bounds.outWidth, bounds.outHeight, orientation)
                 val maxPixels = if (thumbnail) PhotoLibrary.MAX_THUMB_PIXELS else PhotoLibrary.MAX_DECODE_PIXELS
                 val sampleSize = PhotoLibrary.sampleSizeFor(dispW, dispH, reqW, reqH, maxPixels)
@@ -472,7 +470,7 @@ class PhotoLoader(
                     inSampleSize = sampleSize
                     inPreferredConfig = if (thumbnail) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
                 }
-                val decodeStream = resolver.openInputStream(parsedUri) ?: return@withContext null
+                val decodeStream = open() ?: return@withContext null
                 decoded = decodeStream.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
                     ?: return@withContext null
 

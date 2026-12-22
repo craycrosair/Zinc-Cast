@@ -71,7 +71,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I .github/scripts/summarize_checks.py ${{ matrix.check }} android/app/build | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # On an emulator: Browser Back with real WebViews and edge swipes, the player with real touches.
+  # On an emulator: Browser Back with real WebViews and edge swipes, the player with real touches,
+  # single screens and stores.
   device:
     strategy:
       fail-fast: false
@@ -79,6 +80,7 @@ jobs:
         include:
           - { name: browser, class: com.zinccast.app.BrowserBackTest }
           - { name: player, class: com.zinccast.app.PlayerUxTest }
+          - { name: screens, class: com.zinccast.app.ScreensTest }
           # Temporary: the same Back tests on the app as it was before the fix. Expected to fail.
           - { name: browser-before-fix, class: com.zinccast.app.BrowserBackTest, app_from: main }
     name: device-${{ matrix.name }}
@@ -111,7 +113,7 @@ jobs:
           git fetch --quiet --depth 1 origin "$(git ls-remote origin refs/heads/main | cut -f1)"
           git checkout FETCH_HEAD -- android/app/src/main android/app/src/debug
           git log -1 --format='App code: %h %s' FETCH_HEAD
-          rm android/app/src/androidTest/java/com/zinccast/app/PlayerUxTest.kt
+          rm android/app/src/androidTest/java/com/zinccast/app/{PlayerUxTest,ScreensTest}.kt
       - name: Build the app and its tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
