@@ -1181,6 +1181,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /** "+10s" / "−10s" on the side that was tapped, clear of the centre controls. */
+    @SuppressLint("RtlHardcoded") // the side of the glass that was tapped, whatever the language
     private fun showSeekFeedback(totalMs: Long) {
         val back = totalMs < 0L
         seekFeedback.text = PlayerGestures.seekFeedback(totalMs)

@@ -7,6 +7,22 @@ codes there are unique and strictly increasing, and the build refuses a version 
 MAJOR = first public release (1.0.0) and later breaking data/format changes. One entry per version.
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
+## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- Browser: Back steps through each tab's own history, then to the page that opened the tab, the start page and Home, also
+  after a theme change, a restart, a crashed page or while a page loads. Stop shows from the moment a page is asked for.
+- Player: double-tap seek interval (5, 10, 15, 30 or 60 seconds, default 10) in Settings and in the player's menu; works
+  with the controls shown or hidden. One orange ring while the video buffers, no text over the picture; the slow-server
+  explanation moved to Media info. Fixes for background sound, recovery of a paused video, A-B repeat and subtitle folders.
+- Chromecast remote: the Chromecast's own volume and mute, standby, and commands that can't reach another session.
+- DLNA (engine): TV events, polling that follows the state, mute. Subtitles converted and served beside a video; the app
+  uses mute and subtitles after the next binding regeneration (`docs/FFI_CHECKPOINT_2026-12-22.md`).
+- Live TV: a refresh with no changes updates "Updated"; Resume on TV finds a channel's headers after a restart; files
+  imported by an old version ask to be imported again when channels need it.
+- Photos: the last row scrolls clear of the Dock in landscape; a slow cloud photo no longer holds up the others.
+- Clear history: a failed clear brings the history back for good.
+- `scripts/build-app.sh` builds the debug app from nothing on Kali, Debian or Ubuntu.
+- Tested on an emulator and on the host, not on a phone or a TV.
+
 ## 0.4.0-alpha.1 (versionCode 40001; first LDPlayer test build, debug only)
 - Chromecast casting alongside DLNA/UPnP (Google Cast Sender SDK): remote links, Live TV, and files on this phone
   (Videos, Music, Photos, TV slideshow). Host-tested; not run on a Cast device.

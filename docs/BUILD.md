@@ -26,6 +26,16 @@
 | 6 | Android JVM tests: the generated Kotlin bindings run against the host library through JNA (`ZincBridgeTest`) |
 | 7 | `assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` |
 
+### Only the app, from nothing (no tests, no bindings)
+
+```bash
+scripts/build-app.sh          # --check only lists what is missing
+```
+
+Checks JDK 21, rustup, a C compiler and the Android SDK, asks before it installs anything, leaves Google's licences to you,
+then builds the native library for the 4 ABIs (`scripts/build-native.sh`) and `assembleDebug`. It never touches the
+bindings, tracked files or your data. CI tries it on a fresh Kali container (`.github/workflows/kali-build.yml`).
+
 ## 3. Layout
 
 ```
