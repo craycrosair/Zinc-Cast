@@ -78,6 +78,11 @@ class PlayerEdgeTest {
                     pictureSize(size); controls(false)
                     checkWhole("$clip ${if (landscape) "landscape" else "portrait"} $size")
                 }
+                // The fixed shapes: as large as they fit, centred.
+                for ((size, ratio) in listOf("16:9" to 16f / 9, "4:3" to 4f / 3)) {
+                    pictureSize(size); controls(false)
+                    check("$clip ${if (landscape) "landscape" else "portrait"} $size", ratio, fullscreen = true, controls = false, scaled = true)
+                }
                 pictureSize("Fit")
             }
             scenario!!.close(); scenario = null
@@ -85,7 +90,7 @@ class PlayerEdgeTest {
         assertTrue(problems.joinToString("\n", "${problems.size} problems:\n"), problems.isEmpty())
     }
 
-    private fun check(name: String, aspect: Float, fullscreen: Boolean, controls: Boolean) {
+    private fun check(name: String, aspect: Float, fullscreen: Boolean, controls: Boolean, scaled: Boolean = false) {
         val m = on(::measure)
         val shot = instr.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         val found = ArrayList<String>()
@@ -95,7 +100,8 @@ class PlayerEdgeTest {
         val vw = min(w.toFloat(), h * aspect); val vh = min(h.toFloat(), w / aspect)
         val video = Rect(((w - vw) / 2).roundToInt(), ((h - vh) / 2).roundToInt(), ((w + vw) / 2).roundToInt(), ((h + vh) / 2).roundToInt())
         val dp = ctx.resources.displayMetrics.density
-        if (listOf(video.left - m.video.left, video.top - m.video.top, video.right - m.video.right, video.bottom - m.video.bottom).any { abs(it) > 3 }) {
+        // Media3's frame keeps the video's own shape; the picture is scaled from there.
+        if (!scaled && listOf(video.left - m.video.left, video.top - m.video.top, video.right - m.video.right, video.bottom - m.video.bottom).any { abs(it) > 3 }) {
             found += "the video covers ${m.video}, not $video"
         }
         fun row(y: Int) = (1..39).map { shot.getPixel(video.left + video.width() * it / 40, y) }
@@ -116,6 +122,7 @@ class PlayerEdgeTest {
         }
         val line = "$name: ${if (found.isEmpty()) "ok" else found.joinToString("; ")} | screen ${w}x$h $m"
         report("edge", line)
+        if (found.isEmpty() && controls && name.startsWith("16x9")) report("shot $name", picture(shot)) // to look at
         if (found.isNotEmpty()) { problems += "$name: ${found.joinToString("; ")}"; if (problems.size <= 6) report("shot $name", picture(shot)) }
     }
 
