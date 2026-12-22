@@ -317,6 +317,7 @@ class PlayerActivity : AppCompatActivity() {
         // Hardware volume keys control media volume here even while paused.
         volumeControlStream = AudioManager.STREAM_MUSIC
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        drawEdgeToEdge()
         setContentView(buildUi())
         applyBrightness()
         applyFullscreen()
@@ -1199,6 +1200,27 @@ class PlayerActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------------------ fullscreen
 
+    /**
+     * The picture has the whole screen, under the bars and beside a camera cutout; the controls keep
+     * clear of both (insets listener in [buildUi]). Before Android 15 a window stops at the cutout and
+     * the bars are painted in the theme's colour unless it asks for this.
+     */
+    @Suppress("DEPRECATION") // bar colours: without effect from Android 15 on, needed before
+    private fun drawEdgeToEdge() {
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+    }
+
     private fun applyFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -1330,6 +1352,7 @@ class PlayerActivity : AppCompatActivity() {
             findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
             setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                 controlsVisible = v == View.VISIBLE
+                controlsShade?.visibility = v
                 if (controlsVisible && ::gestureFrame.isInitialized) gestureFrame.cancelPending()
                 val showTop = !locked && (controlsVisible || errorBox.visibility == View.VISIBLE)
                 topBar.visibility = if (showTop) View.VISIBLE else View.GONE
@@ -1339,6 +1362,10 @@ class PlayerActivity : AppCompatActivity() {
                 if (controlsVisible && !locked) root.post { updateControlStripPosition(root) }
             })
         }
+        // Fill, Stretch, 16:9, 4:3 and the zoom scale the video surface beyond its frame, which has the
+        // video's own shape. Clipping to that frame would leave the rest of the screen black.
+        playerView.clipChildren = false
+        prepareControlsShade()
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
             ?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyVideoFrame() }
         gestureFrame = GestureFrame(this).apply { addView(playerView, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -1648,6 +1675,8 @@ class PlayerActivity : AppCompatActivity() {
             (panel.layoutParams as FrameLayout.LayoutParams).apply { topMargin = dp(64) + bars.top; leftMargin = dp(12) + bars.left; rightMargin = dp(12) + bars.right }
             (statusColumn.layoutParams as FrameLayout.LayoutParams).topMargin = dp(72) + bars.top
             (unlockPill.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(24) + bars.bottom
+            // Media3's own controls share the boundaries of the overlays above.
+            playerView.findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.setPadding(bars.left, 0, bars.right, bars.bottom)
             panel.requestLayout(); statusColumn.requestLayout(); unlockPill.requestLayout()
             updateControlStripPosition(root)
             insets
@@ -1656,6 +1685,25 @@ class PlayerActivity : AppCompatActivity() {
             updateControlStripPosition(root)
         }
         return root
+    }
+
+    /** The one shade behind the controls (Media3's own view; Media3 still fades it). */
+    private var controlsShade: View? = null
+
+    /**
+     * Media3 shades the whole picture behind its controls and its bottom row once more, which shows as a
+     * black strip along the bottom edge. The row's own shade goes. The shade for the whole picture moves
+     * behind the controls' container, so it reaches every edge while the container keeps clear of bars.
+     */
+    private fun prepareControlsShade() {
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.background = null
+        val container = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_controller) ?: return
+        val shade = container.findViewById<View>(androidx.media3.ui.R.id.exo_controls_background) ?: return
+        val owner = shade.parent as? ViewGroup ?: return
+        owner.removeView(shade)
+        playerView.addView(shade, playerView.indexOfChild(container), FrameLayout.LayoutParams(MATCH, MATCH))
+        shade.visibility = container.visibility
+        controlsShade = shade
     }
 
     private fun updateControlStripPosition(root: View) {

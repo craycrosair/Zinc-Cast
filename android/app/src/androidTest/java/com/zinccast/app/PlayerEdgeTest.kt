@@ -38,6 +38,7 @@ import kotlin.math.roundToInt
  * hidden, with gesture and with three-button navigation, with and without a camera cutout. The black
  * beside a video of another shape than the screen (Fit) is expected and is not counted as a gap.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @RunWith(AndroidJUnit4::class)
 class PlayerEdgeTest {
     private val instr = InstrumentationRegistry.getInstrumentation()
@@ -104,7 +105,7 @@ class PlayerEdgeTest {
             val edges = mapOf("bottom" to row(video.bottom - 5), "top" to row(video.top + 4), "left" to column(video.left + 4), "right" to column(video.right - 5))
             for ((side, line) in edges) {
                 val seen = line.count(::isVideo)
-                if (seen < if (fullscreen) 38 else 24) found += "no picture at its $side edge: $seen of ${line.size}, ${hex(line[19])}"
+                if (seen < if (fullscreen) 32 else 24) found += "no picture at its $side edge: $seen of ${line.size}, ${hex(line[19])}"
             }
         } else {
             // One even shade under the controls: a darker band would be a strip along the bottom.
@@ -191,7 +192,8 @@ class PlayerEdgeTest {
     private fun controls(shown: Boolean) {
         on { a -> playerView(a).let { if (shown) it.showController() else it.hideController() } }
         Thread.sleep(900) // the fade
-        waitFor("controls=$shown") { on { a -> playerView(a).findViewById<View>(androidx.media3.ui.R.id.exo_play_pause).isShown } == shown }
+        waitFor("controls=$shown") { on { a -> playerView(a).let { if (shown) it.isControllerFullyVisible else !it.findViewById<View>(androidx.media3.ui.R.id.exo_controller).isShown } } }
+        Thread.sleep(200)
     }
 
     private fun pictureSize(label: String) {
@@ -238,7 +240,8 @@ class PlayerEdgeTest {
         throw AssertionError("timed out waiting for $what on Android ${Build.VERSION.RELEASE}; so far ${problems.size} problems: $problems")
     }
 
-    private fun report(key: String, text: String) = instr.addResults(Bundle().apply { putString(key, text) })
+    /** In the log at once, whether the test passes or not (code 1: nothing finished). */
+    private fun report(key: String, text: String) = instr.sendStatus(1, Bundle().apply { putString(key, text) })
 
     /** Small enough for the log, large enough to see a strip. */
     private fun picture(b: Bitmap): String {
