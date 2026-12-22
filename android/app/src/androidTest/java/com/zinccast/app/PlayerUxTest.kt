@@ -83,14 +83,13 @@ class PlayerUxTest {
     @Test fun aDoubleTapThroughAndroidItself() {
         play(wav.toURI().toString(), 100_000, playing = false)
         val gaps = ArrayList<Long>()
-        repeat(25) {
+        repeat(40) {
             hideControls(); settle()
             val from = on { player(it).currentPosition }
             val (x, y) = on { place(it, RIGHT) }
-            val first = touch(x, y)
-            Thread.sleep(40)
+            val first = touch(x, y) // Android's own waiting leaves more than enough time between the two
             gaps += touch(x, y).downDone - first.upSent
-            if (gaps.last() <= 220) {
+            if (gaps.last() < 300) { // the longest gap a double-tap may have
                 // Kept in the log: how slow the emulator was before it was fast enough.
                 instr.addResults(android.os.Bundle().apply { putString("gaps between two touches, ms", gaps.toString()) })
                 waitFor("feedback +10s after ${gaps.last()} ms") { on { "+10s" in texts(it) } }
