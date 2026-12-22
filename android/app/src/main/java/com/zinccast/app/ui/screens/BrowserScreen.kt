@@ -864,7 +864,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
      * the playing heartbeat), which catches frames missed by [pauseTabMedia] (channel evicted at the
      * frame limit, or cleared at page start).
      */
-    private fun isMediaSuspended(t: Tab) = !isShowingPage(t) || hostPaused || !isShown
+    private fun isMediaSuspended(t: Tab) = t !== tab || t.atStart || hostPaused || !isShown
 
     // ================================================================ scrolling, pull-to-refresh, long-press
 
