@@ -1354,6 +1354,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private fun load(t: Tab, w: WebView, url: String) {
         t.stoppedUrl = null
         t.stopped = false
+        t.backAfterError = false // or that Back, still waiting for the error page, would take this page away
         w.loadUrl(url)
         loadBegan(t)
     }
