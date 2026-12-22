@@ -38,7 +38,7 @@ No row is device-verified: no build has run on a device since WP-1 (D-11 open).
 | F-12 | docs drift | CV (docs) | WP-9 |
 | F-14 | dataExtractionRules | IV | WP-6 |
 | F-16 | DLNA volume range | IV host (Batch D4, DL-05 closed: SCPD allowedValueRange; LIM-39); TV unverified | Batch D4 |
-| F-17 | DLNA profiles, subtitles to TV | P (no vendor profiles, no SRT/CaptionInfo) | — |
+| F-17 | DLNA profiles, subtitles to TV | P (no vendor profiles; a DLNA TV gets no subtitle files and the app says so; a Chromecast gets WebVTT beside a phone video, IV host, receiver unverified) | Batch 6 |
 | F-18 | per-entry playlist headers | IV host (Batch D4, DL-06 closed, ADR-0002: phone player, DLNA relay/proxy, Chromecast refused); residuals DL-33, DL-34, LIM-40 | Batch D4 |
 | F-19 | native symbols | DF (release phase, owner deferral) | WP-8 |
 | F-22 | local-server nits | P (12 h lifetime, bind iface) | — |

@@ -25,8 +25,8 @@ object CastSubtitles {
         /** No subtitle file is chosen: nothing to do and nothing to say. */
         data object Nothing : Decision
         data class Send(val file: ImportedSubtitle) : Decision
-        /** The video is cast without it and the person is told why. */
-        data class Tell(val message: String) : Decision
+        /** The video is cast without it and the person is told why, in one of this object's fixed texts. */
+        data class Tell(val userMessage: String) : Decision
     }
 
     /**

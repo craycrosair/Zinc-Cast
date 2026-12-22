@@ -1,8 +1,8 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-22 · Claude Code (**master brief: Batches B2, 4, 5 and the bug hunt done on the work branch**)
+**Updated:** 2026-12-22 · Claude Code (**master brief: Batches B2, 4, 5, 6 and the bug hunt done on the work branch**)
 **Work branch:** `claude/project-thread-x6fs4g`, from `main` @ `6f1c68e`. `main` is unchanged; no pull request, no merge.
-**Next owner action:** the binding regeneration, `docs/FFI_CHECKPOINT_2026-12-22.md`. Batch 6 waits for it.
+**Next owner action:** try the app on a real phone, a Chromecast and a DLNA TV; then DL-35, the release key and the merge.
 
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
@@ -19,8 +19,8 @@
 | Stage B2 player audit | five defects fixed; Host-tested, background sound Emulator-verified; device-pending |
 | Batch 4 Chromecast remote | Host-tested with fakes; TV-pending |
 | Batch 5 GENA, polling, mute, subtitles (Rust) | Host-tested with a scripted TV; TV-pending |
-| Batch 5 bindings | Owner-approval-required |
-| Batch 6 Kotlin wiring | planned only, no placeholder APIs |
+| Batch 5 bindings | regenerated with the owner's yes (2026-12-22), only additions |
+| Batch 6: TV volume and mute in the remote, subtitle files on a Chromecast | Host-tested through the real library; TV-pending |
 | DL-01, 02, 25, 33, 34, 37, 38, 39, banner, flaky filter test | closed; evidence in the register |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
@@ -33,7 +33,7 @@ Commit 5101830, run 51107022129 (later commits change only tests, this script's 
 ## Still open
 1. A real phone, a real Chromecast, a real DLNA TV: nothing on this branch was tried on one.
 2. DL-07 retry tuning, DL-08 share lifetime (accepted), DL-16 (by design), DL-21 (monitor), DL-26 and DL-32 (need a TV),
-   DL-35 (with the regeneration).
+   DL-35 (owner decision, with the next regeneration).
 3. TalkBack speech, Switch Access, hardware keyboard (LIM-15, LIM-41).
 4. A signed release build has never been installed or run (LIM-10).
 

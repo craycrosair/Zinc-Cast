@@ -1,7 +1,8 @@
 # Owner checkpoint: regenerate the UniFFI bindings (Batch 5 → Batch 6)
 
-Status: Rust side implemented and host-tested. Bindings **not** regenerated; `android/app/src/generated/**` and
-`rust/bindings/**` are untouched. No real TV was used.
+Status: **done.** The owner said yes on 2026-12-22; the script ran on the work branch and only added declarations. DL-35 was
+not decided, so the two old exports stayed. Batch 6 is written (`cast/DlnaRemote.kt`, `cast/CastSubtitles.kt`) and
+host-tested. No real TV was used. What follows is the note as it was before that step.
 
 ## What changed in the exported surface (`rust/crates/zinc-ffi/src/lib.rs`)
 

@@ -12,7 +12,7 @@
 | DL-21 | S3 | Music | Artwork for a cancelled row may finish decoding if the platform ignores the CancellationSignal. Reviewed again 2026-12-22: no permit or lock is held, at most 4 loads run, the finished picture goes into the byte-capped cache and is not decoded twice. No code change needed | Batch A review; static review 2026-12-22 | monitor (device) |
 | DL-26 | S3 | Tests | The cancel of an in-flight photo cast is tested since 2026-12-22 (`PhotoCastRun`, CastWiringTest). Still review-only: detecting on the MainActivity side that the TV stopped a photo by itself | Batch B C5 re-review R1 | Needs a TV (LIM-28) |
 | DL-32 | S3 | Tests | Share rules (PhoneSharesTest), the receiver's verdict (`ChromecastMedia.servedState`) and stop-against-a-queued-start (`LatestStart`) are tested (CastWiringTest). Still review-only: that MainActivity calls them at the right moments, and Android's own `stopSelfResult` | Batch C C2b; 2026-12-22 | A real Chromecast |
-| DL-35 | S3 | FFI | Deprecated fd-based `share_local_media` / `share_local_media_to(fd: i32)` exports remain beside `OwnedFile`; a future caller could double-close a reused descriptor. `OwnedFile.adopt` precondition (caller no longer owns the fd) is undocumented in the FFI docs | security review 2026-12-01 (S-L3) | Remove + document at the next approved binding regeneration (doc changes alter UniFFI checksums) |
+| DL-35 | S3 | FFI | Deprecated fd-based `share_local_media` / `share_local_media_to(fd: i32)` exports remain beside `OwnedFile`; a future caller could double-close a reused descriptor. `OwnedFile.adopt` precondition (caller no longer owns the fd) is undocumented in the FFI docs | security review 2026-12-01 (S-L3) | Remove + document at the next approved binding regeneration (doc changes alter UniFFI checksums). Not part of the regeneration of 2026-12-22: the owner had not decided it |
 
 ## Missing features (approved, not built)
 Chromecast (D-13): **implemented, host-tested** (Batch C, 2026-11-27…30); never run on a device or Chromecast (D-11);
@@ -27,7 +27,7 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-02 | Packaged native libraries = **P-2d (2026-12-01)**, rebuilt from the current Rust (Batch D4: StreamHeaders/cast_with_headers, OwnedFile, DLNA volume range) to match the G3 regenerated bindings; validated on host only (61/61: ELF/ABI, 16 KB on 64-bit, 155 FFI exports, 47/47 UniFFI checksums), security-reviewed SAFE TO RUN, installed by the owner; never loaded on an Android device or emulator | D-11 / LDPlayer Round 1 |
 | LIM-03 | AirPlay unsupported on Android; never claimed | D-13 |
 | LIM-04 | Fire TV only via compatible DLNA receiver apps | D-13 |
-| LIM-05 | DLNA: no per-vendor profiles, LG quirk only. Subtitles are converted and served beside the video (Batch 5), but not advertised to a DLNA TV, and the app can't use them before the binding regeneration (F-17) | needs TV testing, owner checkpoint |
+| LIM-05 | DLNA: no per-vendor profiles, LG quirk only. A DLNA TV gets no subtitle files: there is no common way to offer them, so the app says "This TV can't show subtitle files from Zinc Cast." for every one (F-17) | needs TV testing |
 | LIM-06 | Restricted platforms (YouTube, Netflix, …) and DRM content are never detected or cast | D-5/D-6, by design |
 | LIM-07 | Browser detection limits: shadow-DOM media, Web Audio, frames without the reporter, timer throttling | WP-3 report |
 | LIM-08 | D2D/backup exclusion unverified on device; OEM transfer tools may ignore platform rules | WP-6, device |
@@ -66,8 +66,8 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-42 | Browser history after a restart: all tabs share 300 KB of saved history (Android's limit for saved state is about 1 MB for the whole app). A tab that doesn't fit comes back with its current page only. Forward from the start page is lost on a restart | design (2026-12-22) |
 | LIM-43 | Double-tap seek: the interval applies to double-taps only; the ±10 s buttons (screen, picture-in-picture, notification, TV remote) stay at 10 s. After a double-tap each further tap adds a step. A single tap shows the controls after 300 ms | design (2026-12-22) |
 | LIM-44 | Chromecast remote (volume, mute, standby, stale-command rules) is tested against fakes only | needs a Chromecast |
-| LIM-45 | DLNA eventing (GENA), mute and adaptive polling are tested against a scripted TV on the host only | needs a real DLNA TV |
-| LIM-46 | Subtitle conversion drops positions, colours, fonts, karaoke and drawings; old non-UTF-8 files are read as Latin-1 (`docs/FFI_CHECKPOINT_2026-12-22.md`) | scope |
+| LIM-45 | DLNA eventing (GENA), volume and mute in the remote, and adaptive polling are tested against a scripted TV on the host only. A change made with the TV's own remote shows within about 5 s on a TV that sends no events | needs a real DLNA TV |
+| LIM-46 | Subtitle files on a Chromecast: only beside a video stored on the phone, one file (the one last chosen in the player, with its timing offset), SRT, ASS/SSA or WebVTT but not TTML. Positions, colours, fonts, karaoke and drawings are dropped. A new offset takes effect with the next cast. No real Chromecast has shown one yet | scope, needs a Chromecast |
 | LIM-47 | A photo from a cloud provider is copied to the cache before a full-size decode (up to 256 MB, deleted at once afterwards); a larger one is read in place and can still delay the next photo | design (DL-25) |
 ## Closed
 | ID | Closed by | Evidence |

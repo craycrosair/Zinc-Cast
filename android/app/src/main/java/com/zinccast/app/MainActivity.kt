@@ -2321,7 +2321,7 @@ class MainActivity : AppCompatActivity() {
         val library = SubtitleLibrary(File(filesDir, "subtitles"))
         when (val d = CastSubtitles.decide(chosen.subtitle, library.list(key), chromecast, phoneFile = servedUrl != null)) {
             CastSubtitles.Decision.Nothing -> SubtitlesForCast()
-            is CastSubtitles.Decision.Tell -> SubtitlesForCast(note = d.message)
+            is CastSubtitles.Decision.Tell -> SubtitlesForCast(note = d.userMessage)
             is CastSubtitles.Decision.Send -> try {
                 val bytes = library.fileOf(key, d.file).readBytes()
                 val served = engine.attachSubtitles(servedUrl!!, listOf(bytes), chosen.subtitleOffsetMs)

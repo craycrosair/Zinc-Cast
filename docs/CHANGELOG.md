@@ -14,8 +14,10 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   with the controls shown or hidden. One orange ring while the video buffers, no text over the picture; the slow-server
   explanation moved to Media info. Fixes for background sound, recovery of a paused video, A-B repeat and subtitle folders.
 - Chromecast remote: the Chromecast's own volume and mute, standby, and commands that can't reach another session.
-- DLNA (engine): TV events, polling that follows the state, mute. Subtitles converted and served beside a video; the app
-  uses mute and subtitles after the next binding regeneration (`docs/FFI_CHECKPOINT_2026-12-22.md`).
+- DLNA: the remote shows the TV's own volume and mute and follows them, also when they change on the TV; a TV without a mute
+  control has no mute button. The engine listens to TV events and polls only as often as the state needs.
+- Subtitle files: the one chosen in the player goes to a Chromecast with a video stored on the phone, with its timing
+  offset. A DLNA TV can't get one, and the app says so.
 - Live TV: a refresh with no changes updates "Updated"; Resume on TV finds a channel's headers after a restart; files
   imported by an old version ask to be imported again when channels need it.
 - Photos: the last row scrolls clear of the Dock in landscape; a slow cloud photo no longer holds up the others.
