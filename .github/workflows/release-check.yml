@@ -30,6 +30,14 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # A private repository can't be cloned from inside the container without a password, so git there
+      # reads this copy in its place. On the owner's PC the same command goes to GitHub.
+      - name: Copy of the repository
+        run: |
+          git init -q --bare "$RUNNER_TEMP/repo.git"
+          git push -q "$RUNNER_TEMP/repo.git" "refs/remotes/origin/*:refs/heads/*"
+          chmod -R a+rX "$RUNNER_TEMP/repo.git"
       # The licences that GitHub's runner image already holds; the owner answers them on a real PC.
       - name: The release command on a fresh Kali
         env:
@@ -37,19 +45,21 @@ jobs:
         run: |
           install -d -m 777 "$RUNNER_TEMP/release"
           docker run --rm -e BRANCH -e HANDOVER=/release -v "$RUNNER_TEMP/release:/release" \
-            -v "$ANDROID_HOME/licenses:/licenses:ro" -v "$PWD/.github/scripts:/ci:ro" \
+            -v "$ANDROID_HOME/licenses:/licenses:ro" -v "$PWD/.github/scripts:/ci:ro" -v "$RUNNER_TEMP/repo.git:/repo.git:ro" \
             docker.io/kalilinux/kali-rolling:latest bash -euc '
               apt-get update -qq
               # What a Kali desktop has and the bare image lacks.
               DEBIAN_FRONTEND=noninteractive apt-get install -yqq git sudo python3 ca-certificates > /dev/null
+              git config --system safe.directory "*"
+              git config --system url./repo.git.insteadOf https://github.com/craycrosair/zinc-cast.git
               useradd -m -s /bin/bash kali
               echo "kali ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/kali
               install -d -o kali -g kali /home/kali/Android /home/kali/Android/Sdk
               cp -r /licenses /home/kali/Android/Sdk/licenses
               chown -R kali: /home/kali/Android
               sudo -u kali -H --preserve-env=BRANCH,HANDOVER bash -euc "
-                # The folder of an earlier test build, which the pasted command brings over.
-                git clone -q -b main https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build
+                # The folder of the personal build, which the pasted command brings over.
+                git clone -q -b claude/project-thread-h5xdis https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build
                 cd ~/zinc-cast-build && git fetch -q origin && git switch -q \$BRANCH && git pull -q --ff-only
                 python3 -I /ci/try_release_command.py ~/zinc-cast-build"
               chmod -R a+rX /release'
