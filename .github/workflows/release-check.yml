@@ -67,14 +67,6 @@ jobs:
           path: ${{ runner.temp }}/release
           key: release-check-${{ github.run_id }}
           fail-on-cache-miss: true
-      # For bundletool, which the Android Gradle plugin uses too.
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: gradle-release-none
-          restore-keys: gradle-
       - name: Emulator image
         run: |
           sudo chmod 666 /dev/kvm
@@ -84,8 +76,7 @@ jobs:
         env:
           PICTURES: ${{ runner.temp }}/pictures
         run: |
-          r="$RUNNER_TEMP/release"
-          .github/scripts/release_on_emulator.sh "$r" "$r/zinc-cast-upload.p12" "$r/password"
+          .github/scripts/release_on_emulator.sh "$RUNNER_TEMP/release"
       # Small copies in the log, so that a person can look at them.
       - name: Pictures
         if: ${{ !cancelled() }}

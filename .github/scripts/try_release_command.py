@@ -10,6 +10,7 @@ import pathlib
 import pty
 import re
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -120,13 +121,25 @@ for folder in (HOME, project, pathlib.Path("/tmp")):
         except OSError:
             pass
 
-handover = os.environ.get("HANDOVER")  # the emulator job continues with this throwaway key
+handover = os.environ.get("HANDOVER")  # the emulator job continues with the signed files
 if handover and not quick:
     built = sorted((HOME / "zinc-cast-release").iterdir())[-1]
     print("\n".join(f"{p.stat().st_size:>10}  {p.name}" for p in sorted(built.iterdir())))
-    for p in [*built.iterdir(), KEY]:
+    for p in built.iterdir():
         (pathlib.Path(handover) / p.name).write_bytes(p.read_bytes())
-    (pathlib.Path(handover) / "password").write_text(password)
+    # What Play would make of the bundle for the emulator: Gradle has bundletool in its cache already.
+    secret = pathlib.Path(handover) / "password"
+    secret.write_text(password)
+    spec = HOME / "device.json"
+    spec.write_text('{"supportedAbis": ["x86_64"], "supportedLocales": ["en-US"], "screenDensity": 420, "sdkVersion": 35}')
+    jars = [str(j) for j in (HOME / ".gradle/caches/modules-2").rglob("*.jar") if "sources" not in j.name]
+    jars.sort(key=lambda j: "bundletool" not in j)
+    java = subprocess.run(["scripts/build-app.sh", "--java-home"], cwd=project, capture_output=True, text=True, check=True).stdout.strip()
+    sdk = pathlib.Path(os.environ.get("ANDROID_HOME", HOME / "Android/Sdk"))
+    subprocess.run([f"{java}/bin/java", "-cp", ":".join(jars), "com.android.tools.build.bundletool.BundleToolMain", "build-apks",
+                    f"--bundle={next(built.glob('*.aab'))}", f"--output={handover}/from-bundle.apks", f"--device-spec={spec}",
+                    f"--aapt2={sdk}/build-tools/36.0.0/aapt2", f"--ks={KEY}", "--ks-key-alias=upload", f"--ks-pass=file:{secret}"], check=True)
+    secret.unlink()
 
 print("\n" + ("\n".join(["FAILED"] + failures) if failures else "All checks of the release command passed."))
 sys.exit(1 if failures else 0)

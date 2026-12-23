@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the two signed files of scripts/build-release.sh on a throwaway emulator, one after the
-# other, and uses them. The bundle is first turned into the parts Play would send to this phone.
-#   release_on_emulator.sh <folder with the .aab and .apk> <throwaway key> <file with its password>
+# other, and uses them. The bundle comes as the parts that Play would send to this phone.
+#   release_on_emulator.sh <folder with the .apk and from-bundle.apks>
 set -euo pipefail
 files="$1"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -31,13 +31,8 @@ echo "######## the .apk"
 use apk
 "$adb" uninstall com.zinccast.app
 
-echo "######## the .aab, as Play would deliver it"
-# Gradle has bundletool and what it needs in its cache already: nothing is downloaded for this.
-classpath="$(find ~/.gradle/caches/modules-2 -name '*.jar' -size +0 ! -name '*-sources.jar' | tr '\n' ':')"
-bundletool() { "$JAVA_HOME_21_X64/bin/java" -cp "$classpath" com.android.tools.build.bundletool.BundleToolMain "$@"; }
-bundletool validate --bundle "$(ls "$files"/*.aab)" >/dev/null && echo "bundle: valid"
-bundletool build-apks --connected-device --adb "$adb" --bundle "$(ls "$files"/*.aab)" --output "$work/app.apks" \
-    --aapt2 "$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)" --ks "$2" --ks-key-alias upload --ks-pass "file:$3"
-bundletool get-size total --apks "$work/app.apks" || true
-bundletool install-apks --adb "$adb" --apks "$work/app.apks"
+echo "######## the .aab, as the parts Play would send to this phone"
+unzip -q "$files/from-bundle.apks" -d "$work/parts"
+ls -l "$work"/parts/splits/
+"$adb" install-multiple "$work"/parts/splits/*.apk
 use aab
