@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: perf-${{ github.ref }}
+  group: perf-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
