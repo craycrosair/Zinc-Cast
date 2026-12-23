@@ -4,6 +4,8 @@ import android.app.Dialog
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -13,6 +15,9 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
 import com.google.android.gms.cast.MediaTrack
 import com.zinccast.app.cast.CastSubtitleSource
 import com.zinccast.app.cast.CastSubtitles
@@ -36,6 +41,7 @@ import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleLibrary
+import com.zinccast.app.ui.components.BootLoaderView
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.screens.PhotosScreen
 import com.zinccast.app.ui.sheets.PageVideoSheet
@@ -54,6 +60,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.Socket
 import java.net.URI
+import kotlin.math.abs
 
 /** Single screens and stores with the real framework underneath. */
 @RunWith(AndroidJUnit4::class)
@@ -92,6 +99,52 @@ class ScreensTest {
                     assertEquals("$count photos: no stretched tiles $sizes", 1, sizes.size)
                 }
             }
+        }
+    }
+
+    /**
+     * Android's start window shows the loader's own pictures: frame 4 where it begins, frame 48 where
+     * it rests, in the size the loader has. A new animation file needs loader_to_splash.py again.
+     */
+    @Test fun theStartWindowShowsTheLoadersOwnFrames() {
+        val animation = LottieCompositionFactory.fromAssetSync(ctx, "lottie/zinc-cast-loader.json").value!!
+        val size = Zui.dp(ctx, 240)
+        val loader = LottieDrawable().apply { composition = animation; setBounds(0, 0, size, size) }
+        fun picture(draw: (Canvas) -> Unit) = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+            it.eraseColor(ctx.getColor(R.color.zinc_boot_bg)); draw(Canvas(it))
+        }
+        fun loaderAt(frame: Int) = picture { loader.frame = frame; loader.draw(it) }
+        fun difference(a: Bitmap, b: Bitmap): Double {
+            val x = IntArray(size * size); val y = IntArray(size * size)
+            a.getPixels(x, 0, size, 0, 0, size, size); b.getPixels(y, 0, size, 0, 0, size, size)
+            return x.indices.sumOf { i -> (0..16 step 8).sumOf { abs((x[i] shr it and 255) - (y[i] shr it and 255)) } } / (3.0 * x.size)
+        }
+        val begins = picture { c ->
+            val whole = Zui.dp(ctx, 288); val edge = (size - whole) / 2
+            ctx.getDrawable(R.drawable.splash_loader)!!.apply { setBounds(edge, edge, edge + whole, edge + whole) }.draw(c)
+        }
+        val rests = picture { c -> ctx.getDrawable(R.drawable.loader_mark)!!.apply { setBounds(0, 0, size, size) }.draw(c) }
+        val apart = difference(loaderAt(4), loaderAt(48))
+        for ((name, d) in listOf("begins" to difference(begins, loaderAt(4)), "rests" to difference(rests, loaderAt(48)))) {
+            assertTrue("the picture where it $name differs by $d (two different frames: $apart)", d < 1.0 && d < apart / 5)
+        }
+    }
+
+    /** The loader goes on where the start window is, waits for the app in its loop, and then ends once. */
+    @Test fun theLoaderGoesOnFromTheStartWindow() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            var ended = 0
+            lateinit var boot: BootLoaderView
+            s.onActivity { a -> boot = BootLoaderView(a); boot.start({ ended++ }, {}); a.setContentView(boot) }
+            fun frame() = on(s) { ((boot.getChildAt(0)) as LottieAnimationView).frame }
+            waitFor("the animation") { frame() >= 4 }
+            on(s) { boot.followStartWindow(5_000) }
+            waitFor("the loop") { frame() in 50..167 }
+            Thread.sleep(2_500) // more than one round
+            assertTrue("still in the loop: ${frame()}", frame() in 48..168)
+            assertEquals(0, ended)
+            on(s) { boot.notifyBootSuccess() }
+            waitFor("the end") { on(s) { ended == 1 && !boot.isShown } }
         }
     }
 
