@@ -12,14 +12,18 @@
 //! * [`media`]: media URL validation and DIDL-Lite.
 //! * [`serve`]: the local media server for casting files that live on this device.
 //! * [`playlist`]: M3U/M3U8 playlist parsing (untrusted input) for Live TV playlists.
+//! * [`guide`]: XMLTV programme guides (untrusted input), cut down to a playlist's channels.
+//! * [`ads`]: ad and tracker blocking for the Browser, on Brave's engine and public filter lists.
 //! * [`subtitles`]: SRT, ASS and WebVTT files → clean WebVTT with the viewer's timing offset.
 //! * [`relay`]: HLS → continuous MPEG-TS relay, so TVs that can't play HLS or fetch HTTPS can
 //!   show live channels.
 
+pub mod ads;
 pub mod cast;
 pub mod dlna;
 pub mod engine;
 pub mod error;
+pub mod guide;
 pub mod media;
 pub mod net;
 pub mod playlist;

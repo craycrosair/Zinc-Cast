@@ -478,6 +478,9 @@ pub struct Playlist {
     /// Entries that were present but unusable (no URL, unsupported scheme such as `rtmp` or
     /// `srt`, malformed URL).
     pub skipped_entries: u32,
+    /// TV guide (XMLTV) links the playlist names, for `ZincEngine.fetch_guide`.
+    #[uniffi(default = [])]
+    pub guide_urls: Vec<String>,
 }
 
 impl From<zc::playlist::ParsedPlaylist> for Playlist {
@@ -498,6 +501,7 @@ impl From<zc::playlist::ParsedPlaylist> for Playlist {
                 })
                 .collect(),
             skipped_entries: p.skipped,
+            guide_urls: p.guide_urls,
         }
     }
 }
@@ -629,6 +633,143 @@ impl PlaylistFetch {
     pub async fn result(&self) -> FfiResult<PlaylistFetchOutcome> {
         Ok(self.inner.result().await?.into())
     }
+}
+
+/// What a page asks for ([`AdFilter::should_block`]). `Unknown` when the platform doesn't say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum WebRequestKind {
+    Frame,
+    Script,
+    Stylesheet,
+    Image,
+    Font,
+    Media,
+    Fetch,
+    Popup,
+    Unknown,
+}
+
+impl From<WebRequestKind> for zc::ads::RequestKind {
+    fn from(k: WebRequestKind) -> Self {
+        use WebRequestKind as W;
+        match k {
+            W::Frame => Self::Frame,
+            W::Script => Self::Script,
+            W::Stylesheet => Self::Stylesheet,
+            W::Image => Self::Image,
+            W::Font => Self::Font,
+            W::Media => Self::Media,
+            W::Fetch => Self::Fetch,
+            W::Popup => Self::Popup,
+            W::Unknown => Self::Unknown,
+        }
+    }
+}
+
+/// What to hide on one page: `hide` at once; with `look_up`, also ask [`AdFilter::hide_for`]
+/// about the page's classes and ids, passing `exceptions` back.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PageRules {
+    pub hide: Vec<String>,
+    pub exceptions: Vec<String>,
+    pub look_up: bool,
+}
+
+/// Ad and tracker blocking for the Browser, on Brave's engine. Building one from lists takes up to
+/// a few seconds (never on the UI thread); asking it is fast and allowed from any thread.
+#[derive(uniffi::Object)]
+pub struct AdFilter {
+    inner: zc::ads::AdFilter,
+}
+
+#[uniffi::export]
+impl AdFilter {
+    /// Builds a filter from the texts of its lists (`ZincEngine.fetch_filter_list`).
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` for a text that isn't a filter list.
+    #[uniffi::constructor]
+    pub fn from_lists(lists: Vec<String>) -> FfiResult<Arc<Self>> {
+        Ok(Arc::new(Self {
+            inner: zc::ads::AdFilter::from_lists(&lists)?,
+        }))
+    }
+
+    /// Loads what `save` returned.
+    ///
+    /// # Errors
+    /// `UnsupportedMedia` if it is damaged or from another version: build it from the lists.
+    #[uniffi::constructor]
+    pub fn from_saved(data: Vec<u8>) -> FfiResult<Arc<Self>> {
+        Ok(Arc::new(Self {
+            inner: zc::ads::AdFilter::from_saved(&data)?,
+        }))
+    }
+
+    /// The built filter, for a quick start next time.
+    #[must_use]
+    pub fn save(&self) -> Vec<u8> {
+        self.inner.save()
+    }
+
+    /// Whether to refuse `url`, asked for by the page at `page_url`.
+    #[must_use]
+    pub fn should_block(&self, url: &str, page_url: &str, kind: WebRequestKind) -> bool {
+        self.inner.should_block(url, page_url, kind.into())
+    }
+
+    /// What to hide on the page at `url`.
+    #[must_use]
+    pub fn page_rules(&self, url: &str) -> PageRules {
+        let r = self.inner.page_rules(url);
+        PageRules {
+            hide: r.hide,
+            exceptions: r.exceptions,
+            look_up: r.look_up,
+        }
+    }
+
+    /// The selectors to hide among elements with these classes and ids.
+    #[must_use]
+    pub fn hide_for(
+        &self,
+        classes: Vec<String>,
+        ids: Vec<String>,
+        exceptions: Vec<String>,
+    ) -> Vec<String> {
+        self.inner.hide_for(&classes, &ids, exceptions)
+    }
+}
+
+/// Result of `ZincEngine.fetch_filter_list`. `text` is null when the saved copy is current.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FilterListDownload {
+    pub text: Option<String>,
+    /// Store with the list and pass back next time.
+    pub validators: PlaylistValidators,
+}
+
+/// A playlist channel to find in a TV guide.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GuideWanted {
+    pub tvg_id: Option<String>,
+    pub name: String,
+}
+
+/// One programme. Untrusted text: display it as plain text only. Times are ms since 1970, UTC.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GuideProgramme {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub title: String,
+    pub description: Option<String>,
+}
+
+/// Programmes in time order for the wanted channels at the positions `channels`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GuideChannel {
+    pub channels: Vec<u32>,
+    pub programmes: Vec<GuideProgramme>,
 }
 
 /// How a media source is delivered.
@@ -1175,6 +1316,64 @@ impl ZincEngine {
         Ok(Arc::new(PlaylistFetch { inner }))
     }
 
+    /// Downloads an ad filter list (same network rules as `fetch_playlist`), or finds with
+    /// `validators` that the saved copy is current.
+    ///
+    /// # Errors
+    /// Those of `fetch_playlist`; `UnsupportedMedia` if it isn't a filter list.
+    pub async fn fetch_filter_list(
+        &self,
+        url: String,
+        validators: Option<PlaylistValidators>,
+    ) -> FfiResult<FilterListDownload> {
+        let (text, validators) = self
+            .inner
+            .fetch_filter_list(url, validators.map(Into::into))
+            .await?;
+        Ok(FilterListDownload {
+            text,
+            validators: validators.into(),
+        })
+    }
+
+    /// Downloads a TV guide (XMLTV, plain or gzip; same network rules as `fetch_playlist`) and
+    /// returns the programmes of the `wanted` channels between `from_ms` and `to_ms`.
+    ///
+    /// # Errors
+    /// Those of `fetch_playlist`; `InvalidPlaylist` if it isn't a guide.
+    pub async fn fetch_guide(
+        &self,
+        url: String,
+        wanted: Vec<GuideWanted>,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> FfiResult<Vec<GuideChannel>> {
+        let wanted = wanted
+            .into_iter()
+            .map(|w| zc::guide::WantedChannel {
+                tvg_id: w.tvg_id,
+                name: w.name,
+            })
+            .collect();
+        let found = self.inner.fetch_guide(url, wanted, from_ms, to_ms).await?;
+        Ok(found
+            .into_iter()
+            .map(|c| GuideChannel {
+                channels: c.channels,
+                programmes: c
+                    .programmes
+                    .into_iter()
+                    .map(|p| GuideProgramme {
+                        start_ms: p.start_ms,
+                        end_ms: p.end_ms,
+                        title: p.title,
+                        description: p.description,
+                    })
+                    .collect(),
+            })
+            .collect())
+    }
+
     /// Checks whether a media URL found on a web page can be cast, without casting it. It
     /// fetches exactly what casting would (one byte of a file, or the HLS playlists) under the
     /// public-stream policy, without cookies or forged headers. Cancelling the calling
@@ -1391,6 +1590,7 @@ mod tests {
                     }),
                 }],
                 skipped_entries: 1,
+                guide_urls: vec![],
             }
         );
         let e = parse_playlist("<html></html>".into()).unwrap_err();
@@ -1512,6 +1712,7 @@ mod tests {
                     headers: zc::stream_headers::StreamHeaders::default(),
                 }],
                 skipped: 2,
+                guide_urls: vec![],
             },
             validators: core_validators,
         });
@@ -1529,6 +1730,7 @@ mod tests {
                         request_headers: None,
                     }],
                     skipped_entries: 2,
+                    guide_urls: vec![],
                 },
                 validators,
             }

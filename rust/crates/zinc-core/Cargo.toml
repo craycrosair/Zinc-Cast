@@ -21,6 +21,11 @@ rustls-platform-verifier = "0.7.1"
 socket2 = "0.6"
 # CSPRNG for local-media share tokens (already in the tree via rustls; no new crate).
 ring = { version = "0.17", default-features = false }
+# TV guides arrive as .xml.gz files (already in the tree via reqwest's gzip; no new crate).
+flate2 = "1.1"
+# Brave's ad-blocking engine (MPL-2.0; approved by the owner 2026-12-23), for the Browser. Without
+# "single-thread", because WebView asks from its own threads.
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }

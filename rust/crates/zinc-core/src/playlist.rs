@@ -6,8 +6,8 @@
 //!
 //! Supported structure:
 //!
-//! * `#EXTM3U` header (optional when `#EXTINF` lines are present). Header attributes such as
-//!   `url-tvg` are ignored.
+//! * `#EXTM3U` header (optional when `#EXTINF` lines are present). Its TV guide links
+//!   (`url-tvg`, `x-tvg-url`, `tvg-url`; several separated by commas) are kept.
 //! * `#EXTINF:<duration> key="value" key='value' key=value,<title>`: attributes are parsed
 //!   quote-aware, so commas inside quoted values (`group-title="News, Weather"`) do not end
 //!   the attribute list. The title is everything after the first comma outside quotes and may
@@ -16,6 +16,8 @@
 //! * `#EXTGRP:<group>`: group for the next entry when it has no `group-title`.
 //! * `#EXTVLCOPT:http-…` / `#KODIPROP:` lines: mark the next entry as needing request headers
 //!   or DRM properties that neither a TV nor an external player will send.
+//! * `<url>|User-Agent=…&Referer=…`: request headers behind the link (Kodi style) become the
+//!   entry's headers; the link itself ends before the `|`.
 //! * Any other `#` line is a comment.
 //! * A non-comment line is a stream URL. It closes the pending entry. A URL without a
 //!   preceding `#EXTINF` is accepted (simple M3U) and named after its host.
@@ -34,6 +36,8 @@ use crate::stream_headers::StreamHeaders;
 const MAX_TEXT: usize = 200;
 /// Longest kept stream or logo URL (bytes).
 const MAX_URL: usize = 4096;
+/// TV guide links kept from the header.
+const MAX_GUIDE_URLS: usize = 8;
 /// Upper bound on channels kept from one playlist.
 pub const MAX_CHANNELS: usize = 50_000;
 
@@ -61,6 +65,8 @@ pub struct ParsedPlaylist {
     /// Entries that were present but not usable (no URL, unsupported scheme, malformed URL,
     /// over the channel cap).
     pub skipped: u32,
+    /// TV guide (XMLTV) links from the playlist's header, `http(s)` only, in order.
+    pub guide_urls: Vec<String>,
 }
 
 #[derive(Default, Debug)]
@@ -154,6 +160,16 @@ pub fn parse_text(text: &str) -> Result<ParsedPlaylist> {
 
 fn feed_line(out: &mut ParsedPlaylist, p: &mut Pending, line: &str) {
     if starts_with_ci(line, "#EXTM3U") {
+        // The attributes read like an #EXTINF's behind its duration.
+        attributes(line[7..].trim_start_matches(':'), |key, value| {
+            if matches!(key, "url-tvg" | "x-tvg-url" | "tvg-url") {
+                for url in value.split(',').filter_map(clean_url) {
+                    if out.guide_urls.len() < MAX_GUIDE_URLS && !out.guide_urls.contains(&url) {
+                        out.guide_urls.push(url);
+                    }
+                }
+            }
+        });
         return;
     }
     if starts_with_ci(line, "#EXTINF") {
@@ -536,23 +552,38 @@ fn parse_extinf(line: &str, carry: Pending) -> Pending {
         ..Pending::default()
     };
     let rest = line.split_once(':').map_or("", |(_, r)| r);
-    let chars: Vec<char> = rest.chars().collect();
-    let mut i = 0;
     // Duration token (e.g. "-1", "0", "123.4"); ends at whitespace or a comma.
-    while i < chars.len() && !chars[i].is_whitespace() && chars[i] != ',' {
-        i += 1;
-    }
+    let end = rest
+        .find(|c: char| c.is_whitespace() || c == ',')
+        .unwrap_or(rest.len());
+    let title = attributes(&rest[end..], |key, value| match key {
+        "tvg-name" => p.tvg_name = clean_text(value),
+        "tvg-id" => p.tvg_id = clean_text(value),
+        "tvg-logo" => p.logo = clean_url(value),
+        "group-title" => p.group = clean_group(value),
+        "http-user-agent" | "http-referrer" | "http-referer" | "http-origin" => {
+            p.header_hint(key, value);
+        }
+        _ => {}
+    });
+    p.title = title.and_then(|t| clean_text(&t));
+    p
+}
+
+/// Reads `key="value" key='value' key=value` pairs (keys in lower case) and returns what follows
+/// the first comma outside quotes, if there is one.
+fn attributes(text: &str, mut found: impl FnMut(&str, &str)) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
     loop {
         while i < chars.len() && chars[i].is_whitespace() {
             i += 1;
         }
         if i >= chars.len() {
-            break; // no comma: no title
+            return None; // no comma: no title
         }
         if chars[i] == ',' {
-            let title: String = chars[i + 1..].iter().collect();
-            p.title = clean_text(&title);
-            break;
+            return Some(chars[i + 1..].iter().collect());
         }
         // key
         let start = i;
@@ -586,18 +617,8 @@ fn parse_extinf(line: &str, carry: Pending) -> Pending {
             }
             chars[vs..i].iter().collect()
         };
-        match key.as_str() {
-            "tvg-name" => p.tvg_name = clean_text(&value),
-            "tvg-id" => p.tvg_id = clean_text(&value),
-            "tvg-logo" => p.logo = clean_url(&value),
-            "group-title" => p.group = clean_group(&value),
-            "http-user-agent" | "http-referrer" | "http-referer" | "http-origin" => {
-                p.header_hint(&key, &value);
-            }
-            _ => {}
-        }
+        found(&key, &value);
     }
-    p
 }
 
 /// iptv-org lists several categories as `A;B;C`; shown as `A, B, C`.
@@ -620,10 +641,32 @@ fn clean_url(v: &str) -> Option<String> {
         .map(|u| u.as_str().to_string())
 }
 
-fn make_entry(line: &str, p: Pending) -> Option<PlaylistEntry> {
+fn make_entry(line: &str, mut p: Pending) -> Option<PlaylistEntry> {
     if line.len() > MAX_URL {
         return None;
     }
+    let line = match line.split_once('|') {
+        // Only a list of headers is cut off; any other `|` stays part of the link.
+        Some((link, options)) if options.contains('=') => {
+            // '+' means itself in a header, unlike in a form.
+            let options = options.replace('+', "%2B");
+            for (key, value) in url::form_urlencoded::parse(options.as_bytes()) {
+                let name = match key.trim().to_ascii_lowercase().as_str() {
+                    "user-agent" => "http-user-agent",
+                    "referer" | "referrer" => "http-referrer",
+                    "origin" => "http-origin",
+                    _ => {
+                        // Something only another player understands (cookies, DRM keys).
+                        p.needs_headers = true;
+                        continue;
+                    }
+                };
+                p.header_hint(name, &value);
+            }
+            link.trim_end()
+        }
+        _ => line,
+    };
     let url = ValidatedMediaUrl::parse(line).ok()?;
     let name = p
         .title
@@ -667,6 +710,40 @@ mod tests {
         assert_eq!(c.logo_url.as_deref(), Some("https://l.example/24.png"));
         assert_eq!(c.tvg_id.as_deref(), Some("24News.in@SD"));
         assert!(!c.needs_headers);
+    }
+
+    #[test]
+    fn keeps_the_guide_links_of_the_header() {
+        let p = parse_text(
+            "#EXTM3U x-tvg-url=\"https://e.example/a.xml.gz, http://e.example/b.xml\" url-tvg=\"https://e.example/a.xml.gz\" m3u-autoload=1\n#EXTINF:-1,A\nhttps://s.example/a\n",
+        )
+        .unwrap();
+        assert_eq!(
+            p.guide_urls,
+            ["https://e.example/a.xml.gz", "http://e.example/b.xml"]
+        );
+        let p = parse_text(
+            "#EXTM3U:url-tvg=\"ftp://e.example/a\"\n#EXTINF:-1,A\nhttps://s.example/a\n",
+        )
+        .unwrap();
+        assert!(p.guide_urls.is_empty());
+    }
+
+    #[test]
+    fn headers_behind_the_link_become_request_headers() {
+        let p = parse_text(
+            "#EXTM3U\n#EXTINF:-1,A\nhttp://s.example/a.m3u8|User-Agent=Mozilla%2F5.0 (X11)+a&Referer=https%3A%2F%2Fr.example%2F\n#EXTINF:-1,B\nhttps://s.example/b|c.m3u8\n#EXTINF:-1,C\nhttps://s.example/c.m3u8|Cookie=x\n",
+        )
+        .unwrap();
+        let a = &p.channels[0];
+        assert_eq!(a.stream_url, "http://s.example/a.m3u8");
+        assert_eq!(a.headers.user_agent(), Some("Mozilla/5.0 (X11)+a"));
+        assert_eq!(a.headers.referer(), Some("https://r.example/"));
+        assert!(a.needs_headers);
+        assert_eq!(p.channels[1].stream_url, "https://s.example/b|c.m3u8");
+        assert!(!p.channels[1].needs_headers);
+        assert_eq!(p.channels[2].stream_url, "https://s.example/c.m3u8");
+        assert!(p.channels[2].needs_headers && p.channels[2].headers.is_empty());
     }
 
     #[test]

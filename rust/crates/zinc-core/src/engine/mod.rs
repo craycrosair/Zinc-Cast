@@ -95,6 +95,40 @@ impl Default for EngineConfig {
     }
 }
 
+/// Largest TV guide download, as sent (guides are usually sent packed).
+const MAX_GUIDE_DOWNLOAD: u64 = 64 * 1024 * 1024;
+const GUIDE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Reads the chunks of a download as one file.
+struct ChunkReader {
+    chunks: std::sync::mpsc::Receiver<Vec<u8>>,
+    current: std::io::Cursor<Vec<u8>>,
+}
+
+impl ChunkReader {
+    fn new(chunks: std::sync::mpsc::Receiver<Vec<u8>>) -> Self {
+        Self {
+            chunks,
+            current: std::io::Cursor::default(),
+        }
+    }
+}
+
+impl std::io::Read for ChunkReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            let n = self.current.read(buf)?;
+            if n > 0 || buf.is_empty() {
+                return Ok(n);
+            }
+            match self.chunks.recv() {
+                Ok(next) => self.current = std::io::Cursor::new(next),
+                Err(_) => return Ok(0),
+            }
+        }
+    }
+}
+
 /// Options for continuous discovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveryOptions {
@@ -838,17 +872,7 @@ impl Engine {
         self.ensure_running()?;
         let cfg = self.inner.config.playlist;
         let url = cfg.policy.validate_url(&url)?;
-        let client = {
-            let mut slot = lock(&self.inner.public_http);
-            match slot.as_ref() {
-                Some(c) => c.clone(),
-                None => {
-                    let c = crate::net::PublicHttpClient::new(cfg.policy)?;
-                    *slot = Some(c.clone());
-                    c
-                }
-            }
-        };
+        let client = self.public_client()?;
         self.run(async move {
             let resp = client
                 .get_with_idle(&url, cfg.max_bytes, cfg.read_idle, cfg.timeout)
@@ -876,17 +900,7 @@ impl Engine {
         self.ensure_running()?;
         let cfg = self.inner.config.playlist;
         let url = cfg.policy.validate_url(&url)?;
-        let client = {
-            let mut slot = lock(&self.inner.public_http);
-            match slot.as_ref() {
-                Some(c) => c.clone(),
-                None => {
-                    let c = crate::net::PublicHttpClient::new(cfg.policy)?;
-                    *slot = Some(c.clone());
-                    c
-                }
-            }
-        };
+        let client = self.public_client()?;
         Ok(playlist_fetch::start(
             &self.handle,
             self.inner.shutdown.clone(),
@@ -895,6 +909,114 @@ impl Engine {
             url,
             validators.map(Validators::sanitized),
         ))
+    }
+
+    /// The client for public text sources, made at first use.
+    fn public_client(&self) -> Result<crate::net::PublicHttpClient> {
+        let mut slot = lock(&self.inner.public_http);
+        if let Some(c) = slot.as_ref() {
+            return Ok(c.clone());
+        }
+        let c = crate::net::PublicHttpClient::new(self.inner.config.playlist.policy)?;
+        *slot = Some(c.clone());
+        Ok(c)
+    }
+
+    // ---------------------------------------------------------------- filter lists and guides
+
+    /// Downloads an ad filter list ([`crate::ads`]) under the network rules of playlists. With
+    /// `validators` of the saved copy, `Ok(None)` for the text means that copy is current.
+    ///
+    /// # Errors
+    /// As [`Engine::fetch_playlist`]; [`CoreError::UnsupportedMedia`] if it isn't a filter list.
+    pub async fn fetch_filter_list(
+        &self,
+        url: String,
+        validators: Option<Validators>,
+    ) -> Result<(Option<String>, Validators)> {
+        let cfg = self.inner.config.playlist;
+        let url = cfg.policy.validate_url(&url)?;
+        let client = self.public_client()?;
+        self.run(async move {
+            let limits = crate::net::public::StreamLimits {
+                max_bytes: crate::ads::MAX_LIST_BYTES as u64,
+                read_idle: cfg.read_idle,
+                ceiling: cfg.timeout,
+            };
+            let validators = validators.map(Validators::sanitized);
+            let mut body = Vec::new();
+            let outcome = client
+                .get_conditional_streaming(
+                    &url,
+                    limits,
+                    validators.as_ref().filter(|v| !v.is_empty()),
+                    |_| {},
+                    |chunk| {
+                        body.extend_from_slice(chunk);
+                        Ok(())
+                    },
+                )
+                .await?;
+            match outcome {
+                crate::net::public::ConditionalOutcome::NotModified { validators } => {
+                    Ok((None, validators))
+                }
+                crate::net::public::ConditionalOutcome::Body { validators, .. } => {
+                    let text = String::from_utf8_lossy(&body).into_owned();
+                    crate::ads::check_list(&text)?;
+                    Ok((Some(text), validators))
+                }
+            }
+        })
+        .await
+    }
+
+    /// Downloads a TV guide (XMLTV, plain or gzip) under the network rules of playlists and keeps
+    /// the programmes of the `wanted` channels between `from_ms` and `to_ms` ([`crate::guide`]).
+    /// The file itself is never kept.
+    ///
+    /// # Errors
+    /// As [`Engine::fetch_playlist`].
+    pub async fn fetch_guide(
+        &self,
+        url: String,
+        wanted: Vec<crate::guide::WantedChannel>,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<Vec<crate::guide::ChannelGuide>> {
+        let cfg = self.inner.config.playlist;
+        let url = cfg.policy.validate_url(&url)?;
+        let client = self.public_client()?;
+        self.run(async move {
+            let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+            // Unpacking and reading are CPU work: not on the workers that poll the TV. When the
+            // download ends in any way the sender is dropped and the reader sees the end.
+            let reading = tokio::task::spawn_blocking(move || {
+                crate::guide::read_guide(ChunkReader::new(rx), &wanted, from_ms, to_ms)
+            });
+            let limits = crate::net::public::StreamLimits {
+                max_bytes: MAX_GUIDE_DOWNLOAD,
+                read_idle: cfg.read_idle,
+                ceiling: GUIDE_TIMEOUT,
+            };
+            client
+                .get_conditional_streaming(
+                    &url,
+                    limits,
+                    None,
+                    |_| {},
+                    move |chunk| {
+                        // The reader may stop early (not a guide, or enough read): its answer counts.
+                        let _ = tx.send(chunk.to_vec());
+                        Ok(())
+                    },
+                )
+                .await?;
+            reading
+                .await
+                .map_err(|_| CoreError::internal("guide reader task failed"))?
+        })
+        .await
     }
 
     // ---------------------------------------------------------------- platform signals
