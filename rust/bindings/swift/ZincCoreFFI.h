@@ -243,6 +243,46 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_ADFILTER
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_ADFILTER
+uint64_t uniffi_zinc_ffi_fn_clone_adfilter(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_ADFILTER
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_ADFILTER
+void uniffi_zinc_ffi_fn_free_adfilter(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_ADFILTER_FROM_LISTS
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_ADFILTER_FROM_LISTS
+uint64_t uniffi_zinc_ffi_fn_constructor_adfilter_from_lists(RustBuffer lists, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_ADFILTER_FROM_SAVED
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_ADFILTER_FROM_SAVED
+uint64_t uniffi_zinc_ffi_fn_constructor_adfilter_from_saved(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_HIDE_FOR
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_HIDE_FOR
+RustBuffer uniffi_zinc_ffi_fn_method_adfilter_hide_for(uint64_t ptr, RustBuffer classes, RustBuffer ids, RustBuffer exceptions, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_PAGE_RULES
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_PAGE_RULES
+RustBuffer uniffi_zinc_ffi_fn_method_adfilter_page_rules(uint64_t ptr, RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_SAVE
+RustBuffer uniffi_zinc_ffi_fn_method_adfilter_save(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_SHOULD_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ADFILTER_SHOULD_BLOCK
+int8_t uniffi_zinc_ffi_fn_method_adfilter_should_block(uint64_t ptr, RustBuffer url, RustBuffer page_url, RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_EVENTSTREAM
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_EVENTSTREAM
 uint64_t uniffi_zinc_ffi_fn_clone_eventstream(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -382,6 +422,16 @@ uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(uint64_t ptr, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CHECK_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CHECK_MEDIA
 uint64_t uniffi_zinc_ffi_fn_method_zincengine_check_media(uint64_t ptr, RustBuffer url
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_FILTER_LIST
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_FILTER_LIST
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_fetch_filter_list(uint64_t ptr, RustBuffer url, RustBuffer validators
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_GUIDE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_GUIDE
+uint64_t uniffi_zinc_ffi_fn_method_zincengine_fetch_guide(uint64_t ptr, RustBuffer url, RustBuffer wanted, int64_t from_ms, int64_t to_ms
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_FETCH_PLAYLIST
@@ -845,6 +895,30 @@ uint16_t uniffi_zinc_ffi_checksum_func_parse_playlist(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_HIDE_FOR
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_HIDE_FOR
+uint16_t uniffi_zinc_ffi_checksum_method_adfilter_hide_for(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_PAGE_RULES
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_PAGE_RULES
+uint16_t uniffi_zinc_ffi_checksum_method_adfilter_page_rules(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_SAVE
+uint16_t uniffi_zinc_ffi_checksum_method_adfilter_save(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_SHOULD_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ADFILTER_SHOULD_BLOCK
+uint16_t uniffi_zinc_ffi_checksum_method_adfilter_should_block(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_EVENTSTREAM_IS_CLOSED
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_EVENTSTREAM_IS_CLOSED
 uint16_t uniffi_zinc_ffi_checksum_method_eventstream_is_closed(void
@@ -932,6 +1006,18 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CHECK_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CHECK_MEDIA
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_check_media(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_FETCH_FILTER_LIST
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_FETCH_FILTER_LIST
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_fetch_filter_list(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_FETCH_GUIDE
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_FETCH_GUIDE
+uint16_t uniffi_zinc_ffi_checksum_method_zincengine_fetch_guide(void
     
 );
 #endif
@@ -1118,6 +1204,18 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_volume(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_VOLUME_CHANGES
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_VOLUME_CHANGES
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_volume_changes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_ADFILTER_FROM_LISTS
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_ADFILTER_FROM_LISTS
+uint16_t uniffi_zinc_ffi_checksum_constructor_adfilter_from_lists(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_ADFILTER_FROM_SAVED
+#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_ADFILTER_FROM_SAVED
+uint16_t uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved(void
     
 );
 #endif

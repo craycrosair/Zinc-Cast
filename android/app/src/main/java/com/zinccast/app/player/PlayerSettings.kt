@@ -11,6 +11,9 @@ import android.net.Uri
 class PlayerSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** For [com.zinccast.app.core.Backup]. */
+    internal val file get() = prefs
+
     /** Enter picture-in-picture when the user leaves a playing video (default on). */
     var pipOnHome: Boolean
         get() = prefs.getBoolean(K_PIP, true)
@@ -64,6 +67,9 @@ class PlayerSettings(context: Context) {
         private const val K_STYLE = "subtitle_style"
         private const val K_TREES = "sidecar_trees"
         const val MAX_TREES = 5
+
+        /** What a backup takes along, each with a value of its type (not the folders: access to them can't be). */
+        internal val BACKED_UP: Map<String, Any> = mapOf(K_PIP to true, K_BG to false, K_SEEK to 0, K_STYLE to "")
         const val TREE_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION
     }
 }

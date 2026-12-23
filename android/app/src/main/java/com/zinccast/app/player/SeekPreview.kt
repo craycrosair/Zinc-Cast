@@ -190,6 +190,7 @@ class SeekPreview(
         failed = request == null
         if (request == null) return
         headers.headers = request.headers
+        headers.picked.set(request.url)
         val p = ZincPlayers.build(context, ZincPlayers.Options(handleAudioFocus = false), headers, configure = {
             // One picture at a time: don't load minutes of video for it.
             setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1_000, 1_000, 100, 100).build())

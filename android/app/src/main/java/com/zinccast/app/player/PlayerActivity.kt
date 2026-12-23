@@ -96,10 +96,10 @@ import kotlin.math.roundToInt
 
 /** Which links the built-in player takes. Pure; unit-tested. */
 object PlayerLinks {
-    /** `https`, phone files. Cleartext `http` is refused by the app's network security config. */
+    /** Web links and phone files. `http` works in this player only ([StreamHttpDataSource]). */
     fun canPlay(url: String): Boolean {
         val scheme = url.trim().substringBefore(':', "").lowercase()
-        return scheme == "https" || scheme == "content" || scheme == "file"
+        return scheme == "https" || scheme == "http" || scheme == "content" || scheme == "file"
     }
 
     fun isHls(url: String): Boolean = StreamType.fromUrl(url) == androidx.media3.common.MimeTypes.APPLICATION_M3U8
@@ -2009,7 +2009,10 @@ class PlayerActivity : AppCompatActivity() {
                 snap.videoDecoder,
                 snap.audioDecoder,
                 hw,
-            ) + listOfNotNull(snap.slowSource?.let { "Slow source" to it })
+            ) + listOfNotNull(
+                snap.slowSource?.let { "Slow source" to it },
+                c.request?.takeIf { StreamHttpDataSource.isPlain(it.url) }?.let { "Connection" to "Not encrypted (http)" },
+            )
             if (controller !== c) return@launch
             MediaInfoSheet(this@PlayerActivity, rows).tracked().show()
         }
@@ -2996,7 +2999,7 @@ class PlayerActivity : AppCompatActivity() {
 
         fun canPlay(url: String) = PlayerLinks.canPlay(url)
 
-        /** Channel list → queue of the channels the built-in player can open (https only). */
+        /** Channel list → queue of the channels the built-in player can open. */
         fun queueOf(list: List<LiveChannel>, chosen: LiveChannel): ChannelQueue? {
             val playable = list.filter { PlayerLinks.canPlay(it.streamUrl) }
             val i = playable.indexOfFirst { it.streamUrl == chosen.streamUrl && it.name == chosen.name }

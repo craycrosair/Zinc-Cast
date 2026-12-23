@@ -46,7 +46,7 @@ object CastReadiness {
     /**
      * Whether "Play on this phone" is offered: anything the TV path could load, plus DASH (the
      * phone player handles it). A restricted or unavailable source would fail on the phone the
-     * same way, so it is not offered. `http` links open in another app (see PlayerLinks).
+     * same way, so it is not offered.
      */
     fun canPlayOnPhone(r: Readiness): Boolean = r is Readiness.Known && when (r.check.verdict) {
         CastVerdict.READY, CastVerdict.LOCAL_NETWORK -> true

@@ -48,6 +48,14 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   imported by an old version ask to be imported again when channels need it.
 - Photos: the last row scrolls clear of the Dock in landscape; a slow cloud photo no longer holds up the others.
 - Clear history: a failed clear brings the history back for good.
+- Sound: Dolby Digital, Dolby Digital Plus, TrueHD, DTS, MP2 and ALAC play on phones without decoders for them (FFmpeg 8.1.4, sound
+  only). Streams whose list names only the picture have their sound; broadcasts without clean restart pictures show their picture.
+- http streams play in the built-in player; everything else in the app still refuses http. A channel's reason for not playing names
+  copy protection, a country limit and a dead link apart.
+- Browser: ads and trackers are blocked with Brave's engine and the EasyList and EasyPrivacy lists. Switch in Settings, one site at a
+  time in the page's menu. Videos are never blocked or hidden from detection.
+- Live TV: what is on now and next, for playlists with a TV guide or with a guide link you add.
+- Settings: save and restore a backup of playlists, favourites, shortcuts, recent casts, positions and settings; licence notices.
 - `scripts/build-app.sh` builds the debug app from nothing on Kali, Debian or Ubuntu.
 - Tested on an emulator and on the host, not on a phone or a TV.
 

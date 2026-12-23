@@ -21,7 +21,7 @@
 | 1 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` |
 | 2 | `cargo audit` (RustSec; exceptions in `rust/.cargo/audit.toml`) and `cargo deny check` (`rust/deny.toml`) |
 | 3 | Host build of `libzinc_ffi.so`, then UniFFI binding generation (`rust/scripts/gen-bindings.sh`) |
-| 4 | `cargo ndk` release build of `libzinc_ffi.so` for 4 ABIs into `android/app/src/main/jniLibs/` |
+| 4 | `cargo ndk` release build of `libzinc_ffi.so`, and FFmpeg's sound decoders as `libzinc_audio.so` (`scripts/build-native.sh`; source from ffmpeg.org, checked by SHA-256; needs `make` and `xz`), for 4 ABIs into `android/app/src/main/jniLibs/` |
 | 5 | 16 KB `LOAD` alignment check of the 64-bit libraries |
 | 6 | Android JVM tests: the generated Kotlin bindings run against the host library through JNA (`ZincBridgeTest`) |
 | 7 | `assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` |

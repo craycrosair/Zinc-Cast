@@ -190,6 +190,7 @@ class PlaybackController(
         stats = PlaybackStats(mySession, sourceId(req.url), protocolOf(req.url, StreamType.fromUrl(req.url)), now)
         stall.onNotBuffering(); stall.onBuffering(now)
         transfer.lastBytesAtMs.set(now)
+        headers.picked.set(req.url)
         publish(UiState(session = mySession, phase = Phase.OPENING))
         player.stop()
         prepareJob = scope.launch {
@@ -349,6 +350,17 @@ class PlaybackController(
         s?.errorCategory = failure.category.name; s?.errorDetail = failure.detail
         Log.w(TAG, "error session=$session ${failure.category} ${failure.detail}")
 
+        // The phone's sound decoder failed: the app's own one takes over, if it knows the format.
+        if (failure.category == PlaybackFailure.Category.DECODER_FAILED || failure.category == PlaybackFailure.Category.CODEC_UNSUPPORTED) {
+            val mime = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat?.sampleMimeType
+            if (decoders.useOwnSoundDecoder(mime)) {
+                s?.recoveries = (s?.recoveries ?: 0) + 1
+                Log.i(TAG, "own sound decoder session=$session ($mime)")
+                publish(_state.value.copy(phase = Phase.RECONNECTING, status = null, failure = null))
+                reprepare("own sound decoder")
+                return
+            }
+        }
         // One track type can't be decoded but the other can: keep playing what works and say so
         // (measured: 4TV News, MP2 audio decoder fails to start → whole channel used to fail).
         if (failure.category == PlaybackFailure.Category.DECODER_FAILED || failure.category == PlaybackFailure.Category.CODEC_UNSUPPORTED) {
@@ -414,7 +426,8 @@ class PlaybackController(
         val infos = ArrayList<PlaybackFailure.TrackInfo>()
         for (g in tracks.groups) for (i in 0 until g.length) {
             val f = g.getTrackFormat(i)
-            infos += PlaybackFailure.TrackInfo(g.type, f.sampleMimeType, g.isTrackSupported(i, /* allowExceedsCapabilities = */ true))
+            infos += PlaybackFailure.TrackInfo(g.type, f.sampleMimeType, g.isTrackSupported(i, /* allowExceedsCapabilities = */ true),
+                protected = f.drmInitData != null)
             when (g.type) {
                 C.TRACK_TYPE_VIDEO -> if (g.isTrackSelected(i) || stats?.videoCodec == null) stats?.videoCodec = f.codecs ?: f.sampleMimeType
                 C.TRACK_TYPE_AUDIO -> if (g.isTrackSelected(i) || stats?.audioCodec == null) stats?.audioCodec = f.codecs ?: f.sampleMimeType
