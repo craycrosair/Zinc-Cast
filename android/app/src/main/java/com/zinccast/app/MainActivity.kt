@@ -27,6 +27,7 @@ import android.provider.OpenableColumns
 import com.zinccast.app.core.BrowserText
 import com.zinccast.app.core.CacheMeta
 import com.zinccast.app.core.CacheValidators
+import com.zinccast.app.core.CastIntents
 import com.zinccast.app.core.CommitResult
 import com.zinccast.app.core.CreateResult
 import com.zinccast.app.core.ErrorText
@@ -3559,7 +3560,7 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
-        if (intent?.action == ACTION_SHARED) {
+        if (intent?.action == CastIntents.ACTION_SHARED) {
             setIntent(Intent(this, MainActivity::class.java)) // once, not again after a rotation
             // Drawn under the boot loader otherwise, and the sheet names the connected TV.
             if (ready && loaderGone) openShared(intent) else pendingShare = intent
@@ -3572,14 +3573,14 @@ class MainActivity : AppCompatActivity() {
 
     /** A link or a video from another app's Share menu ([ShareActivity]): opens it, casts nothing. */
     private fun openShared(shared: Intent) {
-        if (!com.zinccast.app.core.CastIntents.accepts(shared.getStringExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE))) return
-        val file = shared.getStringExtra(EXTRA_SHARED_FILE)
+        if (!CastIntents.accepts(shared.getStringExtra(CastIntents.EXTRA_NONCE))) return
+        val file = shared.getStringExtra(CastIntents.EXTRA_SHARED_FILE)
         if (file == null) {
-            val link = shared.getStringExtra(EXTRA_SHARED_LINK)?.let { Input.classify(it) }
+            val link = shared.getStringExtra(CastIntents.EXTRA_SHARED_LINK)?.let { Input.classify(it) }
             if (link == null) snack("There's no link in what you shared.") else handleInput(link)
             return
         }
-        val mime = shared.getStringExtra(EXTRA_SHARED_MIME)?.takeIf { '*' !in it }
+        val mime = shared.getStringExtra(CastIntents.EXTRA_SHARED_MIME)?.takeIf { '*' !in it }
         lifecycleScope.launch {
             val name = withContext(Dispatchers.IO) { displayName(android.net.Uri.parse(file)) } ?: "Shared video"
             LocalVideoSheet(this@MainActivity, com.zinccast.app.model.LocalVideo(0, file, name, 0, 0, mime), selectedName(),
@@ -3620,8 +3621,8 @@ class MainActivity : AppCompatActivity() {
         if (handleOpenIntent(intent)) return
         if (intent.action == PlayerActivity.ACTION_CAST) {
             // Only the in-app player may hand over a cast (MainActivity is exported, DL-20).
-            val fromPlayer = com.zinccast.app.core.CastIntents.accepts(intent.getStringExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE))
-            intent.removeExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE)
+            val fromPlayer = CastIntents.accepts(intent.getStringExtra(CastIntents.EXTRA_NONCE))
+            intent.removeExtra(CastIntents.EXTRA_NONCE)
             if (!fromPlayer) { Log.w(TAG, "cast intent without the in-app nonce ignored"); return }
             val url = intent.getStringExtra(PlayerActivity.EXTRA_CAST_URL) ?: return
             val title = intent.getStringExtra(PlayerActivity.EXTRA_CAST_TITLE) ?: Input.mediaTitle(url)
@@ -3738,10 +3739,6 @@ class MainActivity : AppCompatActivity() {
         const val STATE_TABS = "zinc.browser_tabs"
         const val STATE_ASKED_MUSIC_BEFORE = "zinc.asked_music_before"
         const val STATE_PENDING_PHOTO_PICK_MAX = "zinc.pending_photo_pick_max"
-        const val ACTION_SHARED = "com.zinccast.app.action.SHARED"
-        const val EXTRA_SHARED_LINK = "zinc.shared_link"
-        const val EXTRA_SHARED_FILE = "zinc.shared_file"
-        const val EXTRA_SHARED_MIME = "zinc.shared_mime"
         const val EXTRA_OPEN = "zinc.open"
         const val OPEN_MUSIC = "MUSIC"
         val PLAYLIST_MIMES = arrayOf(

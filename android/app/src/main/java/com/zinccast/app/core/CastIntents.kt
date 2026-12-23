@@ -15,6 +15,12 @@ import java.security.SecureRandom
 object CastIntents {
     const val EXTRA_NONCE = "com.zinccast.app.cast.NONCE"
 
+    /** What the Share menu handed to ShareActivity, passed on to MainActivity with the nonce. */
+    const val ACTION_SHARED = "com.zinccast.app.action.SHARED"
+    const val EXTRA_SHARED_LINK = "zinc.shared_link"
+    const val EXTRA_SHARED_FILE = "zinc.shared_file"
+    const val EXTRA_SHARED_MIME = "zinc.shared_mime"
+
     private val nonce: String = newNonce(SecureRandom())
 
     /** The secret to attach to an in-app cast intent. */

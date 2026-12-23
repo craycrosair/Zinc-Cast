@@ -23,7 +23,7 @@ class ShareActivity : Activity() {
 
     private fun handOver(shared: Intent): Intent {
         val out = Intent(this, MainActivity::class.java)
-            .setAction(MainActivity.ACTION_SHARED)
+            .setAction(CastIntents.ACTION_SHARED)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(CastIntents.EXTRA_NONCE, CastIntents.nonce())
         val file = IntentCompat.getParcelableExtra(shared, Intent.EXTRA_STREAM, Uri::class.java)
@@ -32,10 +32,10 @@ class ShareActivity : Activity() {
             // The permission to read the file goes along, for as long as the main screen lives.
             out.clipData = ClipData.newRawUri(null, file)
             out.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            out.putExtra(MainActivity.EXTRA_SHARED_FILE, file.toString())
-            out.putExtra(MainActivity.EXTRA_SHARED_MIME, shared.type)
+            out.putExtra(CastIntents.EXTRA_SHARED_FILE, file.toString())
+            out.putExtra(CastIntents.EXTRA_SHARED_MIME, shared.type)
         } else {
-            out.putExtra(MainActivity.EXTRA_SHARED_LINK, SharedItem.link(shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()))
+            out.putExtra(CastIntents.EXTRA_SHARED_LINK, SharedItem.link(shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()))
         }
         return out
     }
