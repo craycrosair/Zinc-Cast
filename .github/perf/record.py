@@ -3,10 +3,11 @@
 Usage: record.py <adb> <apk built with -PzincRecordProfile> <package> <file to write>
 """
 import re
+import subprocess
 import sys
 import time
 
-from phone import adb, find, go_to, make_videos, maybe_tap, screen, sh, small_screen, start, stop, swipe, tap
+from phone import ADB, adb, find, go_to, make_videos, maybe_tap, screen, sh, small_screen, start, stop, swipe, tap
 
 APK, PKG, OUT = sys.argv[2:5]
 
@@ -51,6 +52,21 @@ def scroll(times=3):
         time.sleep(0.7)
 
 
+def where_time_goes():
+    """The app's own methods that a cold start spends the most time in, callees included."""
+    stop(PKG)
+    rec = subprocess.Popen([ADB, "shell", "simpleperf", "record", "--app", PKG, "-e", "cpu-clock", "-f", "2000", "-g",
+                            "--duration", "9", "-o", "/data/local/tmp/perf.data"])
+    time.sleep(2)
+    start(PKG)
+    rec.wait(timeout=60)
+    report = sh("simpleperf", "report", "-i", "/data/local/tmp/perf.data", "--children", "--sort", "comm,symbol", "-n", timeout=300)
+    lines = report.splitlines()
+    print("\n".join(lines[:12]))
+    own = [x for x in lines if "com.zinccast" in x or "Activity.onCreate" in x or "doFrame" in x or "performTraversals" in x]
+    print("\n".join(x[:220] for x in own[:110]))
+
+
 def videos():
     go_to("Videos")
     maybe_tap("^Allow access$", 5)
@@ -80,6 +96,7 @@ def browser():
     save()
 
 
+step("where the time goes", where_time_goes)
 step("videos and player", videos)
 for name in ("Music", "Photos", "Live TV", "Home"):
     def one(name=name):
@@ -93,7 +110,9 @@ step("settings", lambda: (go_to("Home"), tap("^Settings$"), scroll(1), save()))
 
 print(sh("cmd", "package", "dump-profiles", "--dump-classes-and-methods", PKG))
 text = sh("cat", f"/data/misc/profman/{PKG}-primary.prof.txt")
-lines = [x.strip() for x in text.splitlines() if re.match(r"^[HSP]*L[\w/$-]+;", x.strip())]
+# "H" makes Android compile a method ahead; what only ran a few times on the emulator lacks it.
+hot = lambda x: x if x.startswith(("H", "L")) else "H" + x
+lines = [hot(x.strip()) for x in text.splitlines() if re.match(r"^[HSP]*L[\w/$-]+;", x.strip())]
 open(OUT, "w").write("\n".join(sorted(set(lines))) + "\n")
 print(len(lines), "lines;", sum(1 for x in lines if "S" in x.split("L")[0]), "used while starting")
 if len(lines) < 1000:

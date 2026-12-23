@@ -80,6 +80,7 @@ jobs:
 
   measure:
     needs: [plan, build]
+    if: needs.plan.outputs.record == ''
     strategy:
       fail-fast: false
       matrix:

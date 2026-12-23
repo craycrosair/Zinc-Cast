@@ -27,6 +27,7 @@ def small_screen():
     """A quarter of the pixels: the runner draws without a graphics chip, which would hide everything else."""
     sh("wm", "size", "540x1200")
     sh("wm", "density", "210")
+    sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
     time.sleep(8)
 
 
