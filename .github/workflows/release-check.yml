@@ -1,0 +1,99 @@
+# Tries scripts/build-release.sh on a fresh Kali with a throwaway key, then uses the signed app on an
+# emulator. The key and its password are made in the run and thrown away. The real key never comes here.
+name: release-check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - scripts/build-release.sh
+      - .github/workflows/release-check.yml
+      - .github/scripts/try_release_command.py
+      - .github/scripts/release_on_emulator.sh
+      - .github/scripts/release_ui.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      # The licences that GitHub's runner image already holds; the owner answers them on a real PC.
+      - name: The release command on a fresh Kali
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          install -d -m 777 "$RUNNER_TEMP/release"
+          docker run --rm -e BRANCH -e HANDOVER=/release -v "$RUNNER_TEMP/release:/release" \
+            -v "$ANDROID_HOME/licenses:/licenses:ro" -v "$PWD/.github/scripts:/ci:ro" \
+            docker.io/kalilinux/kali-rolling:latest bash -euc '
+              apt-get update -qq
+              # What a Kali desktop has and the bare image lacks.
+              DEBIAN_FRONTEND=noninteractive apt-get install -yqq git sudo python3 ca-certificates > /dev/null
+              useradd -m -s /bin/bash kali
+              echo "kali ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/kali
+              install -d -o kali -g kali /home/kali/Android /home/kali/Android/Sdk
+              cp -r /licenses /home/kali/Android/Sdk/licenses
+              chown -R kali: /home/kali/Android
+              sudo -u kali -H --preserve-env=BRANCH,HANDOVER bash -euc "
+                # The folder of an earlier test build, which the pasted command brings over.
+                git clone -q -b main https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build
+                cd ~/zinc-cast-build && git fetch -q origin && git switch -q \$BRANCH && git pull -q --ff-only
+                python3 -I /ci/try_release_command.py ~/zinc-cast-build"
+              chmod -R a+rX /release'
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/release
+          key: release-check-${{ github.run_id }}
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/release
+          key: release-check-${{ github.run_id }}
+          fail-on-cache-miss: true
+      # For bundletool, which the Android Gradle plugin uses too.
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-release-none
+          restore-keys: gradle-
+      - name: Emulator image
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+      - name: Install and use the signed app
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+        run: |
+          r="$RUNNER_TEMP/release"
+          .github/scripts/release_on_emulator.sh "$r" "$r/zinc-cast-upload.p12" "$r/password"
+      # Small copies in the log, so that a person can look at them.
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/pictures" || exit 0
+          for f in */*.png; do
+            echo "=== $f"; python3 - "$f" <<'PY'
+          import base64, sys
+          print(base64.b64encode(open(sys.argv[1], "rb").read()).decode())
+          PY
+          done

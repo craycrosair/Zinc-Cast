@@ -16,3 +16,8 @@
 /phase0/media/
 /phase0/harness/*.bin
 /phase0/evidence/**/*.pcapng
+# Signing keys never belong here (scripts/build-release.sh keeps them in ~/zinc-cast-keys)
+*.p12
+*.pfx
+*.jks
+*.keystore

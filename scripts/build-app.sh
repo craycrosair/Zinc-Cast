@@ -4,6 +4,11 @@
 #   scripts/build-app.sh           check the tools, offer to install what is missing, build
 #   scripts/build-app.sh --check   only say what is missing
 #
+# scripts/build-release.sh, which makes the signed version for Google Play, uses three more:
+#   --setup      install what is missing, build nothing
+#   --release    build the release version, unsigned, instead of the debug one
+#   --java-home  print where JDK 21 is
+#
 # From nothing on a new PC, and again later to bring that folder up to date and build:
 #   [ -d ~/zinc-cast-build ] || git clone -b claude/project-thread-x6fs4g https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git pull --ff-only && scripts/build-app.sh
 #
@@ -23,11 +28,10 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 # Google's command-line tools; only used when the SDK has no sdkmanager yet.
 cmdline_tools_url=https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
 
-check_only=false
-case "${1:-}" in
-    "") ;;
-    --check) check_only=true ;;
-    *) echo "Usage: scripts/build-app.sh [--check]" >&2; exit 2 ;;
+mode="${1:-debug}"
+case "$mode" in
+    debug|--check|--setup|--release|--java-home) ;;
+    *) echo "Usage: scripts/build-app.sh [--check|--setup|--release|--java-home]" >&2; exit 2 ;;
 esac
 
 die() { echo; echo "Stopped: $*" >&2; exit 1; }
@@ -51,6 +55,7 @@ java_home() {
     done
     return 1
 }
+if [ "$mode" = --java-home ]; then java_home; exit; fi
 sdkmanager() { local s="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; [ -x "$s" ] && echo "$s"; }
 
 # ---- what is missing
@@ -70,7 +75,7 @@ echo "Repository:   $root ($(git -C "$root" rev-parse --short HEAD 2>/dev/null |
 echo "Android SDK:  $ANDROID_HOME"
 echo "From apt:     ${apt_missing[*]:-nothing missing}"
 echo "From the SDK: ${sdk_missing[*]:-nothing missing}"
-if $check_only; then
+if [ "$mode" = --check ]; then
     [ ${#apt_missing[@]} -eq 0 ] && [ ${#sdk_missing[@]} -eq 0 ]
     exit
 fi
@@ -110,6 +115,8 @@ if [ ${#sdk_missing[@]} -gt 0 ]; then
     done
 fi
 
+if [ "$mode" = --setup ]; then exit; fi
+
 # ---- build
 step "Rust toolchain (pinned in rust/rust-toolchain.toml)"
 (cd "$root/rust" && { rustup toolchain install || rustup show active-toolchain; } && rustc --version)
@@ -121,6 +128,10 @@ step "Android app"
 # gradle.properties names a folder on the old machine; use this user's normal Android folder, where
 # Gradle keeps (or creates) the debug signing key.
 mkdir -p "$HOME/.android"
+if [ "$mode" = --release ]; then
+    (cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" bundleRelease assembleRelease)
+    exit
+fi
 (cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" assembleDebug)
 
 apk="$root/android/app/build/outputs/apk/debug/app-debug.apk"
