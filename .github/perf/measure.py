@@ -17,7 +17,8 @@ from phone import ADB, adb, go_to, find, make_videos, maybe_tap, sh, small_scree
 APKS, PICTURES = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 PICTURES.mkdir(parents=True, exist_ok=True)
 VARIANTS = json.loads(os.environ["VARIANTS"])["include"]
-ROUNDS, STARTS, FILMS = 3, 5, 3
+ROUNDS, STARTS = 3, 5
+IDLE = os.environ.get("IDLE") != "false"
 WIDTH = 270  # films are looked at this small
 
 
@@ -72,6 +73,18 @@ def film(v, n):
         if lit > 40:
             mark = t
             break
+    # Every dark stretch of the middle after the mark first showed, for the hand-over to the app.
+    gaps, dark_since = [], None
+    for t, f in zip(pts, frames):
+        if mark is None or t < mark or t > mark + 6:
+            continue
+        lit = sum(1 for y in range(150, 450) for p in f[WIDTH * y + 40:WIDTH * y + 230] if p > 45) > 40
+        if lit and dark_since is not None:
+            gaps.append(round((t - dark_since) * 1000))
+            dark_since = None
+        elif not lit and dark_since is None:
+            dark_since = t
+    print(f"   dark stretches after the mark, ms: {gaps}")
     if n == 0:
         # Ten pictures a second, from just before the launcher has gone.
         since = max((ink or 1.5) - 0.4, 0)
@@ -132,7 +145,7 @@ for r in range(ROUNDS):
         res["dark"].append(film(v, r))
         print(v["label"], {k: x for k, x in res.items()})
 
-for v in VARIANTS:
+for v in VARIANTS if IDLE else []:
     if v["shared"]:
         install(v)
     pkg, res = v["pkg"], results[v["label"]]
@@ -156,7 +169,8 @@ for v in VARIANTS:
     print(sh("ps", "-T", "-p", (sh("pidof", pkg).split() or ["1"])[0], "-o", "TIME+,CMD", "--sort=-TIME+")[:900])
 
 make_videos(150)
-for v in VARIANTS:
+MEDIA = "com.google.android.providers.media.module"
+for v in VARIANTS * 3:
     pkg, res = v["pkg"], results[v["label"]]
     if v["shared"]:
         install(v)
@@ -170,16 +184,27 @@ for v in VARIANTS:
         maybe_tap("^Allow all$|^Allow$", 5)
         find("clip")
         time.sleep(3)
+        # A quick look through videos whose pictures Android has not made yet.
+        sh("rm", "-rf", "/sdcard/Movies/.thumbnails")
+        a, b = ticks(pkg), ticks(MEDIA)
+        for _ in range(9):
+            swipe(ms=60)
+        time.sleep(12)
+        res.setdefault("fresh", []).append(ticks(pkg) - a)
+        res.setdefault("media", []).append((ticks(MEDIA) or 0) - (b or 0))
+        for _ in range(12):
+            swipe(up=False, ms=60)
         for turn in range(2):  # the first turn warms up
             sh("dumpsys", "gfxinfo", pkg, "reset")
             a = ticks(pkg)
             for up in [True] * 8 + [False] * 8:
                 swipe(up)
                 time.sleep(0.35)
-            res["scroll"] = ticks(pkg) - a
+            used = ticks(pkg) - a
+        res.setdefault("scroll", []).append(used)
         g = sh("dumpsys", "gfxinfo", pkg)
         print("\n".join(x for x in g.splitlines() if re.search(r"frames|percentile", x))[:900])
-        res["p90"], res["p99"] = (int(re.search(rf"{p}th percentile: (\d+)ms", g)[1]) for p in (90, 99))
+        res.setdefault("p50", []).append(int(re.search(r"50th percentile: (\d+)ms", g)[1]))
         png = adb("exec-out", "screencap", "-p", binary=True)
         (PICTURES / f"{v['label']}-videos.png").write_bytes(png)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(PICTURES / f"{v['label']}-videos.png"), "-vf", "scale=300:-2",
@@ -192,12 +217,13 @@ print()
 print("| measured on the emulator | " + " | ".join(v["label"] for v in VARIANTS) + " |")
 print("|---|" + "---|" * len(VARIANTS))
 for name, key in [("start to first picture, ms", "first"), ("start to Home ready, ms", "full"),
-                  ("dark screen before the mark, ms", "dark")]:
-    print(f"| {name} | " + " | ".join(median_and_range(results[v["label"]][key]) for v in VARIANTS) + " |")
+                  ("dark screen before the mark, ms", "dark"),
+                  ("scrolling 150 videos: processor time, ms", "scroll"),
+                  ("scrolling: half of the frames ready within, ms", "p50"),
+                  ("quick look through new videos: processor time, ms", "fresh"),
+                  ("the same, Android's own picture maker, ms", "media")]:
+    print(f"| {name} | " + " | ".join(median_and_range(results[v["label"]].get(key, [])) for v in VARIANTS) + " |")
 for name, key, f in [("memory on Home, MB", "pss", str), ("processor time in 40 s on an idle Home, ms", "idle", str),
                      ("processor time in 40 s in the background, ms", "back", str),
-                     ("scrolling 150 videos: processor time, ms", "scroll", str),
-                     ("scrolling: 90% of the pictures ready within, ms", "p90", str),
-                     ("scrolling: 99% of the pictures ready within, ms", "p99", str),
                      ("app file with one processor type, MB", "size", lambda x: f"{x / 1e6:.1f}")]:
     print(f"| {name} | " + " | ".join(f(results[v["label"]].get(key, "?")) for v in VARIANTS) + " |")

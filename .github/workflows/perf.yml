@@ -124,6 +124,7 @@ jobs:
       - name: Measure
         env:
           VARIANTS: ${{ needs.plan.outputs.variants }}
+          IDLE: ${{ matrix.api == '30' && 'false' || 'true' }}
         run: python3 -u .github/perf/measure.py "$ANDROID_HOME/platform-tools/adb" "$RUNNER_TEMP/apk" "$RUNNER_TEMP/pictures" | tee "$RUNNER_TEMP/perf.log"
       - name: Summary
         if: ${{ !cancelled() }}
