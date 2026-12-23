@@ -70,7 +70,7 @@ class TvClockTest {
 
     @Test fun quickSkipsAddUp() {
         says(10_000, playing = false)
-        repeat(3) { clock.skip(clock.position() + 10_000); t += 200; says(10_000 + it, playing = false) }
+        repeat(3) { clock.skip(clock.position() + 10_000); t += 200; says(10_000L + it, playing = false) }
         assertEquals(40_000, clock.position())
     }
 
