@@ -112,12 +112,27 @@ impl ValidatedMediaUrl {
         } else {
             "*"
         };
-        self.didl_lite_with(title, features)
+        self.didl_lite_with(title, features, None)
     }
 
-    /// DIDL-Lite with an explicit `protocolInfo` fourth field (e.g. [`DLNA_LIVE_FEATURES`]).
+    /// DIDL-Lite with an explicit `protocolInfo` fourth field (e.g. [`DLNA_LIVE_FEATURES`]) and,
+    /// if known, the length of the resource, which a TV can't find out from a stream.
     #[must_use]
-    pub fn didl_lite_with(&self, title: Option<&str>, features: &str) -> String {
+    pub fn didl_lite_with(
+        &self,
+        title: Option<&str>,
+        features: &str,
+        duration: Option<std::time::Duration>,
+    ) -> String {
+        let duration = duration.map_or_else(String::new, |d| {
+            let s = d.as_secs();
+            format!(
+                " duration=\"{}:{:02}:{:02}.000\"",
+                s / 3600,
+                s / 60 % 60,
+                s % 60
+            )
+        });
         let title = title
             .map(str::trim)
             .filter(|t| !t.is_empty())
@@ -128,11 +143,12 @@ impl ValidatedMediaUrl {
              xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
              <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
              <dc:title>{}</dc:title><upnp:class>{}</upnp:class>\
-             <res protocolInfo=\"http-get:*:{}:{}\">{}</res></item></DIDL-Lite>",
+             <res protocolInfo=\"http-get:*:{}:{}\"{}>{}</res></item></DIDL-Lite>",
             escape_xml(&title),
             self.upnp_class,
             self.mime_type,
             features,
+            duration,
             escape_xml(&self.raw)
         )
     }

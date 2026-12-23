@@ -22,15 +22,24 @@
 //! `EXT-X-SESSION-KEY` other than `NONE`), fMP4/CMAF (`EXT-X-MAP`), byte-range segments,
 //! renditions whose audio is a separate track, and segments that are not MPEG-TS.
 //!
+//! ## Finished videos
+//! A VOD playlist (`EXT-X-ENDLIST`) states how long each segment is, so its full length is known
+//! ([`MediaPlaylist::total_duration`]) and a feed can start anywhere ([`FeedPlan::start`]). A TV
+//! can't seek in the endless stream it is given; the session starts a new feed at the wanted
+//! place instead. The first segment is cut at a key frame ([`crate::ts::Trimmer`]), so a skip
+//! lands where it was asked for and not at the edge of a ten-second segment.
+//!
 //! ## Limits
 //! Bounded playlist and segment sizes and deadlines; a feed ends when the TV disconnects or
-//! stops reading for [`LIVE_WRITE_TIMEOUT`], when a VOD playlist ends, or when the source stops
-//! producing segments.
+//! stops reading for [`LIVE_WRITE_TIMEOUT`] ([`VOD_WRITE_TIMEOUT`] for a finished video, which
+//! people pause), when a VOD playlist ends, or when the source stops producing segments.
 
 use crate::cast::BoxFuture;
 use crate::error::{redact_url, CoreError, Result};
+use crate::ts::Trimmer;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use url::Url;
@@ -45,6 +54,13 @@ pub const SEGMENT_LIMIT: u64 = 64 * 1024 * 1024;
 pub const SEGMENT_DEADLINE: Duration = Duration::from_secs(60);
 /// How long the TV may stop reading (e.g. paused) before the feed ends.
 pub const LIVE_WRITE_TIMEOUT: Duration = Duration::from_secs(120);
+/// The same for a finished video: a pause may last. The connection costs nothing meanwhile.
+pub const VOD_WRITE_TIMEOUT: Duration = Duration::from_secs(45 * 60);
+/// How often one segment of a finished video is asked for again when it breaks off midway
+/// (typically: the source hung up while the TV was paused).
+const SEGMENT_RESUMES: u32 = 3;
+/// Longest believable segment; anything else is a broken playlist.
+const MAX_SEGMENT_SECONDS: f64 = 3600.0;
 /// A live feed starts this many segments behind the newest one, so the TV can fill its buffer
 /// at once instead of waiting for new segments.
 pub const LIVE_EDGE_SEGMENTS: u64 = 3;
@@ -139,7 +155,15 @@ pub struct FeedMeter {
     last_write_ms: AtomicU64,
     bytes: AtomicU64,
     /// A feed to the TV ended before a single byte was delivered.
-    failed: std::sync::atomic::AtomicBool,
+    failed: AtomicBool,
+    /// Feeds being written right now (a TV may open two connections).
+    open: AtomicU64,
+    /// Where in the video this feed really began, in milliseconds (a key frame).
+    began_ms: AtomicU64,
+    /// Up to where in the video the TV has been given data, in milliseconds.
+    sent_ms: AtomicU64,
+    /// The last segment of a finished video was delivered.
+    complete: AtomicBool,
 }
 
 impl Default for FeedMeter {
@@ -155,12 +179,66 @@ impl FeedMeter {
             origin: Instant::now(),
             last_write_ms: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
-            failed: std::sync::atomic::AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+            open: AtomicU64::new(0),
+            began_ms: AtomicU64::new(0),
+            sent_ms: AtomicU64::new(0),
+            complete: AtomicBool::new(false),
         }
+    }
+
+    /// A meter for a feed that is asked to begin at `start`.
+    #[must_use]
+    pub fn starting_at(start: Duration) -> Self {
+        let m = Self::new();
+        m.began_ms.store(millis(start), Ordering::Relaxed);
+        m.sent_ms.store(millis(start), Ordering::Relaxed);
+        m
+    }
+
+    /// Where in the video the feed began.
+    #[must_use]
+    pub fn began(&self) -> Duration {
+        Duration::from_millis(self.began_ms.load(Ordering::Relaxed))
+    }
+
+    /// Up to where in the video the TV has data.
+    #[must_use]
+    pub fn sent(&self) -> Duration {
+        Duration::from_millis(self.sent_ms.load(Ordering::Relaxed))
+    }
+
+    /// Everything to the end of the video was delivered.
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.complete.load(Ordering::Relaxed)
+    }
+
+    /// Data was delivered, then every connection ended before the end of the video: the TV has
+    /// nothing more to read, so playing on needs a new feed.
+    #[must_use]
+    pub fn broken_off(&self) -> bool {
+        self.bytes() > 0 && self.open.load(Ordering::Relaxed) == 0 && !self.complete()
+    }
+
+    fn began_at(&self, at: Duration) {
+        self.began_ms.store(millis(at), Ordering::Relaxed);
+    }
+
+    fn sent_up_to(&self, at: Duration) {
+        self.sent_ms.fetch_max(millis(at), Ordering::Relaxed);
+    }
+
+    /// Records that a feed to the TV starts; pair with [`FeedMeter::feed_ended`].
+    pub fn feed_started(&self) {
+        self.open.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Records that a feed ended; it counts as a failure only if nothing was ever delivered.
     pub fn feed_ended(&self) {
+        let _ = self
+            .open
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
         if self.bytes() == 0 {
             self.failed.store(true, Ordering::Relaxed);
         }
@@ -169,7 +247,9 @@ impl FeedMeter {
     /// A feed ended without delivering anything (the TV gave up or the source failed).
     #[must_use]
     pub fn failed(&self) -> bool {
-        self.failed.load(Ordering::Relaxed) && self.bytes() == 0
+        self.failed.load(Ordering::Relaxed)
+            && self.bytes() == 0
+            && self.open.load(Ordering::Relaxed) == 0
     }
 
     fn record(&self, n: usize) {
@@ -195,6 +275,10 @@ impl FeedMeter {
     }
 }
 
+fn millis(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
 // ------------------------------------------------------------------------------- parsing
 
 /// One rendition listed by a master playlist.
@@ -212,6 +296,8 @@ pub struct Variant {
 pub struct Segment {
     pub seq: u64,
     pub url: Url,
+    /// `EXTINF`.
+    pub duration: Duration,
 }
 
 /// A media playlist.
@@ -221,6 +307,28 @@ pub struct MediaPlaylist {
     pub segments: Vec<Segment>,
     /// `EXT-X-ENDLIST`: a finished (VOD) stream.
     pub ended: bool,
+}
+
+impl MediaPlaylist {
+    /// The full length of a finished video; `None` for a live stream, or if no lengths are given.
+    #[must_use]
+    pub fn total_duration(&self) -> Option<Duration> {
+        let total: Duration = self.segments.iter().map(|s| s.duration).sum();
+        (self.ended && !total.is_zero()).then_some(total)
+    }
+
+    /// The segment that holds `at` (the last one if `at` is past the end) and where it begins.
+    #[must_use]
+    pub fn segment_at(&self, at: Duration) -> Option<(usize, Duration)> {
+        let mut begins = Duration::ZERO;
+        for (i, s) in self.segments.iter().enumerate() {
+            if at < begins + s.duration || i + 1 == self.segments.len() {
+                return Some((i, begins));
+            }
+            begins += s.duration;
+        }
+        None
+    }
 }
 
 /// A parsed HLS playlist.
@@ -343,7 +451,7 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
     let mut separate_audio_groups = HashSet::new();
     let mut pending_variant: Option<(u64, Option<String>)> = None;
     let mut segments = Vec::new();
-    let mut expect_segment = false;
+    let mut expect_segment: Option<Duration> = None;
     let mut seq: u64 = 0;
     let mut target = Duration::from_secs(6);
     let mut ended = false;
@@ -375,7 +483,7 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
                     }
                 }
                 "EXT-X-MEDIA-SEQUENCE" => seq = value.trim().parse().unwrap_or(0),
-                "EXTINF" => expect_segment = true,
+                "EXTINF" => expect_segment = Some(segment_duration(value)),
                 "EXT-X-ENDLIST" => ended = true,
                 "EXT-X-KEY" | "EXT-X-SESSION-KEY" => {
                     let a = attributes(value);
@@ -402,14 +510,14 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
             if variants.len() < MAX_VARIANTS {
                 variants.push((join(base, line)?, bandwidth, audio));
             }
-        } else if expect_segment {
-            expect_segment = false;
+        } else if let Some(duration) = expect_segment.take() {
             if segments.len() >= MAX_SEGMENTS {
                 return Err(unsupported("HLS playlist has too many segments"));
             }
             segments.push(Segment {
                 seq,
                 url: join(base, line)?,
+                duration,
             });
             seq = seq.saturating_add(1);
         }
@@ -434,6 +542,16 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
     }))
 }
 
+/// The length in `EXTINF:<seconds>,<title>`; zero if it isn't a sensible number.
+fn segment_duration(value: &str) -> Duration {
+    value
+        .split(',')
+        .next()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s > 0.0 && *s <= MAX_SEGMENT_SECONDS)
+        .map_or(Duration::ZERO, Duration::from_secs_f64)
+}
+
 /// Picks the rendition for the TV: muxed audio, the highest bandwidth up to
 /// [`MAX_RELAY_BANDWIDTH`] (or the lowest if all are above it).
 ///
@@ -454,6 +572,7 @@ pub fn choose_variant(variants: &[Variant]) -> Result<&Variant> {
 }
 
 /// A media playlist URL to poll, and its current contents.
+#[derive(Debug, Clone)]
 pub struct Resolved {
     pub media_url: Url,
     pub playlist: MediaPlaylist,
@@ -488,11 +607,12 @@ pub async fn resolve(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
 }
 
 /// Checks before casting that the stream can be relayed, so the user gets a clear error
-/// instead of a TV that never starts.
+/// instead of a TV that never starts. Returns what it found: a finished video can then be fed
+/// from it without asking again.
 ///
 /// # Errors
 /// Download errors and [`CoreError::UnsupportedMedia`].
-pub async fn probe(f: &dyn Fetch, source: &Url) -> Result<()> {
+pub async fn probe(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
     let r = resolve(f, source).await?;
     if r.playlist.ended && r.playlist.segments.is_empty() {
         return Err(unsupported("the HLS stream has no segments"));
@@ -510,7 +630,7 @@ pub async fn probe(f: &dyn Fetch, source: &Url) -> Result<()> {
             ));
         }
     }
-    Ok(())
+    Ok(r)
 }
 
 /// Timing knobs for [`feed`]; production uses [`FeedTiming::default`].
@@ -531,6 +651,140 @@ impl Default for FeedTiming {
     }
 }
 
+/// What a feed carries and from where.
+#[derive(Debug, Clone, Default)]
+pub struct FeedPlan {
+    /// Where in a finished video to begin. Ignored for live streams.
+    pub start: Duration,
+    /// The playlist of a finished video, if it is known already.
+    pub vod: Option<Arc<Resolved>>,
+}
+
+/// Why writing to the TV ended a feed.
+enum Written {
+    Yes,
+    /// The TV closed the connection or stopped reading.
+    TvGone,
+}
+
+/// One connection to the TV.
+struct Tv<'a, W> {
+    out: &'a mut W,
+    meter: &'a FeedMeter,
+    /// How long the TV may stop reading.
+    patience: Duration,
+    /// Bytes written on this connection.
+    sent: u64,
+}
+
+impl<W: AsyncWrite + Unpin + Send> Tv<'_, W> {
+    async fn write(&mut self, bytes: &[u8]) -> Written {
+        if bytes.is_empty() {
+            return Written::Yes;
+        }
+        match tokio::time::timeout(self.patience, self.out.write_all(bytes)).await {
+            Ok(Ok(())) => {
+                self.sent += bytes.len() as u64;
+                self.meter.record(bytes.len());
+                Written::Yes
+            }
+            Ok(Err(_)) => Written::TvGone,
+            Err(_) => {
+                log::info!("[relay] the TV stopped reading; ending the feed");
+                Written::TvGone
+            }
+        }
+    }
+}
+
+/// How sending one segment went.
+enum SegmentEnd {
+    Sent,
+    /// Couldn't be opened at all.
+    Failed(CoreError),
+    TvGone,
+}
+
+/// Streams one segment to the TV as it downloads: VOD services use segments of 4-11 MB (Rumble,
+/// 2026-11-19), and the LG TV drops a connection that stays silent for ~4 s, so waiting for a
+/// whole segment lost the TV. `trimmer` cuts the first segment of a feed that begins midway.
+async fn send_segment<W>(
+    f: &dyn Fetch,
+    seg: &Segment,
+    tv: &mut Tv<'_, W>,
+    resumes: u32,
+    mut trimmer: Option<&mut Trimmer>,
+) -> Result<SegmentEnd>
+where
+    W: AsyncWrite + Unpin + Send,
+{
+    // Bytes of this segment taken from the source so far, and the part of a new download that
+    // was already taken from the one before it.
+    let first = tv.sent == 0;
+    let mut taken: u64 = 0;
+    let mut attempt = 0;
+    loop {
+        let mut src = match f.open_stream(&seg.url, SEGMENT_DEADLINE).await {
+            Ok(src) => src,
+            Err(e) if taken == 0 => return Ok(SegmentEnd::Failed(e)),
+            Err(e) => {
+                log::warn!("[relay] segment {} not resumed: {e}", seg.seq);
+                break;
+            }
+        };
+        let mut skip = taken;
+        let broken = loop {
+            let mut chunk = match tokio::time::timeout(CHUNK_IDLE, src.next_chunk()).await {
+                Ok(Ok(Some(c))) => c,
+                Ok(Ok(None)) => break false,
+                Ok(Err(e)) => {
+                    log::warn!("[relay] segment {} cut short: {e}", seg.seq);
+                    break true;
+                }
+                Err(_) => {
+                    log::warn!("[relay] segment {} stalled", seg.seq);
+                    break true;
+                }
+            };
+            if skip > 0 {
+                let n = usize::try_from(skip).unwrap_or(usize::MAX).min(chunk.len());
+                chunk.drain(..n);
+                skip -= n as u64;
+            }
+            if chunk.is_empty() {
+                continue;
+            }
+            if first && taken == 0 && chunk.first() != Some(&TS_SYNC) {
+                return Err(unsupported(
+                    "this stream's segments are not MPEG-TS, so the TV relay can't carry them",
+                ));
+            }
+            taken += chunk.len() as u64;
+            if taken > SEGMENT_LIMIT {
+                log::warn!("[relay] segment {} over the size limit", seg.seq);
+                break false;
+            }
+            let written = match trimmer.as_deref_mut() {
+                Some(t) => tv.write(&t.push(&chunk)).await,
+                None => tv.write(&chunk).await,
+            };
+            if matches!(written, Written::TvGone) {
+                return Ok(SegmentEnd::TvGone);
+            }
+        };
+        attempt += 1;
+        if !broken || attempt > resumes {
+            break;
+        }
+    }
+    if let Some(t) = trimmer {
+        if matches!(tv.write(&t.finish()).await, Written::TvGone) {
+            return Ok(SegmentEnd::TvGone);
+        }
+    }
+    Ok(SegmentEnd::Sent)
+}
+
 /// Streams `source` into `out` as continuous MPEG-TS until the TV disconnects, a VOD stream
 /// ends, or the source fails. Returns the bytes written.
 ///
@@ -540,6 +794,7 @@ impl Default for FeedTiming {
 pub async fn feed<W>(
     f: &dyn Fetch,
     source: &Url,
+    plan: &FeedPlan,
     out: &mut W,
     meter: &FeedMeter,
     timing: FeedTiming,
@@ -547,12 +802,24 @@ pub async fn feed<W>(
 where
     W: AsyncWrite + Unpin + Send,
 {
+    let known = plan.vod.as_deref().filter(|r| r.playlist.ended).cloned();
     let Resolved {
         media_url,
         mut playlist,
-    } = resolve(f, source).await?;
+    } = match known {
+        Some(r) => r,
+        None => resolve(f, source).await?,
+    };
+    if playlist.ended {
+        return feed_vod(f, &playlist, plan.start, out, meter).await;
+    }
+    let mut tv = Tv {
+        out,
+        meter,
+        patience: LIVE_WRITE_TIMEOUT,
+        sent: 0,
+    };
     let mut next: Option<u64> = None;
-    let mut sent: u64 = 0;
     let mut last_progress = Instant::now();
     let mut segment_failures = 0u32;
     let mut playlist_failures = 0u32;
@@ -561,11 +828,7 @@ where
         let first = playlist.segments.first().map(|s| s.seq);
         let last = playlist.segments.last().map(|s| s.seq);
         if let (Some(first), Some(last)) = (first, last) {
-            let edge = if playlist.ended {
-                first
-            } else {
-                last.saturating_sub(LIVE_EDGE_SEGMENTS - 1).max(first)
-            };
+            let edge = last.saturating_sub(LIVE_EDGE_SEGMENTS - 1).max(first);
             let from = match next {
                 None => edge,
                 Some(n) if n < first => {
@@ -575,55 +838,10 @@ where
                 Some(n) => n,
             };
             for seg in playlist.segments.iter().filter(|s| s.seq >= from) {
-                // Segments are streamed to the TV as they download: VOD services use segments
-                // of 4-11 MB (Rumble, 2026-11-19), and the LG TV drops a connection that stays
-                // silent for ~4 s, so waiting for a whole segment lost the TV.
-                match f.open_stream(&seg.url, SEGMENT_DEADLINE).await {
-                    Ok(mut src) => {
-                        segment_failures = 0;
-                        let mut seg_bytes: u64 = 0;
-                        loop {
-                            let chunk =
-                                match tokio::time::timeout(CHUNK_IDLE, src.next_chunk()).await {
-                                    Ok(Ok(Some(c))) => c,
-                                    Ok(Ok(None)) => break,
-                                    Ok(Err(e)) => {
-                                        log::warn!("[relay] segment {} cut short: {e}", seg.seq);
-                                        break;
-                                    }
-                                    Err(_) => {
-                                        log::warn!("[relay] segment {} stalled", seg.seq);
-                                        break;
-                                    }
-                                };
-                            if chunk.is_empty() {
-                                continue;
-                            }
-                            if sent == 0 && chunk.first() != Some(&TS_SYNC) {
-                                return Err(unsupported(
-                                    "this stream's segments are not MPEG-TS, so the TV relay can't carry them",
-                                ));
-                            }
-                            seg_bytes += chunk.len() as u64;
-                            if seg_bytes > SEGMENT_LIMIT {
-                                log::warn!("[relay] segment {} over the size limit", seg.seq);
-                                break;
-                            }
-                            match tokio::time::timeout(LIVE_WRITE_TIMEOUT, out.write_all(&chunk))
-                                .await
-                            {
-                                Ok(Ok(())) => {}
-                                Ok(Err(_)) => return Ok(sent), // the TV closed the connection
-                                Err(_) => {
-                                    log::info!("[relay] the TV stopped reading; ending the feed");
-                                    return Ok(sent);
-                                }
-                            }
-                            sent += chunk.len() as u64;
-                            meter.record(chunk.len());
-                        }
-                    }
-                    Err(e) => {
+                match send_segment(f, seg, &mut tv, 0, None).await? {
+                    SegmentEnd::Sent => segment_failures = 0,
+                    SegmentEnd::TvGone => return Ok(tv.sent),
+                    SegmentEnd::Failed(e) => {
                         segment_failures += 1;
                         log::warn!("[relay] segment {} skipped: {e}", seg.seq);
                         if segment_failures >= MAX_SEGMENT_FAILURES {
@@ -638,11 +856,11 @@ where
                 next = Some(from);
             }
             if playlist.ended && next.is_some_and(|n| n > last) {
-                let _ = out.flush().await;
-                return Ok(sent);
+                let _ = tv.out.flush().await;
+                return Ok(tv.sent);
             }
         } else if playlist.ended {
-            return Ok(sent);
+            return Ok(tv.sent);
         }
 
         if last_progress.elapsed() > timing.max_idle {
@@ -672,6 +890,53 @@ where
             }
         }
     }
+}
+
+/// Streams a finished video from `start` to its end.
+async fn feed_vod<W>(
+    f: &dyn Fetch,
+    playlist: &MediaPlaylist,
+    start: Duration,
+    out: &mut W,
+    meter: &FeedMeter,
+) -> Result<u64>
+where
+    W: AsyncWrite + Unpin + Send,
+{
+    let mut tv = Tv {
+        out,
+        meter,
+        patience: VOD_WRITE_TIMEOUT,
+        sent: 0,
+    };
+    let Some((index, mut at)) = playlist.segment_at(start) else {
+        return Ok(0);
+    };
+    let mut trimmer = (start > at).then(|| Trimmer::new(start - at));
+    meter.began_at(at);
+    let mut failures = 0u32;
+    for seg in &playlist.segments[index..] {
+        let end = send_segment(f, seg, &mut tv, SEGMENT_RESUMES, trimmer.as_mut()).await?;
+        if let Some(t) = trimmer.take() {
+            meter.began_at(at + t.cut());
+        }
+        match end {
+            SegmentEnd::Sent => failures = 0,
+            SegmentEnd::TvGone => return Ok(tv.sent),
+            SegmentEnd::Failed(e) => {
+                failures += 1;
+                log::warn!("[relay] segment {} skipped: {e}", seg.seq);
+                if failures >= MAX_SEGMENT_FAILURES {
+                    return Err(e);
+                }
+            }
+        }
+        at += seg.duration;
+        meter.sent_up_to(at);
+    }
+    let _ = tv.out.flush().await;
+    meter.complete.store(true, Ordering::Relaxed);
+    Ok(tv.sent)
 }
 
 #[cfg(test)]
@@ -892,7 +1157,7 @@ mod tests {
         let mut out = Vec::new();
         // The mock stops adding segments after the third playlist, so the feed ends with
         // "stopped producing" after max_idle.
-        let r = feed(&m, &u(src), &mut out, &meter, FAST).await;
+        let r = feed(&m, &u(src), &FeedPlan::default(), &mut out, &meter, FAST).await;
         assert!(
             matches!(r, Err(CoreError::SourceUnavailable { .. })),
             "{r:?}"
@@ -912,9 +1177,16 @@ mod tests {
             m = m.segment(&format!("https://cdn.example/vod/seg{i}.ts"), &ts(i));
         }
         let mut out = Vec::new();
-        let n = feed(&m, &u(src), &mut out, &FeedMeter::new(), FAST)
-            .await
-            .unwrap();
+        let n = feed(
+            &m,
+            &u(src),
+            &FeedPlan::default(),
+            &mut out,
+            &FeedMeter::new(),
+            FAST,
+        )
+        .await
+        .unwrap();
         assert_eq!(out, (0..4).flat_map(ts).collect::<Vec<u8>>());
         assert_eq!(n, out.len() as u64);
     }
@@ -934,9 +1206,16 @@ mod tests {
         m.redirect
             .insert(variant.into(), "https://edge.example/x/index.m3u8".into());
         let mut out = Vec::new();
-        feed(&m, &u(master), &mut out, &FeedMeter::new(), FAST)
-            .await
-            .unwrap();
+        feed(
+            &m,
+            &u(master),
+            &FeedPlan::default(),
+            &mut out,
+            &FeedMeter::new(),
+            FAST,
+        )
+        .await
+        .unwrap();
         assert_eq!(out, [ts(0), ts(1)].concat());
         assert!(!m.fetched.lock().unwrap().iter().any(|f| f.contains("v1/")));
     }
@@ -951,7 +1230,15 @@ mod tests {
                 b"ID3\x04 not a transport stream",
             );
         let mut out = Vec::new();
-        let r = feed(&m, &u(src), &mut out, &FeedMeter::new(), FAST).await;
+        let r = feed(
+            &m,
+            &u(src),
+            &FeedPlan::default(),
+            &mut out,
+            &FeedMeter::new(),
+            FAST,
+        )
+        .await;
         assert!(matches!(r, Err(CoreError::UnsupportedMedia { .. })));
         assert!(out.is_empty());
     }
@@ -964,15 +1251,23 @@ mod tests {
             .segment("https://s.example/seg0.ts", &ts(0))
             .segment("https://s.example/seg2.ts", &ts(2)); // seg1 is gone
         let mut out = Vec::new();
-        feed(&m, &u(src), &mut out, &FeedMeter::new(), FAST)
-            .await
-            .unwrap();
+        feed(
+            &m,
+            &u(src),
+            &FeedPlan::default(),
+            &mut out,
+            &FeedMeter::new(),
+            FAST,
+        )
+        .await
+        .unwrap();
         assert_eq!(out, [ts(0), ts(2)].concat());
 
         let all_missing = Mock::default().playlist(src, &[&media(0, 10, true)]);
         let r = feed(
             &all_missing,
             &u(src),
+            &FeedPlan::default(),
             &mut Vec::new(),
             &FeedMeter::new(),
             FAST,
@@ -1025,7 +1320,17 @@ mod tests {
         let (mut tv, mut relay_end) = tokio::io::duplex(64 * 1024);
         let meter = FeedMeter::new();
         let started = Instant::now();
-        let feed = async { feed(&client, &src, &mut relay_end, &meter, FAST).await };
+        let feed = async {
+            feed(
+                &client,
+                &src,
+                &FeedPlan::default(),
+                &mut relay_end,
+                &meter,
+                FAST,
+            )
+            .await
+        };
         let first = async {
             use tokio::io::AsyncReadExt;
             let mut b = [0u8; 1];
@@ -1125,5 +1430,166 @@ mod tests {
                 "{body:?} should be allowed"
             );
         }
+    }
+
+    // ---------------------------------------------------------------- finished videos
+
+    /// Three ten-second segments with a key frame every two seconds; pictures are numbered 0-9
+    /// in each.
+    fn video() -> Mock {
+        use crate::ts::fixtures::segment;
+        let list = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\nseg0.ts\n\
+            #EXTINF:10.0,one\nseg1.ts\n#EXTINF:7.5,\nseg2.ts\n#EXT-X-ENDLIST\n";
+        let mut m = Mock::default().playlist("https://s.example/v/index.m3u8", &[list]);
+        for i in 0..3u64 {
+            m.segments.insert(
+                format!("https://s.example/v/seg{i}.ts"),
+                segment(i * 900_000, 10, 2, true),
+            );
+        }
+        m
+    }
+
+    #[tokio::test]
+    async fn a_finished_video_has_a_length_and_can_begin_anywhere() {
+        use crate::ts::fixtures::pictures;
+        let m = video();
+        let src = u("https://s.example/v/index.m3u8");
+        let found = probe(&m, &src).await.unwrap();
+        assert_eq!(
+            found.playlist.total_duration(),
+            Some(Duration::from_millis(27_500))
+        );
+        let plan = FeedPlan {
+            start: Duration::from_millis(15_200),
+            vod: Some(Arc::new(found)),
+        };
+        let meter = FeedMeter::starting_at(plan.start);
+        let mut out = Vec::new();
+        meter.feed_started();
+        let n = feed(&m, &src, &plan, &mut out, &meter, FAST).await.unwrap();
+        assert_eq!(n, out.len() as u64);
+        // Key frame at 14 s: the fifth picture of the second segment.
+        assert_eq!(meter.began(), Duration::from_secs(14));
+        assert_eq!(meter.sent(), Duration::from_millis(27_500));
+        assert!(meter.complete());
+        meter.feed_ended();
+        assert!(!meter.broken_off());
+        assert_eq!(pictures(&out)[..7], [4, 5, 6, 7, 8, 9, 0]);
+        let fetched = m.fetched.lock().unwrap();
+        assert!(!fetched.iter().any(|u| u.ends_with("seg0.ts")));
+        assert_eq!(
+            fetched.iter().filter(|u| u.ends_with(".m3u8")).count(),
+            1,
+            "the known playlist is used again"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_start_past_the_end_plays_the_last_segment() {
+        let m = video();
+        let src = u("https://s.example/v/index.m3u8");
+        let plan = FeedPlan {
+            start: Duration::from_secs(4000),
+            vod: None,
+        };
+        let meter = FeedMeter::starting_at(plan.start);
+        let mut out = Vec::new();
+        feed(&m, &src, &plan, &mut out, &meter, FAST).await.unwrap();
+        assert!(!out.is_empty());
+        assert!(meter.began() >= Duration::from_secs(20));
+    }
+
+    #[test]
+    fn live_streams_and_odd_lengths_have_no_total() {
+        let base = u("https://s.example/v/index.m3u8");
+        for (list, total) in [
+            ("#EXTM3U\n#EXTINF:10,\na.ts\n", None),
+            ("#EXTM3U\n#EXTINF:x,\na.ts\n#EXT-X-ENDLIST\n", None),
+            ("#EXTM3U\n#EXTINF:-1,\na.ts\n#EXT-X-ENDLIST\n", None),
+            ("#EXTM3U\n#EXTINF:1e99,\na.ts\n#EXT-X-ENDLIST\n", None),
+            (
+                "#EXTM3U\n#EXTINF:4.5\na.ts\n#EXT-X-ENDLIST\n",
+                Some(Duration::from_millis(4500)),
+            ),
+        ] {
+            let Hls::Media(p) = parse(&base, list.as_bytes()).unwrap() else {
+                panic!("media playlist")
+            };
+            assert_eq!(p.total_duration(), total, "{list}");
+        }
+    }
+
+    /// Hands out a segment in two halves and hangs up after the first, `breaks` times.
+    struct HangsUp {
+        inner: Mock,
+        breaks: Mutex<u32>,
+    }
+
+    struct Half(Option<Vec<u8>>, bool);
+
+    impl ChunkSource for Half {
+        fn next_chunk(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>>> {
+            let r = match (self.0.take(), self.1) {
+                (Some(c), _) => Ok(Some(c)),
+                (None, true) => Err(CoreError::SourceUnavailable {
+                    detail: "connection reset".into(),
+                    http_status: None,
+                }),
+                (None, false) => Ok(None),
+            };
+            Box::pin(async move { r })
+        }
+    }
+
+    impl Fetch for HangsUp {
+        fn fetch<'a>(
+            &'a self,
+            url: &'a Url,
+            limit: u64,
+            deadline: Duration,
+        ) -> BoxFuture<'a, Result<(Vec<u8>, Url)>> {
+            self.inner.fetch(url, limit, deadline)
+        }
+
+        fn open_stream<'a>(
+            &'a self,
+            url: &'a Url,
+            deadline: Duration,
+        ) -> BoxFuture<'a, Result<Box<dyn ChunkSource + 'a>>> {
+            Box::pin(async move {
+                let (mut body, _) = self.inner.fetch(url, SEGMENT_LIMIT, deadline).await?;
+                let breaks = {
+                    let mut b = self.breaks.lock().unwrap();
+                    let now = *b > 0;
+                    *b = b.saturating_sub(1);
+                    now
+                };
+                if breaks {
+                    body.truncate(body.len() / 2 + 5);
+                }
+                Ok(Box::new(Half(Some(body), breaks)) as Box<dyn ChunkSource + 'a>)
+            })
+        }
+    }
+
+    /// While the TV is paused the source hangs up. What follows must join without a gap.
+    #[tokio::test]
+    async fn a_segment_that_breaks_off_goes_on_where_it_stopped() {
+        let src = u("https://s.example/v/index.m3u8");
+        let mut whole = Vec::new();
+        let plan = FeedPlan::default();
+        feed(&video(), &src, &plan, &mut whole, &FeedMeter::new(), FAST)
+            .await
+            .unwrap();
+        let f = HangsUp {
+            inner: video(),
+            breaks: Mutex::new(2),
+        };
+        let mut out = Vec::new();
+        feed(&f, &src, &plan, &mut out, &FeedMeter::new(), FAST)
+            .await
+            .unwrap();
+        assert!(out == whole);
     }
 }

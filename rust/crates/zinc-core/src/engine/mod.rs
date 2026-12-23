@@ -17,11 +17,12 @@
 pub mod events;
 mod playlist_fetch;
 mod session;
+mod vod;
 
 pub use events::{EngineEvent, EventSubscription, Operation, PlaybackStatus};
 pub use playlist_fetch::{FetchOutcome, FetchProgress, FetchStage, PlaylistFetch};
 
-use crate::cast::{CastBackend, MediaRequest, RendererChange, RendererInfo, ScanRequest};
+use crate::cast::{CastBackend, MediaRequest, RendererChange, RendererInfo, ScanRequest, VodSpan};
 use crate::dlna::{DlnaBackend, DlnaConfig};
 use crate::error::{CoreError, Result};
 use crate::media::ValidatedMediaUrl;
@@ -425,8 +426,17 @@ impl Engine {
         if public && url.url().scheme() == "https" {
             return self.cast_via_proxy(url, title).await;
         }
-        let byte_seekable = self.inner.media.serves(url.url());
-        if !byte_seekable {
+        let mut byte_seekable = self.inner.media.serves(url.url());
+        if public && !byte_seekable {
+            // A TV told nothing about a file believes it can't seek in it (LG webOS answers
+            // `Seek` with 200 and plays on). Not being able to look doesn't stop the cast.
+            match self.probe_public(self.stream_client()?, &url).await {
+                Ok(crate::source::Probed::Hls) => return self.cast_via_relay(url, title).await,
+                Ok(crate::source::Probed::File(f)) => byte_seekable = f.seekable(),
+                Err(e) => log::info!("[engine] the source can't be looked at first: {e}"),
+            }
+        }
+        if !self.inner.media.serves(url.url()) {
             // Something else replaces a live channel: end its relay.
             self.inner.media.stop_relays();
         }
@@ -435,6 +445,7 @@ impl Engine {
             title,
             byte_seekable,
             live: false,
+            vod: None,
             origin: None,
         }))
         .await
@@ -477,6 +488,17 @@ impl Engine {
         })
     }
 
+    /// Looks at what a public link delivers.
+    async fn probe_public(
+        &self,
+        client: crate::net::PublicHttpClient,
+        url: &ValidatedMediaUrl,
+    ) -> Result<crate::source::Probed> {
+        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
+        self.run(async move { crate::source::probe(&client, &source).await })
+            .await
+    }
+
     async fn cast_via_relay(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
         let client = self.stream_client()?;
         self.cast_via_relay_with(url, title, client).await
@@ -501,21 +523,28 @@ impl Engine {
         let fetcher: Arc<dyn crate::relay::Fetch> = Arc::new(client);
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
-        let relay_url = self
+        let (relay_url, duration) = self
             .run(async move {
-                crate::relay::probe(&*fetcher, &source).await?;
-                server
-                    .share_live(&handle, source, fetcher, peer, local)
-                    .await
+                let found = crate::relay::probe(&*fetcher, &source).await?;
+                let duration = found.playlist.total_duration();
+                let vod = duration.map(|_| Arc::new(found));
+                let url = server
+                    .share_live(&handle, source, fetcher, vod, Duration::ZERO, peer, local)
+                    .await?;
+                Ok((url, duration))
             })
             .await?;
-        log::info!("[engine] casting a live stream through the relay");
+        log::info!("[engine] casting through the relay (length: {duration:?})");
         let result = self
             .command(Command::Load(MediaRequest {
                 url: ValidatedMediaUrl::parse(&relay_url)?,
                 title,
                 byte_seekable: false,
                 live: true,
+                vod: duration.map(|duration| VodSpan {
+                    duration,
+                    start: Duration::ZERO,
+                }),
                 origin: Some(url.as_str().to_string()),
             }))
             .await
@@ -552,13 +581,16 @@ impl Engine {
                 detail: "DASH streams can't be sent to DLNA TVs".into(),
             });
         }
+        let crate::source::Probed::File(info) = self.probe_public(client.clone(), &url).await?
+        else {
+            return self.cast_via_relay_with(url, title, client).await;
+        };
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
         let name = url.default_title();
         let (proxy_url, seekable) = self
             .run(async move {
-                let info = crate::source::probe_progressive(&client, &source).await?;
-                let seekable = info.ranges && info.size.is_some();
+                let seekable = info.seekable();
                 let u = server
                     .share_proxy(&handle, source, client, info, &name, peer, local)
                     .await?;
@@ -572,6 +604,7 @@ impl Engine {
                 title,
                 byte_seekable: seekable,
                 live: false,
+                vod: None,
                 origin: Some(url.as_str().to_string()),
             }))
             .await

@@ -15,6 +15,7 @@
 //! * [`subtitles`]: SRT, ASS and WebVTT files → clean WebVTT with the viewer's timing offset.
 //! * [`relay`]: HLS → continuous MPEG-TS relay, so TVs that can't play HLS or fetch HTTPS can
 //!   show live channels.
+//! * [`ts`]: just enough MPEG-TS to begin a stream at a key frame.
 
 pub mod cast;
 pub mod dlna;
@@ -28,6 +29,7 @@ pub mod serve;
 pub mod source;
 pub mod stream_headers;
 pub mod subtitles;
+pub mod ts;
 
 pub use cast::{PlaybackState, Protocol, RendererInfo};
 pub use engine::{

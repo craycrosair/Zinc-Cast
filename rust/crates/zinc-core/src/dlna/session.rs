@@ -130,9 +130,11 @@ impl DlnaSession {
 
     async fn load_impl(&self, media: &MediaRequest) -> Result<()> {
         let didl = if media.live {
-            media
-                .url
-                .didl_lite_with(media.title.as_deref(), crate::media::DLNA_LIVE_FEATURES)
+            media.url.didl_lite_with(
+                media.title.as_deref(),
+                crate::media::DLNA_LIVE_FEATURES,
+                media.vod.map(|v| v.remaining()),
+            )
         } else {
             media
                 .url

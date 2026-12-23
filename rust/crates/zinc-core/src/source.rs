@@ -70,6 +70,36 @@ pub struct ProgressiveInfo {
     pub ranges: bool,
 }
 
+impl ProgressiveInfo {
+    /// A TV can seek in it by bytes.
+    #[must_use]
+    pub fn seekable(&self) -> bool {
+        self.ranges && self.size.is_some()
+    }
+}
+
+/// What a link turned out to be, whatever its name says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Probed {
+    File(ProgressiveInfo),
+    /// An HLS playlist behind a link without `.m3u8`.
+    Hls,
+}
+
+/// The content types HLS playlists are served with.
+fn is_hls_type(ct: Option<&str>) -> bool {
+    ct.and_then(|c| c.split(';').next()).is_some_and(|c| {
+        matches!(
+            c.trim().to_ascii_lowercase().as_str(),
+            "application/vnd.apple.mpegurl"
+                | "application/x-mpegurl"
+                | "audio/mpegurl"
+                | "audio/x-mpegurl"
+                | "vnd.apple.mpegurl"
+        )
+    })
+}
+
 /// Delivery kind by path extension (query and fragment ignored).
 #[must_use]
 pub fn kind_of(url: &Url) -> SourceKind {
@@ -115,13 +145,29 @@ fn mime_for(ct: Option<&str>, url: &Url) -> String {
     }
 }
 
-/// Fetches the first byte of a progressive file.
+/// Fetches the first byte of a file that must not be a playlist. See [`probe`].
+///
+/// # Errors
+/// As [`probe`], and [`CoreError::UnsupportedMedia`] for a playlist.
+pub async fn probe_progressive(client: &PublicHttpClient, url: &Url) -> Result<ProgressiveInfo> {
+    match probe(client, url).await? {
+        Probed::File(info) => Ok(info),
+        Probed::Hls => Err(CoreError::UnsupportedMedia {
+            detail: "the link answers with a playlist instead of a video".into(),
+        }),
+    }
+}
+
+/// Fetches the first byte of a link and says what it delivers.
 ///
 /// # Errors
 /// Download errors; [`CoreError::UnsupportedMedia`] if the link answers with a web page or
 /// another non-media type.
-pub async fn probe_progressive(client: &PublicHttpClient, url: &Url) -> Result<ProgressiveInfo> {
+pub async fn probe(client: &PublicHttpClient, url: &Url) -> Result<Probed> {
     let r = client.open(url, Some("bytes=0-0"), CHECK_DEADLINE).await?;
+    if is_hls_type(r.content_type.as_deref()) {
+        return Ok(Probed::Hls);
+    }
     if !playable_content_type(r.content_type.as_deref()) {
         return Err(CoreError::UnsupportedMedia {
             detail: format!(
@@ -130,11 +176,11 @@ pub async fn probe_progressive(client: &PublicHttpClient, url: &Url) -> Result<P
             ),
         });
     }
-    Ok(ProgressiveInfo {
+    Ok(Probed::File(ProgressiveInfo {
         mime: mime_for(r.content_type.as_deref(), url),
         size: r.total_size(),
         ranges: r.ranges_supported(),
-    })
+    }))
 }
 
 /// Maps a failure of the TV path to a verdict.
@@ -168,6 +214,26 @@ fn reason(verdict: Verdict, e: &CoreError) -> String {
     }
 }
 
+async fn check_hls(
+    client: &PublicHttpClient,
+    url: &Url,
+    base: MediaCheck,
+    fail: impl Fn(CoreError) -> MediaCheck,
+) -> MediaCheck {
+    match crate::relay::probe(client, url).await {
+        Ok(found) => MediaCheck {
+            mime: Some(crate::media::HLS_MIME.into()),
+            // A finished video can be skipped in: see `crate::relay`.
+            seekable: found.playlist.total_duration().is_some(),
+            ..base
+        },
+        Err(e) => MediaCheck {
+            kind: base.kind,
+            ..fail(e)
+        },
+    }
+}
+
 /// Checks whether `url` can be cast. Never fails: every outcome is a [`MediaCheck`].
 pub async fn check(client: &PublicHttpClient, url: &Url) -> MediaCheck {
     let kind = kind_of(url);
@@ -196,20 +262,21 @@ pub async fn check(client: &PublicHttpClient, url: &Url) -> MediaCheck {
             detail: "DASH streams can't be sent to DLNA TVs".into(),
             ..base
         },
-        SourceKind::Hls => match crate::relay::probe(client, url).await {
-            Ok(()) => MediaCheck {
-                mime: Some(crate::media::HLS_MIME.into()),
-                ..base
-            },
-            Err(e) => fail(e),
-        },
-        SourceKind::Progressive => match probe_progressive(client, url).await {
-            Ok(info) => MediaCheck {
+        SourceKind::Hls => check_hls(client, url, base.clone(), fail).await,
+        SourceKind::Progressive => match probe(client, url).await {
+            Ok(Probed::File(info)) => MediaCheck {
+                seekable: info.seekable(),
                 mime: Some(info.mime),
                 size: info.size,
-                seekable: info.ranges && info.size.is_some(),
                 ..base
             },
+            Ok(Probed::Hls) => {
+                let base = MediaCheck {
+                    kind: SourceKind::Hls,
+                    ..base.clone()
+                };
+                check_hls(client, url, base, fail).await
+            }
             Err(e) => fail(e),
         },
     }
