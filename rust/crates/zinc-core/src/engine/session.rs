@@ -38,7 +38,7 @@ const VOLUME_POLL: Duration = Duration::from_secs(5);
 const SKIP_SETTLE: Duration = Duration::from_millis(400);
 
 pub(crate) enum Command {
-    Load(MediaRequest),
+    Load(Box<MediaRequest>),
     Play,
     Pause,
     Stop,
@@ -378,7 +378,7 @@ impl Actor {
 
     async fn exec(&mut self, cmd: Command) -> Result<Reply> {
         match cmd {
-            Command::Load(media) => self.load(media).await.map(|()| Reply::Unit),
+            Command::Load(media) => self.load(*media).await.map(|()| Reply::Unit),
             Command::Play => self.transport(Operation::Play).await,
             Command::Pause => self.transport(Operation::Pause).await,
             Command::Stop => self.transport(Operation::Stop).await,
@@ -869,7 +869,7 @@ mod tests {
                 }),
                 origin: Some("https://s.example/v/index.m3u8".into()),
             };
-            rig.send(Command::Load(media)).await.unwrap();
+            rig.send(Command::Load(Box::new(media))).await.unwrap();
             rig
         }
 

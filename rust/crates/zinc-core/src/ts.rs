@@ -76,7 +76,9 @@ fn pmt_pid(section: &[u8]) -> Option<u16> {
     let end = (3 + length).checked_sub(4)?;
     section
         .get(8..end.min(section.len()))?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .find(|e| e[0] != 0 || e[1] != 0) // program 0 is the network table
         .map(|e| u16::from(e[2] & 0x1f) << 8 | u16::from(e[3]))
 }
@@ -238,7 +240,10 @@ impl Trimmer {
                 let at = pts.wrapping_sub(first) % PTS_WRAP;
                 // B-frames shown before the first picture wrap around to a huge distance.
                 let at = if at > PTS_WRAP / 2 { 0 } else { at };
-                if at <= self.want && (p.random_access() || begins_with_key_frame(kind, es)) {
+                if at > 0
+                    && at <= self.want
+                    && (p.random_access() || begins_with_key_frame(kind, es))
+                {
                     self.held.clear();
                     self.cut = at;
                 }

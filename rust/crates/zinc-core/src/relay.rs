@@ -38,7 +38,7 @@ use crate::cast::BoxFuture;
 use crate::error::{redact_url, CoreError, Result};
 use crate::ts::Trimmer;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
@@ -157,7 +157,7 @@ pub struct FeedMeter {
     /// A feed to the TV ended before a single byte was delivered.
     failed: AtomicBool,
     /// Feeds being written right now (a TV may open two connections).
-    open: AtomicU64,
+    open: AtomicI64,
     /// Where in the video this feed really began, in milliseconds (a key frame).
     began_ms: AtomicU64,
     /// Up to where in the video the TV has been given data, in milliseconds.
@@ -180,7 +180,7 @@ impl FeedMeter {
             last_write_ms: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
             failed: AtomicBool::new(false),
-            open: AtomicU64::new(0),
+            open: AtomicI64::new(0),
             began_ms: AtomicU64::new(0),
             sent_ms: AtomicU64::new(0),
             complete: AtomicBool::new(false),
@@ -218,7 +218,7 @@ impl FeedMeter {
     /// nothing more to read, so playing on needs a new feed.
     #[must_use]
     pub fn broken_off(&self) -> bool {
-        self.bytes() > 0 && self.open.load(Ordering::Relaxed) == 0 && !self.complete()
+        self.bytes() > 0 && self.open.load(Ordering::Relaxed) <= 0 && !self.complete()
     }
 
     fn began_at(&self, at: Duration) {
@@ -236,9 +236,7 @@ impl FeedMeter {
 
     /// Records that a feed ended; it counts as a failure only if nothing was ever delivered.
     pub fn feed_ended(&self) {
-        let _ = self
-            .open
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+        self.open.fetch_sub(1, Ordering::Relaxed);
         if self.bytes() == 0 {
             self.failed.store(true, Ordering::Relaxed);
         }
@@ -249,7 +247,7 @@ impl FeedMeter {
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
             && self.bytes() == 0
-            && self.open.load(Ordering::Relaxed) == 0
+            && self.open.load(Ordering::Relaxed) <= 0
     }
 
     fn record(&self, n: usize) {

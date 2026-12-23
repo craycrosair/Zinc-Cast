@@ -440,14 +440,14 @@ impl Engine {
             // Something else replaces a live channel: end its relay.
             self.inner.media.stop_relays();
         }
-        self.command(Command::Load(MediaRequest {
+        self.command(Command::Load(Box::new(MediaRequest {
             url,
             title,
             byte_seekable,
             live: false,
             vod: None,
             origin: None,
-        }))
+        })))
         .await
         .map(drop)
     }
@@ -536,7 +536,7 @@ impl Engine {
             .await?;
         log::info!("[engine] casting through the relay (length: {duration:?})");
         let result = self
-            .command(Command::Load(MediaRequest {
+            .command(Command::Load(Box::new(MediaRequest {
                 url: ValidatedMediaUrl::parse(&relay_url)?,
                 title,
                 byte_seekable: false,
@@ -546,7 +546,7 @@ impl Engine {
                     start: Duration::ZERO,
                 }),
                 origin: Some(url.as_str().to_string()),
-            }))
+            })))
             .await
             .map(drop);
         if result.is_err() {
@@ -599,14 +599,14 @@ impl Engine {
             .await?;
         log::info!("[engine] casting a web video through the phone (seekable: {seekable})");
         let result = self
-            .command(Command::Load(MediaRequest {
+            .command(Command::Load(Box::new(MediaRequest {
                 url: ValidatedMediaUrl::parse(&proxy_url)?,
                 title,
                 byte_seekable: seekable,
                 live: false,
                 vod: None,
                 origin: Some(url.as_str().to_string()),
-            }))
+            })))
             .await
             .map(drop);
         if result.is_err() {

@@ -213,6 +213,7 @@ impl MediaServer {
     /// # Errors
     /// [`CoreError::InvalidDevice`] for a loopback peer, [`CoreError::NetworkUnavailable`] if
     /// the address can't be bound.
+    #[allow(clippy::too_many_arguments)]
     pub async fn share_live(
         &self,
         handle: &Handle,
