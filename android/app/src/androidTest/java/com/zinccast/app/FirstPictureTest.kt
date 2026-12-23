@@ -30,8 +30,9 @@ class FirstPictureTest {
     private lateinit var scenario: ActivityScenario<PlayerActivity>
 
     @Test fun manyTimes() {
-        val end = SystemClock.elapsedRealtime() + 600_000
+        val end = SystemClock.elapsedRealtime() + 300_000
         var n = 0; var black = 0
+        report("decoders", android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos.filter { !it.isEncoder && "video/avc" in it.supportedTypes }.joinToString { it.name })
         while (SystemClock.elapsedRealtime() < end) {
             val clip = listOf("4x3", "16x9", "21x9", "9x16")[n % 4]
             shell("logcat -c")
@@ -45,10 +46,13 @@ class FirstPictureTest {
             waitFor { on { a -> view(a).let { it.width > it.height && !it.isLayoutRequested } } }
             Thread.sleep(700)
             n++
-            if (!seen(3_000)) {
+            val ok = seen(3_000)
+            val shot = instr.uiAutomation.takeScreenshot()
+            report("open", "#$n $clip from $readyAt picture=$ok pixel=${shot?.let { "%08x".format(it.getPixel(it.width / 2, it.height * 2 / 5)) }} ${on(::state)}")
+            if (!ok) {
                 black++
                 val state = on(::state)
-                val log = shell("logcat -d -v time").lines().filter { l -> listOf("zinc", "Zinc", "Codec", "codec", "Exo", "Surface", "BufferQueue", "BLAST", "goldfish").any { it in l } }.takeLast(90)
+                val log = shell("logcat -d -v time").lines().filter { l -> listOf("zinc", "Zinc", "Codec", "codec", "Exo", "Surface", "BufferQueue", "BLAST", "goldfish").any { it in l } }.takeLast(if (black == 1) 90 else 0)
                 on { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }; Thread.sleep(1_500)
                 val turned = seen(2_000)
                 on { a -> view(a).player!!.playWhenReady = true }; Thread.sleep(1_000)

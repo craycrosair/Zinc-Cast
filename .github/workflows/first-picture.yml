@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [new, before]
-        part: [1, 2, 3]
+        version: [chip, software]
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -52,10 +52,10 @@ jobs:
           adb="$ANDROID_HOME/platform-tools/adb"; apks=android/app/build/outputs/apk
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
-          "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -gpu swangle_indirect -memory 4096 >/dev/null 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd ci $([ ${{ matrix.version }} = software ] && echo "-feature -HardwareDecoder") -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -gpu swangle_indirect -memory 4096 >/dev/null 2>&1 &
           timeout 60 "$adb" wait-for-device
           timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           "$adb" install -r $apks/debug/app-debug.apk
           "$adb" install -r $apks/androidTest/debug/app-debug-androidTest.apk
           timeout 900 "$adb" shell am instrument -w -r -e class com.zinccast.app.FirstPictureTest com.zinccast.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/am.log" || true
-          tail -c 45000 "$RUNNER_TEMP/am.log"
+          grep -E "decoders=|open=|total=" "$RUNNER_TEMP/am.log"; tail -c 30000 "$RUNNER_TEMP/am.log"
