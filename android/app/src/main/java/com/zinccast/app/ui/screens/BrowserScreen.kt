@@ -1091,10 +1091,11 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     /** A media request from any frame; the Referer tells which frame asked for it. */
     private fun onMediaRequest(t: Tab, url: String, referer: String?, mainFrame: Boolean) {
         if (t.web == null || isRestrictedPage(t)) return
-        val (seen, limit) = if (VideoDetection.isSubtitleUrl(url)) t.texts to 40 else t.hits to 200
-        if (seen.containsKey(url)) return
-        seen[url] = NetworkHit(url, referer?.let { VideoDetection.origin(it) }, mainFrame, ++t.hitSeq)
-        if (seen.size > limit) seen.remove(seen.keys.first())
+        if (t.hits.containsKey(url) || t.texts.containsKey(url)) return
+        val hit = NetworkHit(url, referer?.let { VideoDetection.origin(it) }, mainFrame, ++t.hitSeq)
+        if (VideoDetection.isSubtitleUrl(url)) t.texts[url] = hit else t.hits[url] = hit
+        if (t.hits.size > 200) t.hits.remove(t.hits.keys.first())
+        if (t.texts.size > 40) t.texts.remove(t.texts.keys.first())
         scheduleDetection(t)
     }
 
