@@ -2261,7 +2261,7 @@ class MainActivity : AppCompatActivity() {
                             throw ChromecastManager.LoadException(ChromecastMedia.PHONE_FILE_UNREACHABLE)
                         }
                     } else {
-                        url to null
+                        url to if (isPhoto || url == liveChannelUrl) null else typeForChromecast(url)
                     }
                     val live = !phoneFile && url == liveChannelUrl
                     val needsHeaders = !phoneFile && streamHeaders != null
@@ -2858,16 +2858,30 @@ class MainActivity : AppCompatActivity() {
      * The page's selected player and other sources, each checked by the Rust core the way the TV
      * would load it before Cast is offered. Checks are cancelled when the sheet closes.
      */
+    /** What links without a telling name turned out to be; a Chromecast has to be told the type. */
+    private val checkedTypes = android.util.LruCache<String, String>(32)
+
+    private suspend fun typeForChromecast(url: String): String? {
+        checkedTypes.get(url)?.let { return it }
+        if (Input.isMediaUrl(url)) return null // the name says it
+        val c = try {
+            withTimeoutOrNull(8_000) { engine.checkMedia(url) }
+        } catch (_: ZincException) {
+            null // the Chromecast may still be able to load it
+        }
+        return c?.mime?.also { checkedTypes.put(url, it) }
+    }
+
     private fun openPageVideo(d: Detection) {
         if (!ready) return
         val title = d.pageTitle ?: browser.currentTitle
-        val sheet = PageVideoSheet(this, d, selectedName(),
+        val sheet = PageVideoSheet(this, d, selectedName(), chromecast.isActive,
             onCast = { s -> castMedia(s.url, title ?: Input.mediaTitle(s.url)) },
             onPhone = { s -> playOnPhone(s.url, title ?: Input.mediaTitle(s.url)) })
         val jobs = sheet.sources.map { s ->
             lifecycleScope.launch {
                 val r = try {
-                    Readiness.Known(engine.checkMedia(s.url))
+                    Readiness.Known(engine.checkMedia(s.url).also { c -> c.mime?.let { checkedTypes.put(s.url, it) } })
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ZincException) {

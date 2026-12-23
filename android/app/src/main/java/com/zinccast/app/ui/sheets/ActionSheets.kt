@@ -65,7 +65,7 @@ private fun castLabel(tv: String?) = if (tv != null && tv.length <= 14) "Cast to
  * ([bind] updates rows as checks finish). Ads and hidden players are never listed.
  */
 class PageVideoSheet(
-    context: Context, private val detection: Detection, private val tv: String?,
+    context: Context, private val detection: Detection, private val tv: String?, private val chromecast: Boolean,
     private val onCast: (DetectedSource) -> Unit, private val onPhone: (DetectedSource) -> Unit,
 ) : ZincSheet(context, "Cast video", subtitleFor(detection)) {
 
@@ -131,13 +131,13 @@ class PageVideoSheet(
     }
 
     private fun apply(row: Row, r: Readiness) {
-        row.status.text = CastReadiness.status(r, row.provider, row.inPage)
+        row.status.text = CastReadiness.status(r, row.provider, row.inPage, chromecast)
         row.status.setTextColor(context.getColor(when {
             CastReadiness.canCast(r) -> R.color.zinc_status_success
             r is Readiness.Checking -> R.color.zinc_text_secondary
             else -> R.color.zinc_status_warning
         }))
-        val castOk = CastReadiness.canCast(r)
+        val castOk = CastReadiness.canCast(r, chromecast)
         val phoneOk = CastReadiness.canPlayOnPhone(r)
         row.cast.isEnabled = castOk; row.cast.alpha = if (castOk) 1f else 0.4f
         row.phone.isEnabled = phoneOk; row.phone.alpha = if (phoneOk) 1f else 0.4f

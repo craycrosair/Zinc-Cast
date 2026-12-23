@@ -19,8 +19,29 @@ sealed class Readiness {
 
 object CastReadiness {
 
-    fun canCast(r: Readiness): Boolean =
-        r is Readiness.Known && (r.check.verdict == CastVerdict.READY || r.check.verdict == CastVerdict.LOCAL_NETWORK)
+    /**
+     * [chromecast]: a Chromecast is the target. It fetches the media itself, so what only this
+     * phone's relay to a DLNA TV can't carry (DASH, AV1, VP9) is no reason against it.
+     */
+    fun canCast(r: Readiness, chromecast: Boolean = false): Boolean = r is Readiness.Known && when (r.check.verdict) {
+        CastVerdict.READY, CastVerdict.LOCAL_NETWORK -> true
+        CastVerdict.UNSUPPORTED -> chromecast && leftToChromecast(r.check)
+        else -> false
+    }
+
+    private fun leftToChromecast(c: MediaCheck) =
+        (c.kind == SourceKind.DASH || c.kind == SourceKind.HLS) &&
+            listOf("DRM", "encrypted", "answered with").none { c.detail.contains(it) }
+
+    /** Containers that Google's list of supported media for the Default Media Receiver leaves out. */
+    private fun unlikelyOnChromecast(c: MediaCheck): String? = when (c.mime?.substringBefore(';')?.trim()?.lowercase()) {
+        "video/x-matroska", "application/x-matroska" -> "MKV"
+        "video/x-msvideo", "video/avi" -> "AVI"
+        "video/x-flv" -> "FLV"
+        "video/x-ms-wmv", "video/x-ms-asf" -> "WMV"
+        "video/mp2t" -> if (c.kind == SourceKind.PROGRESSIVE) "TS" else null
+        else -> null
+    }
 
     /**
      * Whether "Play on this phone" is offered: anything the TV path could load, plus DASH (the
@@ -34,7 +55,7 @@ object CastReadiness {
     }
 
     /** `inPage`: the source is the page's own player, which keeps working in the Browser. */
-    fun status(r: Readiness, provider: String, inPage: Boolean = false): String {
+    fun status(r: Readiness, provider: String, inPage: Boolean = false, chromecast: Boolean = false): String {
         val stay = if (inPage) " You can keep watching it here in the Browser." else ""
         return when (r) {
             Readiness.Checking -> "Checking whether your TV can play it…"
@@ -42,13 +63,15 @@ object CastReadiness {
             is Readiness.Known -> {
                 val c = r.check
                 when (c.verdict) {
-                    CastVerdict.READY -> "Ready to cast" + size(c)
+                    CastVerdict.READY -> unlikelyOnChromecast(c)?.takeIf { chromecast }
+                        ?.let { "A Chromecast may not play $it files. You can try it." } ?: ("Ready to cast" + size(c))
                     CastVerdict.LOCAL_NETWORK -> "Ready to cast (on your network)"
                     CastVerdict.RESTRICTED -> "Can't be cast: $provider only lets its own player load this video.$stay"
                     CastVerdict.UNAVAILABLE ->
                         "Not available right now" + (c.httpStatus?.let { " (HTTP $it)" } ?: "") + ". It may be offline or removed."
                     CastVerdict.UNSUPPORTED ->
-                        if (c.kind == SourceKind.DASH) "Your TV can't play DASH streams. You can play it on this phone."
+                        if (canCast(r, chromecast)) "This phone can't check it, but a Chromecast may play it."
+                        else if (c.kind == SourceKind.DASH) "Only a Chromecast can play DASH streams. You can play it on this phone."
                         else "Can't be cast: ${subject(c.detail, provider)}.$stay"
                 }
             }
