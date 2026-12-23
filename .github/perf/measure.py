@@ -12,32 +12,13 @@ import subprocess
 import sys
 import time
 
-ADB, APKS, PICTURES = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+from phone import ADB, adb, go_to, find, make_videos, maybe_tap, sh, start, stop, swipe
+
+APKS, PICTURES = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 PICTURES.mkdir(parents=True, exist_ok=True)
 VARIANTS = json.loads(os.environ["VARIANTS"])["include"]
-ACTIVITY = "com.zinccast.app.MainActivity"
 ROUNDS, STARTS, FILMS = 3, 5, 3
 WIDTH = 270  # films are looked at this small
-
-
-def adb(*args, timeout=120, binary=False):
-    r = subprocess.run([ADB, *args], capture_output=True, timeout=timeout)
-    return r.stdout if binary else (r.stdout + r.stderr).decode(errors="replace")
-
-
-def sh(*args, **kw):
-    return adb("shell", *args, **kw)
-
-
-def start(pkg):
-    return sh("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-              "-n", f"{pkg}/{ACTIVITY}")
-
-
-def stop(pkg):
-    sh("am", "force-stop", pkg)
-    sh("input", "keyevent", "KEYCODE_HOME")
-    time.sleep(1.5)
 
 
 def fully_drawn():
@@ -175,6 +156,39 @@ for v in VARIANTS:
     # Which threads work while nothing happens.
     print(sh("ps", "-T", "-p", (sh("pidof", pkg).split() or ["1"])[0], "-o", "TIME+,CMD", "--sort=-TIME+")[:900])
 
+make_videos(150)
+for v in VARIANTS:
+    pkg, res = v["pkg"], results[v["label"]]
+    if v["shared"]:
+        install(v)
+    try:
+        stop(pkg)
+        start(pkg)
+        find("Search or type URL", 90)
+        time.sleep(4)
+        go_to("Videos")
+        maybe_tap("^Allow access$", 5)
+        maybe_tap("^Allow all$|^Allow$", 5)
+        find("clip")
+        time.sleep(3)
+        for turn in range(2):  # the first turn warms up
+            sh("dumpsys", "gfxinfo", pkg, "reset")
+            a = ticks(pkg)
+            for up in [True] * 8 + [False] * 8:
+                swipe(up)
+                time.sleep(0.35)
+            res["scroll"] = ticks(pkg) - a
+        g = sh("dumpsys", "gfxinfo", pkg)
+        print("\n".join(x for x in g.splitlines() if re.search(r"frames|percentile", x))[:900])
+        res["p90"], res["p99"] = (int(re.search(rf"{p}th percentile: (\d+)ms", g)[1]) for p in (90, 99))
+        png = adb("exec-out", "screencap", "-p", binary=True)
+        (PICTURES / f"{v['label']}-videos.png").write_bytes(png)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(PICTURES / f"{v['label']}-videos.png"), "-vf", "scale=300:-2",
+                        str(PICTURES / f"{v['label']}-videos.jpg")])
+        (PICTURES / f"{v['label']}-videos.png").unlink()
+    except LookupError as e:
+        print("scrolling not measured:", v["label"], e)
+
 print()
 print("| measured on the emulator | " + " | ".join(v["label"] for v in VARIANTS) + " |")
 print("|---|" + "---|" * len(VARIANTS))
@@ -183,5 +197,8 @@ for name, key in [("start to first picture, ms", "first"), ("start to Home ready
     print(f"| {name} | " + " | ".join(median_and_range(results[v["label"]][key]) for v in VARIANTS) + " |")
 for name, key, f in [("memory on Home, MB", "pss", str), ("processor time in 40 s on an idle Home, ms", "idle", str),
                      ("processor time in 40 s in the background, ms", "back", str),
+                     ("scrolling 150 videos: processor time, ms", "scroll", str),
+                     ("scrolling: 90% of the pictures ready within, ms", "p90", str),
+                     ("scrolling: 99% of the pictures ready within, ms", "p99", str),
                      ("app file with one processor type, MB", "size", lambda x: f"{x / 1e6:.1f}")]:
-    print(f"| {name} | " + " | ".join(f(results[v["label"]][key]) for v in VARIANTS) + " |")
+    print(f"| {name} | " + " | ".join(f(results[v["label"]].get(key, "?")) for v in VARIANTS) + " |")

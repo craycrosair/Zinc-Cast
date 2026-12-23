@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Zinc Cast debug APK on a Debian-family x86_64 PC (Kali, Debian, Ubuntu).
+# Builds the optimized Zinc Cast APK for your own phone on a Debian-family x86_64 PC (Kali, Debian, Ubuntu).
 #
 #   scripts/build-app.sh           check the tools, offer to install what is missing, build
 #   scripts/build-app.sh --check   only say what is missing
@@ -121,10 +121,11 @@ step "Android app"
 # gradle.properties names a folder on the old machine; use this user's normal Android folder, where
 # Gradle keeps (or creates) the debug signing key.
 mkdir -p "$HOME/.android"
-(cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" assembleDebug)
+(cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" assemblePersonal)
 
-apk="$root/android/app/build/outputs/apk/debug/app-debug.apk"
+apk="$root/android/app/build/outputs/apk/personal/app-personal.apk"
 [ -f "$apk" ] || die "Gradle finished but $apk is missing."
 echo
 echo "Done: $apk"
+echo "It installs over the Zinc Cast (debug) you already have and keeps its playlists and settings."
 echo "SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
