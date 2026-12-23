@@ -139,7 +139,7 @@ for folder in (HOME, project, pathlib.Path("/tmp")):
 
 handover = os.environ.get("HANDOVER")  # the emulator job continues with the signed files
 if handover and not quick:
-    built = sorted((HOME / "zinc-cast-release").iterdir())[-1]
+    built = sorted(p for p in (HOME / "zinc-cast-release").iterdir() if p.is_dir())[-1]
     page = (built / "privacy-policy.html").read_text()
     if "{{" in page or "Test &amp; Owner" not in page or "help@example.com" not in page:
         failures.append("the privacy policy page isn't filled in")
