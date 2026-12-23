@@ -14,21 +14,11 @@ env:
   PLAYLIST: https://iptv-org.github.io/iptv/index.m3u
 
 jobs:
-  probe:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          persist-credentials: false
-      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null
-      - run: python3 -I .github/scripts/playlist_sample.py probe "$PLAYLIST" 1500
-
   app:
     strategy:
       fail-fast: false
       matrix:
-        offset: [0, 40]
+        offset: [0, 20]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -64,6 +54,7 @@ jobs:
           "$adb" install -r $apks/debug/app-debug.apk
           "$adb" install -r $apks/androidTest/debug/app-debug-androidTest.apk
           timeout 2400 "$adb" shell am instrument -w -e class com.zinccast.app.PlaybackMatrixTest -e suite "$PLAYLIST" \
-            -e every 80 -e offset ${{ matrix.offset }} -e observeMs 2000 com.zinccast.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tail -5 || true
+            -e every 80 -e offset ${{ matrix.offset }} -e observeMs 2000 com.zinccast.app.debug.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/am.log" || true
+          grep -vE "^INSTRUMENTATION" "$RUNNER_TEMP/am.log" | head -c 2500 | sed -E "s#https?://[^ ]+#<link>#g"
           "$adb" pull /sdcard/Android/data/com.zinccast.app.debug/files/matrix "$RUNNER_TEMP/matrix" >/dev/null
           python3 -I .github/scripts/playlist_sample.py app "$RUNNER_TEMP"/matrix/*.jsonl

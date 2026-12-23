@@ -1185,7 +1185,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 t.progress = p
                 if (p < before) { if (!t.stopped) loadBegan(t) }
                 // The load ended and brought no page: a download, or an empty answer.
-                else if (p >= 100 && t.loading && !t.committed) { t.loading = false; t.committed = true; if (isShowingPage(t)) { hideNotice(); updateChrome() } }
+                else if (p >= 100 && t.loading && !t.committed) { t.loading = false; t.committed = true; t.pageUrl = t.lastVisitedUrl; if (isShowingPage(t)) { hideNotice(); updateChrome() } }
                 if (!isShowingPage(t)) return
                 progress.progress = p
                 progress.visibility = if (p in 1..99 && !t.stopped) VISIBLE else GONE
@@ -1318,6 +1318,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     post { closeAdWindow(t) }
                     return ads.refused()
                 }
+                t.pageUrl = u // its own requests can come before onPageStarted
                 return null
             }
 
