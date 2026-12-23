@@ -549,6 +549,7 @@ class MainActivity : AppCompatActivity() {
         reportFullyDrawn()
         if (!app.prefs.coachmarkDone && !isRailMode()) nav.showCoachmark { app.prefs.coachmarkDone = true }
         root.announceForAccessibility("Zinc Cast, Home")
+        pendingShare?.let { pendingShare = null; openShared(it) }
         updateBackEnabled()
     }
 
@@ -3459,8 +3460,39 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
+        if (intent?.action == ACTION_SHARED) {
+            setIntent(Intent(this, MainActivity::class.java)) // once, not again after a rotation
+            // Drawn under the boot loader otherwise, and the sheet names the connected TV.
+            if (ready && loaderGone) openShared(intent) else pendingShare = intent
+            return true
+        }
         return false
     }
+
+    private var pendingShare: Intent? = null
+
+    /** A link or a video from another app's Share menu ([ShareActivity]): opens it, casts nothing. */
+    private fun openShared(shared: Intent) {
+        if (!com.zinccast.app.core.CastIntents.accepts(shared.getStringExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE))) return
+        val file = shared.getStringExtra(EXTRA_SHARED_FILE)
+        if (file == null) {
+            val link = shared.getStringExtra(EXTRA_SHARED_LINK)?.let { Input.classify(it) }
+            if (link == null) snack("There's no link in what you shared.") else handleInput(link)
+            return
+        }
+        val mime = shared.getStringExtra(EXTRA_SHARED_MIME)?.takeIf { '*' !in it }
+        lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { displayName(android.net.Uri.parse(file)) } ?: "Shared video"
+            LocalVideoSheet(this@MainActivity, com.zinccast.app.model.LocalVideo(0, file, name, 0, 0, mime), selectedName(),
+                onCast = { castMedia(file, name) },
+                onPhone = { playOnPhone(file, name, mime) }).show()
+        }
+    }
+
+    private fun displayName(uri: android.net.Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 
     // ================================================================ misc
 
@@ -3599,6 +3631,10 @@ class MainActivity : AppCompatActivity() {
         const val STATE_TABS = "zinc.browser_tabs"
         const val STATE_ASKED_MUSIC_BEFORE = "zinc.asked_music_before"
         const val STATE_PENDING_PHOTO_PICK_MAX = "zinc.pending_photo_pick_max"
+        const val ACTION_SHARED = "com.zinccast.app.action.SHARED"
+        const val EXTRA_SHARED_LINK = "zinc.shared_link"
+        const val EXTRA_SHARED_FILE = "zinc.shared_file"
+        const val EXTRA_SHARED_MIME = "zinc.shared_mime"
         const val EXTRA_OPEN = "zinc.open"
         const val OPEN_MUSIC = "MUSIC"
         val PLAYLIST_MIMES = arrayOf(
