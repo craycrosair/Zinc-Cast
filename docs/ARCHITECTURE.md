@@ -29,6 +29,8 @@ MediaStore), `player` (PlaybackController/Session, PlayerActivity, Matroska inde
 Settings), `ui/sheets`, `ui/kit` (design system), `ui/components`.
 
 **Network & security.** Java/WebView traffic: verifier-supplied network security config (no cleartext except CRL hosts).
+The phone player alone opens http streams, over its own socket client (`player/PlainHttp.kt`, ADR-0003). Browser requests pass the
+ad blocker (`core/AdBlocker.kt`, engine in `zinc-core/src/ads.rs`) after video detection has seen them.
 Rust sockets: `net/policy.rs` (LAN only for DLNA) and `net/public.rs` (public-only playlists, ≤ 5 re-validated redirects,
 16 MiB decoded cap). Restricted platforms and DRM are never detected or cast (WP-3). Backup and device transfer
 exclude all app data (WP-6).

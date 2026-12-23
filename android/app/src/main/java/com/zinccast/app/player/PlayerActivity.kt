@@ -1990,7 +1990,10 @@ class PlayerActivity : AppCompatActivity() {
                 snap.videoDecoder,
                 snap.audioDecoder,
                 hw,
-            ) + listOfNotNull(snap.slowSource?.let { "Slow source" to it })
+            ) + listOfNotNull(
+                snap.slowSource?.let { "Slow source" to it },
+                c.request?.takeIf { StreamHttpDataSource.isPlain(it.url) }?.let { "Connection" to "Not encrypted (http)" },
+            )
             if (controller !== c) return@launch
             MediaInfoSheet(this@PlayerActivity, rows).tracked().show()
         }

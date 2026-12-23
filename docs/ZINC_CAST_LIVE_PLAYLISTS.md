@@ -42,7 +42,7 @@ Design record: `~/ZincCast-Setup/tasks/phase2-wp2-live-byo/brief.md` (rev 4, wit
 
 **Removed:** `PlaylistFetcher` (`HttpURLConnection`; followed redirects, no public-IP check). It never accepted `http://` (form check plus NSC cleartext block), but it did reach LAN-over-https addresses and follow https redirects. Those links are now refused (Q2), and the error suggests importing the file instead.
 
-**Streams are unchanged:** stream URLs are requested only after the user picks Watch on TV / this phone (or "Open in another app" for an unavailable legacy favourite). LAN and http **streams** keep working (handed to the TV directly, or opened in another app). Logos and EPG are never fetched.
+**Streams are unchanged:** stream URLs are requested only after the user picks Watch on TV / this phone (or "Open in another app" for an unavailable legacy favourite). LAN and http **streams** keep working (handed to the TV directly, or played in the built-in player; before 2026-12-23 opened in another app). Logos and EPG are never fetched.
 
 ## 3. Architecture
 ```
@@ -63,7 +63,7 @@ LegacyMigrator (boot, after engine init)   ZincEngine.fetchPlaylist / parsePlayl
 
 ### 3a. Live playback (unchanged since 2026-11-19)
 - **TV:** HLS from a lexically public host is relayed by the phone as MPEG-TS (`relay.rs`, `PublicPolicy::streams`, ≤ 5 re-validated redirects). Public https files go through the phone proxy; anything else (LAN IP literal, http non-HLS) is handed to the TV directly. Verified 2026-11-19 on an LG webOS TV.
-- **Phone:** https goes to the built-in Media3 1.9.4 player; http goes to another app via the chooser, because the NSC refuses cleartext for Java traffic.
+- **Phone:** https and http go to the built-in Media3 1.9.4 player (http since 2026-12-23, ADR-0003); a channel's own User-Agent, Referer and Origin go along. Other schemes are not played.
 - **Existing limitation:** an HLS URL with a LAN *hostname* takes the relay route and is refused at connect time.
 - Details: [ZINC_CAST_PLAYBACK_RELIABILITY.md](ZINC_CAST_PLAYBACK_RELIABILITY.md).
 
@@ -185,12 +185,22 @@ Status (WP-4b): implemented and unit/JVM-tested; **not verified on a device** (D
 - **Staleness:** A saved copy counts as fresh for 6 h from its download (`fetchedAt`) or last successful check (`checkedAt`); if the system clock moved back before those timestamps, it counts as stale.
 - **Sidecar `<id>.val` files:** Stored per playlist alongside `<id>.bin` (with `.val.tmp` staging), removed when the playlist or cache is deleted; orphan `.val` files without a matching `.bin` are cleaned up by the store janitor.
 
+## TV guide (2026-12-23)
+- **Source:** the XMLTV links in the playlist's `#EXTM3U` line (`url-tvg`, `x-tvg-url`, `tvg-url`; at most two are used), or one link
+  per playlist that the person adds under Playlist options › TV guide. No guide is bundled or suggested. Without a link nothing is fetched.
+- **Fetch:** `engine.fetchGuide`, same network rules as a playlist (https, public addresses), plain or gzip, read as a stream; only the
+  playlist's own channels from 6 hours back to 36 hours ahead are kept (`rust/crates/zinc-core/src/guide.rs`). Matched by `tvg-id`, or by
+  name when the playlist gives no id.
+- **Kept:** `files/live_guides/<id>.guide`, refreshed after 12 hours, or sooner when it runs out.
+- **Shown:** one line in the channel's row (now, and next with its time) and both in the channel's sheet.
+- A playlist saved before this version is downloaded once in full so that its guide link is seen.
+
 ## Known limitations
 - **No device verification:** SAF with real providers, visuals, TalkBack, predictive-back animation, migration on a real upgrade, and `AndroidDirSync` (D-11).
 - **Channel availability is not checked** (offline or geo-blocked streams; "may not play" for header/DRM hints).
 - **LAN/https playlist links** are refused (public addresses only, at every redirect hop). Use Import a downloaded file.
 - **Rust error texts keep URL paths** (`redact_url`; Rust unchanged). Kotlin therefore never shows or logs a core error message without `UrlRedaction.scrub` (see §7).
-- **Logos and EPG** are not shown (`tvg-id` is stored for later).
+- **Logos** are not shown.
 - **Timing gate G4** (cancellation ≤ 50 ms) failed once under full-suite GC load (it passed 2 of 3; recorded).
 - **Rename and cache header:** after a rename, a cache written by an already-open loader keeps the old title in its header until the loader is recreated. This only matters for L2 recovery, where the name may revert (documented).
 - **Page stack** is not restored after recreation (Live returns to its root).

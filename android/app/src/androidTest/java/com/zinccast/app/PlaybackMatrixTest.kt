@@ -113,7 +113,7 @@ class PlaybackMatrixTest {
         val pauseMs = args.getString("pauseMs")?.toLongOrNull() ?: 0L
         for (c in playlist.channels.filter { (only == null || only.containsMatchIn(it.name)) && (urlOnly == null || urlOnly.containsMatchIn(it.streamUrl)) }.take(limit)) {
             if (pauseMs > 0) Thread.sleep(pauseMs)
-            val case = Case(c.name, c.streamUrl, live = true, headers = emptyMap(), needsHeaders = c.needsHeaders)
+            val case = Case(c.name, c.streamUrl, live = true, headers = c.toLiveChannel().requestHeaders?.toMap().orEmpty(), needsHeaders = c.needsHeaders)
             emit(out, play(case, seekChecks = false))
         }
     }
@@ -269,9 +269,7 @@ class PlaybackMatrixTest {
             .put("mode", mode)
         if (c.needsHeaders) r.put("playlistDeclaresHeaders", true)
         if (!com.zinccast.app.player.PlayerLinks.canPlay(c.url)) {
-            // Both before and after this audit the app hands http links to another app
-            // (cleartext is refused by the network security config); measured as such.
-            return r.put("stage", "refused-before-player").put("result", "http link sent to another app")
+            return r.put("stage", "refused-before-player").put("result", "not a web link")
         }
         val texture = SurfaceTexture(false) // must stay referenced: a collected SurfaceTexture abandons the Surface
         val surface = Surface(texture)

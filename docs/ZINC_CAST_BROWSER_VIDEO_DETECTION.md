@@ -84,6 +84,11 @@ Verified on the TV: the Rumble episode played (confirmed on screen by the user; 
 relayed); the archive.org MP4 played through the proxy (`PLAYING`, duration 16:11, position
 advancing, byte-range requests answered 206).
 
+## 5a. Ad blocking and detection (2026-12-23)
+The ad blocker (ADR-0003) runs behind detection: `shouldInterceptRequest` reports a media request first, then asks the lists, and the
+lists are never asked to refuse a media request except from a host in `VideoDetection.AD_HOSTS`. Elements that are or hold a `video` or a
+full-screen frame get `data-zinc-show`, which every hiding rule leaves alone. Proven on the emulator by `BrowserAdsTest`.
+
 ## 6. Not done / limits
 
 * Provider restrictions are respected, not bypassed: Dailymotion (and similar) stay

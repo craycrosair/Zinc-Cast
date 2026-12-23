@@ -69,6 +69,9 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-45 | DLNA eventing (GENA), volume and mute in the remote, and adaptive polling are tested against a scripted TV on the host only. A change made with the TV's own remote shows within about 5 s on a TV that sends no events | needs a real DLNA TV |
 | LIM-46 | Subtitle files on a Chromecast: only beside a video stored on the phone, one file (the one last chosen in the player, with its timing offset), SRT, ASS/SSA or WebVTT but not TTML. Positions, colours, fonts, karaoke and drawings are dropped. A new offset takes effect with the next cast. No real Chromecast has shown one yet | scope, needs a Chromecast |
 | LIM-47 | A photo from a cloud provider is copied to the cache before a full-size decode (up to 256 MB, deleted at once afterwards); a larger one is read in place and can still delay the next photo | design (DL-25) |
+| LIM-48 | Sound decoded by the app itself (Dolby, DTS, MP2, ALAC) is tested on an emulator only; on a real phone its battery use and long playback are unknown. DTS:X, DTS-HD and Atmos play as their core. Pictures the phone can't decode (MPEG-2, 10-bit H.264, WMV, Sorenson) still don't play: FFmpeg's video decoders were not part of the owner's yes | device / owner decision |
+| LIM-49 | Ad blocking does less than Brave: the kind of a request is inferred, and scriptlets, replacement files, procedural filters, CNAME checks and web sockets aren't covered. A page that insists on its ad script can fail; its menu can allow ads there. Ads show until the lists have been downloaded once | WebView limits |
+| LIM-50 | The TV guide needs a link in the playlist or one the person adds; times and titles are as good as that file. No reminders and no full schedule view | design |
 ## Closed
 | ID | Closed by | Evidence |
 |---|---|---|
