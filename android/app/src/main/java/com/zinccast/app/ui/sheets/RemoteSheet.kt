@@ -49,6 +49,8 @@ class RemoteSheet(
     private val onReconnect: () -> Unit,
     private val onPhone: (String, String?) -> Unit,
     private val onReplay: () -> Unit,
+    /** The card with the picture at the place the time bar is dragged to. */
+    private val preview: com.zinccast.app.player.SeekPreview? = null,
 ) : ZincSheet(context, "Remote") {
 
     private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent_text, "")
@@ -92,15 +94,20 @@ class RemoteSheet(
         body.addView(meta.margins(top = 4))
         body.addView(notice.margins(top = 12))
 
+        preview?.let { card -> (window?.decorView as? FrameLayout)?.let(card::attachTo) }
         seek.max = 1000
         tint(seek)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                if (fromUser) model?.status?.durationMs?.let { tNow.text = Zui.formatTime((it.toLong() * p) / 1000) }
+                if (!fromUser) return
+                val ms = (model?.status?.durationMs?.toLong() ?: return) * p / 1000
+                tNow.text = Zui.formatTime(ms)
+                if (dragging) preview?.show(ms, s, p / 1000f)
             }
             override fun onStartTrackingTouch(s: SeekBar) { dragging = true }
             override fun onStopTrackingTouch(s: SeekBar) {
                 dragging = false
+                preview?.hide()
                 val d = model?.status?.durationMs?.toLong() ?: return
                 onSeek(d * s.progress / 1000)
             }
@@ -172,6 +179,8 @@ class RemoteSheet(
         }, Zui.lp(0, Zui.dp(context, 48), 1f).apply { marginStart = Zui.dp(context, 8) })
         body.addView(actions.margins(top = 16))
     }
+
+    override fun onDismissed() { preview?.release() }
 
     private fun tint(s: SeekBar) {
         val accent = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))

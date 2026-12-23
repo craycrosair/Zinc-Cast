@@ -1416,7 +1416,7 @@ pub(crate) mod tests {
 
     #[test]
     fn variant_choice_caps_bandwidth_and_prefers_sound_inside() {
-        let mk = |bw, sep| Variant {
+        let mk = |bw, sep: bool| Variant {
             url: u("https://s.example/x.m3u8"),
             bandwidth: bw,
             audio: sep.then(|| u("https://s.example/a.m3u8")),

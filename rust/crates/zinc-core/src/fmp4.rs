@@ -115,8 +115,9 @@ struct Defaults {
 struct Track {
     id: u32,
     timescale: u32,
-    /// Subtracted from every time: a one-entry edit list says where the presentation begins.
-    media_start: i64,
+    /// Added to every time: the edit list says when the track begins to play, and with what.
+    /// Pictures and sound would be apart by a few hundredths of a second without it.
+    delay: i64,
     kind: Kind,
     defaults: Defaults,
 }
@@ -133,9 +134,10 @@ impl Init {
     /// carry and for data that isn't an init segment.
     pub fn parse(data: &[u8]) -> Result<Self> {
         let moov = child(data, b"moov").ok_or_else(broken)?;
+        let movie_scale = child(moov, b"mvhd").and_then(timescale);
         let mut tracks: Vec<Track> = Vec::new();
         for trak in boxes(moov).filter(|b| &b.kind == b"trak") {
-            let Some(mut t) = track(trak.body)? else {
+            let Some(mut t) = track(trak.body, movie_scale)? else {
                 continue;
             };
             let video = matches!(t.kind, Kind::Video { .. });
@@ -285,7 +287,7 @@ impl Init {
                 let sample = data.get(at..end)?;
                 at = end;
                 let own = first_flags.filter(|_| i == 0).unwrap_or(own);
-                let decode = i64::try_from(time).ok()? - track.media_start;
+                let decode = i64::try_from(time).ok()?.saturating_add(track.delay);
                 track.unit(
                     sample,
                     decode,
@@ -381,7 +383,7 @@ fn trex(body: &[u8], id: u32) -> Option<Defaults> {
 }
 
 /// `None` for a track that is neither video nor audio.
-fn track(trak: &[u8]) -> Result<Option<Track>> {
+fn track(trak: &[u8], movie_scale: Option<u32>) -> Result<Option<Track>> {
     let handler = path(trak, &[b"mdia", b"hdlr"]).and_then(|h| h.get(8..12));
     if !matches!(handler, Some(b"vide" | b"soun")) {
         return Ok(None);
@@ -395,13 +397,7 @@ fn track(trak: &[u8]) -> Result<Option<Track>> {
         })
         .ok_or_else(broken)?;
     let timescale = path(trak, &[b"mdia", b"mdhd"])
-        .and_then(|b| {
-            let mut r = Reader(b);
-            let v1 = r.u32()? >> 24 == 1;
-            r.skip(if v1 { 16 } else { 8 })?;
-            r.u32()
-        })
-        .filter(|t| *t > 0)
+        .and_then(timescale)
         .ok_or_else(broken)?;
     let stsd = path(trak, &[b"mdia", b"minf", b"stbl", b"stsd"]).ok_or_else(broken)?;
     let entry = stsd
@@ -411,27 +407,44 @@ fn track(trak: &[u8]) -> Result<Option<Track>> {
     Ok(Some(Track {
         id,
         timescale,
-        media_start: path(trak, &[b"edts", b"elst"])
-            .and_then(media_start)
+        delay: path(trak, &[b"edts", b"elst"])
+            .and_then(|e| delay(e, movie_scale?, timescale))
             .unwrap_or(0),
         kind: kind(&entry)?,
         defaults: Defaults::default(),
     }))
 }
 
-/// The begin of the presentation in an edit list that only says that: one entry, no length.
-fn media_start(elst: &[u8]) -> Option<i64> {
+/// The time scale in an `mvhd` or `mdhd` box.
+fn timescale(body: &[u8]) -> Option<u32> {
+    let mut r = Reader(body);
+    let v1 = r.u32()? >> 24 == 1;
+    r.skip(if v1 { 16 } else { 8 })?;
+    r.u32().filter(|t| *t > 0)
+}
+
+/// What an edit list adds to a track's times: empty edits delay it, and the media time of the one
+/// real edit is where it begins. Lists that really edit something are ignored.
+fn delay(elst: &[u8], movie_scale: u32, scale: u32) -> Option<i64> {
     let mut r = Reader(elst);
     let v1 = r.u32()? >> 24 == 1;
-    if r.u32()? != 1 {
-        return None;
+    let entries = r.u32()?;
+    let mut empty = 0i64;
+    for i in 0..entries {
+        let (length, start) = if v1 {
+            (r.u64()?, r.u64()?.cast_signed())
+        } else {
+            (u64::from(r.u32()?), i64::from(r.u32()?.cast_signed()))
+        };
+        r.skip(4)?;
+        if start < 0 {
+            empty = empty.checked_add(i64::try_from(length).ok()?)?;
+        } else {
+            let wait = i128::from(empty) * i128::from(scale) / i128::from(movie_scale);
+            return (i + 1 == entries).then_some(i64::try_from(wait).ok()? - start);
+        }
     }
-    let (length, start) = if v1 {
-        (r.u64()?, r.u64()?.cast_signed())
-    } else {
-        (u64::from(r.u32()?), i64::from(r.u32()?.cast_signed()))
-    };
-    (length == 0 && start > 0).then_some(start)
+    None
 }
 
 fn kind(entry: &Mp4Box<'_>) -> Result<Kind> {
@@ -813,5 +826,57 @@ mod tests {
                 let _ = init.units(&b, 0);
             }
         }
+    }
+
+    /// The NAL units of a picture. The zeros between them may differ, and ffmpeg puts the
+    /// parameter sets behind the additional information and not in front of it.
+    fn nals(data: &[u8]) -> Vec<Vec<u8>> {
+        let mut out = vec![Vec::new()];
+        for b in data {
+            let last = out.last_mut().unwrap();
+            last.push(*b);
+            if last.ends_with(&[0, 0, 1]) {
+                last.truncate(last.len() - 3);
+                while last.last() == Some(&0) {
+                    last.pop();
+                }
+                out.push(Vec::new());
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The same second of video in fMP4 and in a transport stream, both written by `ffmpeg`:
+    /// H.264 with B frames, and AAC. Whatever is read from the two must agree.
+    #[test]
+    fn agrees_with_ffmpeg() {
+        let init = Init::parse(include_bytes!("../tests/fixtures/av_init.mp4")).unwrap();
+        let mine = init
+            .units(include_bytes!("../tests/fixtures/av0.m4s"), 0)
+            .unwrap();
+        let theirs = crate::mux::demux(include_bytes!("../tests/fixtures/av0.ts"));
+        assert_eq!(mine.video_format, theirs.video_format);
+        assert_eq!(mine.audio_format, theirs.audio_format);
+        // ffmpeg's transport streams begin later by a fixed time.
+        let later = theirs.video[0].pts - mine.video[0].pts;
+        assert_eq!(mine.video.len(), 25);
+        assert_eq!(theirs.video.len(), 25);
+        for (m, t) in mine.video.iter().zip(&theirs.video) {
+            assert_eq!((m.pts + later, m.dts + later, m.key), (t.pts, t.dts, t.key));
+            assert!(nals(&m.data) == nals(&t.data), "the picture at {}", m.pts);
+        }
+        // ffmpeg puts several frames of sound into one packet.
+        let sound = |u: &Units| {
+            u.audio
+                .iter()
+                .flat_map(|a| a.data.clone())
+                .collect::<Vec<_>>()
+        };
+        let (m, t) = (sound(&mine), sound(&theirs));
+        let n = m.len().min(t.len());
+        assert!(n > 2000 && m[..n] == t[..n]);
+        let apart = theirs.audio[0].pts - later - mine.audio[0].pts;
+        assert!(apart.abs() <= 90, "sound is {apart} ticks off");
     }
 }

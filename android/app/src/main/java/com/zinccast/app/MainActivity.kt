@@ -2723,12 +2723,21 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             },
+            preview = com.zinccast.app.player.SeekPreview(this, lifecycleScope) { previewSource() },
         )
         remoteSheet = sheet
         sheet.show()
         sheet.bind(remoteModel(castStatus()))
         if (chromecast.isActive) { sheet.bindCast(chromecast.remoteState); return }
         if (dlnaIsTarget()) followTvVolume(sheet, sel)
+    }
+
+    /** What the TV plays, as this phone can open it; null for photos and sound. */
+    private fun previewSource(): com.zinccast.app.player.PlaybackRequest? {
+        val url = stableUrl(castStatus().mediaUrl) ?: return null
+        if (lastCastIsAudio || lastCastPhoto != null) return null
+        val headers = liveChannelHeaders.takeIf { url == liveChannelUrl }
+        return com.zinccast.app.player.PlaybackRequest(url, null, null, headers?.toMap().orEmpty())
     }
 
     /** Volume and mute of the DLNA TV [target] in [sheet], until the sheet closes. */

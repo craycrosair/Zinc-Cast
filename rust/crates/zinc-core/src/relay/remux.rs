@@ -301,7 +301,8 @@ where
             Ok(None) => return Written::Yes,
             Err(_) => {
                 // Not counted: it is no sign that the TV gets anything to play.
-                let sent = tokio::time::timeout(tv.patience, tv.out.write_all(&null_packet()));
+                let empty = null_packet();
+                let sent = tokio::time::timeout(tv.patience, tv.out.write_all(&empty));
                 if !matches!(sent.await, Ok(Ok(()))) {
                     return Written::TvGone;
                 }

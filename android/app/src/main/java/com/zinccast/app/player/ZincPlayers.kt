@@ -209,6 +209,8 @@ object ZincPlayers {
         decoders: DecoderExclusions = DecoderExclusions(),
         clock: TransferClock? = null,
         subtitleOffset: SubtitleOffset = SubtitleOffset(),
+        /** Last word on the builder, for a player with a special purpose ([SeekPreview]). */
+        configure: ExoPlayer.Builder.() -> Unit = {},
     ): ExoPlayer {
         fun httpFactory(userAgent: String) = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
@@ -259,6 +261,7 @@ object ZincPlayers {
                 options.handleAudioFocus,
             )
             .setHandleAudioBecomingNoisy(true)
+            .apply(configure)
             .build()
     }
 

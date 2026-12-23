@@ -80,7 +80,7 @@ jobs:
         include:
           - { name: browser, class: com.zinccast.app.BrowserBackTest }
           - { name: player, class: com.zinccast.app.PlayerUxTest }
-          - { name: screens, class: com.zinccast.app.ScreensTest }
+          - { name: screens, class: "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest" }
           - { name: edges-android15, class: com.zinccast.app.PlayerEdgeTest }
           - { name: edges-android11, class: com.zinccast.app.PlayerEdgeTest, image: "system-images;android-30;google_apis;x86_64" }
     name: device-${{ matrix.name }}
