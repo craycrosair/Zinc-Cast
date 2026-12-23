@@ -1692,7 +1692,11 @@ class MainActivity : AppCompatActivity() {
     /** The TV's place in the video between two of its answers, and right after a skip. */
     private val tvClock = com.zinccast.app.cast.TvClock(android.os.SystemClock::elapsedRealtime)
 
+    /** The TV is playing something: only then its time has to be followed. */
+    private val tvPlays = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     private fun report(st: com.zinccast.core.PlaybackStatus) {
+        tvPlays.value = st.state == PlaybackState.PLAYING
         tvClock.report(st.positionMs.toLong(), st.durationMs?.toLong(), st.state == PlaybackState.PLAYING, st.mediaUrl)
         if (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED) tvQueue.played(tvClock.position(), st.durationMs?.toLong())
     }
@@ -1769,8 +1773,8 @@ class MainActivity : AppCompatActivity() {
         sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
     /** Moves the time on the remote, the Dock and Home with the picture on the TV. */
-    private suspend fun followTvClock() {
-        while (true) {
+    private suspend fun followTvClock() = tvPlays.collectLatest { plays ->
+        while (plays) {
             delay(500)
             if (lost || castStatus().state != PlaybackState.PLAYING) continue
             showTvPosition(castStatus().durationMs?.toLong())

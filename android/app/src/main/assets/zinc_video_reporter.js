@@ -64,6 +64,7 @@
   var isTop = window === window.top;
   var last = '';
   var MEDIA_LINK = /\.(mp4|m4v|webm|mkv|mov|m3u8|mpd)$/i;
+  var MAYBE_MEDIA = /\.(mp4|m4v|webm|mkv|mov|m3u8|mpd)/i;
 
   function abs(u) {
     if (!u) return null;
@@ -130,7 +131,10 @@
 
     if (isTop) {
       var links = [];
+      var pageIsMedia = MEDIA_LINK.test(location.pathname); // then "#part" is a media link too
       document.querySelectorAll('a[href]').forEach(function (a) {
+        // Looked at as text first: resolving every address of a long page takes far longer.
+        if (!pageIsMedia && !MAYBE_MEDIA.test(a.getAttribute('href'))) return;
         var h = abs(a.getAttribute('href'));
         if (h && MEDIA_LINK.test(h.split(/[?#]/)[0])) links.push({ href: h, text: text(a, 80) || a.getAttribute('aria-label') || '' });
       });

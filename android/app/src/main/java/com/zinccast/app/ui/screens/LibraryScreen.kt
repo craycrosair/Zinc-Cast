@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
@@ -23,6 +24,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -42,7 +44,9 @@ import com.zinccast.app.ui.kit.ZincSheet
 import com.zinccast.app.ui.kit.Zui
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -561,6 +565,9 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     // ---------------------------------------------------------------- grid
     private val thumbs = LruCache<Long, Bitmap>(60)
+    /** Few at a time: a fast scroll would otherwise decode dozens of videos at once. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val thumbLoads = Dispatchers.IO.limitedParallelism(4)
 
     /** Gives memory back under pressure (DL-12); held here, registered weakly. */
     private val trimmer = com.zinccast.app.core.MemoryTrim.Trimmable { level ->
@@ -642,12 +649,26 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
             if (thumbs.get(v.id) == null && Build.VERSION.SDK_INT >= 29) {
                 val owner = findViewTreeLifecycleOwner() ?: return
                 h.job = owner.lifecycleScope.launch {
-                    val bmp = withContext(Dispatchers.IO) {
-                        runCatching { context.contentResolver.loadThumbnail(Uri.parse(v.uri), Size(360, 200), null) }.getOrNull()
-                    }
+                    val bmp = loadThumbnail(v)
                     if (bmp != null) { thumbs.put(v.id, bmp); if (h.root.tag == v.id) h.art.setImageBitmap(bmp) }
                 }
             }
+        }
+
+        override fun onViewRecycled(h: VH) {
+            h.job?.cancel()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun loadThumbnail(v: LocalVideo): Bitmap? = withContext(thumbLoads) {
+        val signal = CancellationSignal()
+        // Runs at once when the row scrolls away, so that the phone stops decoding for it (as ArtworkLoader).
+        val watcher = launch(Dispatchers.Unconfined) { try { awaitCancellation() } finally { signal.cancel() } }
+        try {
+            runCatching { context.contentResolver.loadThumbnail(Uri.parse(v.uri), Size(360, 200), signal) }.getOrNull()
+        } finally {
+            watcher.cancel()
         }
     }
 
