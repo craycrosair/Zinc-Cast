@@ -41,12 +41,12 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-16 | Videos: Android 14 partial media access ("selected photos and videos") unsupported; needs READ_MEDIA_VISUAL_USER_SELECTED (manifest change, not approved) | WP-10 scope |
 | LIM-17 | Videos: scan, ContentObserver auto-refresh and thumbnails unverified against a real MediaStore | D-11 |
 | LIM-18 | Queues: persistence across real process death/restart, fsync/rename durability on device storage, and the queue sheet/player UI are host-tested only (JVM fakes) | D-11 |
-| LIM-20 | Queue playback is phone-only: casting plays the selected item; no automatic advance on the TV (needs engine end-of-media events) | WP-11 scope |
+| LIM-20 | A queue goes on with its next item on the TV when the item ended by itself (the TV must report its length and time). Asked only while the app is alive; tested on the host, no real TV | needs a TV |
 | LIM-21 | Queue next/previous are on the player screen only; no MediaSession/notification/Bluetooth next-previous for queues | WP-11 scope; audio service WP |
 | LIM-22 | A queued video deleted from the phone shows a playback error with Next; the queue is not pruned automatically | WP-11 scope |
 | LIM-23 | Music (library, permission flows, background service, notification/lock-screen/Bluetooth controls, audio focus, process-death resume) is host-verified only; FGS behaviour on Android 12+ background starts reasoned from code, not run | D-11 |
 | LIM-24 | Music notification is visible on the lock screen (title/artist/artwork), media-player convention; owner may request a private variant | owner choice |
-| LIM-25 | Casting a song: DLNA (musicTrack) or Chromecast (Batch C2, phone file served to the Chromecast); no automatic advance on the TV (LIM-20) | scope |
+| LIM-25 | Casting a song: DLNA (musicTrack) or Chromecast (Batch C2, phone file served to the Chromecast); the queue goes on as in LIM-20 | scope |
 | LIM-26 | Music library = MediaStore IS_MUSIC only (ringtones/recordings excluded); no lyrics, playlists files, equaliser or gapless tuning | scope |
 | LIM-27 | Photos (Photo Picker, persisted grants across restart, unavailable-photo handling, EXIF decoding, viewer, slideshow incl. screen-on/background pause, TalkBack, DLNA photo cast + TV slideshow) is host-verified only; the photo cast also needs the P-2b native libraries on a device | D-11 |
 | LIM-28 | TV slideshow ends automatically on a TV-side stop only after the renderer reported PLAYING/PAUSED for the cast; renderers that never report PLAYING for images never auto-end it. Stopping while a photo is mid-handoff cancels the app side, but a request already sent may still show that photo (no engine stop) | needs TV testing |
@@ -67,8 +67,13 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-43 | Double-tap seek: the interval applies to double-taps only; the ±10 s buttons (screen, picture-in-picture, notification, TV remote) stay at 10 s. After a double-tap each further tap adds a step. A single tap shows the controls after 300 ms | design (2026-12-22) |
 | LIM-44 | Chromecast remote (volume, mute, standby, stale-command rules) is tested against fakes only | needs a Chromecast |
 | LIM-45 | DLNA eventing (GENA), volume and mute in the remote, and adaptive polling are tested against a scripted TV on the host only. A change made with the TV's own remote shows within about 5 s on a TV that sends no events | needs a real DLNA TV |
-| LIM-46 | Subtitle files on a Chromecast: only beside a video stored on the phone, one file (the one last chosen in the player, with its timing offset), SRT, ASS/SSA or WebVTT but not TTML. Positions, colours, fonts, karaoke and drawings are dropped. A new offset takes effect with the next cast. No real Chromecast has shown one yet | scope, needs a Chromecast |
+| LIM-46 | Subtitle files on a Chromecast: beside a video stored on the phone, or alone for a web video, one file (the one last chosen in the player, with its timing offset), SRT, ASS/SSA or WebVTT but not TTML. Positions, colours, fonts, karaoke and drawings are dropped. A new offset takes effect with the next cast. No real Chromecast has shown one yet | scope, needs a Chromecast |
 | LIM-47 | A photo from a cloud provider is copied to the cache before a full-size decode (up to 256 MB, deleted at once afterwards); a larger one is read in place and can still delay the next photo | design (DL-25) |
+| LIM-51 | Skipping in a website video on a DLNA TV loads a new stream: a short wait each time; the TV's own remote can't skip there and its own time display counts from the place skipped to. The phone must stay on the Wi-Fi | design, needs a TV |
+| LIM-52 | The relay re-packs H.264, HEVC, AAC, MP3, AC-3 and E-AC-3 and never re-encodes: a TV that lacks the codec (AV1, VP9, 10-bit HEVC on older TVs) still can't play it | design |
+| LIM-53 | Preview pictures need a second video decoder and a source the phone can open; otherwise the card says that there is no preview. They come from the nearest key frame | device |
+| LIM-54 | The sleep timer for a Chromecast that plays without the phone may fire late while the phone is in deep sleep | device |
+| LIM-55 | A web video with a page's subtitles on a Chromecast needs a site that allows other players to read the video (CORS); otherwise it is sent again without them | receiver rule, needs a Chromecast |
 ## Closed
 | ID | Closed by | Evidence |
 |---|---|---|

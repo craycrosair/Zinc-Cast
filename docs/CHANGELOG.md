@@ -8,6 +8,19 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- TV: a video from a website shows its full length on a DLNA TV and can be skipped (10 seconds, the time bar, any place),
+  paused for as long as you like and resumed. The phone gives the TV a new stream from the chosen place, so each skip takes
+  a moment. The remote's time runs with the picture between the TV's answers, and a skip shows at once.
+- TV: more kinds of website stream go to a DLNA TV: fMP4/CMAF, sound in a separate track, byte ranges, and plain AES-128
+  whose key the site hands out openly. Nothing is re-encoded. DRM, SAMPLE-AES, AV1 and VP9 stay refused.
+- TV: a phone file is described by what its first bytes say it is, under the name the TV itself lists for that type.
+- Preview picture while dragging the time bar, in the player and in the TV remote (a second, silent player on the phone).
+- TV: the TV used last is connected again when the app finds it (nothing is cast by that); a TV that stops answering is
+  asked again for ten minutes; the phone's volume buttons change the TV's volume while something plays there.
+- TV: a queue goes on with its next item, the remote has Next and a sleep timer.
+- Share menu: a link or a video, song or picture from another app opens in Zinc Cast. Nothing is cast without a tap.
+- Browser: the video sheet judges a source by the connected device (Chromecast or DLNA TV), and offers the page's own
+  subtitle files for this phone and for a Chromecast.
 - Browser: Back steps through each tab's own history, then to the page that opened the tab, the start page and Home, also
   after a theme change, a restart, a crashed page or while a page loads. Stop shows from the moment a page is asked for.
 - Player: double-tap seek interval (5, 10, 15, 30 or 60 seconds, default 10) in Settings and in the player's menu; works

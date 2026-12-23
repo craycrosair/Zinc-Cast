@@ -281,9 +281,9 @@ are those Media3 initialised (`device/files-*.jsonl`, `device/remote-*.jsonl`).
 | MPEG-1/2 elementary stream (.mpg) | MPEG-2 | — | container unsupported → same, now named | — | — | ❌ no Media3 extractor for raw ES; no decoder |
 | FLV | Sorenson H.263 | — | container unsupported → same, now named | — | — | ❌ Media3 FLV reads H.264/AAC only |
 | HLS TS, multivariant (Apple bipbop) | H.264 | AAC (AC-3/E-AC-3 renditions not decodable, skipped) | plays → plays (TTFF 2.0 → 1.1 s) | relay: TS + muxed audio yes | yes (VOD) | ✅ |
-| HLS fMP4 / CMAF | H.264, HEVC | AAC | plays → plays | relay: **refused** (fMP4) with a message | yes | ✅ phone / ❌ TV |
-| HLS AES-128 (Sony Yay!) | H.264 | AAC | plays → plays | relay: **refused** (encrypted) | live | ✅ phone / ❌ TV |
-| HLS with separate audio rendition (17 Malayalam channels) | H.264 | AAC | plays → plays | relay: **refused** ("sound is a separate track") | live | ✅ phone / ❌ TV |
+| HLS fMP4 / CMAF | H.264, HEVC | AAC | plays → plays | relay: refused → remuxed to MPEG-TS (2026-12-23, host-tested) | yes | ✅ phone / TV-pending |
+| HLS AES-128 (Sony Yay!) | H.264 | AAC | plays → plays | relay: refused → decrypted with the open key (2026-12-23, host-tested) | live | ✅ phone / TV-pending |
+| HLS with separate audio rendition (17 Malayalam channels) | H.264 | AAC | plays → plays | relay: refused → both tracks joined (2026-12-23, host-tested) | live | ✅ phone / TV-pending |
 | HLS without `.m3u8` in the URL | H.264 | AAC | **container unsupported → plays** (7/7) | relay probes by content | live | ✅ (fixed) |
 | HLS with malformed `CODECS` | MPEG-2 | AAC | video track hidden → exposed (no decoder on this device) | relay refused (separate audio) | live | ⚠️ |
 | HLS with MP2 audio (4TV News) | H.264 | MPEG-1 Layer II | **fails → plays video, "No sound"** | relay: TS, TV decodes | live | ⚠️ |
