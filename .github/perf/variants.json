@@ -1,8 +1,7 @@
 {
   "images": ["35", "30"],
   "include": [
-    { "label": "before-debug", "ref": "dd23cda4a8856ab2c4a66c9ece8d0fb28f4a0551", "task": "assembleDebug", "pkg": "com.zinccast.app.debug" },
-    { "label": "before-shrunk", "ref": "dd23cda4a8856ab2c4a66c9ece8d0fb28f4a0551", "task": "assembleRelease", "pkg": "com.zinccast.app" },
-    { "label": "after", "ref": "e8a5719a72d04be74e8a8eec944e6aa61a3a71bf", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
+    { "label": "before", "ref": "a20042c266747beae4b4caf9b44195e9e9884067", "task": "assembleDebug", "pkg": "com.zinccast.app.debug" },
+    { "label": "after", "ref": "2d57cf886c55f301adb858bedad5f0a47848ca19", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
   ]
 }

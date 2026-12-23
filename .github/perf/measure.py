@@ -170,7 +170,7 @@ for v in VARIANTS if IDLE else []:
 
 make_videos(150)
 MEDIA = "com.google.android.providers.media.module"
-for v in VARIANTS * 3:
+for v in (VARIANTS * 3 if IDLE else []):
     pkg, res = v["pkg"], results[v["label"]]
     if v["shared"]:
         install(v)
