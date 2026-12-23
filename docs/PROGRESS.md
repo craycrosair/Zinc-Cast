@@ -1,15 +1,15 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-23 · Claude Code (**formats, sound, http streams, ad blocking, TV guide and backup built on a work branch**)
-**Work branch:** `claude/more-formats-0ehc34`, from `claude/project-thread-x6fs4g` @ `f088a3e`. `main` is unchanged; no pull request, no merge.
-A second branch, `claude/project-thread-caa60b`, holds the TV relay, remote and seek preview; the two are joined for one build.
-**Next owner action:** try the joined build on a real phone with their own playlist and films; then DL-35, the release key and the merge.
+**Updated:** 2026-12-23 · Claude Code (**the TV work and the sound, channels and ad blocking work joined on one branch**)
+**Work branch:** `claude/project-thread-caa60b`, from `claude/project-thread-x6fs4g` @ `f088a3e`, with `claude/more-formats-0ehc34` @ `2a2da43`
+merged into it at `91b7164`. `main` is unchanged; no pull request, no merge.
+**Next owner action:** try the joined build on a real phone and TV; then DL-35, the release key and the merge.
 
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
 - Register: `docs/DEFECTS_AND_LIMITATIONS.md` · matrix: `docs/REQUIREMENTS_TRACEABILITY.md` · changes: `docs/CHANGELOG.md`.
 - Builds: `scripts/build-app.sh` (debug, from nothing, FFmpeg included, tried on a fresh Kali container). Release compiles unsigned in CI.
-- Bindings: regenerated once on this branch (`4bb8037`, only additions), with the owner's yes of 2026-12-23.
+- Bindings: regenerated once (`4bb8037`, only additions), with the owner's yes of 2026-12-23.
 
 ## Done on this branch
 | Work | Status |
@@ -20,21 +20,26 @@ A second branch, `claude/project-thread-caa60b`, holds the TV relay, remote and 
 | Ad blocking, switch in Settings, per site (ADR-0003) | Emulator-verified with test lists, host-tested with the real lists; device-pending |
 | TV guide: now and next | Host-tested, row Emulator-verified; no real guide server tried |
 | Backup: save and restore | Round trip Emulator-verified; the system's file screen is device-pending |
+| Website videos on a DLNA TV: length, skipping, resume, fMP4, separate sound, open AES-128 | Host-tested with a scripted TV, output compared with ffmpeg; TV-pending |
+| Phone files told by what they are, under the TV's own name for the type | Host-tested; TV-pending |
+| Preview picture while dragging the time bar | Emulator-verified; device-pending |
+| Remembered TV, reconnecting, volume buttons, next item and sleep timer on the TV | Host-tested, remote's screen Emulator-verified; TV-pending |
+| Share menu, Chromecast check, a page's subtitles | Host-tested, sheet Emulator-verified; device- and TV-pending |
 | Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Run 51279296123, `1ed18fc` (only documents and temporary checks changed after it):
-Rust 288 passed, 7 ignored · Android unit tests 815, 0 failed, 2 skipped · lint 0 errors, 175 warnings · unsigned release build succeeds.
-Emulator tests: formats 15, ad blocking 5, screens 7, player 15, Browser 21, player edges 4 on Android 11: all passed. Player edges on
-Android 15: 3 of 4 passed; a paused video stayed black (DL-40 of `claude/project-thread-caa60b`, seen there without this branch's changes).
-Opened and paused 361 times on the emulator, 3 stayed black although the player had drawn pictures; 2 of these came back on play.
+Run 51338334398, `91b7164`, the joined app (only documents changed after it): all 11 parts passed.
+Rust 329 passed, 7 ignored · Android unit tests 848, 0 failed, 2 skipped · lint 0 errors, 179 warnings · unsigned release build succeeds.
+Emulator tests: formats 15, ad blocking 5, screens and seek preview 11, player 15, Browser 21, player edges 4 on Android 15 and 4 on Android 11.
+`kali-build.yml`, run 51338334597: `scripts/build-app.sh` builds the joined app on a fresh Kali container.
+DL-40 (a paused video stays black, rarely) is not fixed; see the register.
 Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
 
 ## Still open
 1. A real phone, a real Chromecast, a real DLNA TV: nothing on this branch was tried on one.
 2. A sample of the owner's playlist was opened from a server in the USA (reliability doc §7.1); from India the country limits differ.
 3. FFmpeg's video decoders are a new question for the owner: MPEG-2 pictures are about 1 % of the channels, 10-bit H.264 none of the sample.
-4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-50: see the register.
+4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-55, DL-40: see the register.
 
 ## Working rules that changed
 - Checks run in `.github/workflows/checks.yml` on every push to `claude/**`: Rust, unit tests, lint, emulator tests,
