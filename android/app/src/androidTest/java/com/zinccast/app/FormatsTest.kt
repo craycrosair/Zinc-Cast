@@ -15,8 +15,10 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.zinccast.app.debug.DesignGalleryActivity
 import com.zinccast.app.player.PlaybackController
 import com.zinccast.app.player.PlaybackFailure
 import com.zinccast.app.player.PlaybackRequest
@@ -58,10 +60,12 @@ class FormatsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val server = Server()
     private var ctl: PlaybackController? = null
+    /** Android gives the sound only to an app on screen, so the player gets one, as it has in real use. */
+    private var screen: ActivityScenario<DesignGalleryActivity>? = null
 
     @After fun tearDown() {
         main { ctl?.release(); scope.cancel() }
-        server.close(); surface.release(); texture.release()
+        screen?.close(); server.close(); surface.release(); texture.release()
     }
 
     // ------------------------------------------------------------------ sound
@@ -183,7 +187,12 @@ class FormatsTest {
         assertTrue("$path: ${f.message}", f.message.contains(words))
     }
 
-    private fun open(url: String, headers: Map<String, String>) = main {
+    private fun open(url: String, headers: Map<String, String>) {
+        if (screen == null) screen = ActivityScenario.launch(DesignGalleryActivity::class.java)
+        main { openNow(url, headers) }
+    }
+
+    private fun openNow(url: String, headers: Map<String, String>) {
         val c = ctl ?: PlaybackController(ctx, scope).also { ctl = it; it.player.setVideoSurface(surface) }
         c.open(PlaybackRequest(url, "Test", null, headers))
     }
