@@ -6,7 +6,7 @@ import re
 import sys
 import time
 
-from phone import adb, find, go_to, make_videos, maybe_tap, screen, sh, start, stop, swipe, tap
+from phone import adb, find, go_to, make_videos, maybe_tap, screen, sh, small_screen, start, stop, swipe, tap
 
 APK, PKG, OUT = sys.argv[2:5]
 
@@ -14,6 +14,7 @@ adb("root")
 time.sleep(5)
 adb("uninstall", PKG)
 print(adb("install", "-g", APK, timeout=300).strip().splitlines()[-1])
+small_screen()
 make_videos(20)
 
 
@@ -60,7 +61,7 @@ def videos():
     tap("clip")
     tap("^Play on this phone", 10)
     time.sleep(5)
-    sh("input", "tap", "540", "1200")
+    sh("input", "tap", "270", "600")
     time.sleep(2)
     save()
     sh("input", "keyevent", "BACK")

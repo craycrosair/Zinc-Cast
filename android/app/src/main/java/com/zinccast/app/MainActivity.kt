@@ -1773,11 +1773,13 @@ class MainActivity : AppCompatActivity() {
         sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
     /** Moves the time on the remote, the Dock and Home with the picture on the TV. */
-    private suspend fun followTvClock() = tvPlays.collectLatest { plays ->
-        while (plays) {
-            delay(500)
-            if (lost || castStatus().state != PlaybackState.PLAYING) continue
-            showTvPosition(castStatus().durationMs?.toLong())
+    private suspend fun followTvClock() {
+        tvPlays.collectLatest { plays ->
+            while (plays) {
+                delay(500)
+                if (lost || castStatus().state != PlaybackState.PLAYING) continue
+                showTvPosition(castStatus().durationMs?.toLong())
+            }
         }
     }
 

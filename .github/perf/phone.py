@@ -23,6 +23,13 @@ def start(pkg):
               "-n", f"{pkg}/{ACTIVITY}")
 
 
+def small_screen():
+    """A quarter of the pixels: the runner draws without a graphics chip, which would hide everything else."""
+    sh("wm", "size", "540x1200")
+    sh("wm", "density", "210")
+    time.sleep(8)
+
+
 def stop(pkg):
     sh("am", "force-stop", pkg)
     sh("input", "keyevent", "KEYCODE_HOME")
@@ -77,8 +84,8 @@ def go_to(name):
 
 
 def swipe(up=True, ms=120):
-    a, b = ("1700", "700") if up else ("700", "1700")
-    sh("input", "swipe", "540", a, "540", b, str(ms))
+    a, b = ("850", "350") if up else ("350", "850")
+    sh("input", "swipe", "270", a, "270", b, str(ms))
 
 
 def make_videos(count):

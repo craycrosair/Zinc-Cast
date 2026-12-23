@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from phone import ADB, adb, go_to, find, make_videos, maybe_tap, sh, start, stop, swipe
+from phone import ADB, adb, go_to, find, make_videos, maybe_tap, sh, small_screen, start, stop, swipe
 
 APKS, PICTURES = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 PICTURES.mkdir(parents=True, exist_ok=True)
@@ -44,7 +44,7 @@ def film(v, n):
     """Films one cold start. Returns (dark ms before the first light in the middle, ms until the mark)."""
     pkg = v["pkg"]
     stop(pkg)
-    rec = subprocess.Popen([ADB, "shell", "screenrecord", "--bit-rate", "12000000", "--time-limit", "7", "/sdcard/s.mp4"])
+    rec = subprocess.Popen([ADB, "shell", "screenrecord", "--bit-rate", "12000000", "--time-limit", "12", "/sdcard/s.mp4"])
     time.sleep(1.5)
     start(pkg)
     rec.wait(timeout=60)
@@ -73,14 +73,12 @@ def film(v, n):
             mark = t
             break
     if n == 0:
-        # Every frame of the first second and a half after the launcher has gone.
-        since = ink or 1.5
-        chosen = [t for t in pts if since - 0.12 <= t <= since + 1.6]
-        step = max(1, len(chosen) // 20)
+        # Ten pictures a second, from just before the launcher has gone.
+        since = max((ink or 1.5) - 0.4, 0)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(local), "-vf",
-                        f"select='between(t,{since - 0.12:.3f},{since + 1.6:.3f})*not(mod(n,{step}))',scale=150:-2,tile=10x2",
-                        "-fps_mode", "passthrough", "-frames:v", "1", "-q:v", "4", str(PICTURES / f"{v['label']}-start.jpg")])
-    print(f"   film {v['label']} {n}: {len(frames)} frames, dark from {ink}, mark at {mark}")
+                        f"fps=10,trim=start={since:.3f}:duration=3,setpts=PTS-STARTPTS,scale=140:-2,tile=15x2",
+                        "-frames:v", "1", "-q:v", "4", str(PICTURES / f"{v['label']}-start.jpg")])
+    print(f"   film {v['label']} {n}: {len(frames)} frames in {pts[-1] if pts else 0} s, dark from {ink}, mark at {mark}")
     return None if ink is None or mark is None else round((mark - ink) * 1000)
 
 
@@ -95,6 +93,7 @@ def median_and_range(xs):
 
 
 results = {v["label"]: {"first": [], "full": [], "dark": [], "ready": []} for v in VARIANTS}
+small_screen()
 sh("svc", "power", "stayon", "true")
 sh("settings", "put", "system", "screen_off_timeout", "1800000")
 
@@ -111,7 +110,7 @@ def install(v):
     print(v["label"], adb("install", "-r", "-g", str(APKS / f"{v['label']}.apk"), timeout=300).strip().splitlines()[-1])
     start(v["pkg"])  # first start: one-time work and the coachmark
     time.sleep(10)
-    sh("input", "tap", "540", "900")
+    sh("input", "tap", "270", "450")
     time.sleep(2)
     if v.get("compile", v["task"] != "assembleDebug"):
         # What the phone does by itself overnight with the app's own profile.
