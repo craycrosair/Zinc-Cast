@@ -1679,6 +1679,11 @@ class PlayerActivity : AppCompatActivity() {
             (unlockPill.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(24) + bars.bottom
             // Media3's own controls share the boundaries of the overlays above.
             playerView.findViewById<View>(androidx.media3.ui.R.id.exo_controller)?.setPadding(bars.left, 0, bars.right, bars.bottom)
+            // Play and pause stay in the middle of the picture, which has the whole screen.
+            playerView.findViewById<View>(androidx.media3.ui.R.id.exo_center_controls)?.apply {
+                translationX = (bars.right - bars.left) / 2f
+                translationY = bars.bottom / 2f
+            }
             panel.requestLayout(); statusColumn.requestLayout(); unlockPill.requestLayout()
             updateControlStripPosition(root)
             insets

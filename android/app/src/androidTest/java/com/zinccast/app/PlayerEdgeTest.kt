@@ -125,6 +125,7 @@ class PlayerEdgeTest {
             fun shade(y: Int) = row(y).map(Color::green).sorted()[19]
             val above = shade(h - (190 * dp).toInt()); val below = shade(min(video.bottom, h) - (4 * dp).toInt())
             if (video.bottom > h - 40 * dp && abs(above - below) > 10) found += "a band along the bottom: brightness $below, $above above it"
+            if (abs(m.play.centerX() - w / 2) > 3 || abs(m.play.centerY() - h / 2) > 3) found += "play/pause at ${m.play.centerX()},${m.play.centerY()}, not in the middle"
             for ((label, r) in m.controls) for ((bar, b) in m.bars) if (Rect.intersects(r, b)) found += "$label $r lies under the $bar $b"
         }
         val line = "$name: ${if (found.isEmpty()) "ok" else found.joinToString("; ")} | screen ${w}x$h $m"
@@ -164,7 +165,7 @@ class PlayerEdgeTest {
         if (gaps.isNotEmpty()) { problems += "$name: ${gaps.joinToString("; ")}"; if (problems.size <= 6) report("shot $name", picture(shot)) }
     }
 
-    private data class Measured(val player: Rect, val video: Rect, val controls: Map<String, Rect>, val bars: Map<String, Rect>, val dark: List<String>)
+    private data class Measured(val player: Rect, val video: Rect, val play: Rect, val controls: Map<String, Rect>, val bars: Map<String, Rect>, val dark: List<String>)
 
     private fun measure(a: PlayerActivity): Measured {
         val pv = playerView(a)
@@ -186,7 +187,7 @@ class PlayerEdgeTest {
         val controls = ids.mapNotNull { (n, id) -> pv.findViewById<View>(id)?.takeIf { it.isShown }?.let { n to place(it) } }.toMap()
         val dark = all(pv).filter { it.isShown && it.background != null && it.width > whole.width() / 2 }
             .map { "${runCatching { it.resources.getResourceEntryName(it.id) }.getOrDefault(it.javaClass.simpleName)} ${place(it).toShortString()} ${(it.background as? android.graphics.drawable.ColorDrawable)?.let { c -> hex(c.color) } ?: it.background.javaClass.simpleName}" }
-        return Measured(place(pv), place(pv.findViewById(androidx.media3.ui.R.id.exo_content_frame)), controls, bars, dark)
+        return Measured(place(pv), place(pv.findViewById(androidx.media3.ui.R.id.exo_content_frame)), place(pv.findViewById(androidx.media3.ui.R.id.exo_play_pause)), controls, bars, dark)
     }
 
     private fun place(v: View): Rect { val at = IntArray(2); v.getLocationOnScreen(at); return Rect(at[0], at[1], at[0] + v.width, at[1] + v.height) }
