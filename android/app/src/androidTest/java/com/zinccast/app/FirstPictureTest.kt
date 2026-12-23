@@ -30,37 +30,57 @@ class FirstPictureTest {
     private lateinit var scenario: ActivityScenario<PlayerActivity>
 
     @Test fun manyTimes() {
-        val end = SystemClock.elapsedRealtime() + 300_000
-        var n = 0; var black = 0
-        report("decoders", android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos.filter { !it.isEncoder && "video/avc" in it.supportedTypes }.joinToString { it.name })
+        val end = SystemClock.elapsedRealtime() + 420_000
+        var n = 0; var black = 0; var covered = 0
         while (SystemClock.elapsedRealtime() < end) {
             val clip = listOf("4x3", "16x9", "21x9", "9x16")[n % 4]
-            shell("logcat -c")
-            val file = File(ctx.cacheDir, "solid_$clip.mp4")
+            val early = n % 2 == 1
+            // A new name each time, so that nothing is resumed.
+            val file = File(ctx.cacheDir, "first_${n}_$clip.mp4")
             instr.context.assets.open("solid_$clip.mp4").use { i -> file.outputStream().use { i.copyTo(it) } }
+            events.clear()
             scenario = ActivityScenario.launch(Intent(ctx, PlayerActivity::class.java)
                 .putExtra("com.zinccast.app.player.URL", file.toURI().toString()).putExtra("com.zinccast.app.player.TITLE", "Test"))
-            waitFor { on { a -> view(a).player.let { it != null && it.playbackState == Player.STATE_READY && it.duration != C.TIME_UNSET && it.videoSize.width > 0 } } }
-            val readyAt = on { a -> view(a).player!!.let { it.playWhenReady = false; it.currentPosition } }
-            on { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            on(::listen)
+            waitFor { on { a -> view(a).player.let { it != null && it.playbackState == Player.STATE_READY && (early || it.duration != C.TIME_UNSET && it.videoSize.width > 0) } } }
+            on { a -> view(a).player!!.playWhenReady = false; note("paused at ${view(a).player!!.currentPosition}") }
+            on { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; note("turn") }
             waitFor { on { a -> view(a).let { it.width > it.height && !it.isLayoutRequested } } }
-            Thread.sleep(700)
+            note("turned")
+            Thread.sleep(1_500)
             n++
-            val ok = seen(3_000)
-            val shot = instr.uiAutomation.takeScreenshot()
-            report("open", "#$n $clip from $readyAt picture=$ok pixel=${shot?.let { "%08x".format(it.getPixel(it.width / 2, it.height * 2 / 5)) }} ${on(::state)}")
-            if (!ok) {
+            val seen = look(4_000)
+            report("open", "#$n $clip early=$early $seen ${on(::state)}")
+            if (seen.startsWith("other")) covered++
+            if (seen.startsWith("black")) {
                 black++
-                val state = on(::state)
-                val log = shell("logcat -d -v time").lines().filter { l -> listOf("zinc", "Zinc", "Codec", "codec", "Exo", "Surface", "BufferQueue", "BLAST", "goldfish").any { it in l } }.takeLast(if (black == 1) 90 else 0)
-                on { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }; Thread.sleep(1_500)
-                val turned = seen(2_000)
-                on { a -> view(a).player!!.playWhenReady = true }; Thread.sleep(1_000)
-                report("black", "#$n $clip paused at $readyAt: $state; after turning back: $turned; after play: ${seen(3_000)} ${on(::state)}\n${log.joinToString("\n") { it.take(190) }}")
+                val before = events.joinToString("; ")
+                on { a -> view(a).player!!.let { it.seekTo(it.currentPosition) } }
+                val seeked = look(4_000)
+                on { a -> view(a).player!!.playWhenReady = true }
+                report("black", "#$n $clip early=$early; events: $before; after a seek to the same place: $seeked; after play: ${look(4_000)}")
             }
-            scenario.close()
+            scenario.close(); file.delete()
         }
-        report("total", "$black of $n stayed black")
+        report("total", "$black of $n black, $covered covered by something else")
+    }
+
+    private val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private fun note(what: String) { events += "${SystemClock.elapsedRealtime() % 100_000} $what" }
+
+    private fun listen(a: PlayerActivity) {
+        val v = view(a)
+        note("listening")
+        (v.videoSurfaceView as? android.view.SurfaceView)?.holder?.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(h: android.view.SurfaceHolder) = note("surface created")
+            override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, t: Int) = note("surface $w x $t")
+            override fun surfaceDestroyed(h: android.view.SurfaceHolder) = note("surface destroyed")
+        })
+        ((v.player as? androidx.media3.common.ForwardingPlayer)?.wrappedPlayer as? ExoPlayer)?.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onRenderedFirstFrame(e: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) = note("first picture")
+            override fun onVideoDecoderInitialized(e: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, name: String, at: Long, took: Long) = note("decoder $name")
+            override fun onPlaybackStateChanged(e: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, state: Int) = note("state $state")
+        })
     }
 
     private fun state(a: PlayerActivity): String {
@@ -70,17 +90,17 @@ class FirstPictureTest {
             "releases ${c?.decoderReleaseCount} shutter ${v.findViewById<View>(androidx.media3.ui.R.id.exo_shutter)?.isShown} surface ${(v.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface?.isValid}"
     }
 
-    private fun seen(ms: Long): Boolean {
+    /** What the screen shows in the middle of the picture, once it is the video or the time is over. */
+    private fun look(ms: Long): String {
         val end = SystemClock.elapsedRealtime() + ms
+        var c = 0
         do {
-            val s = instr.uiAutomation.takeScreenshot()
-            if (s != null) {
-                val c = s.getPixel(s.width / 2, s.height * 2 / 5)
-                if (Color.green(c) > 60 && Color.green(c) > Color.red(c) + 20) return true
-            }
+            instr.uiAutomation.takeScreenshot()?.let { c = it.getPixel(it.width / 2, it.height * 3 / 10) }
+            // The clips are #30D060, darker under the controls.
+            if (Color.green(c) > 60 && Color.green(c) > Color.red(c) + 20 && Color.green(c) > Color.blue(c) + 10) return "picture"
             Thread.sleep(200)
         } while (SystemClock.elapsedRealtime() < end)
-        return false
+        return if (Color.red(c) + Color.green(c) + Color.blue(c) < 30) "black" else "other %08x".format(c)
     }
 
     private fun waitFor(cond: () -> Boolean) {
