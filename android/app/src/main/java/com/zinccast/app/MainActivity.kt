@@ -1208,13 +1208,14 @@ class MainActivity : AppCompatActivity() {
                     val list = p.channels.map {
                         it.toLiveChannel()
                     }
+                    app.guides.setListed(rec.id, p.guideUrls)
                     list to p.skippedEntries.toInt()
                 },
                 scope = lifecycleScope,
                 io = app.liveWriter,
                 isOnline = { Connectivity.isOnline(this@MainActivity) },
                 remote = rec.kind == PlaylistKind.URL,
-                fetcher = if (rec.kind == PlaylistKind.URL) EnginePlaylistFetcher(engine) else null,
+                fetcher = if (rec.kind == PlaylistKind.URL) EnginePlaylistFetcher(engine) { app.guides.setListed(rec.id, it) } else null,
             )
             val collectorJob = lifecycleScope.launch {
                 var prevSnap: PlaylistSnapshot? = null
@@ -2854,8 +2855,9 @@ class MainActivity : AppCompatActivity() {
         override fun delete(source: PlaylistSource) {
             app.live.cache.delete(source)
         }
+        /** Without them the whole list comes again: needed once for a list saved before guides were read. */
         override fun readValidators(source: PlaylistSource): StoredValidators? =
-            app.live.cache.readValidators(source)
+            app.live.cache.readValidators(source).takeIf { app.guides.links(source.id).listed != null }
         override fun writeValidators(source: PlaylistSource, stored: StoredValidators?) {
             if (stored != null && (app.live.store.playlist(source.id) == null || app.live.fs.exists("${source.id}.removed"))) {
                 return
@@ -2896,8 +2898,9 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
 
+                var guideUrls = emptyList<String>()
                 val fetchResult = try {
-                    val running = EnginePlaylistFetcher(engine).start(url, null)
+                    val running = EnginePlaylistFetcher(engine) { guideUrls = it }.start(url, null)
                     var poller: Job? = null
                     try {
                         coroutineScope {
@@ -2966,8 +2969,9 @@ class MainActivity : AppCompatActivity() {
                     val createRes = store.create(PlaylistKind.URL, url, null, title, now, id)
                     if (createRes !is CreateResult.Committed) {
                         cache.delete(source)
-                    } else if (!validators.isEmpty) {
-                        runCatching {
+                    } else {
+                        app.guides.setListed(id, guideUrls)
+                        if (!validators.isEmpty) runCatching {
                             cache.writeValidators(source, StoredValidators(validators, now, cache.fingerprintOf(snap)))
                         }
                     }
@@ -3126,10 +3130,12 @@ class MainActivity : AppCompatActivity() {
                     live.showAdding(displayName)
                 }
 
+                var guideUrls = emptyList<String>()
                 val (channels, skipped) = try {
                     val parsed = withContext(Dispatchers.Default) {
                         parsePlaylist(text)
                     }
+                    guideUrls = parsed.guideUrls
                     val list = parsed.channels.map {
                         it.toLiveChannel()
                     }
@@ -3173,9 +3179,7 @@ class MainActivity : AppCompatActivity() {
                         val meta = CacheMeta(1, title, displayName, now)
                         cache.write(source, snap, meta)
                         val createRes = store.create(PlaylistKind.FILE, null, displayName, title, now, id)
-                        if (createRes !is CreateResult.Committed) {
-                            cache.delete(source)
-                        }
+                        if (createRes is CreateResult.Committed) app.guides.setListed(id, guideUrls) else cache.delete(source)
                         createRes to channels.size
                     }
 
@@ -3217,6 +3221,7 @@ class MainActivity : AppCompatActivity() {
                         val source = PlaylistSource(rec.id, rec.title, rec.url ?: "file-import:${rec.id}")
                         val meta = CacheMeta(1, rec.title, rec.fileName, rec.addedAt)
                         cache.write(source, snap, meta)
+                        app.guides.setListed(rec.id, guideUrls)
                         channels.size
                     }
 
@@ -3276,7 +3281,11 @@ class MainActivity : AppCompatActivity() {
                     queue = PlayerActivity.queueOf(list.filterNot { RestrictedSites.isRestricted(it.streamUrl) }, c),
                     headers = plan.headers,
                 )
-            }).show()
+            },
+            programmes = app.guides.state.value.guide?.at(c, System.currentTimeMillis())?.let { (onNow, next) ->
+                val clock = android.text.format.DateFormat.getTimeFormat(this)
+                listOfNotNull(onNow?.let { "Now: ${it.title}, until ${clock.format(it.endMs)}" }, next?.let { "${clock.format(it.startMs)}: ${it.title}" })
+            }.orEmpty()).show()
     }
 
     private fun copyPlaylistLink(url: String) {
@@ -3540,6 +3549,8 @@ internal fun PlaylistFetchOutcome.toFetchResult(): FetchResult = when (this) {
 
 internal class EnginePlaylistFetcher(
     private val engine: ZincEngineInterface,
+    /** The TV guide links of a list that was downloaded. */
+    private val onGuides: (List<String>) -> Unit = {},
 ) : PlaylistFetcher {
     override fun start(url: String, validators: CacheValidators?): RunningFetch {
         val fetch = engine.startPlaylistFetch(
@@ -3551,7 +3562,11 @@ internal class EnginePlaylistFetcher(
 
             override fun progress(): FetchProgress = fetch.progress().toFetchProgress()
 
-            override suspend fun result(): FetchResult = withContext(Dispatchers.Default) { fetch.result().toFetchResult() }
+            override suspend fun result(): FetchResult = withContext(Dispatchers.Default) {
+                val r = fetch.result()
+                if (r is PlaylistFetchOutcome.Fetched) onGuides(r.playlist.guideUrls)
+                r.toFetchResult()
+            }
 
             override fun cancel() {
                 if (!closed.get()) {

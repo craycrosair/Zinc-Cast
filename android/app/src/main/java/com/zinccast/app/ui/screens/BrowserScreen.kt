@@ -87,6 +87,7 @@ import com.zinccast.app.ui.sheets.LinkSheet
 import com.zinccast.app.ui.sheets.TabInfo
 import com.zinccast.app.ui.sheets.TabsSheet
 import org.json.JSONArray
+import com.zinccast.app.zinc
 import kotlin.math.abs
 
 // F-10 diagnostics (temporary, debug builds only)

@@ -80,6 +80,17 @@ class ZincApplication : Application() {
         )
     }
 
+    /** What is on, for the live playlist on screen. */
+    val guides by lazy {
+        com.zinccast.app.core.TvGuides(
+            dir = File(filesDir, "live_guides"),
+            scope = appScope,
+            io = Dispatchers.IO,
+            fetch = { url, wanted, from, to -> boot().await().fetchGuide(url, wanted, from, to) },
+            isOnline = { Connectivity.isOnline(this) },
+        )
+    }
+
     lateinit var stores: Stores
         private set
     lateinit var queues: QueueRepository

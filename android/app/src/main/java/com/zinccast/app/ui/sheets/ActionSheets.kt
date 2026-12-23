@@ -19,6 +19,7 @@ import com.zinccast.app.core.Input
 import com.zinccast.app.core.PlaylistKind
 import com.zinccast.app.core.Readiness
 import com.zinccast.app.core.SourceRole
+import com.zinccast.app.core.TvGuides
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UnavailableReason
 import com.zinccast.app.core.UrlRedaction
@@ -285,12 +286,48 @@ fun confirmClearBrowsingData(context: Context, onConfirm: () -> Unit) {
 class LiveChannelSheet(
     context: Context, plan: com.zinccast.app.core.ChannelHandoff.Plan, group: String?, tv: String?,
     onTv: () -> Unit, onPhone: () -> Unit,
+    /** What is on now and next, from the TV guide. */
+    programmes: List<String> = emptyList(),
 ) : ZincSheet(context, plan.title, listOfNotNull(group, plan.kind, UrlRedaction.playlistLabel(plan.url)).joinToString(" · ")) {
     init {
+        programmes.forEach { body.addView(Zui.text(context, ZType.BODY, value = it, lines = 2).margins(bottom = 4)) }
+        if (programmes.isNotEmpty()) body.addView(View(context), Zui.lp(h = Zui.dp(context, 8)))
         tvPhoneActions(castLabel(tv), onTv, "Play on this phone", onPhone, tv)
         val note = plan.warning ?: "Channels come from your playlist. Some streams may be offline or blocked in your region."
         body.addView(Zui.text(context, ZType.META, if (plan.warning != null) R.color.zinc_status_warning else R.color.zinc_text_secondary, note)
             .apply { setPadding(0, Zui.dp(context, 14), 0, 0) })
+    }
+}
+
+/** Asks for a link to a TV guide (XMLTV); an empty one goes back to the playlist's own. */
+private fun guideDialog(context: Context, link: String?, onLink: (String?) -> Unit) {
+    val input = EditText(context).apply {
+        Zui.style(this, ZType.BODY)
+        setText(link.orEmpty())
+        hint = "https://…"
+        contentDescription = "Link to a TV guide"
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        filters = arrayOf(InputFilter.LengthFilter(2048))
+        isSingleLine = true
+        setTextColor(context.getColor(R.color.zinc_text_primary))
+        setHintTextColor(context.getColor(R.color.zinc_text_secondary))
+    }
+    val dialog = MaterialAlertDialogBuilder(context)
+        .setTitle("TV guide")
+        .setMessage("A link to an XMLTV guide (.xml or .xml.gz) for these channels. Leave it empty to use the one the playlist names, if any.")
+        .setView(FrameLayout(context).apply {
+            val p = Zui.dp(context, Zui.S5)
+            setPadding(p, Zui.dp(context, 8), p, 0)
+            addView(input)
+        })
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Save", null)
+        .show()
+    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+        val text = input.text.toString().trim()
+        if (text.isNotEmpty() && !TvGuides.isLink(text)) { input.error = "The link must start with https://"; return@setOnClickListener }
+        dialog.dismiss()
+        onLink(text.ifEmpty { null })
     }
 }
 
@@ -443,6 +480,10 @@ class PlaylistActionsSheet(
     onImportAgain: () -> Unit,
     onCopy: (String) -> Unit,
     onRemove: () -> Unit,
+    /** The TV guide's state in words, the person's own link to one, and what to do with a new one. */
+    guide: String? = null,
+    guideLink: String? = null,
+    onGuideLink: (String?) -> Unit = {},
 ) : ZincSheet(context, title, meta) {
     init {
         body.addView(Zui.listRow(context, R.drawable.ic_zinc_edit, "Rename") {
@@ -500,6 +541,11 @@ class PlaylistActionsSheet(
                 onImportAgain()
             }.apply { background = null })
         }
+
+        if (guide != null) body.addView(Zui.listRow(context, R.drawable.ic_zinc_clock, "TV guide", guide) {
+            dismiss()
+            guideDialog(context, guideLink, onGuideLink)
+        }.apply { background = null })
 
         body.addView(Zui.listRow(
             context,
