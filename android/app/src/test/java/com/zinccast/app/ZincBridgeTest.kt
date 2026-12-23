@@ -472,6 +472,21 @@ class ZincBridgeTest {
     }
 
     @Test
+    fun aSubtitleFileCanBeServedAloneForAVideoFromTheWeb() = runBlocking {
+        val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n".toByteArray()
+        val file = java.io.File.createTempFile("zc-subs", null).apply { writeBytes(srt) }
+        val opened = openReadOnly(file)
+        assertTrue(file.delete()) // the app keeps no copy: the open file stays readable
+        val owned = OwnedFile.adopt(opened)
+        val url = engine.shareFileTo(owned, "text/plain", "subtitles", "127.0.0.1")
+        owned.destroy()
+        val track = engine.attachSubtitles(url, listOf(srt), 0).single()
+        val vtt = java.net.URI(track).toURL().readText()
+        assertTrue(vtt, vtt.startsWith("WEBVTT") && vtt.contains("Hello"))
+        engine.stopSharing()
+    }
+
+    @Test
     fun subtitlesAreServedBesideASharedVideoAsWebVttWithTheOffset() = runBlocking {
         val file = java.io.File.createTempFile("zc-subs", ".mp4").apply { deleteOnExit(); writeBytes(ByteArray(64)) }
         val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n".toByteArray()
@@ -483,7 +498,7 @@ class ZincBridgeTest {
         val sub = SubtitleLibrary.ImportedSubtitle("a", "Film.srt", null, SubtitleImport.Format.SRT, "UTF-8", cues = 1, addedAt = 1)
         val memory = PlaybackMemory(java.io.File("unused"))
         memory.put(PlaybackKeys.of(video), ItemMemory(0, 0, null, SubtitleChoice.Imported(sub.id), 1_500, 1))
-        val track = CastSubtitleSource(memory, filesOf(video, listOf(sub)) { String(srt) }) { media, f, offset -> engine.attachSubtitles(media, listOf(f), offset) }
+        val track = CastSubtitleSource(memory, filesOf(video, listOf(sub)) { String(srt) }) { media, f, offset -> engine.attachSubtitles(media!!, listOf(f), offset) }
             .prepare(video, chromecast = true, servedUrl = url).tracks.single().url
         val conn = java.net.URI(track).toURL().openConnection() as java.net.HttpURLConnection
         try {

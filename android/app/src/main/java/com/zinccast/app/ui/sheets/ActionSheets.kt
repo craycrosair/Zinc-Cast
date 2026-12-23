@@ -16,12 +16,14 @@ import com.zinccast.app.core.CastReadiness
 import com.zinccast.app.core.DetectedSource
 import com.zinccast.app.core.Detection
 import com.zinccast.app.core.Input
+import com.zinccast.app.core.PageSubtitle
 import com.zinccast.app.core.PlaylistKind
 import com.zinccast.app.core.Readiness
 import com.zinccast.app.core.SourceRole
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UnavailableReason
 import com.zinccast.app.core.UrlRedaction
+import com.zinccast.app.player.SubtitleImport
 import com.zinccast.app.model.LocalVideo
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.ui.kit.ZincSheet
@@ -67,10 +69,13 @@ private fun castLabel(tv: String?) = if (tv != null && tv.length <= 14) "Cast to
 class PageVideoSheet(
     context: Context, private val detection: Detection, private val tv: String?, private val chromecast: Boolean,
     private val onCast: (DetectedSource) -> Unit, private val onPhone: (DetectedSource) -> Unit,
+    /** A subtitle file of the page was tapped; null = none. Answered with [showSubtitle]. */
+    private val onSubtitle: (PageSubtitle?) -> Unit = {},
 ) : ZincSheet(context, "Cast video", subtitleFor(detection)) {
 
     private class Row(val source: DetectedSource, val provider: String, val inPage: Boolean, val status: TextView, val cast: View, val phone: View)
     private val rows = mutableListOf<Row>()
+    private val subtitles by lazy { Zui.vbox(context) }
 
     init {
         val player = detection.player
@@ -84,6 +89,14 @@ class PageVideoSheet(
                 "Start the video in the page, then tap Cast again so Zinc Cast can find its stream.", null, R.color.zinc_accent))
         } else {
             addSource(player.source, player.provider, primary = true)
+            if (detection.subtitles.isNotEmpty()) {
+                body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Subtitles from this page").margins(top = 12, bottom = 8))
+                body.addView(subtitles)
+                showSubtitle(null, null)
+                body.addView(Zui.text(context, ZType.META, R.color.zinc_text_tertiary,
+                    if (tv != null && !chromecast) "They show on this phone and on a Chromecast. This TV can't show them."
+                    else "They show on this phone and on a Chromecast, not on other TVs.").margins(top = 4))
+            }
         }
         if (detection.others.isNotEmpty()) {
             body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Other sources on this page").margins(top = 20, bottom = 8))
@@ -141,6 +154,26 @@ class PageVideoSheet(
         val phoneOk = CastReadiness.canPlayOnPhone(r)
         row.cast.isEnabled = castOk; row.cast.alpha = if (castOk) 1f else 0.4f
         row.phone.isEnabled = phoneOk; row.phone.alpha = if (phoneOk) 1f else 0.4f
+    }
+
+    /** Marks the subtitle file in use ([label], null = none) and says why the last tap failed. */
+    fun showSubtitle(label: String?, problem: String?) {
+        subtitles.removeAllViews()
+        val current = detection.subtitles.firstOrNull { SubtitleImport.safeLabel(it.label) == label?.let(SubtitleImport::safeLabel) }
+        subtitleRow("Off", current == null) { showSubtitle(null, null); onSubtitle(null) }
+        for (s in detection.subtitles) subtitleRow(s.label, s == current) {
+            showSubtitle(s.label, null)
+            onSubtitle(s)
+        }
+        if (problem != null) {
+            subtitles.addView(Zui.text(context, ZType.META, R.color.zinc_status_warning, problem).margins(top = 4))
+        }
+    }
+
+    private fun subtitleRow(name: String, on: Boolean, choose: () -> Unit) {
+        val row = Zui.listRow(context, if (on) R.drawable.ic_zinc_check else null, name, iconTint = R.color.zinc_accent) { choose() }
+        row.contentDescription = if (on) "Subtitles: $name, selected" else "Subtitles: $name"
+        subtitles.addView(row, Zui.lp().apply { bottomMargin = Zui.dp(context, 6) })
     }
 
     /** Updates the source with this URL once its check finished. */

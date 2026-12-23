@@ -107,7 +107,14 @@
       if (/^(blob|data):/i.test(src)) src = '';
       var sources = [];
       m.querySelectorAll('source[src]').forEach(function (s) { var a = abs(s.getAttribute('src')); if (a) sources.push(a); });
-      media.push({ src: abs(src), sources: sources.slice(0, 8), w: g.w, h: g.h, visible: g.v,
+      var tracks = [];
+      m.querySelectorAll('track[src]').forEach(function (t) {
+        var kind = (t.getAttribute('kind') || 'subtitles').toLowerCase();
+        if (kind !== 'subtitles' && kind !== 'captions') return;
+        var a = abs(t.getAttribute('src'));
+        if (a) tracks.push({ src: a, label: (t.getAttribute('label') || '').slice(0, 80), lang: (t.getAttribute('srclang') || '').slice(0, 16) });
+      });
+      media.push({ src: abs(src), sources: sources.slice(0, 8), tracks: tracks.slice(0, 16), w: g.w, h: g.h, visible: g.v,
         playing: !m.paused && !m.ended && m.readyState > 2, drm: !!m.mediaKeys });
     });
     var frames = [];

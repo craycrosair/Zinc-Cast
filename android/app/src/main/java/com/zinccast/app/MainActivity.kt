@@ -68,6 +68,7 @@ import com.zinccast.app.core.StoredValidators
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.player.ChannelQueue
+import com.zinccast.app.player.PageSubtitles
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.PlayerActivity
 import com.zinccast.app.player.SubtitleLibrary
@@ -152,6 +153,7 @@ import com.zinccast.core.ZincException
 import com.zinccast.core.errorCode
 import com.zinccast.core.parsePlaylist
 import com.zinccast.app.cast.CastSubtitleSource
+import com.zinccast.app.cast.CastSubtitles
 import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.DlnaRemote
@@ -2155,7 +2157,7 @@ class MainActivity : AppCompatActivity() {
                 if (chromecast.lastLoadFailed() && castJob?.isActive != true && !chromecastFailureReported) {
                     chromecastFailureReported = true
                     connectingTv = null
-                    reportCastFailure(ChromecastMedia.LOAD_FAILED)
+                    if (!castAgainWithoutSubtitles()) reportCastFailure(ChromecastMedia.LOAD_FAILED)
                 }
             } else {
                 onTvPosition(status.durationMs)
@@ -2292,6 +2294,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         noteQueue(url)
+        val plain = withoutSubtitles == url
+        withoutSubtitles = null
+        subtitlesSentFor = null
         val audio = !isPhoto && (isAudio || isAudioUrl(url))
         if (url != liveChannelUrl) { liveChannelUrl = null; liveChannelHeaders = null }
         // Only a Live TV channel's own URL carries its request headers (ADR-0002).
@@ -2365,8 +2370,10 @@ class MainActivity : AppCompatActivity() {
                             var loaded = false
                             try {
                                 val plan = if (d.plan.kind != ChromecastMedia.Kind.VIDEO) d.plan else {
-                                    val subs = subtitlesFor(url, chromecast = true, servedUrl = loadUrl.takeIf { phoneFile })
+                                    val subs = if (plain) CastSubtitleSource.Result(note = CastSubtitles.NOT_SENT)
+                                        else subtitlesFor(url, chromecast = true, servedUrl = loadUrl.takeIf { phoneFile })
                                     subtitleNote = subs.note
+                                    if (!phoneFile && subs.tracks.isNotEmpty()) subtitlesSentFor = url
                                     d.plan.copy(subtitles = subs.tracks)
                                 }
                                 chromecast.load(plan, if (isPhoto) 0L else startAtMs)
@@ -2375,10 +2382,12 @@ class MainActivity : AppCompatActivity() {
                                 // Failed or cancelled (Cancel, a newer cast): end this share unless a
                                 // newer one replaced it.
                                 if (phoneFile && !loaded) revokeShare(loadUrl, castToken)
+                                if (!loaded && subtitlesSentFor == url) shares.current?.let { revokeShare(it.servedUrl, castToken) }
                             }
                             // The phone keeps serving the Chromecast with the screen off, until the
                             // receiver stops playing this file (the service watches the session).
                             if (phoneFile) LocalCastService.start(this@MainActivity, servedUrl = loadUrl, chromecast = true)
+                            else if (subtitlesSentFor == url) shares.current?.let { LocalCastService.start(this@MainActivity, it.servedUrl, chromecast = true, playingUrl = loadUrl) }
                         }
                     }
                 } else {
@@ -2451,7 +2460,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: ChromecastManager.LoadException) {
                 connectingTv = null
                 chromecastFailureReported = true
-                reportCastFailure(e.userMessage)
+                if (!castAgainWithoutSubtitles()) reportCastFailure(e.userMessage)
                 castResult?.complete(false)
             } catch (e: ZincException) {
                 connectingTv = null
@@ -2469,12 +2478,48 @@ class MainActivity : AppCompatActivity() {
         if (isPhoto && castResult != null) photoCastRun.started(castResult, job)
     }
 
-    /** The subtitle file last chosen in the player for [url], served for the TV if it can use one. */
+    /** The web video that a Chromecast last got together with a subtitle file. */
+    private var subtitlesSentFor: String? = null
+    private var withoutSubtitles: String? = null
+
+    /**
+     * With a subtitle file, a Chromecast plays only web videos whose site lets other players read
+     * them. So a web video that fails with one is sent once more without it.
+     */
+    private fun castAgainWithoutSubtitles(): Boolean {
+        val (url, title, startAtMs) = lastCastRequest ?: return false
+        if (subtitlesSentFor != url || sawPlayingSinceAppCast) return false
+        withoutSubtitles = url
+        castMedia(url, title, startAtMs)
+        return true
+    }
+
+    /** Serves [file] alone, for a video that the Chromecast loads from the web. */
+    private suspend fun shareSubtitles(videoUrl: String, file: ByteArray): String {
+        val peer = withContext(Dispatchers.Main) { chromecast.peerAddress() } ?: throw ZincException.InvalidState("no Chromecast address")
+        val copy = File.createTempFile("subtitles", null, cacheDir)
+        val opened = try {
+            copy.writeBytes(file)
+            ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+        } finally {
+            copy.delete() // the open file stays readable
+        }
+        val owned = OwnedFile.adopt(opened.detachFd())
+        try {
+            return engine.shareFileTo(owned, "text/plain", "subtitles", peer)
+                .also { withContext(Dispatchers.Main) { shares.record(it, videoUrl) } }
+        } finally {
+            runCatching { owned.discard() }
+            owned.destroy()
+        }
+    }
+
+    /** The subtitle file last chosen for [url], served for the TV if it can use one. */
     private suspend fun subtitlesFor(url: String, chromecast: Boolean, servedUrl: String?) = withContext(Dispatchers.IO) {
         CastSubtitleSource(
             PlaybackMemory.shared(this@MainActivity).also { it.load() },
             CastSubtitleSource.Files.Of(SubtitleLibrary(File(filesDir, "subtitles"))),
-        ) { media, file, offsetMs -> engine.attachSubtitles(media, listOf(file), offsetMs) }.prepare(url, chromecast, servedUrl)
+        ) { media, file, offsetMs -> engine.attachSubtitles(media ?: shareSubtitles(url, file), listOf(file), offsetMs) }.prepare(url, chromecast, servedUrl)
     }
 
     private fun isAudioUrl(url: String): Boolean {
@@ -2958,12 +3003,46 @@ class MainActivity : AppCompatActivity() {
         return c?.mime?.also { checkedTypes.put(url, it) }
     }
 
+    /** Works on the page's subtitle files off the main thread and keeps the choice on disk. */
+    private suspend fun <T> pageSubtitles(work: (PageSubtitles) -> T): T = withContext(Dispatchers.IO) {
+        val memory = PlaybackMemory.shared(this@MainActivity).also { it.load() }
+        val result = work(PageSubtitles(SubtitleLibrary(File(filesDir, "subtitles")), memory))
+        val (json, generation) = memory.snapshotWithGeneration()
+        memory.write(json, generation)
+        result
+    }
+
     private fun openPageVideo(d: Detection) {
         if (!ready) return
         val title = d.pageTitle ?: browser.currentTitle
-        val sheet = PageVideoSheet(this, d, selectedName(), chromecast.isActive,
-            onCast = { s -> castMedia(s.url, title ?: Input.mediaTitle(s.url)) },
-            onPhone = { s -> playOnPhone(s.url, title ?: Input.mediaTitle(s.url)) })
+        // A subtitle file still on its way is waited for, then the video goes.
+        var fetching: Job? = null
+        fun afterSubtitles(go: () -> Unit) {
+            val job = fetching?.takeIf { it.isActive } ?: return go()
+            lifecycleScope.launch { job.join(); go() }
+        }
+        lateinit var sheet: PageVideoSheet
+        sheet = PageVideoSheet(this, d, selectedName(), chromecast.isActive,
+            onCast = { s -> afterSubtitles { castMedia(s.url, title ?: Input.mediaTitle(s.url)) } },
+            onPhone = { s -> afterSubtitles { playOnPhone(s.url, title ?: Input.mediaTitle(s.url)) } },
+            onSubtitle = { chosen ->
+                val before = fetching
+                fetching = lifecycleScope.launch {
+                    before?.join()
+                    val videos = sheet.sources.map { it.url }
+                    val failed = pageSubtitles { page ->
+                        if (chosen == null) { page.off(videos, System.currentTimeMillis()); null }
+                        else (page.use(chosen, videos, System.currentTimeMillis()) as? PageSubtitles.Result.Failed)?.userMessage
+                    }
+                    sheet.showSubtitle(chosen?.label.takeIf { failed == null }, failed)
+                }
+            })
+        if (d.subtitles.isNotEmpty()) sheet.sources.firstOrNull()?.let { first ->
+            lifecycleScope.launch {
+                val label = pageSubtitles { it.chosen(first.url) }
+                if (fetching == null) sheet.showSubtitle(label, null)
+            }
+        }
         val jobs = sheet.sources.map { s ->
             lifecycleScope.launch {
                 val r = try {

@@ -29,7 +29,15 @@ data class MediaElement(
     val playing: Boolean = false,
     /** The element has EME MediaKeys attached. */
     val drm: Boolean = false,
+    /** The subtitle files the page gives this element (`<track>`). */
+    val tracks: List<TrackElement> = emptyList(),
 )
+
+/** One `<track>` with subtitles or captions. */
+data class TrackElement(val src: String, val label: String?, val language: String?)
+
+/** A subtitle file of the page, as offered to the person. */
+data class PageSubtitle(val url: String, val label: String, val language: String?)
 
 /** One `<iframe>` element as its parent frame saw it. */
 data class FrameElement(
@@ -92,6 +100,8 @@ data class Detection(
     val selectedServer: String?,
     /** Players or sources left out because the service doesn't allow casting, or the video is DRM-protected. */
     val blocked: Int = 0,
+    /** Subtitle files that the page has for its video. */
+    val subtitles: List<PageSubtitle> = emptyList(),
 ) {
     val active: DetectedSource? get() = player?.source
     val hasAnything: Boolean get() = player != null || others.isNotEmpty()
@@ -235,7 +245,53 @@ object VideoDetection {
         return newest.firstOrNull()?.url
     }
 
-    fun detect(reports: Collection<FrameReport>, hits: Collection<NetworkHit>): Detection {
+    /** A subtitle file by its name. */
+    fun isSubtitleUrl(url: String): Boolean {
+        val path = runCatching { URI(url).path }.getOrNull()?.lowercase() ?: return false
+        return SUBTITLE_EXT.any { path.endsWith(it) }
+    }
+
+    /**
+     * The page's subtitle files: what its players name first, then what they fetched. Only `https`
+     * ones, because the app itself fetches nothing unencrypted. A run of files that differ only in a
+     * number is one track cut into pieces, which is no file to offer.
+     */
+    internal fun subtitles(reports: Collection<FrameReport>, fetched: Collection<NetworkHit>): List<PageSubtitle> {
+        fun fits(url: String) = url.startsWith("https://", ignoreCase = true) && Input.isValidHttpUrl(url) &&
+            !isAdUrl(url) && !RestrictedSites.isRestricted(url)
+        val named = reports.filterNot { isAdUrl(it.frameUrl) || RestrictedSites.isRestricted(it.frameUrl) }
+            .flatMap { it.media }.filter { usableVideo(it) && !it.drm }.flatMap { it.tracks }
+            .filter { fits(it.src) }
+            .map { t ->
+                val language = t.language?.takeIf { LANGUAGE.matches(it) }
+                val label = t.label?.takeIf { it.isNotBlank() } ?: language?.let(::languageName) ?: Input.mediaTitle(t.src)
+                PageSubtitle(t.src, label.trim().take(MAX_SUBTITLE_LABEL), language)
+            }
+        val pieces = fetched.groupBy { it.url.substringBefore('?').replace(DIGITS, "#") }.filterValues { it.size >= 3 }.keys
+        val seen = fetched
+            .filter { fits(it.url) && it.url.substringBefore('?').replace(DIGITS, "#") !in pieces }
+            .filterNot { h -> h.frameOrigin?.let { isAdUrl(it) || RestrictedSites.isRestricted(it) } == true }
+            .filterNot { PICTURE_INDEX.containsMatchIn(it.url.substringBefore('?').substringAfterLast('/')) }
+            .map { PageSubtitle(it.url, Input.mediaTitle(it.url).take(MAX_SUBTITLE_LABEL), null) }
+        return (named + seen).distinctBy { it.url }.take(MAX_SUBTITLES)
+    }
+
+    private fun languageName(tag: String): String? =
+        java.util.Locale.forLanguageTag(tag).getDisplayLanguage(java.util.Locale.ENGLISH).takeIf { it.isNotEmpty() && it != tag }
+
+    private val SUBTITLE_EXT = listOf(".vtt", ".webvtt", ".srt", ".ass", ".ssa")
+    private val LANGUAGE = Regex("[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?")
+    private val DIGITS = Regex("\\d+")
+    /** Files that list the preview pictures of a time bar. */
+    private val PICTURE_INDEX = Regex("thumb|sprite|storyboard|preview", RegexOption.IGNORE_CASE)
+    private const val MAX_SUBTITLES = 12
+    private const val MAX_SUBTITLE_LABEL = 60
+
+    fun detect(
+        reports: Collection<FrameReport>,
+        hits: Collection<NetworkHit>,
+        texts: Collection<NetworkHit> = emptyList(),
+    ): Detection {
         val main = reports.firstOrNull { it.isMainFrame }
         val page = main?.page
         var ignored = 0
@@ -322,6 +378,7 @@ object VideoDetection {
             selectedServer = page?.servers?.firstOrNull { it.selected && !PLACEHOLDER.containsMatchIn(it.label) }
                 ?.label?.let { cleanTitle(it) },
             blocked = blocked,
+            subtitles = if (player == null) emptyList() else subtitles(reports, texts),
         )
     }
 

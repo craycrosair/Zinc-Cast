@@ -73,6 +73,7 @@ import com.zinccast.app.core.PageMeta
 import com.zinccast.app.core.RestrictedSites
 import com.zinccast.app.core.ServerOption
 import com.zinccast.app.core.TabHistoryBudget
+import com.zinccast.app.core.TrackElement
 import com.zinccast.app.core.VideoDetection
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.model.Visit
@@ -144,6 +145,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val proxies = FrameChannels<JavaScriptReplyProxy>()
         val reports = LinkedHashMap<String, FrameReport>()
         val hits = LinkedHashMap<String, NetworkHit>()
+        /** Subtitle files that the page fetched. */
+        val texts = LinkedHashMap<String, NetworkHit>()
         var hitSeq = 0L
         var detection = NO_DETECTION
         val noticed = mutableSetOf<String>()
@@ -1009,7 +1012,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private fun resetDetection(t: Tab) {
         removeCallbacks(t.redetect)
         t.proxies.clear()
-        t.reports.clear(); t.hits.clear(); t.noticed.clear(); t.hitSeq = 0
+        t.reports.clear(); t.hits.clear(); t.texts.clear(); t.noticed.clear(); t.hitSeq = 0
         t.detection = NO_DETECTION
         if (t === tab) updateCastButton()
     }
@@ -1018,7 +1021,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
     private fun runDetection(t: Tab) {
         removeCallbacks(t.redetect)
-        val d = if (isRestrictedPage(t)) NO_DETECTION else VideoDetection.detect(FrameReports.ordered(t.reports), t.hits.values)
+        val d = if (isRestrictedPage(t)) NO_DETECTION else VideoDetection.detect(FrameReports.ordered(t.reports), t.hits.values, t.texts.values)
         if (d == t.detection) return
         t.detection = d
         if (!isShowingPage(t)) return
@@ -1057,6 +1060,9 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 visible = m.optBoolean("visible"),
                 playing = m.optBoolean("playing"),
                 drm = m.optBoolean("drm"),
+                tracks = arr(m, "tracks").let { ts -> (0 until ts.length()).map { ts.getJSONObject(it) } }.mapNotNull { k ->
+                    str(k, "src")?.let { TrackElement(it, str(k, "label"), str(k, "lang")) }
+                },
             )
         } }
         val frames = arr(o, "frames").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) }.mapNotNull { f ->
@@ -1085,9 +1091,10 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     /** A media request from any frame; the Referer tells which frame asked for it. */
     private fun onMediaRequest(t: Tab, url: String, referer: String?, mainFrame: Boolean) {
         if (t.web == null || isRestrictedPage(t)) return
-        if (t.hits.containsKey(url)) return
-        t.hits[url] = NetworkHit(url, referer?.let { VideoDetection.origin(it) }, mainFrame, ++t.hitSeq)
-        if (t.hits.size > 200) t.hits.remove(t.hits.keys.first())
+        val (seen, limit) = if (VideoDetection.isSubtitleUrl(url)) t.texts to 40 else t.hits to 200
+        if (seen.containsKey(url)) return
+        seen[url] = NetworkHit(url, referer?.let { VideoDetection.origin(it) }, mainFrame, ++t.hitSeq)
+        if (seen.size > limit) seen.remove(seen.keys.first())
         scheduleDetection(t)
     }
 
@@ -1283,7 +1290,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url.toString()
                 // HLS/DASH segments (.ts/.m4s) are parts of a stream, not videos to offer.
-                if (Input.isMediaUrl(u) && !Input.isSegment(u)) {
+                if (Input.isMediaUrl(u) && !Input.isSegment(u) || VideoDetection.isSubtitleUrl(u)) {
                     val referer = request.requestHeaders?.entries?.firstOrNull { it.key.equals("Referer", true) }?.value
                     val main = request.isForMainFrame
                     post { onMediaRequest(t, u, referer, main) } // background thread → main

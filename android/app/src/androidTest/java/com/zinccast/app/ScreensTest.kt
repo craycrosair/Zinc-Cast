@@ -159,6 +159,10 @@ class ScreensTest {
         val key = PlaybackKeys.of(video)
         val library = SubtitleLibrary(File(dir, "store"))
         val added = library.import(ctx.contentResolver, Uri.fromFile(srt), key, 1) as SubtitleLibrary.ImportOutcome.Added
+        // The same text from a web page is kept once, with the language the page gives.
+        val pageKey = PlaybackKeys.of("https://films.example/f.mp4")
+        repeat(2) { assertTrue(library.add(srt.readBytes(), "Tamil", "ta", pageKey, 2) is SubtitleLibrary.ImportOutcome.Added) }
+        assertEquals("Tamil" to "ta", library.list(pageKey).single().let { it.label to it.language })
         val memory = PlaybackMemory(File(dir, "memory.json"))
         memory.put(key, ItemMemory(0, 0, null, SubtitleChoice.Imported(added.sub.id), 1_500, 1))
         val engine = ZincEngine.withOptions(defaultEngineOptions().copy(allowLoopback = true))
@@ -167,15 +171,15 @@ class ScreensTest {
             val owned = OwnedFile.adopt(ParcelFileDescriptor.open(clip, ParcelFileDescriptor.MODE_READ_ONLY).detachFd())
             val served = runBlocking { engine.shareFileTo(owned, "video/mp4", "clip.mp4", "127.0.0.1") }
             owned.destroy()
-            val source = CastSubtitleSource(memory, CastSubtitleSource.Files.Of(library)) { url, f, offset -> engine.attachSubtitles(url, listOf(f), offset) }
-            val url = URI(source.prepare(video, chromecast = true, servedUrl = served).tracks.single().url)
+            val source = CastSubtitleSource(memory, CastSubtitleSource.Files.Of(library)) { url, f, offset -> engine.attachSubtitles(url!!, listOf(f), offset) }
+            val url = URI(runBlocking { source.prepare(video, chromecast = true, servedUrl = served) }.tracks.single().url)
             val answer = Socket(url.host, url.port).use { s ->
                 s.getOutputStream().write("GET ${url.rawPath} HTTP/1.1\r\nHost: ${url.host}\r\nConnection: close\r\n\r\n".toByteArray())
                 String(s.getInputStream().readBytes())
             }
             assertTrue(answer, answer.startsWith("HTTP/1.1 200") && "text/vtt" in answer)
             assertTrue(answer, "00:00:02.500 --> 00:00:03.500\n\u0B95\u0BA3\u0BBF Hello" in answer)
-            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, source.prepare(video, chromecast = false, servedUrl = null).note)
+            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, runBlocking { source.prepare(video, chromecast = false, servedUrl = null) }.note)
         } finally {
             engine.shutdown()
             engine.close()
