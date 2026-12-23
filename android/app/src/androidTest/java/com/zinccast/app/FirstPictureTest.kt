@@ -61,7 +61,7 @@ class FirstPictureTest {
 
     private fun state(a: PlayerActivity): String {
         val v = view(a); val p = v.player
-        val c = (p as? ExoPlayer)?.videoDecoderCounters?.apply { ensureUpdated() }
+        val c = ((p as? androidx.media3.common.ForwardingPlayer)?.wrappedPlayer as? ExoPlayer)?.videoDecoderCounters?.apply { ensureUpdated() }
         return "state ${p?.playbackState} position ${p?.currentPosition} of ${p?.duration} rendered ${c?.renderedOutputBufferCount} skipped ${c?.skippedOutputBufferCount} dropped ${c?.droppedBufferCount} inits ${c?.decoderInitCount} " +
             "releases ${c?.decoderReleaseCount} shutter ${v.findViewById<View>(androidx.media3.ui.R.id.exo_shutter)?.isShown} surface ${(v.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface?.isValid}"
     }

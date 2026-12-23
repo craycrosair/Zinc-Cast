@@ -1,4 +1,4 @@
-# TEMPORARY (2026-12-23): how often a paused video stays black, on this version and on the one before it.
+# TEMPORARY, 2026-12-23: how often a paused video stays black, on this version and on the one before it.
 name: first-picture
 
 on:
