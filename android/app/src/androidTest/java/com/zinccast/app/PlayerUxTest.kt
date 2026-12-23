@@ -308,7 +308,21 @@ class PlayerUxTest {
     }
 
     private fun hideControls() { on { playerView(it).hideController() }; waitFor("hidden controls") { !on { controlsShown(it) } } }
-    private fun showControls() { on { playerView(it).showController() }; waitFor("shown controls") { on { controlsShown(it) && fullyVisible(playerView(it).findViewById(androidx.media3.ui.R.id.exo_play_pause)) } } }
+    /**
+     * Shows the controls and waits until they rest. Fully visible once isn't enough: if they were just
+     * about to fade out by themselves, they still are for a moment, then go and come back, and the
+     * player ignores a touch on a button that can't be seen. A fade takes 250 ms.
+     */
+    private fun showControls() {
+        on { playerView(it).showController() }
+        var since = 0L
+        waitFor("shown controls") {
+            val now = SystemClock.elapsedRealtime()
+            val visible = on { controlsShown(it) && fullyVisible(playerView(it).findViewById(androidx.media3.ui.R.id.exo_play_pause)) }
+            if (!visible) since = 0L else if (since == 0L) since = now
+            visible && now - since >= 400
+        }
+    }
     /** Shown and faded in: the player ignores a button that can't be seen yet, and so would a person. */
     private fun fullyVisible(v: View) = v.isShown && generateSequence(v) { it.parent as? View }.all { it.alpha == 1f }
     private fun controlsShown(a: PlayerActivity) = byLabel(a.window.decorView, "More options").isShown
