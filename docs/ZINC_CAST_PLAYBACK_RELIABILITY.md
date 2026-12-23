@@ -470,8 +470,40 @@ Counted from the file with the app's own parser; the streams themselves were not
 | Marked "Not 24/7" | 1,257 |
 | TV guide named by the list | 1 (channels in the USA) |
 
-How many of the rest are gone, blocked in India or in a format the phone can't show is not known: that needs the streams opened, from the
-owner's own network.
+**A random sample of 1,500 opened on 2026-12-23** with ffprobe from a server in the USA (GitHub Actions run 51277349434). From India the
+country limits fall differently, and channels come and go by the hour.
+
+| | Channels | Share |
+|---|---|---|
+| Answered with a stream | 1,149 | 77 % |
+| Gone (404) | 100 | 7 % |
+| No answer or no connection | 113 | 8 % |
+| Refused (401, 403, 451 and other 4xx) | 71 | 5 % |
+| Server error, server name gone, not a stream, certificate, other | 67 | 4 % |
+
+`https`: 939 of 1,199 up. `http`: 210 of 301 up. Marked "Geo-blocked": 37 of 75 up.
+
+Of the 1,149 that are up: pictures are H.264 in 1,120, HEVC in 14 and MPEG-2 in 13 (1.1 %); no 10-bit H.264 was seen. Sound is AAC in 1,100,
+MP2 in 33 (2.9 %), MP3 in 10, Dolby in 4. So FFmpeg's sound decoders matter for about 3 % of the channels, and its MPEG-2 picture decoder
+would for about 1 %, on phones without one of their own.
+
+**The app itself opened 431 of them** (three samples, every 80th of the list, `PlaybackMatrixTest` with `every` and `offset`, Android 15 emulator, USA, runs
+51277349434 and 51279296151). 339 played (79 %), about the share that is on air at all, so few of the failures are the player's own:
+
+| | Channels |
+|---|---|
+| Played: picture | 337 |
+| Played: sound only, MPEG-2 picture without a decoder on this device; the app says so | 2 |
+| Gone (404) | 27 |
+| Refused (401, 403) | 17 |
+| Certificate not valid for the address (the app doesn't connect; no way round it by design) | 8 |
+| Server name gone | 5 |
+| Playlist damaged or not a playlist | 5 |
+| Server error, connection broken | 3 |
+| No picture within the test's 30 s | 27 |
+
+`http`: 55 of 84 played; every one was closed to the app before. 12 channels had sound only through the app's own decoders (11 MP2, 1 AC-3)
+on this emulator. All 65 failures the player reported came with a reason in plain words.
 
 ## 8. Buffering measurements
 
