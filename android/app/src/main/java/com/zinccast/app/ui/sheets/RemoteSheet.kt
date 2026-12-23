@@ -259,8 +259,8 @@ class RemoteSheet(
         val url = st.mediaUrl
         when {
             m.lost -> {
-                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. Is it switched on and on this Wi-Fi?", R.color.zinc_status_warning)
-                noticeActions("Reconnect" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
+                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. Zinc Cast keeps trying for ten minutes. Is the TV switched on and on this Wi-Fi?", R.color.zinc_status_warning)
+                noticeActions("Try now" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
             }
             m.stalled -> {
                 notice(R.drawable.ic_zinc_warn, "${m.tv} has been buffering for a while. It may not support this video.", R.color.zinc_status_warning)

@@ -302,6 +302,10 @@ class MainActivity : AppCompatActivity() {
     private var remoteSheet: RemoteSheet? = null
     /** Volume and mute of a DLNA TV while its remote is open. */
     private var dlnaRemote: DlnaRemote? = null
+    private var dlnaRemoteFor: String? = null
+    private val tvMemory by lazy { com.zinccast.app.cast.TvMemory(this) }
+    /** Asks a TV that stopped answering again until it is back. */
+    private val reconnector by lazy { com.zinccast.app.cast.Reconnector(lifecycleScope) { askLostTv() } }
     private var scanJob: Job? = null
     private var castJob: Job? = null
     private var connectingTv: String? = null
@@ -579,6 +583,7 @@ class MainActivity : AppCompatActivity() {
             onStopAction = { stopWithUndo() },
             onSeekAction = { pos -> seekTv(pos) },
             onSkipAction = { delta -> skipBy(delta) },
+            onVolumeAction = ::setTvVolume,
             acceptsEpoch = { epoch -> castTargets.of(castTargetKey()); castTargets.accepts(epoch) },
         )
         settingsSlot.ifBuilt { it.showEngineVersion(com.zinccast.core.coreVersion()) } // else when built
@@ -1704,6 +1709,9 @@ class MainActivity : AppCompatActivity() {
         photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         remoteSheet?.takeIf { it.isShowing }?.bind(remoteModel(st))
         notifications?.updatePlayback(sel?.name, st, castTargets.of(castTargetKey()))
+        if (lost && dlnaIsTarget() && sel != null) reconnector.start() else reconnector.stop()
+        followTvVolume()
+        if (chromecast.isActive) giveVolumeButtons(chromecast.remoteState)
         stack.post { updateAnchor() }
     }
 
@@ -1760,6 +1768,7 @@ class MainActivity : AppCompatActivity() {
                         PhotoSlideshow.onRemoteEnded()
                     }
                 }
+                if (e !is EngineEvent.RendererLost) welcomeBack(if (e is EngineEvent.RendererDiscovered) e.renderer else (e as EngineEvent.RendererUpdated).renderer)
                 updateDeviceSheet(); render()
             }
             is EngineEvent.RendererSelected -> {
@@ -1801,7 +1810,10 @@ class MainActivity : AppCompatActivity() {
                 bannerText.text = "Not connected to Wi-Fi. Casting is unavailable until you reconnect."
                 placeBanner()
                 applyTopInsets()
-                if (e.available) startDiscovery()
+                if (e.available) {
+                    startDiscovery()
+                    if (lost && dlnaIsTarget()) reconnector.restart()
+                }
                 updateDeviceSheet()
             }
             is EngineEvent.OperationCompleted -> if (e.operation == Operation.REFRESH_STATUS && e.error != null && isCasting()) {
@@ -1829,6 +1841,7 @@ class MainActivity : AppCompatActivity() {
                 MulticastLockManager.release()
                 scanJob = null
                 render(); updateDeviceSheet()
+                lifecycleScope.launch { findRememberedTv() }
             }
         }
     }
@@ -1881,6 +1894,40 @@ class MainActivity : AppCompatActivity() {
             chromecast.devices(), castAvailable = chromecast.available != false)
     }
 
+    /**
+     * The TV chosen last is there: connected again without a tap, unless a TV is connected, being
+     * chosen or the user is looking at the list. Nothing is cast by it. A lost TV that came back
+     * with another address needs a new connection too.
+     */
+    private fun welcomeBack(r: Renderer) {
+        if (r.id != tvMemory.id || chromecast.isActive || chromecastConnectRequested) return
+        if (selectJob?.isActive == true || castJob?.isActive == true || deviceSheet?.isShowing == true) return
+        val selected = engineSelected()
+        val moved = lost && selected?.id == r.id && selected.address != r.address
+        if (moved || (selected == null && !dlnaSuppressed)) selectRenderer(r)
+    }
+
+    /** A TV that was added by its address may be one that a search can't find. */
+    private suspend fun findRememberedTv() {
+        val location = tvMemory.location ?: return
+        if (engineSelected() != null || engine.renderers().any { it.id == tvMemory.id }) return
+        try {
+            welcomeBack(engine.addRenderer(location))
+        } catch (e: ZincException) {
+            Log.i(TAG, "the remembered TV isn't there: ${errorCode(e)}")
+        }
+    }
+
+    private suspend fun askLostTv(): Boolean = try {
+        engine.refreshStatus()
+        lost = false; render()
+        true
+    } catch (e: ZincException) {
+        Log.i(TAG, "the TV is still not answering: ${errorCode(e)}")
+        startDiscovery() // it may have a new address
+        false
+    }
+
     private fun selectRenderer(r: Renderer) {
         if (chromecast.isActive) {
             // One active target: choosing a DLNA TV ends the Chromecast session (and its cast) now;
@@ -1903,6 +1950,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val chosen = engine.selectRenderer(r.id)
                 connectingTv = null; lost = false
+                tvMemory.remember(chosen.id)
                 if (previousId != null && previousId != chosen.id) {
                     endPhotoCastSession()
                 }
@@ -1949,6 +1997,7 @@ class MainActivity : AppCompatActivity() {
         dlnaSuppressed = true
         chromecastConnectRequested = true
         chromecastConnectingId = id
+        tvMemory.forget() // the Cast SDK remembers this one
         deviceSheet?.setConnecting(id)
         connectingTv = d.name; render()
         if (!chromecast.connect(d.routeId)) {
@@ -1999,6 +2048,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onRemoteChanged(state: com.zinccast.app.cast.RemoteSessionState) {
+            if (chromecast.isActive) giveVolumeButtons(state)
             remoteSheet?.takeIf { it.isShowing }?.let { sheet ->
                 if (chromecast.isActive) sheet.bindCast(state) else if (dlnaRemote == null) sheet.clearSession()
             }
@@ -2035,6 +2085,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val r = engine.addRenderer(location)
+                tvMemory.added(r.id, location)
                 updateDeviceSheet(); selectRenderer(r)
             } catch (e: ZincException) {
                 snack(ErrorText.describe(errorCode(e), ErrorText.Action.ADD, null))
@@ -2670,6 +2721,7 @@ class MainActivity : AppCompatActivity() {
                 // Not answering, or dropped from the network: search again so it can be chosen when back.
                 snack(ErrorText.describe(errorCode(e), ErrorText.Action.CONNECT, sel.name))
                 startDiscovery()
+                reconnector.restart()
             }
         }
     }
@@ -2689,7 +2741,7 @@ class MainActivity : AppCompatActivity() {
             onPlay = { control { tvPlay() } }, onPause = { control { tvPause() } },
             onSeek = { ms -> seekTv(ms) },
             onSkip = { delta -> skipBy(delta) },
-            onVolume = { v -> if (chromecast.isActive) chromecast.setVolume(v) else dlnaRemote?.setVolume(v) },
+            onVolume = ::setTvVolume,
             onMute = { on -> if (chromecast.isActive) chromecast.setMuted(on) else dlnaRemote?.setMuted(on) },
             onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
             onPhone = { u, t ->
@@ -2729,7 +2781,26 @@ class MainActivity : AppCompatActivity() {
         sheet.show()
         sheet.bind(remoteModel(castStatus()))
         if (chromecast.isActive) { sheet.bindCast(chromecast.remoteState); return }
-        if (dlnaIsTarget()) followTvVolume(sheet, sel)
+        followTvVolume()
+    }
+
+    private fun setTvVolume(percent: Int) {
+        if (chromecast.isActive) chromecast.setVolume(percent) else dlnaRemote?.setVolume(percent)
+    }
+
+    /**
+     * Gives the phone's volume buttons to the TV while something plays there and it tells its
+     * volume. A change that is still on its way isn't replaced by the TV's older answer.
+     */
+    private fun giveVolumeButtons(state: com.zinccast.app.cast.RemoteSessionState?) {
+        val shown = state?.takeIf { isCasting() && it.showsVolume }
+        if (shown != null && com.zinccast.app.cast.RemoteControl.VOLUME in shown.pending) return
+        notifications?.updateVolume(shown?.volumePercent)
+        val session = notifications?.mediaSession?.takeIf { shown != null }
+        val controller = android.support.v4.media.session.MediaControllerCompat.getMediaController(this)
+        if (controller?.sessionToken != session?.sessionToken) {
+            android.support.v4.media.session.MediaControllerCompat.setMediaController(this, session?.controller)
+        }
     }
 
     /** What the TV plays, as this phone can open it; null for photos and sound. */
@@ -2740,12 +2811,20 @@ class MainActivity : AppCompatActivity() {
         return com.zinccast.app.player.PlaybackRequest(url, null, null, headers?.toMap().orEmpty())
     }
 
-    /** Volume and mute of the DLNA TV [target] in [sheet], until the sheet closes. */
-    private fun followTvVolume(sheet: RemoteSheet, target: CastTarget) {
+    /** Volume and mute of the DLNA TV, while something plays there or the remote is open. */
+    private fun followTvVolume() {
+        val target = activeTarget()?.takeIf { dlnaIsTarget() && !lost && (isCasting() || remoteSheet?.isShowing == true) }
+        if (target?.id == dlnaRemoteFor) {
+            dlnaRemote?.let { r -> remoteSheet?.takeIf { it.isShowing }?.bindTv(r.state) }
+            return
+        }
         dlnaRemote?.close()
+        dlnaRemote = null
+        dlnaRemoteFor = target?.id
+        if (target == null) { if (!chromecast.isActive) giveVolumeButtons(null); return }
         val remote = DlnaRemote(
             lifecycleScope, EngineTv(target.id), android.os.SystemClock::elapsedRealtime,
-            onChange = { state -> if (sheet.isShowing) sheet.bindTv(state) },
+            onChange = { state -> remoteSheet?.takeIf { it.isShowing }?.bindTv(state); giveVolumeButtons(state) },
             onFailure = { control, e ->
                 snack(when {
                     e != null -> ErrorText.describe(errorCode(e), ErrorText.Action.CONTROL, target.name)
@@ -2755,7 +2834,6 @@ class MainActivity : AppCompatActivity() {
             },
         )
         dlnaRemote = remote
-        sheet.afterDismiss = { remote.close(); if (dlnaRemote === remote) dlnaRemote = null }
         remote.open(target.name)
     }
 
