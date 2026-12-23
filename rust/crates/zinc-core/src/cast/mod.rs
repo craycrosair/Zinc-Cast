@@ -220,6 +220,11 @@ pub trait RendererSession: Send + Sync + 'static {
     ) -> Option<tokio::sync::mpsc::Receiver<RemoteEvent>> {
         None
     }
+    /// The name under which the renderer lists `mime`, when it lists only another one
+    /// ([`crate::media::other_names`]).
+    fn own_name<'a>(&'a self, _mime: &'a str) -> BoxFuture<'a, Option<&'static str>> {
+        Box::pin(async { None })
+    }
     /// Advisory media-type support; must not fail the cast.
     fn media_support<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, MediaSupport>;
 }

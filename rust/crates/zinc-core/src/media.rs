@@ -80,6 +80,13 @@ impl ValidatedMediaUrl {
         self.mime_type
     }
 
+    /// The same link, described to the TV as `mime` (one of [`other_names`]).
+    #[must_use]
+    pub fn described_as(mut self, mime: &'static str) -> Self {
+        self.mime_type = mime;
+        self
+    }
+
     #[must_use]
     pub fn is_hls(&self) -> bool {
         self.mime_type == HLS_MIME
@@ -179,17 +186,135 @@ pub fn detect_mime_type(path: &str) -> &'static str {
         "m3u8" => HLS_MIME,
         "mkv" => "video/x-matroska",
         "webm" => "video/webm",
-        "ts" => "video/mp2t",
+        "ts" | "m2ts" | "mts" => "video/mp2t",
         "mov" => "video/quicktime",
         "avi" => "video/x-msvideo",
+        "3gp" => "video/3gpp",
+        "3g2" => "video/3gpp2",
+        "mpg" | "mpeg" | "vob" => "video/mpeg",
+        "wmv" => "video/x-ms-wmv",
+        "flv" => "video/x-flv",
+        "ogv" => "video/ogg",
         "mp3" => "audio/mpeg",
         "aac" => "audio/aac",
+        "m4a" => "audio/mp4",
         "flac" => "audio/flac",
         "wav" => "audio/wav",
-        "ogg" | "oga" => "audio/ogg",
+        "ogg" | "oga" | "opus" => "audio/ogg",
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
         _ => "video/mp4",
+    }
+}
+
+/// Other names in use for a media type, best first. A TV that lists only one of these in its
+/// `GetProtocolInfo` refuses the file under the registered name ("illegal MIME type", UPnP 714)
+/// although it can play it. QuickTime and 3GP files are MP4 files in all but name, so a TV that
+/// knows only `video/mp4` may be told that.
+#[must_use]
+pub fn other_names(mime: &str) -> &'static [&'static str] {
+    match mime {
+        "video/x-matroska" => &["video/x-mkv", "video/mkv", "video/matroska"],
+        "video/x-msvideo" => &[
+            "video/avi",
+            "video/msvideo",
+            "video/x-avi",
+            "video/divx",
+            "video/x-divx",
+        ],
+        "video/mp2t" => &[
+            "video/vnd.dlna.mpeg-tts",
+            "video/mpeg-tts",
+            "video/x-mpegts",
+        ],
+        "video/mpeg" => &["video/x-mpeg", "video/mp2p", "video/mpeg2"],
+        "video/quicktime" => &["video/x-quicktime", "video/mov", "video/mp4"],
+        "video/3gpp" | "video/3gpp2" => &["video/3gp", "video/mp4"],
+        "video/x-ms-wmv" => &["video/wmv", "video/x-ms-asf"],
+        "video/x-flv" => &["video/flv"],
+        "audio/mpeg" => &["audio/mp3", "audio/x-mp3", "audio/x-mpeg"],
+        "audio/mp4" => &["audio/x-m4a", "audio/m4a"],
+        "audio/aac" => &["audio/x-aac", "audio/vnd.dlna.adts", "audio/aacp"],
+        "audio/flac" => &["audio/x-flac"],
+        "audio/wav" => &["audio/x-wav", "audio/wave", "audio/vnd.wave"],
+        "audio/ogg" => &["audio/x-ogg", "application/ogg"],
+        _ => &[],
+    }
+}
+
+/// How many bytes [`file_type`] wants to see.
+pub const FILE_HEAD_BYTES: usize = 512;
+
+/// The media type of a phone file, from the platform's word for it, its name and its first bytes.
+///
+/// File apps often hand out `application/octet-stream`, and downloads often carry the wrong
+/// ending (an `.mp4` that is a Matroska or MPEG-TS file). A TV goes by the type it is told and
+/// refuses such a file, so where the bytes name another container than the platform does, the
+/// bytes win.
+#[must_use]
+pub fn file_type(platform: Option<&str>, name: &str, head: &[u8]) -> String {
+    let told = platform
+        .and_then(valid_mime_type)
+        .filter(|m| {
+            ["video/", "audio/", "image/"]
+                .iter()
+                .any(|t| m.starts_with(t))
+        })
+        .unwrap_or_else(|| detect_mime_type(name).to_string());
+    if told.starts_with("image/") {
+        return told;
+    }
+    let audio = told.starts_with("audio/");
+    let told_is = |names: &[&str]| names.contains(&told.as_str());
+    match container_of(head) {
+        // MP4 has many honest names; keep the one that was given.
+        Some("video/mp4") if told_is(MP4_NAMES) => told,
+        Some("video/mp4") if audio => "audio/mp4".into(),
+        Some("video/x-matroska") if audio || told == "video/webm" => told,
+        Some(found) if found != told && !other_names(found).contains(&told.as_str()) => {
+            found.into()
+        }
+        _ => told,
+    }
+}
+
+const MP4_NAMES: &[&str] = &[
+    "video/mp4",
+    "video/x-m4v",
+    "video/quicktime",
+    "video/3gpp",
+    "video/3gpp2",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/m4a",
+    "audio/3gpp",
+];
+
+/// The container that a file's first bytes name, if they do.
+fn container_of(head: &[u8]) -> Option<&'static str> {
+    match head {
+        [_, _, _, _, b'f', b't', b'y', b'p', brand @ ..] => Some(if brand.starts_with(b"qt  ") {
+            "video/quicktime"
+        } else {
+            "video/mp4"
+        }),
+        [0x1A, 0x45, 0xDF, 0xA3, rest @ ..] => Some(if rest.windows(4).any(|w| w == b"webm") {
+            "video/webm"
+        } else {
+            "video/x-matroska"
+        }),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'A', b'V', b'I', b' ', ..] => Some("video/x-msvideo"),
+        [b'F', b'L', b'V', 1, ..] => Some("video/x-flv"),
+        [0, 0, 1, 0xBA, ..] => Some("video/mpeg"),
+        [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, ..] => Some("video/x-ms-wmv"),
+        // Transport stream packets are 188 bytes long, 192 with a camera's time stamps.
+        _ if [(0, 188), (4, 192)].iter().any(|&(first, step)| {
+            head.len() > first + 2 * step && (0..3).all(|i| head[first + i * step] == 0x47)
+        }) =>
+        {
+            Some("video/mp2t")
+        }
+        _ => None,
     }
 }
 
@@ -328,6 +453,72 @@ mod tests {
         assert_eq!(png.upnp_class, "object.item.imageItem.photo");
         assert_eq!(audio.upnp_class, "object.item.audioItem.musicTrack");
         assert_eq!(video.upnp_class, "object.item.videoItem");
+    }
+
+    #[test]
+    fn a_files_own_bytes_correct_a_wrong_type() {
+        let mp4 = b"\0\0\0\x20ftypisom\0\0\x02\0";
+        let mov = b"\0\0\0\x14ftypqt  \0\0\x02\0";
+        let mkv = b"\x1A\x45\xDF\xA3\xA3\x42\x86\x81\x01\x42\x82\x88matroska";
+        let webm = b"\x1A\x45\xDF\xA3\x9F\x42\x86\x81\x01\x42\x82\x84webm";
+        let mut ts = vec![0u8; 512];
+        for i in 0..3 {
+            ts[i * 188] = 0x47;
+        }
+        let mut camera = vec![0u8; 512];
+        for i in 0..3 {
+            camera[4 + i * 192] = 0x47;
+        }
+        let octets = Some("application/octet-stream");
+        let cases: [(Option<&str>, &str, &[u8], &str); 15] = [
+            (octets, "film", mp4, "video/mp4"),
+            (octets, "film.mkv", b"", "video/x-matroska"),
+            (Some("video/mp4"), "film.mp4", mkv, "video/x-matroska"),
+            (Some("video/mp4"), "film.mp4", &ts, "video/mp2t"),
+            (Some("video/mp4"), "film.mp4", &camera, "video/mp2t"),
+            (Some("video/mp4"), "film.mp4", mov, "video/mp4"),
+            (Some("video/x-matroska"), "film.mkv", webm, "video/webm"),
+            (Some("video/webm"), "film.webm", webm, "video/webm"),
+            (Some("video/3gpp"), "clip.3gp", mp4, "video/3gpp"),
+            (
+                Some("video/avi"),
+                "a.avi",
+                b"RIFF\0\0\0\0AVI LIST",
+                "video/avi",
+            ),
+            (Some("audio/mp4"), "song.m4a", mp4, "audio/mp4"),
+            (
+                Some("audio/x-matroska"),
+                "song.mka",
+                mkv,
+                "audio/x-matroska",
+            ),
+            (Some("image/jpeg"), "photo.jpg", mp4, "image/jpeg"),
+            (Some("video/mp4"), "film.mp4", b"????", "video/mp4"),
+            (None, "film.3gp", b"", "video/3gpp"),
+        ];
+        for (told, name, head, is) in cases {
+            assert_eq!(file_type(told, name, head), is, "{told:?} {name}");
+        }
+    }
+
+    #[test]
+    fn other_names_keep_the_kind() {
+        for mime in [
+            "video/x-matroska",
+            "video/quicktime",
+            "audio/mpeg",
+            "audio/flac",
+        ] {
+            let kind = &mime[..6];
+            assert!(!other_names(mime).is_empty());
+            assert!(other_names(mime).iter().all(|n| n.starts_with(kind)));
+        }
+        assert!(other_names("video/mp4").is_empty());
+        let v = ValidatedMediaUrl::parse("http://192.168.1.5/media/t/film.mkv")
+            .unwrap()
+            .described_as("video/x-mkv");
+        assert!(v.didl_lite(None, true).contains("http-get:*:video/x-mkv:"));
     }
 
     #[test]

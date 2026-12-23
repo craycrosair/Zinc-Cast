@@ -348,6 +348,10 @@ impl RendererSession for DlnaSession {
         Some(rx)
     }
 
+    fn own_name<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, Option<&'static str>> {
+        Box::pin(async move { actions::sink_name(self.sink_protocols().await?, mime) })
+    }
+
     fn media_support<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, MediaSupport> {
         Box::pin(async move {
             match self.sink_protocols().await {

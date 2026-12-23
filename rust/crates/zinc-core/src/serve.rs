@@ -443,6 +443,25 @@ impl MediaServer {
             })
     }
 
+    /// Serves the file at `url` under another name for its type ([`crate::media::other_names`]):
+    /// some TVs compare it with what they were told. Nothing happens for any other URL.
+    pub fn rename_type(&self, url: &url::Url, to: &str) {
+        let mut st = lock(&self.state);
+        let ours = st
+            .listening
+            .as_ref()
+            .is_some_and(|l| is_listener(url, l.addr));
+        let Some(asset) = token_from_path(url.path())
+            .filter(|_| ours)
+            .and_then(|t| st.assets.get_mut(t))
+        else {
+            return;
+        };
+        if let Source::File { mime, .. } | Source::Proxy { mime, .. } = &mut asset.source {
+            *mime = to.to_string();
+        }
+    }
+
     async fn ensure_listening(&self, handle: &Handle, local: Ipv4Addr) -> Result<SocketAddrV4> {
         {
             let mut st = lock(&self.state);
@@ -544,15 +563,22 @@ pub fn safe_file_name(name: &str, mime: &str) -> String {
 
 fn extension_for(mime: &str) -> &'static str {
     match mime {
-        "video/x-matroska" => "mkv",
         "video/webm" => "webm",
         "video/mp2t" => "ts",
         "video/quicktime" => "mov",
-        "video/x-msvideo" => "avi",
-        "audio/mpeg" => "mp3",
+        "video/x-matroska" | "video/x-mkv" | "video/mkv" | "video/matroska" => "mkv",
+        "video/x-msvideo" | "video/avi" | "video/msvideo" | "video/divx" => "avi",
+        "video/mp2ts" | "video/mpeg-tts" | "video/vnd.dlna.mpeg-tts" => "ts",
+        "video/3gpp" => "3gp",
+        "video/3gpp2" => "3g2",
+        "video/mpeg" | "video/mp2p" => "mpg",
+        "video/x-ms-wmv" => "wmv",
+        "video/x-flv" => "flv",
+        "video/ogg" => "ogv",
+        "audio/mpeg" | "audio/mp3" => "mp3",
         "audio/aac" => "aac",
         "audio/mp4" | "audio/x-m4a" => "m4a",
-        "audio/flac" => "flac",
+        "audio/flac" | "audio/x-flac" => "flac",
         "audio/wav" | "audio/x-wav" => "wav",
         "audio/ogg" => "ogg",
         "image/jpeg" => "jpg",
@@ -1115,6 +1141,11 @@ async fn serve_proxy(
         }
     }
     let _ = stream.flush().await;
+}
+
+/// The first bytes of `file`, wherever its own position is; fewer or none if it can't be read.
+pub(crate) fn file_head(file: &File, len: usize) -> Vec<u8> {
+    read_at(file, 0, len).unwrap_or_default()
 }
 
 #[cfg(unix)]

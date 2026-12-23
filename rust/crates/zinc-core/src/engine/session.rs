@@ -488,7 +488,7 @@ impl Actor {
         r.map(|()| Reply::Unit)
     }
 
-    async fn load(&mut self, media: MediaRequest) -> Result<()> {
+    async fn load(&mut self, mut media: MediaRequest) -> Result<()> {
         let mut s = self.current();
         s.state = PlaybackState::Loading;
         s.raw_transport_state.clear();
@@ -514,6 +514,15 @@ impl Actor {
         self.stall_reported = false;
         self.poll_failures = 0;
 
+        if !media.live {
+            if let Some(name) = self.session.own_name(media.url.mime_type()).await {
+                log::info!("[engine] the renderer calls this type {name}");
+                if let Some(server) = &self.cfg.media {
+                    server.rename_type(media.url.url(), name);
+                }
+                media.url = media.url.described_as(name);
+            }
+        }
         if let Err(e) = self.session.load(&media).await {
             let mut s = self.current();
             s.state = PlaybackState::Unknown;

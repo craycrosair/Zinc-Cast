@@ -853,11 +853,9 @@ impl Engine {
             None => crate::serve::local_address_towards(peer)?,
         };
         // The type comes from the platform (a content provider): it must be a clean media type
-        // before it reaches the response header and DIDL metadata.
-        let mime = mime
-            .as_deref()
-            .and_then(crate::media::valid_mime_type)
-            .unwrap_or_else(|| crate::media::detect_mime_type(&file_name).to_string());
+        // before it reaches the response header and DIDL metadata, and it must be true.
+        let head = crate::serve::file_head(&file, crate::media::FILE_HEAD_BYTES);
+        let mime = crate::media::file_type(mime.as_deref(), &file_name, &head);
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
         self.run(async move {
