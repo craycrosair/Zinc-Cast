@@ -16,11 +16,13 @@
 //! prototype of this exact scheme before it was implemented here.
 //!
 //! ## Scope
-//! Supported: master playlists (one rendition with muxed audio is chosen) and media playlists,
-//! live and VOD, MPEG-TS segments, `METHOD=NONE` keys. Refused with
-//! [`CoreError::UnsupportedMedia`] up front: encrypted or DRM-protected streams (`EXT-X-KEY` or
-//! `EXT-X-SESSION-KEY` other than `NONE`), fMP4/CMAF (`EXT-X-MAP`), byte-range segments,
-//! renditions whose audio is a separate track, and segments that are not MPEG-TS.
+//! Supported: master playlists (one rendition is chosen) and media playlists, live and VOD,
+//! byte-range segments and plain `AES-128` keys ([`crate::aes`]). MPEG-TS segments with their
+//! sound inside are passed on as they are. fMP4/CMAF segments (`EXT-X-MAP`) and sound in a
+//! playlist of its own are written anew into one transport stream ([`remux`]), without encoding
+//! anything. Refused with [`CoreError::UnsupportedMedia`] up front: DRM-protected streams (sample
+//! encryption, or a key format other than `identity`), codecs a transport stream can't carry
+//! (AV1, VP9), and segments in other formats.
 //!
 //! ## Finished videos
 //! A VOD playlist (`EXT-X-ENDLIST`) states how long each segment is, so its full length is known
@@ -34,12 +36,15 @@
 //! stops reading for [`LIVE_WRITE_TIMEOUT`] ([`VOD_WRITE_TIMEOUT`] for a finished video, which
 //! people pause), when a VOD playlist ends, or when the source stops producing segments.
 
+mod remux;
+
+use crate::aes::CbcDecryptor;
 use crate::cast::BoxFuture;
 use crate::error::{redact_url, CoreError, Result};
 use crate::ts::Trimmer;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use url::Url;
@@ -85,17 +90,22 @@ pub trait Fetch: Send + Sync + 'static {
         deadline: Duration,
     ) -> BoxFuture<'a, Result<(Vec<u8>, Url)>>;
 
-    /// Opens `url` for reading chunk by chunk (segments). `deadline` covers the response
-    /// headers. The default reads the whole body with [`Fetch::fetch`] and yields it as one
-    /// chunk (tests); the HTTP client streams.
+    /// Opens `url`, or one `range` of it, for reading chunk by chunk (segments). `deadline`
+    /// covers the response headers. The default reads the whole body with [`Fetch::fetch`] and
+    /// yields it as one chunk (tests); the HTTP client streams.
     fn open_stream<'a>(
         &'a self,
         url: &'a Url,
+        range: Option<ByteRange>,
         deadline: Duration,
     ) -> BoxFuture<'a, Result<Box<dyn ChunkSource + 'a>>> {
         Box::pin(async move {
             let (body, _) = self.fetch(url, SEGMENT_LIMIT, deadline).await?;
-            Ok(Box::new(OneChunk(Some(body))) as Box<dyn ChunkSource + 'a>)
+            let whole = Box::new(OneChunk(Some(body)));
+            Ok(match range {
+                Some(range) => Box::new(Cut::new(whole, range)) as Box<dyn ChunkSource + 'a>,
+                None => whole,
+            })
         })
     }
 }
@@ -104,6 +114,84 @@ pub trait Fetch: Send + Sync + 'static {
 pub trait ChunkSource: Send {
     /// The next chunk, or `None` at the end.
     fn next_chunk(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>>>;
+}
+
+/// `length` bytes from `offset` on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ByteRange {
+    pub offset: u64,
+    pub length: u64,
+}
+
+/// Cuts a range out of a whole body, for a server that doesn't do it itself.
+struct Cut<'a> {
+    inner: Box<dyn ChunkSource + 'a>,
+    skip: u64,
+    left: u64,
+}
+
+impl<'a> Cut<'a> {
+    fn new(inner: Box<dyn ChunkSource + 'a>, range: ByteRange) -> Self {
+        Self {
+            inner,
+            skip: range.offset,
+            left: range.length,
+        }
+    }
+}
+
+impl ChunkSource for Cut<'_> {
+    fn next_chunk(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>>> {
+        Box::pin(async move {
+            while self.left > 0 {
+                let Some(mut c) = self.inner.next_chunk().await? else {
+                    break;
+                };
+                skip_front(&mut c, &mut self.skip);
+                c.truncate(usize::try_from(self.left).unwrap_or(usize::MAX));
+                self.left -= c.len() as u64;
+                if !c.is_empty() {
+                    return Ok(Some(c));
+                }
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// Drops bytes at the front of `chunk` until `skip` is used up.
+fn skip_front(chunk: &mut Vec<u8>, skip: &mut u64) {
+    let n = usize::try_from(*skip)
+        .unwrap_or(usize::MAX)
+        .min(chunk.len());
+    chunk.drain(..n);
+    *skip -= n as u64;
+}
+
+/// Undoes the encryption of a segment while it downloads.
+struct Decrypted<'a> {
+    inner: Box<dyn ChunkSource + 'a>,
+    cipher: CbcDecryptor,
+    over: bool,
+}
+
+impl ChunkSource for Decrypted<'_> {
+    fn next_chunk(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>>> {
+        Box::pin(async move {
+            while !self.over {
+                let out = if let Some(c) = self.inner.next_chunk().await? {
+                    self.cipher.push(&c)
+                } else {
+                    self.over = true;
+                    self.cipher.finish()
+                };
+                if !out.is_empty() {
+                    return Ok(Some(out));
+                }
+            }
+            Ok(None)
+        })
+    }
 }
 
 struct OneChunk(Option<Vec<u8>>);
@@ -137,12 +225,113 @@ impl Fetch for crate::net::PublicHttpClient {
     fn open_stream<'a>(
         &'a self,
         url: &'a Url,
+        range: Option<ByteRange>,
         deadline: Duration,
     ) -> BoxFuture<'a, Result<Box<dyn ChunkSource + 'a>>> {
         Box::pin(async move {
-            let r = self.open(url, None, deadline).await?;
-            Ok(Box::new(r) as Box<dyn ChunkSource + 'a>)
+            let header = range.map(|r| {
+                let last = r.offset.saturating_add(r.length).saturating_sub(1);
+                format!("bytes={}-{last}", r.offset)
+            });
+            let r = self.open(url, header.as_deref(), deadline).await?;
+            let partial = r.status == 206;
+            let body = Box::new(r);
+            Ok(match range {
+                Some(range) if !partial => {
+                    Box::new(Cut::new(body, range)) as Box<dyn ChunkSource + 'a>
+                }
+                _ => body,
+            })
         })
+    }
+}
+
+/// Opens the parts of a stream: their byte range, decrypted. Keeps the keys it fetched.
+struct Loader<'a> {
+    f: &'a dyn Fetch,
+    keys: Mutex<HashMap<Url, [u8; 16]>>,
+}
+
+impl<'a> Loader<'a> {
+    fn new(f: &'a dyn Fetch) -> Self {
+        Self {
+            f,
+            keys: Mutex::default(),
+        }
+    }
+
+    async fn key(&self, url: &Url) -> Result<[u8; 16]> {
+        let known = self
+            .keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(url)
+            .copied();
+        if let Some(k) = known {
+            return Ok(k);
+        }
+        let (body, _) = self.f.fetch(url, 1024, PLAYLIST_DEADLINE).await?;
+        let key = <[u8; 16]>::try_from(body)
+            .map_err(|_| unsupported("this stream is encrypted, and its key can't be read"))?;
+        self.keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(url.clone(), key);
+        Ok(key)
+    }
+
+    async fn open<'b>(&'b self, part: &'b Part) -> Result<Box<dyn ChunkSource + 'b>> {
+        let key = match &part.key {
+            Some(k) => Some((self.key(&k.url).await?, k.iv)),
+            None => None,
+        };
+        let body = self
+            .f
+            .open_stream(&part.url, part.range, SEGMENT_DEADLINE)
+            .await?;
+        Ok(match key {
+            Some((key, iv)) => Box::new(Decrypted {
+                inner: body,
+                cipher: CbcDecryptor::new(&key, iv),
+                over: false,
+            }),
+            None => body,
+        })
+    }
+
+    /// Reads a whole part; asks again, up to `again` times, if it breaks off.
+    async fn whole(&self, part: &Part, again: u32) -> Result<Vec<u8>> {
+        let mut attempt = 0;
+        loop {
+            match self.read(part).await {
+                Err(e) if attempt < again && !matches!(e, CoreError::UnsupportedMedia { .. }) => {
+                    attempt += 1;
+                    log::info!("[relay] asking again for a segment: {e}");
+                }
+                r => return r,
+            }
+        }
+    }
+
+    async fn read(&self, part: &Part) -> Result<Vec<u8>> {
+        let mut src = self.open(part).await?;
+        let mut out = Vec::new();
+        loop {
+            match tokio::time::timeout(CHUNK_IDLE, src.next_chunk()).await {
+                Ok(Ok(Some(c))) => out.extend_from_slice(&c),
+                Ok(Ok(None)) => return Ok(out),
+                Ok(Err(e)) => return Err(e),
+                Err(_) => {
+                    return Err(CoreError::Timeout {
+                        operation: format!("download from {}", redact_url(&part.url)),
+                        after: CHUNK_IDLE,
+                    })
+                }
+            }
+            if out.len() as u64 > SEGMENT_LIMIT {
+                return Err(unsupported("this stream's segments are too large"));
+            }
+        }
     }
 }
 
@@ -284,18 +473,61 @@ fn millis(d: Duration) -> u64 {
 pub struct Variant {
     pub url: Url,
     pub bandwidth: u64,
-    /// The rendition's audio is a separate playlist (`AUDIO` group with a `URI`), so its own
-    /// segments carry no sound.
-    pub separate_audio: bool,
+    /// The rendition's sound is in a playlist of its own (`AUDIO` group with a `URI`), so its
+    /// own segments carry none.
+    pub audio: Option<Url>,
+    /// `CODECS`, in lower case; empty if it isn't given.
+    pub codecs: String,
+}
+
+impl Variant {
+    /// A transport stream can't carry AV1 or VP9, and a TV can't show Dolby Vision's own formats.
+    fn playable(&self) -> bool {
+        !self.has(&["av01", "vp09", "vp9", "dvh1", "dvhe", "dva1", "dvav"])
+    }
+
+    fn has(&self, codecs: &[&str]) -> bool {
+        self.codecs
+            .split(',')
+            .any(|c| codecs.iter().any(|k| c.trim().starts_with(k)))
+    }
+
+    fn sound_only(&self) -> bool {
+        !self.codecs.is_empty()
+            && self.codecs.split(',').all(|c| {
+                ["mp4a", "ac-3", "ec-3"]
+                    .iter()
+                    .any(|k| c.trim().starts_with(k))
+            })
+    }
+}
+
+/// The plain key of an encrypted part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Key {
+    pub url: Url,
+    pub iv: [u8; 16],
+}
+
+/// Something to download: a file or a range of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub url: Url,
+    pub range: Option<ByteRange>,
+    pub key: Option<Key>,
 }
 
 /// One media segment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     pub seq: u64,
-    pub url: Url,
+    pub part: Part,
     /// `EXTINF`.
     pub duration: Duration,
+    /// `EXT-X-MAP`: what an fMP4 segment can't be read without.
+    pub init: Option<Arc<Part>>,
+    /// Counts the breaks in the time stamps (`EXT-X-DISCONTINUITY`) before this segment.
+    pub discontinuity: u64,
 }
 
 /// A media playlist.
@@ -375,37 +607,62 @@ fn attr<'a>(attrs: &'a [(String, String)], key: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// Why an `EXT-X-KEY` / `EXT-X-SESSION-KEY` makes a stream uncastable, or `None` for
-/// `METHOD=NONE`. A key without a METHOD is malformed and refused as encrypted.
-fn key_refusal(attrs: &[(String, String)]) -> Option<CoreError> {
-    let Some(method) = attr(attrs, "METHOD") else {
-        return Some(unsupported(
-            "this stream is encrypted, so it can't be sent to the TV",
-        ));
-    };
-    if method.eq_ignore_ascii_case("NONE") {
-        return None;
-    }
-    let is_drm_method = [
-        "SAMPLE-AES",
-        "SAMPLE-AES-CTR",
-        "SAMPLE-AES-CENC",
-        "ISO-23001-7",
-    ]
-    .iter()
-    .any(|m| method.eq_ignore_ascii_case(m));
-    let is_drm_keyformat =
-        attr(attrs, "KEYFORMAT").is_some_and(|kf| !kf.eq_ignore_ascii_case("identity"));
+/// What an `EXT-X-KEY` / `EXT-X-SESSION-KEY` says.
+#[derive(Debug, Clone)]
+enum KeyTag {
+    None,
+    /// `AES-128` with a plain key: its URI and, if given, its IV.
+    Plain(String, Option<[u8; 16]>),
+}
 
-    if is_drm_method || is_drm_keyformat {
-        Some(unsupported(
-            "this stream is DRM-protected (encrypted), so it can't be cast",
-        ))
-    } else {
-        Some(unsupported(
-            "this stream is encrypted, so it can't be sent to the TV",
-        ))
+/// Reads a key tag. DRM is refused, and so is a malformed key without a METHOD.
+fn key_tag(attrs: &[(String, String)]) -> Result<KeyTag> {
+    let encrypted = || unsupported("this stream is encrypted, so it can't be sent to the TV");
+    let method = attr(attrs, "METHOD").ok_or_else(encrypted)?;
+    if method.eq_ignore_ascii_case("NONE") {
+        return Ok(KeyTag::None);
     }
+    let identity = attr(attrs, "KEYFORMAT").is_none_or(|kf| kf.eq_ignore_ascii_case("identity"));
+    if !identity || !method.eq_ignore_ascii_case("AES-128") {
+        return Err(unsupported(
+            "this stream is DRM-protected (encrypted), so it can't be cast",
+        ));
+    }
+    let iv = match attr(attrs, "IV") {
+        Some(v) => Some(
+            v.trim_start_matches("0x")
+                .trim_start_matches("0X")
+                .parse_hex()
+                .ok_or_else(encrypted)?,
+        ),
+        None => None,
+    };
+    let uri = attr(attrs, "URI").ok_or_else(encrypted)?;
+    Ok(KeyTag::Plain(uri.to_string(), iv))
+}
+
+trait ParseHex {
+    fn parse_hex(&self) -> Option<[u8; 16]>;
+}
+
+impl ParseHex for str {
+    /// Up to 32 hexadecimal digits as a 128-bit number.
+    fn parse_hex(&self) -> Option<[u8; 16]> {
+        (self.len() <= 32)
+            .then(|| u128::from_str_radix(self, 16).ok())
+            .flatten()
+            .map(u128::to_be_bytes)
+    }
+}
+
+/// `<length>[@<offset>]`; without an offset the range follows the one before it.
+fn byte_range(value: &str, follows: u64) -> Option<ByteRange> {
+    let (length, offset) = match value.trim().split_once('@') {
+        Some((l, o)) => (l, o.trim().parse().ok()?),
+        None => (value, follows),
+    };
+    let length: u64 = length.trim().parse().ok()?;
+    (length > 0).then_some(ByteRange { offset, length })
 }
 
 fn join(base: &Url, reference: &str) -> Result<Url> {
@@ -446,13 +703,19 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
     }
 
     let mut variants = Vec::new();
-    let mut separate_audio_groups = HashSet::new();
-    let mut pending_variant: Option<(u64, Option<String>)> = None;
+    // The sound of each `AUDIO` group: its playlist, or `None` if it is in the video's segments.
+    let mut sound: HashMap<String, (bool, Option<Url>)> = HashMap::new();
+    let mut pending_variant: Option<(u64, Option<String>, String)> = None;
     let mut segments = Vec::new();
     let mut expect_segment: Option<Duration> = None;
     let mut seq: u64 = 0;
     let mut target = Duration::from_secs(6);
     let mut ended = false;
+    let mut key = KeyTag::None;
+    let mut init: Option<Arc<Part>> = None;
+    let mut range: Option<String> = None;
+    let mut range_end: Option<(Url, u64)> = None;
+    let mut discontinuity = 0u64;
 
     for line in lines {
         if let Some(rest) = line.strip_prefix('#') {
@@ -463,15 +726,23 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
                     let bw = attr(&a, "BANDWIDTH")
                         .and_then(|b| b.parse().ok())
                         .unwrap_or(0);
-                    pending_variant = Some((bw, attr(&a, "AUDIO").map(str::to_string)));
+                    pending_variant = Some((
+                        bw,
+                        attr(&a, "AUDIO").map(str::to_string),
+                        attr(&a, "CODECS").unwrap_or_default().to_ascii_lowercase(),
+                    ));
                 }
                 "EXT-X-MEDIA" => {
                     let a = attributes(value);
-                    if attr(&a, "TYPE").is_some_and(|t| t.eq_ignore_ascii_case("AUDIO"))
-                        && attr(&a, "URI").is_some()
-                    {
-                        if let Some(g) = attr(&a, "GROUP-ID") {
-                            separate_audio_groups.insert(g.to_string());
+                    let audio = attr(&a, "TYPE").is_some_and(|t| t.eq_ignore_ascii_case("AUDIO"));
+                    if let Some(group) = attr(&a, "GROUP-ID").filter(|_| audio) {
+                        let default =
+                            attr(&a, "DEFAULT").is_some_and(|d| d.eq_ignore_ascii_case("YES"));
+                        let known = sound.get(group);
+                        // The default language, or else the first one.
+                        if known.is_none_or(|k| default && !k.0) {
+                            let url = attr(&a, "URI").map(|u| join(base, u)).transpose()?;
+                            sound.insert(group.to_string(), (default, url));
                         }
                     }
                 }
@@ -483,39 +754,60 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
                 "EXT-X-MEDIA-SEQUENCE" => seq = value.trim().parse().unwrap_or(0),
                 "EXTINF" => expect_segment = Some(segment_duration(value)),
                 "EXT-X-ENDLIST" => ended = true,
-                "EXT-X-KEY" | "EXT-X-SESSION-KEY" => {
-                    let a = attributes(value);
-                    if let Some(err) = key_refusal(&a) {
-                        return Err(err);
-                    }
+                "EXT-X-KEY" => key = key_tag(&attributes(value))?,
+                "EXT-X-SESSION-KEY" => {
+                    key_tag(&attributes(value))?;
                 }
                 "EXT-X-MAP" => {
-                    return Err(unsupported(
-                        "this stream uses fMP4 segments, which the TV relay can't carry",
-                    ))
+                    let a = attributes(value);
+                    let uri = attr(&a, "URI")
+                        .ok_or_else(|| unsupported("bad init segment in HLS playlist"))?;
+                    let range = attr(&a, "BYTERANGE").and_then(|r| byte_range(r, 0));
+                    init = Some(Arc::new(Part {
+                        url: join(base, uri)?,
+                        range,
+                        key: part_key(base, &key, seq)?,
+                    }));
                 }
-                "EXT-X-BYTERANGE" => {
-                    return Err(unsupported(
-                        "this stream uses byte-range segments, which the TV relay can't carry",
-                    ))
+                "EXT-X-BYTERANGE" => range = Some(value.to_string()),
+                "EXT-X-DISCONTINUITY" => discontinuity += 1,
+                "EXT-X-DISCONTINUITY-SEQUENCE" => {
+                    discontinuity = value.trim().parse().unwrap_or(0);
                 }
                 _ => {}
             }
             continue;
         }
         // A URI line.
-        if let Some((bandwidth, audio)) = pending_variant.take() {
+        if let Some((bandwidth, audio, codecs)) = pending_variant.take() {
             if variants.len() < MAX_VARIANTS {
-                variants.push((join(base, line)?, bandwidth, audio));
+                variants.push((join(base, line)?, bandwidth, audio, codecs));
             }
         } else if let Some(duration) = expect_segment.take() {
             if segments.len() >= MAX_SEGMENTS {
                 return Err(unsupported("HLS playlist has too many segments"));
             }
+            let url = join(base, line)?;
+            let range = match range.take() {
+                Some(r) => {
+                    let follows = range_end.as_ref().filter(|e| e.0 == url).map_or(0, |e| e.1);
+                    let r = byte_range(&r, follows)
+                        .ok_or_else(|| unsupported("bad byte range in HLS playlist"))?;
+                    range_end = Some((url.clone(), r.offset.saturating_add(r.length)));
+                    Some(r)
+                }
+                None => None,
+            };
             segments.push(Segment {
                 seq,
-                url: join(base, line)?,
+                part: Part {
+                    url,
+                    range,
+                    key: part_key(base, &key, seq)?,
+                },
                 duration,
+                init: init.clone(),
+                discontinuity,
             });
             seq = seq.saturating_add(1);
         }
@@ -525,10 +817,11 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
         return Ok(Hls::Master(
             variants
                 .into_iter()
-                .map(|(url, bandwidth, audio)| Variant {
+                .map(|(url, bandwidth, audio, codecs)| Variant {
                     url,
                     bandwidth,
-                    separate_audio: audio.is_some_and(|g| separate_audio_groups.contains(&g)),
+                    audio: audio.and_then(|g| sound.get(&g)?.1.clone()),
+                    codecs,
                 })
                 .collect(),
         ));
@@ -538,6 +831,17 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
         segments,
         ended,
     }))
+}
+
+/// The key of the part with the sequence number `seq`, which is its IV unless one is given.
+fn part_key(base: &Url, tag: &KeyTag, seq: u64) -> Result<Option<Key>> {
+    match tag {
+        KeyTag::None => Ok(None),
+        KeyTag::Plain(uri, iv) => Ok(Some(Key {
+            url: join(base, uri)?,
+            iv: iv.unwrap_or_else(|| u128::from(seq).to_be_bytes()),
+        })),
+    }
 }
 
 /// The length in `EXTINF:<seconds>,<title>`; zero if it isn't a sensible number.
@@ -550,22 +854,38 @@ fn segment_duration(value: &str) -> Duration {
         .map_or(Duration::ZERO, Duration::from_secs_f64)
 }
 
-/// Picks the rendition for the TV: muxed audio, the highest bandwidth up to
-/// [`MAX_RELAY_BANDWIDTH`] (or the lowest if all are above it).
+/// Picks the rendition for the TV: the highest bandwidth up to [`MAX_RELAY_BANDWIDTH`] (or the
+/// lowest if all are above it). One with its sound inside is preferred, because it is passed on
+/// untouched, and H.264, which every TV shows.
 ///
 /// # Errors
-/// [`CoreError::UnsupportedMedia`] if every rendition has separate audio.
+/// [`CoreError::UnsupportedMedia`] if a TV can't play any of them.
 pub fn choose_variant(variants: &[Variant]) -> Result<&Variant> {
-    let muxed: Vec<&Variant> = variants.iter().filter(|v| !v.separate_audio).collect();
-    let within = muxed
+    /// Keeps what `test` accepts, unless that is nothing.
+    fn prefer<'a>(from: Vec<&'a Variant>, test: impl Fn(&Variant) -> bool) -> Vec<&'a Variant> {
+        let kept: Vec<_> = from.iter().copied().filter(|v| test(v)).collect();
+        if kept.is_empty() {
+            from
+        } else {
+            kept
+        }
+    }
+
+    let mut left: Vec<&Variant> = variants.iter().filter(|v| v.playable()).collect();
+    left = prefer(left, |v| !v.sound_only());
+    left = prefer(left, |v| !v.has(&["hvc1", "hev1"]));
+    left = prefer(left, |v| v.audio.is_none());
+    let within = left
         .iter()
         .filter(|v| v.bandwidth <= MAX_RELAY_BANDWIDTH)
         .max_by_key(|v| v.bandwidth);
     within
-        .or_else(|| muxed.iter().min_by_key(|v| v.bandwidth))
+        .or_else(|| left.iter().min_by_key(|v| v.bandwidth))
         .copied()
         .ok_or_else(|| {
-            unsupported("this stream's sound is a separate track, which the TV relay can't carry")
+            unsupported(
+                "this stream comes only in newer formats (AV1 or VP9), which the TV can't get",
+            )
         })
 }
 
@@ -574,11 +894,27 @@ pub fn choose_variant(variants: &[Variant]) -> Result<&Variant> {
 pub struct Resolved {
     pub media_url: Url,
     pub playlist: MediaPlaylist,
+    /// The sound, if it is in a playlist of its own.
+    pub audio: Option<(Url, MediaPlaylist)>,
+}
+
+impl Resolved {
+    /// The segments can't be passed on as they are.
+    fn needs_remux(&self) -> bool {
+        self.audio.is_some() || self.playlist.segments.iter().any(|s| s.init.is_some())
+    }
 }
 
 async fn fetch_playlist(f: &dyn Fetch, url: &Url) -> Result<Hls> {
     let (body, from) = f.fetch(url, PLAYLIST_LIMIT, PLAYLIST_DEADLINE).await?;
     parse(&from, &body)
+}
+
+async fn fetch_media(f: &dyn Fetch, url: &Url) -> Result<MediaPlaylist> {
+    match fetch_playlist(f, url).await? {
+        Hls::Media(playlist) => Ok(playlist),
+        Hls::Master(_) => Err(unsupported("HLS master playlist points to another master")),
+    }
 }
 
 /// Fetches `source` and, for a master playlist, the chosen rendition.
@@ -590,16 +926,23 @@ pub async fn resolve(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
         Hls::Media(playlist) => Ok(Resolved {
             media_url: source.clone(),
             playlist,
+            audio: None,
         }),
         Hls::Master(variants) => {
-            let media_url = choose_variant(&variants)?.url.clone();
-            match fetch_playlist(f, &media_url).await? {
-                Hls::Media(playlist) => Ok(Resolved {
-                    media_url,
-                    playlist,
-                }),
-                Hls::Master(_) => Err(unsupported("HLS master playlist points to another master")),
-            }
+            let Variant { url, audio, .. } = choose_variant(&variants)?.clone();
+            let playlist = fetch_media(f, &url).await?;
+            let audio = match audio {
+                Some(a) => {
+                    let playlist = fetch_media(f, &a).await?;
+                    Some((a, playlist))
+                }
+                None => None,
+            };
+            Ok(Resolved {
+                media_url: url,
+                playlist,
+                audio,
+            })
         }
     }
 }
@@ -615,8 +958,22 @@ pub async fn probe(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
     if r.playlist.ended && r.playlist.segments.is_empty() {
         return Err(unsupported("the HLS stream has no segments"));
     }
-    if let Some(s) = r.playlist.segments.first() {
-        let path = s.url.path().to_ascii_lowercase();
+    let loader = Loader::new(f);
+    let sound = r.audio.as_ref().map(|a| &a.1);
+    for playlist in [Some(&r.playlist), sound].into_iter().flatten() {
+        let Some(s) = playlist.segments.first() else {
+            continue;
+        };
+        if let Some(k) = &s.part.key {
+            loader.key(&k.url).await?;
+        }
+        if let Some(init) = &s.init {
+            // Names a format or a protection that can't be sent.
+            crate::fmp4::Init::parse(&loader.whole(init, 1).await?)?;
+        }
+    }
+    if let Some(s) = r.playlist.segments.first().filter(|s| s.init.is_none()) {
+        let path = s.part.url.path().to_ascii_lowercase();
         if [
             ".aac", ".mp3", ".ac3", ".m4s", ".mp4", ".m4a", ".vtt", ".webvtt",
         ]
@@ -707,7 +1064,7 @@ enum SegmentEnd {
 /// 2026-11-19), and the LG TV drops a connection that stays silent for ~4 s, so waiting for a
 /// whole segment lost the TV. `trimmer` cuts the first segment of a feed that begins midway.
 async fn send_segment<W>(
-    f: &dyn Fetch,
+    loader: &Loader<'_>,
     seg: &Segment,
     tv: &mut Tv<'_, W>,
     resumes: u32,
@@ -722,7 +1079,7 @@ where
     let mut taken: u64 = 0;
     let mut attempt = 0;
     loop {
-        let mut src = match f.open_stream(&seg.url, SEGMENT_DEADLINE).await {
+        let mut src = match loader.open(&seg.part).await {
             Ok(src) => src,
             Err(e) if taken == 0 => return Ok(SegmentEnd::Failed(e)),
             Err(e) => {
@@ -744,11 +1101,7 @@ where
                     break true;
                 }
             };
-            if skip > 0 {
-                let n = usize::try_from(skip).unwrap_or(usize::MAX).min(chunk.len());
-                chunk.drain(..n);
-                skip -= n as u64;
-            }
+            skip_front(&mut chunk, &mut skip);
             if chunk.is_empty() {
                 continue;
             }
@@ -801,15 +1154,21 @@ where
     W: AsyncWrite + Unpin + Send,
 {
     let known = plan.vod.as_deref().filter(|r| r.playlist.ended).cloned();
-    let Resolved {
-        media_url,
-        mut playlist,
-    } = match known {
+    let found = match known {
         Some(r) => r,
         None => resolve(f, source).await?,
     };
+    let loader = Loader::new(f);
+    if found.needs_remux() {
+        return remux::feed(&loader, found, plan.start, out, meter, timing).await;
+    }
+    let Resolved {
+        media_url,
+        mut playlist,
+        ..
+    } = found;
     if playlist.ended {
-        return feed_vod(f, &playlist, plan.start, out, meter).await;
+        return feed_vod(&loader, &playlist, plan.start, out, meter).await;
     }
     let mut tv = Tv {
         out,
@@ -836,7 +1195,7 @@ where
                 Some(n) => n,
             };
             for seg in playlist.segments.iter().filter(|s| s.seq >= from) {
-                match send_segment(f, seg, &mut tv, 0, None).await? {
+                match send_segment(&loader, seg, &mut tv, 0, None).await? {
                     SegmentEnd::Sent => segment_failures = 0,
                     SegmentEnd::TvGone => return Ok(tv.sent),
                     SegmentEnd::Failed(e) => {
@@ -892,7 +1251,7 @@ where
 
 /// Streams a finished video from `start` to its end.
 async fn feed_vod<W>(
-    f: &dyn Fetch,
+    loader: &Loader<'_>,
     playlist: &MediaPlaylist,
     start: Duration,
     out: &mut W,
@@ -914,7 +1273,7 @@ where
     meter.began_at(at);
     let mut failures = 0u32;
     for seg in &playlist.segments[index..] {
-        let end = send_segment(f, seg, &mut tv, SEGMENT_RESUMES, trimmer.as_mut()).await?;
+        let end = send_segment(loader, seg, &mut tv, SEGMENT_RESUMES, trimmer.as_mut()).await?;
         if let Some(t) = trimmer.take() {
             meter.began_at(at + t.cut());
         }
@@ -938,33 +1297,33 @@ where
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::sync::Mutex;
 
-    fn u(s: &str) -> Url {
+    pub fn u(s: &str) -> Url {
         Url::parse(s).unwrap()
     }
 
     /// Serves playlists (successive bodies per URL, the last one repeating) and segments.
     #[derive(Default)]
-    struct Mock {
+    pub struct Mock {
         playlists: Mutex<HashMap<String, Vec<String>>>,
         segments: HashMap<String, Vec<u8>>,
         redirect: HashMap<String, String>,
-        fetched: Mutex<Vec<String>>,
+        pub fetched: Mutex<Vec<String>>,
     }
 
     impl Mock {
-        fn playlist(mut self, url: &str, bodies: &[&str]) -> Self {
+        pub fn playlist(mut self, url: &str, bodies: &[&str]) -> Self {
             self.playlists.get_mut().unwrap().insert(
                 url.to_string(),
                 bodies.iter().map(ToString::to_string).collect(),
             );
             self
         }
-        fn segment(mut self, url: &str, data: &[u8]) -> Self {
+        pub fn segment(mut self, url: &str, data: &[u8]) -> Self {
             self.segments.insert(url.to_string(), data.to_vec());
             self
         }
@@ -1023,7 +1382,7 @@ mod tests {
         s
     }
 
-    const FAST: FeedTiming = FeedTiming {
+    pub const FAST: FeedTiming = FeedTiming {
         min_poll: Duration::from_millis(5),
         max_idle: Duration::from_millis(300),
     };
@@ -1045,19 +1404,23 @@ mod tests {
         };
         assert_eq!(v.len(), 3);
         assert_eq!(v[0].url.as_str(), "https://s.example/live/low/index.m3u8");
-        assert!(v[1].separate_audio);
-        assert!(!v[2].separate_audio);
+        assert_eq!(
+            v[1].audio.as_ref().map(Url::as_str),
+            Some("https://s.example/live/audio/en.m3u8")
+        );
+        assert!(v[2].audio.is_none());
         assert_eq!(v[2].url.as_str(), "https://cdn.example/mid.m3u8?token=a,b");
         // Muxed audio wins over the higher-bandwidth rendition with a separate audio track.
         assert_eq!(choose_variant(&v).unwrap().bandwidth, 2_500_000);
     }
 
     #[test]
-    fn variant_choice_caps_bandwidth_and_refuses_audio_only_tracks() {
+    fn variant_choice_caps_bandwidth_and_prefers_sound_inside() {
         let mk = |bw, sep| Variant {
             url: u("https://s.example/x.m3u8"),
             bandwidth: bw,
-            separate_audio: sep,
+            audio: sep.then(|| u("https://s.example/a.m3u8")),
+            codecs: String::new(),
         };
         assert_eq!(
             choose_variant(&[mk(20_000_000, false), mk(8_000_000, false)])
@@ -1071,7 +1434,11 @@ mod tests {
                 .bandwidth,
             20_000_000
         );
-        assert!(choose_variant(&[mk(1, true)]).is_err());
+        assert!(choose_variant(&[mk(9, true), mk(1, false)])
+            .unwrap()
+            .audio
+            .is_none());
+        assert!(choose_variant(&[mk(1, true)]).unwrap().audio.is_some());
     }
 
     #[test]
@@ -1088,7 +1455,7 @@ mod tests {
         assert_eq!(m.segments.len(), 3);
         assert_eq!(m.segments[0].seq, 67073);
         assert_eq!(
-            m.segments[2].url.as_str(),
+            m.segments[2].part.url.as_str(),
             "https://cdn.example/a/b/seg67075.ts"
         );
     }
@@ -1099,20 +1466,12 @@ mod tests {
         for (body, why) in [
             ("<html>nope</html>", "not an HLS playlist"),
             (
-                "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\na.ts\n",
-                "encrypted",
-            ),
-            (
                 "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n",
                 "encrypted",
             ),
             (
-                "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4,\na.m4s\n",
-                "fMP4",
-            ),
-            (
-                "#EXTM3U\n#EXTINF:4,\n#EXT-X-BYTERANGE:100@0\na.ts\n",
-                "byte-range",
+                "#EXTM3U\n#EXTINF:4,\n#EXT-X-BYTERANGE:x@0\na.ts\n",
+                "byte range",
             ),
             ("#EXTM3U\n#EXTINF:4,\nrtmp://h/a.ts\n", "only http/https"),
         ] {
@@ -1393,24 +1752,21 @@ mod tests {
     }
 
     #[test]
-    fn plain_aes_is_encrypted_not_drm() {
+    fn plain_aes_is_read_and_not_taken_for_drm() {
         let base = u("https://s.example/media.m3u8");
-        let plain_cases = [
-            "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\na.ts\n",
-            "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\",KEYFORMAT=\"identity\"\n\
-             #EXTINF:4,\na.ts\n",
-        ];
-        for body in plain_cases {
-            match parse(&base, body.as_bytes()) {
-                Err(CoreError::UnsupportedMedia { detail }) => {
-                    assert!(
-                        detail.contains("encrypted") && !detail.contains("DRM"),
-                        "{detail} should mention encrypted but not DRM"
-                    );
-                }
-                other => panic!("{body:?} → {other:?}"),
-            }
-        }
+        let list = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:7\n\
+            #EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\na.ts\n\
+            #EXT-X-KEY:METHOD=AES-128,URI=\"k2\",IV=0x0A,KEYFORMAT=\"identity\"\n\
+            #EXTINF:4,\nb.ts\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\nc.ts\n";
+        let Ok(Hls::Media(p)) = parse(&base, list.as_bytes()) else {
+            panic!("a media playlist")
+        };
+        let keys: Vec<_> = p
+            .segments
+            .iter()
+            .map(|s| s.part.key.as_ref().map(|k| (k.url.path(), k.iv[15])))
+            .collect();
+        assert_eq!(keys, [Some(("/k", 7)), Some(("/k2", 10)), None]);
 
         // A key without METHOD is malformed: still refused, as before this change.
         match parse(&base, b"#EXTM3U\n#EXT-X-KEY:URI=\"k\"\n#EXTINF:4,\na.ts\n") {
@@ -1553,6 +1909,7 @@ mod tests {
         fn open_stream<'a>(
             &'a self,
             url: &'a Url,
+            _range: Option<ByteRange>,
             deadline: Duration,
         ) -> BoxFuture<'a, Result<Box<dyn ChunkSource + 'a>>> {
             Box::pin(async move {
@@ -1589,5 +1946,50 @@ mod tests {
             .await
             .unwrap();
         assert!(out == whole);
+    }
+
+    #[tokio::test]
+    async fn plainly_encrypted_segments_arrive_decrypted() {
+        let key = [9u8; 16];
+        let list = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:3\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n\
+            #EXTINF:4,\na.ts\n#EXTINF:4,\nb.ts\n#EXT-X-ENDLIST\n";
+        let mut m = Mock::default()
+            .playlist("https://s.example/v/i.m3u8", &[list])
+            .segment("https://s.example/v/k", &key);
+        for (name, seq) in [("a", 3), ("b", 4u8)] {
+            let mut iv = [0; 16];
+            iv[15] = seq;
+            let secret = crate::aes::fixtures::encrypt(&key, iv, &ts(seq));
+            m = m.segment(&format!("https://s.example/v/{name}.ts"), &secret);
+        }
+        let src = u("https://s.example/v/i.m3u8");
+        probe(&m, &src).await.unwrap();
+        let mut out = Vec::new();
+        let plan = FeedPlan::default();
+        feed(&m, &src, &plan, &mut out, &FeedMeter::new(), FAST)
+            .await
+            .unwrap();
+        assert_eq!(out, [ts(3), ts(4)].concat());
+    }
+
+    #[test]
+    fn the_rendition_every_tv_shows_is_chosen() {
+        let v = |codecs: &str, bandwidth, audio: bool| Variant {
+            url: u("https://s.example/v.m3u8"),
+            bandwidth,
+            audio: audio.then(|| u("https://s.example/a.m3u8")),
+            codecs: codecs.into(),
+        };
+        let all = [
+            v("mp4a.40.2", 100, false),
+            v("av01.0.08M.08,mp4a.40.2", 9, true),
+            v("hvc1.2.4.l123,mp4a.40.2", 8, true),
+            v("avc1.640028,mp4a.40.2", 7, true),
+            v("avc1.640028,mp4a.40.2", 5, true),
+        ];
+        assert_eq!(choose_variant(&all).unwrap().bandwidth, 7);
+        assert_eq!(choose_variant(&all[..3]).unwrap().bandwidth, 8);
+        assert_eq!(choose_variant(&all[..2]).unwrap().bandwidth, 100);
+        assert!(choose_variant(&all[1..2]).is_err());
     }
 }

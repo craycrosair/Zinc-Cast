@@ -9,7 +9,7 @@ use std::time::Duration;
 
 /// Bytes in a transport stream packet.
 pub const PACKET: usize = 188;
-const SYNC: u8 = 0x47;
+pub(crate) const SYNC: u8 = 0x47;
 /// PES time stamps tick at 90 kHz and wrap at 33 bits.
 const TICKS_PER_SECOND: u64 = 90_000;
 const PTS_WRAP: u64 = 1 << 33;
@@ -17,24 +17,24 @@ const PTS_WRAP: u64 = 1 << 33;
 const MAX_HELD: usize = 24 * 1024 * 1024;
 
 /// One transport stream packet, read in place.
-struct Packet<'a>(&'a [u8]);
+pub(crate) struct Packet<'a>(pub(crate) &'a [u8]);
 
 impl<'a> Packet<'a> {
-    fn pid(&self) -> u16 {
+    pub(crate) fn pid(&self) -> u16 {
         u16::from(self.0[1] & 0x1f) << 8 | u16::from(self.0[2])
     }
 
     /// A PES packet or a table begins in this packet.
-    fn starts_unit(&self) -> bool {
+    pub(crate) fn starts_unit(&self) -> bool {
         self.0[1] & 0x40 != 0
     }
 
     /// The `random_access_indicator` of the adaptation field.
-    fn random_access(&self) -> bool {
+    pub(crate) fn random_access(&self) -> bool {
         self.0[3] & 0x20 != 0 && self.0[4] > 0 && self.0[5] & 0x40 != 0
     }
 
-    fn payload(&self) -> &'a [u8] {
+    pub(crate) fn payload(&self) -> &'a [u8] {
         if self.0[3] & 0x10 == 0 {
             return &[];
         }
@@ -63,12 +63,12 @@ fn pes_start(payload: &[u8]) -> Option<(u64, &[u8])> {
 }
 
 /// The section that begins in a table packet's `payload`, after the pointer field.
-fn section(payload: &[u8]) -> Option<&[u8]> {
+pub(crate) fn section(payload: &[u8]) -> Option<&[u8]> {
     payload.get(1 + usize::from(*payload.first()?)..)
 }
 
 /// The program map PID of the first program in a program association section.
-fn pmt_pid(section: &[u8]) -> Option<u16> {
+pub(crate) fn pmt_pid(section: &[u8]) -> Option<u16> {
     if *section.first()? != 0 {
         return None;
     }
@@ -83,28 +83,37 @@ fn pmt_pid(section: &[u8]) -> Option<u16> {
         .map(|e| u16::from(e[2] & 0x1f) << 8 | u16::from(e[3]))
 }
 
+/// The streams of a program: PID and stream type of each.
+pub(crate) fn streams(section: &[u8]) -> Vec<(u16, u8)> {
+    let read = || {
+        if *section.first()? != 2 {
+            return None;
+        }
+        let length = usize::from(section.get(1)? & 0x0f) << 8 | usize::from(*section.get(2)?);
+        let end = (3 + length).checked_sub(4)?.min(section.len());
+        let mut at =
+            12 + (usize::from(section.get(10)? & 0x0f) << 8 | usize::from(*section.get(11)?));
+        let mut found = Vec::new();
+        while at + 5 <= end {
+            let pid = u16::from(section[at + 1] & 0x1f) << 8 | u16::from(section[at + 2]);
+            found.push((pid, section[at]));
+            at += 5 + (usize::from(section[at + 3] & 0x0f) << 8 | usize::from(section[at + 4]));
+        }
+        Some(found)
+    };
+    read().unwrap_or_default()
+}
+
 /// The video of a program: its PID and stream type.
 fn video_stream(section: &[u8]) -> Option<(u16, u8)> {
-    if *section.first()? != 2 {
-        return None;
-    }
-    let length = usize::from(section.get(1)? & 0x0f) << 8 | usize::from(*section.get(2)?);
-    let end = (3 + length).checked_sub(4)?.min(section.len());
-    let mut at = 12 + (usize::from(section.get(10)? & 0x0f) << 8 | usize::from(*section.get(11)?));
-    while at + 5 <= end {
-        let kind = section[at];
-        if matches!(kind, 0x01 | 0x02 | 0x10 | 0x1b | 0x24) {
-            let pid = u16::from(section[at + 1] & 0x1f) << 8 | u16::from(section[at + 2]);
-            return Some((pid, kind));
-        }
-        at += 5 + (usize::from(section[at + 3] & 0x0f) << 8 | usize::from(section[at + 4]));
-    }
-    None
+    streams(section)
+        .into_iter()
+        .find(|s| matches!(s.1, 0x01 | 0x02 | 0x10 | 0x1b | 0x24))
 }
 
 /// Whether the video data that begins a PES packet begins with a key frame. Encoders should also
 /// set the random access flag, but not all do. H.264 and HEVC put the parameter sets in front.
-fn begins_with_key_frame(kind: u8, es: &[u8]) -> bool {
+pub(crate) fn begins_with_key_frame(kind: u8, es: &[u8]) -> bool {
     let mut i = 0;
     while i + 3 < es.len() {
         if es[i..i + 3] != [0, 0, 1] {

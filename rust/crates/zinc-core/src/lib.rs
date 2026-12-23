@@ -15,13 +15,18 @@
 //! * [`subtitles`]: SRT, ASS and WebVTT files → clean WebVTT with the viewer's timing offset.
 //! * [`relay`]: HLS → continuous MPEG-TS relay, so TVs that can't play HLS or fetch HTTPS can
 //!   show live channels.
+//! * [`mux`], [`fmp4`] and [`aes`]: what the relay needs to turn fMP4, separate sound and plainly
+//!   encrypted segments into one transport stream.
 //! * [`ts`]: just enough MPEG-TS to begin a stream at a key frame.
 
+pub mod aes;
 pub mod cast;
 pub mod dlna;
 pub mod engine;
 pub mod error;
+pub mod fmp4;
 pub mod media;
+pub mod mux;
 pub mod net;
 pub mod playlist;
 pub mod relay;
