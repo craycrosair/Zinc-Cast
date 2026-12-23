@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
 import android.provider.OpenableColumns
+import com.zinccast.app.core.AdRules
 import com.zinccast.app.core.BrowserText
 import com.zinccast.app.core.CacheMeta
 import com.zinccast.app.core.CacheValidators
@@ -1090,6 +1091,7 @@ class MainActivity : AppCompatActivity() {
         browser.onPageMenu = {
             val official = browser.currentUrl?.let { RestrictedSites.officialAppUrl(it) }
             val officialProvider = official?.let { RestrictedSites.match(it)?.provider }
+            val site = browser.currentUrl?.let { AdRules.siteOf(it) }
             PageMenuSheet(
                 context = this,
                 title = browser.currentTitle ?: "New tab",
@@ -1108,6 +1110,11 @@ class MainActivity : AppCompatActivity() {
                 onSettings = { navigation.navigateTo(Screen.SETTINGS) },
                 officialAppProvider = officialProvider,
                 onOfficialApp = { official?.let { u -> openOfficialApp(u, officialProvider ?: "official") } },
+                adsBlocked = site?.takeIf { app.prefs.blockAds }?.let { it !in app.prefs.sitesWithAds },
+                onAdsBlocked = { on ->
+                    site?.let { app.prefs.sitesWithAds = if (on) app.prefs.sitesWithAds - it else app.prefs.sitesWithAds + it }
+                    browser.reload()
+                },
             ).show()
         }
     }

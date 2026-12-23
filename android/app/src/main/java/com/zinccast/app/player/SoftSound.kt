@@ -84,6 +84,7 @@ object SoftSound {
     @JvmStatic external fun nativeClose(handle: Long)
 }
 
+@OptIn(UnstableApi::class)
 class SoftSoundException(message: String, cause: Throwable? = null) : DecoderException(message, cause)
 
 @OptIn(UnstableApi::class)

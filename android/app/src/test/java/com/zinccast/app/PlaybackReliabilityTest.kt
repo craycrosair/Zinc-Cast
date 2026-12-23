@@ -343,7 +343,7 @@ class PlayerStateTest {
     }
 
     @Test fun queueSkipsLinksThePlayerCantOpen() {
-        val list = listOf(LiveChannel("A", "https://a/x.m3u8", null, null, false), LiveChannel("B", "http://b/x.m3u8", null, null, false),
+        val list = listOf(LiveChannel("A", "https://a/x.m3u8", null, null, false), LiveChannel("B", "rtmp://b/x", null, null, false),
             LiveChannel("C", "https://c/x.m3u8", null, null, false))
         val q = PlayerActivity.queueOf(list, list[2])!!
         assertEquals(listOf("A", "C"), q.items.map { it.title })

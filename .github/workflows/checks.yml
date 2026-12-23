@@ -79,6 +79,8 @@ jobs:
       matrix:
         include:
           - { name: browser, class: com.zinccast.app.BrowserBackTest }
+          - { name: ads, class: com.zinccast.app.BrowserAdsTest }
+          - { name: formats, class: com.zinccast.app.FormatsTest }
           - { name: player, class: com.zinccast.app.PlayerUxTest }
           - { name: screens, class: com.zinccast.app.ScreensTest }
           - { name: edges-android15, class: com.zinccast.app.PlayerEdgeTest }

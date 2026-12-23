@@ -80,7 +80,7 @@ data class PlaybackRequest(
  * decoders behind the phone's, so they only get what the phone can't decode.
  */
 @OptIn(UnstableApi::class)
-class ZincRenderersFactory(
+open class ZincRenderersFactory(
     context: Context,
     private val subtitleOffset: SubtitleOffset,
 ) : DefaultRenderersFactory(context) {

@@ -176,6 +176,9 @@ class PageMenuSheet(
     onSettings: () -> Unit,
     officialAppProvider: String? = null,
     onOfficialApp: () -> Unit = {},
+    /** Whether ads are blocked on this site; null when blocking is off or there is no page. */
+    adsBlocked: Boolean? = null,
+    onAdsBlocked: (Boolean) -> Unit = {},
 ) : ZincSheet(context, title.ifBlank { "Page" }, url?.let { Zui.displayHost(it) }) {
     init {
         val nav = Zui.hbox(context)
@@ -254,6 +257,7 @@ class PageMenuSheet(
         row(R.drawable.ic_zinc_clock, "History") { onHistory() }
         divider()
         row(R.drawable.ic_zinc_globe, "Desktop site", if (desktop) "On" else "Off") { onDesktop(!desktop) }
+        if (adsBlocked != null) row(R.drawable.ic_zinc_block, "Block ads on this site", if (adsBlocked) "On" else "Off") { onAdsBlocked(!adsBlocked) }
         if (officialAppProvider != null) {
             row(R.drawable.ic_zinc_phone, "Open in $officialAppProvider app") { onOfficialApp() }
         }

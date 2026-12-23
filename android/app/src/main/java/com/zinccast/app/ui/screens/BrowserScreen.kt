@@ -167,6 +167,10 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         var lostHistory: Bundle? = null
         var lostCanGoBack = false
         var lastVisitedUrl: String? = null
+        /** The page being shown or loaded, for the ad blocker's background threads. */
+        @Volatile var pageUrl: String? = null
+        /** The page that opened this window, until its own first page has arrived. */
+        @Volatile var popupOf: String? = null
         /** The page asked for last has replaced the one before it (WebView history holds it). */
         var committed = true
         /** What WebView still named after a load was stopped: no longer on its way (see [askedPagePending]). */
@@ -250,6 +254,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private val reporterScript: String? by lazy {
         runCatching { context.assets.open("zinc_video_reporter.js").bufferedReader().use { it.readText() } }.getOrNull()
     }
+
+    private val ads = BrowserAds(context, context.zinc.adBlock)
 
     private var casting = false
     var desktopMode = false
@@ -764,6 +770,14 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         } else updateChrome()
     }
 
+    /** A page opened this window for an ad: back to that page. */
+    private fun closeAdWindow(t: Tab) {
+        if (t !in tabs || !t.openedByPage) return
+        val shown = t === tab
+        closeTab(t)
+        if (shown) showInfoNotice(BrowserText.AD_WINDOW_BLOCKED)
+    }
+
     private fun closeAllTabs() {
         exitFullscreen()
         tabs.forEach { t ->
@@ -1161,6 +1175,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         }
         applyUserAgent(w)
         installReporter(t, w)
+        ads.install(w) { t.pageUrl }
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, p: Int) {
                 // Going down means that a new load started. onPageStarted comes only once its page
@@ -1201,6 +1216,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 val nt = addTab()
                 nt.openedByPage = true
                 nt.opener = t
+                nt.popupOf = t.pageUrl
                 val w = ensureWeb(nt)
                 exitFullscreen()
                 switchTo(nt)
@@ -1219,6 +1235,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                     if (isShowingPage(t)) addressText(url, t.openedByPage)?.let { showBlankAddress(it) }
                     return
                 }
+                t.pageUrl = url
+                ads.pageStarted()
                 t.progress = 0 // what WebView reports from here on belongs to this page
                 t.backAfterError = false
                 t.stopped = false
@@ -1236,7 +1254,11 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 t.committed = true
                 val changed = url != t.lastVisitedUrl
-                if (!url.startsWith("about:")) t.lastVisitedUrl = url // a pop-up's blank first page is nothing to stay on
+                if (!url.startsWith("about:")) { // a pop-up's blank first page is nothing to stay on
+                    t.lastVisitedUrl = url
+                    t.pageUrl = url
+                    t.popupOf = null
+                }
                 if (isShowingPage(t)) {
                     if (changed) showChrome(true)
                     updateChrome()
@@ -1282,11 +1304,18 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url.toString()
+                // Before any blocking: what may be a video is always reported to detection.
                 // HLS/DASH segments (.ts/.m4s) are parts of a stream, not videos to offer.
                 if (Input.isMediaUrl(u) && !Input.isSegment(u)) {
                     val referer = request.requestHeaders?.entries?.firstOrNull { it.key.equals("Referer", true) }?.value
                     val main = request.isForMainFrame
                     post { onMediaRequest(t, u, referer, main) } // background thread → main
+                }
+                if (!request.isForMainFrame) return ads.refuse(request, t.pageUrl)
+                val opener = t.popupOf
+                if (opener != null && ads.isPopupAd(u, opener)) {
+                    post { closeAdWindow(t) }
+                    return ads.refused()
                 }
                 return null
             }
@@ -1740,6 +1769,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         removeCallbacks(autoHideNotice)
         bar.animate().cancel()
         errorView.animate().cancel()
+        ads.destroy()
         tabs.forEach { t -> removeCallbacks(t.redetect); t.proxies.clear(); t.web?.let { it.animate().cancel(); removeView(it); it.destroy() }; t.web = null }
         diskExecutor.shutdown()
     }

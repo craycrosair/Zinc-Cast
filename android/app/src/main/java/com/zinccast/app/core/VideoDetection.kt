@@ -150,9 +150,14 @@ object VideoDetection {
         return PROVIDERS.firstOrNull { (k, _) -> if ('.' in k) hostMatches(h, k) else h.contains(k) }?.second ?: h
     }
 
-    fun isAdUrl(url: String): Boolean {
+    /** Served by a known ad host (or by none that can be read). */
+    fun isAdHost(url: String): Boolean {
         val h = host(url) ?: return true
-        if (AD_HOSTS.any { hostMatches(h, it) }) return true
+        return AD_HOSTS.any { hostMatches(h, it) }
+    }
+
+    fun isAdUrl(url: String): Boolean {
+        if (isAdHost(url)) return true
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()
         return AD_PATH.containsMatchIn(path)
     }

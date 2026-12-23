@@ -8,7 +8,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
+import com.zinccast.app.core.AdBlocker
 import com.zinccast.app.core.AndroidDirSync
+import com.zinccast.app.core.Connectivity
 import com.zinccast.app.core.FilePlaylistFs
 import com.zinccast.app.core.LegacyMigrator
 import com.zinccast.app.core.LiveStorage
@@ -64,6 +66,20 @@ class ZincApplication : Application() {
 
     lateinit var prefs: ZincPrefs
         private set
+    /** Ad blocking in the Browser. The lists can be downloaded again, so they stay out of backups. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val adBlock by lazy {
+        AdBlocker(
+            dir = File(noBackupFilesDir, "adblock"),
+            choices = prefs,
+            scope = appScope,
+            io = Dispatchers.IO.limitedParallelism(1),
+            ready = { boot().await() },
+            download = { url, validators -> boot().await().fetchFilterList(url, validators) },
+            isOnline = { Connectivity.isOnline(this) },
+        )
+    }
+
     lateinit var stores: Stores
         private set
     lateinit var queues: QueueRepository

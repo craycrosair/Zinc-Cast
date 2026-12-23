@@ -6,7 +6,10 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.widget.NestedScrollView
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.zinccast.app.R
+import com.zinccast.app.core.PlaylistText
 import com.zinccast.app.player.PlayerGestures
 import com.zinccast.app.player.PlayerSettings
 import com.zinccast.app.player.SeekIntervalSheet
@@ -15,6 +18,8 @@ import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.sheets.confirmClearBrowsingData
 import com.zinccast.app.zinc
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Settings (from the gear on Home). Deliberately small — see
@@ -35,6 +40,34 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         setPadding(Zui.dp(context, 72), 0, Zui.dp(context, 16), Zui.dp(context, 12))
     }
 
+    /** State of the ad lists, under their switch. */
+    private val adLists = Zui.text(context, ZType.META, R.color.zinc_text_tertiary, "").apply {
+        setPadding(Zui.dp(context, 16), Zui.dp(context, 10), Zui.dp(context, 16), Zui.dp(context, 12))
+    }
+
+    private fun showAdLists() {
+        val s = context.zinc.adBlock.status.value
+        adLists.text = when {
+            !prefs.blockAds -> "Ad blocking is off."
+            s.checkedAt != null -> "EasyList and EasyPrivacy · " + PlaylistText.updated(s.checkedAt, System.currentTimeMillis())
+            s.working -> "Getting the lists of what to block…"
+            s.failed -> "The lists of what to block couldn't be downloaded yet, so ads still show. The next page tries again."
+            else -> "The lists of what to block are downloaded with the first page you open."
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        adListsWatch = findViewTreeLifecycleOwner()?.lifecycleScope?.launch { context.zinc.adBlock.status.collect { showAdLists() } }
+    }
+
+    override fun onDetachedFromWindow() {
+        adListsWatch?.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    private var adListsWatch: Job? = null
+
     private val playerSettings = PlayerSettings(context)
     private val seekValue = Zui.text(context, ZType.LABEL, R.color.zinc_accent_text, "", 1).apply {
         setPadding(Zui.dp(context, 8), 0, Zui.dp(context, 12), 0)
@@ -47,7 +80,7 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
     /** The player's own menu can change the interval while this screen waits behind it. */
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (isVisible) showSeekInterval()
+        if (isVisible) { showSeekInterval(); showAdLists() }
     }
 
     fun showEngineVersion(v: String) { engineLine.text = "Engine $v" }
@@ -100,6 +133,12 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
 
         inner.addView(section("Privacy"))
         inner.addView(group(
+            switchRow("Block ads", "Ads and trackers in the Browser. A page's menu can allow them on one site.", prefs.blockAds) {
+                prefs.blockAds = it
+                context.zinc.adBlock.ensure(retry = true)
+                showAdLists()
+            },
+            adLists,
             Zui.listRow(context, R.drawable.ic_zinc_trash, "Clear browsing data",
                 "History, cookies and cache.") {
                 confirmClearBrowsingData(context) { onClearBrowsingData?.invoke() }

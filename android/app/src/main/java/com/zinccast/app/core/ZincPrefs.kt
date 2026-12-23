@@ -9,7 +9,7 @@ import com.zinccast.app.zinc
  * User preferences. Only settings a person can change in Settings live here, plus two one-time
  * flags (coachmark, dismissed clipboard). See docs/ZINC_CAST_SETTINGS_SIMPLIFICATION.md.
  */
-class ZincPrefs(context: Context) {
+class ZincPrefs(context: Context) : AdChoices {
     private val sp = context.getSharedPreferences("zinc_prefs", Context.MODE_PRIVATE)
     private val listeners = mutableListOf<() -> Unit>()
 
@@ -49,6 +49,16 @@ class ZincPrefs(context: Context) {
     var desktopSite: Boolean
         get() = sp.getBoolean(K_DESKTOP, false)
         set(v) = put(K_DESKTOP, v)
+
+    /** Block ads and trackers in the Browser. On unless switched off, as in Brave. */
+    override var blockAds: Boolean
+        get() = sp.getBoolean(K_BLOCK_ADS, true)
+        set(v) = put(K_BLOCK_ADS, v)
+
+    /** Sites the person lets show ads (page menu), by [AdRules.siteOf]. */
+    override var sitesWithAds: Set<String>
+        get() = sp.getStringSet(K_SITES_WITH_ADS, null)?.toSet().orEmpty()
+        set(v) { sp.edit { putStringSet(K_SITES_WITH_ADS, v) } }
 
     /** Text of the copied link the user dismissed; that clip never reappears (N3/N4). */
     var dismissedClip: String?
@@ -111,6 +121,8 @@ class ZincPrefs(context: Context) {
         private const val K_LIST = "list_navigation"
         private const val K_COACH = "coachmark_done"
         private const val K_DESKTOP = "desktop_site"
+        private const val K_BLOCK_ADS = "block_ads"
+        private const val K_SITES_WITH_ADS = "sites_with_ads"
         private const val K_CLIP = "dismissed_clip"
         private const val K_VIDEO_SORT = "video_sort"
         private const val K_MUSIC_TRACK_SORT = "music_track_sort"

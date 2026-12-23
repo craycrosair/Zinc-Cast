@@ -78,6 +78,7 @@ object BrowserText {
     const val RECLAIMED_TITLE = "This page was closed to save memory"
     const val RECLAIMED_BODY = "Android closed the page to free memory. Reload to open it again."
     const val POPUP_BLOCKED = "Pop-up blocked"
+    const val AD_WINDOW_BLOCKED = "Ad window blocked"
     const val CLEARING = "Clearing browsing data…"
     const val CLEARED_COMPLETE = "History, cookies, cache and site storage cleared"
     const val CLEARED_PARTIAL = "History, cookies and cache cleared. Some site data may remain because this device's WebView can't remove all of it."
