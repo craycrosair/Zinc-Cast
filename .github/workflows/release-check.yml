@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   build:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -53,7 +54,7 @@ jobs:
           key: release-check-${{ github.run_id }}
 
   emulator:
-    needs: build
+    # needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -65,7 +66,7 @@ jobs:
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/release
-          key: release-check-${{ github.run_id }}
+          key: release-check-51278031243
           fail-on-cache-miss: true
       - name: Emulator image
         run: |

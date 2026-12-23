@@ -4,7 +4,6 @@ goes through the screen (uiautomator) and Android's own media session list.
 
 Usage: release_ui.py <adb> <video file> <folder for pictures>
 """
-import base64
 import pathlib
 import re
 import subprocess
@@ -74,6 +73,17 @@ def tap(pattern, wait=40):
     time.sleep(1.5)
 
 
+def scroll_to(pattern):
+    for _ in range(8):
+        items = screen()
+        for text, desc, _at in items:
+            if re.search(pattern, text or "") or re.search(pattern, desc or ""):
+                return text or desc
+        sh("input", "swipe", "540", "1700", "540", "700", "400")
+        time.sleep(1)
+    return find(pattern, 1)[0]
+
+
 def maybe_tap(pattern):
     for text, desc, (x, y) in screen():
         if re.search(pattern, text or "") or re.search(pattern, desc or ""):
@@ -95,7 +105,7 @@ picture("1-home")
 print("home screen: shown")
 
 tap("^Settings$")
-engine, _ = find(r"^Engine \S+")
+engine = scroll_to(r"^Engine \S+")
 picture("2-settings")
 print(f"native library: works ({engine})")
 sh("input", "keyevent", "BACK")
