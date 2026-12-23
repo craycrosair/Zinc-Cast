@@ -36,6 +36,18 @@ Checks JDK 21, rustup, a C compiler and the Android SDK, asks before it installs
 then builds the native library for the 4 ABIs (`scripts/build-native.sh`) and `assembleDebug`. It never touches the
 bindings, tracked files or your data. CI tries it on a fresh Kali container (`.github/workflows/kali-build.yml`).
 
+### The signed version for Google Play
+
+```bash
+scripts/build-release.sh
+```
+
+Asks for the owner's upload key and password (or makes a new key in `~/zinc-cast-keys`), builds the release version unsigned
+with `build-app.sh --release`, then signs the bundle with `jarsigner` and the `.apk` with `apksigner`. Both land in
+`~/zinc-cast-release/`. Gradle never sees the key, so there is no signing block in `app/build.gradle.kts`. The password goes to
+the tools through a pipe: never add an option, an environment variable or a file for it. Agents don't run this with the real key.
+`.github/workflows/release-check.yml` tries it on a fresh Kali with a throwaway key and uses the result on an emulator.
+
 ## 3. Layout
 
 ```
