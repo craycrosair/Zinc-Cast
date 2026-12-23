@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         version: [new]
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -53,4 +53,4 @@ jobs:
           GPU: swangle_indirect
         run: |
           .github/scripts/device_tests.sh com.zinccast.app.FirstPictureTest > "$RUNNER_TEMP/am.log" || tail -30 "$RUNNER_TEMP/am.log" | cut -c1-600
-          grep -E "open=|black=|total=" "$RUNNER_TEMP/am.log" | cut -c1-2500
+          grep -E "open=|black.?=|total=" "$RUNNER_TEMP/am.log" | cut -c1-7000

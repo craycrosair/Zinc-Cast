@@ -30,7 +30,7 @@ class FirstPictureTest {
     private lateinit var scenario: ActivityScenario<PlayerActivity>
 
     @Test fun manyTimes() {
-        val end = SystemClock.elapsedRealtime() + 420_000
+        val end = SystemClock.elapsedRealtime() + 200_000
         var n = 0; var black = 0; var covered = 0
         while (SystemClock.elapsedRealtime() < end) {
             val clip = listOf("4x3", "16x9", "21x9", "9x16")[n % 4]
@@ -55,10 +55,17 @@ class FirstPictureTest {
             if (seen.startsWith("black")) {
                 black++
                 val before = events.joinToString("; ")
+                val onSurface = surfacePixel()
+                val layers = shell("dumpsys SurfaceFlinger").lines().filter { "SurfaceView" in it || "PlayerActivity" in it }.take(30).joinToString(" / ") { it.trim().take(170) }
+                val log = shell("logcat -d -v time").lines().filter { l -> listOf("SurfaceSyncGroup", "SurfaceView", "BLAST", "SurfaceFlinger", "BufferQueue").any { it in l } }.takeLast(25).joinToString(" / ") { it.take(200) }
                 on { a -> view(a).player!!.let { it.seekTo(it.currentPosition) } }
                 val seeked = look(4_000)
                 on { a -> view(a).player!!.playWhenReady = true }
-                report("black", "#$n $clip early=$early; events: $before; after a seek to the same place: $seeked; after play: ${look(4_000)}")
+                report("black", "#$n $clip early=$early; events: $before; after a seek to the same place: $seeked; after play: ${look(4_000)}; surface itself: $onSurface")
+                on { a -> view(a).videoSurfaceView!!.visibility = View.INVISIBLE }; Thread.sleep(300)
+                on { a -> view(a).videoSurfaceView!!.visibility = View.VISIBLE }
+                report("black2", "#$n after a new surface: ${look(4_000)}; layers: $layers")
+                report("black3", "#$n log: $log")
             }
             scenario.close(); file.delete()
         }
@@ -88,6 +95,15 @@ class FirstPictureTest {
         val c = ((p as? androidx.media3.common.ForwardingPlayer)?.wrappedPlayer as? ExoPlayer)?.videoDecoderCounters?.apply { ensureUpdated() }
         return "state ${p?.playbackState} position ${p?.currentPosition} of ${p?.duration} rendered ${c?.renderedOutputBufferCount} skipped ${c?.skippedOutputBufferCount} dropped ${c?.droppedBufferCount} inits ${c?.decoderInitCount} " +
             "releases ${c?.decoderReleaseCount} shutter ${v.findViewById<View>(androidx.media3.ui.R.id.exo_shutter)?.isShown} surface ${(v.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface?.isValid}"
+    }
+
+    /** The picture on the video's own surface, whatever the screen shows. */
+    private fun surfacePixel(): String {
+        val b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        val done = java.util.concurrent.CountDownLatch(1); var result = -1
+        on { a -> android.view.PixelCopy.request(view(a).videoSurfaceView as android.view.SurfaceView, b, { result = it; done.countDown() }, android.os.Handler(android.os.Looper.getMainLooper())) }
+        done.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        return "result $result pixel %08x".format(b.getPixel(32, 20))
     }
 
     /** What the screen shows in the middle of the picture, once it is the video or the time is over. */
