@@ -120,7 +120,10 @@ All runs below come from the fixed harness.
 | RC-9 | (Introduced, then fixed during this work) mid-stream segment 404 ended live playback | The first version of the new retry policy treated every 404 as permanent; on live HLS the newest segment is sometimes listed before the CDN serves it (Magnavision TV) |
 | RC-10 | No recovery from network loss | The old player only recovered from `BEHIND_LIVE_WINDOW`; any other network error stopped playback |
 | RC-11 | No brightness / volume / channel controls | Not implemented |
-| RC-12 | `http` channels never play in the app | By design: the network security config refuses cleartext for Java traffic, and the built-in player uses it. Not changed (§12) |
+| RC-12 | `http` channels never play in the app | The network security config refuses cleartext for Java traffic, and the built-in player uses it. Changed on 2026-12-23 with the owner's yes: §4.9 |
+| RC-13 | Channels and films play without sound although the phone could play them | Some HLS lists name only the picture in `CODECS`. Media3 then prepares without looking into the stream and never finds the sound. The same happens the other way round |
+| RC-14 | Broadcast streams stay black with sound | They have no clean restart picture (IDR), only recovery points; Media3 waits for one that never comes |
+| RC-15 | Copy-protected video blamed on the phone | Protected tracks were reported as "no decoder" |
 
 Root causes that were tested and **ruled out** on this device:
 * **User-Agent requirements.** The 5 Malayalam entries that declare a browser User-Agent
@@ -255,6 +258,22 @@ media engine were added: the player is still Media3 over the platform's `HttpURL
 Screenshots: `evidence/playback-reliability/screenshots/` (brightness and volume panels, a
 cue-less MKV with chapters in portrait and landscape, the channel error with actions, the next
 channel playing, non-fullscreen).
+
+### 4.9 Own sound decoders, http streams and clearer reasons (RC-12 to RC-15, 2026-12-23)
+
+Decided in `docs/decisions/ADR-0003-own-sound-decoders-http-streams-and-ad-blocking.md`.
+
+* **Sound:** AC-3, E-AC-3, TrueHD, DTS (core), MP2, MP1 and ALAC play through FFmpeg's sound decoders when the phone has none or its own
+  fails (`SoftSound.kt`, `cpp/zinc_audio.c`). DTS:X, DTS-HD extensions and Atmos objects play as their core.
+* **http:** plays in the built-in player (`PlainHttp.kt`, `StreamHttp.kt`). The network security config is unchanged; everything else
+  in the app still refuses http.
+* **HLS lists** that name only the picture (without an `AUDIO` group) or only the sound (with a `RESOLUTION`) lose their `CODECS`
+  (`HlsManifestFix.saysTooLittle`), so Media3 looks into the stream itself.
+* **Transport streams** may start at a recovery point (`STREAM_FLAGS`).
+* **Skipping:** .ts files with a sparse clock and constant-bitrate sound files without an index can be skipped through.
+* **Reasons:** copy protection, "not allowed in your country" (HTTP 451) and a stream that leads into the home network have words of
+  their own.
+* **Tests:** `StreamHttpTest` (host), `FormatsTest` (emulator: one tone per format, and its pitch is measured at the decoder's output).
 
 ---
 
@@ -437,6 +456,55 @@ News on the same screen.
 
 ---
 
+### 7.1 The owner's playlist (iptv-org `index.m3u`, as published on 2026-12-23)
+
+Counted from the file with the app's own parser; the streams themselves were not opened.
+
+| | Entries |
+|---|---|
+| In the file | 11,487 |
+| Read by the app | 11,473 (14 left out: `rtmp`, `srt`) |
+| `http`: closed in the app before §4.9, now open | 2,333 (20 %) |
+| Ask for a User-Agent or Referer; the app sends it | 699 |
+| Marked "Geo-blocked" by the list's authors | 605 |
+| Marked "Not 24/7" | 1,257 |
+| TV guide named by the list | 1 (channels in the USA) |
+
+**A random sample of 1,500 opened on 2026-12-23** with ffprobe from a server in the USA (GitHub Actions run 51277349434). From India the
+country limits fall differently, and channels come and go by the hour.
+
+| | Channels | Share |
+|---|---|---|
+| Answered with a stream | 1,149 | 77 % |
+| Gone (404) | 100 | 7 % |
+| No answer or no connection | 113 | 8 % |
+| Refused (401, 403, 451 and other 4xx) | 71 | 5 % |
+| Server error, server name gone, not a stream, certificate, other | 67 | 4 % |
+
+`https`: 939 of 1,199 up. `http`: 210 of 301 up. Marked "Geo-blocked": 37 of 75 up.
+
+Of the 1,149 that are up: pictures are H.264 in 1,120, HEVC in 14 and MPEG-2 in 13 (1.1 %); no 10-bit H.264 was seen. Sound is AAC in 1,100,
+MP2 in 33 (2.9 %), MP3 in 10, Dolby in 4. So FFmpeg's sound decoders matter for about 3 % of the channels, and its MPEG-2 picture decoder
+would for about 1 %, on phones without one of their own.
+
+**The app itself opened 431 of them** (three samples, every 80th of the list, `PlaybackMatrixTest` with `every` and `offset`, Android 15 emulator, USA, runs
+51277349434 and 51279296151). 339 played (79 %), about the share that is on air at all, so few of the failures are the player's own:
+
+| | Channels |
+|---|---|
+| Played: picture | 337 |
+| Played: sound only, MPEG-2 picture without a decoder on this device; the app says so | 2 |
+| Gone (404) | 27 |
+| Refused (401, 403) | 17 |
+| Certificate not valid for the address (the app doesn't connect; no way round it by design) | 8 |
+| Server name gone | 5 |
+| Playlist damaged or not a playlist | 5 |
+| Server error, connection broken | 3 |
+| No picture within the test's 30 s | 27 |
+
+`http`: 55 of 84 played; every one was closed to the app before. 12 channels had sound only through the app's own decoders (11 MP2, 1 AC-3)
+on this emulator. All 65 failures the player reported came with a reason in plain words.
+
 ## 8. Buffering measurements
 
 **Malayalam, 12 s windows, 49 playing channels (production):**
@@ -536,7 +604,9 @@ in MKV. The candidate is Media3's FFmpeg decoder extension (`media3-decoder-ffmp
 | Security | FFmpeg would parse untrusted network input inside the app process. It has a long history of memory-safety CVEs and would need prompt updates. This runs against the memory-safe, Rust-first direction of the core |
 | Architecture | Fits as a Media3 renderer and doesn't touch the Rust core, but it adds a second native toolchain to `build.sh` |
 
-**Decision: not added in this change.**
+**Decided differently on 2026-12-23: sound decoders added, see ADR-0003 and §4.9.** The decision before that:
+
+**Not added in this change.**
 * The concrete user impact found is one Indian channel's sound (MP2). It is now handled by playing
   the video with a "No sound" notice.
 * DD Malayalam's MPEG-2 *video* would not be fixed by the extension.
@@ -586,11 +656,9 @@ Events: `first_frame`, `failed`, `session_end`, plus short `error`, `reprepare`,
 1. **Test device.** All on-device results come from an x86_64 LDPlayer emulator with emulated
    "hardware" decoders. Decoder availability and behaviour on real ARM phones were not measured.
    That includes MPEG-2, which many real phones decode in hardware.
-2. **`http` streams.** These never play in the built-in player (network security config). Of 63
-   Malayalam entries, 7 are `http`. 2 of them are live and are sent to another app or cast
-   through the relay. Changing this is a security policy decision for the owner: options are a
-   per-host cleartext allowance or a loopback relay through the Rust core. It was deliberately
-   not made here.
+2. **What no setting here can play:** copy-protected (DRM) streams, channels whose server is gone or answers only in some countries
+   or to its own app, `rtmp`/`rtsp`/`udp` links (skipped at import), and pictures the phone can't decode (item 5). The player says
+   which of these it is.
 3. **Remote MKV without `Cues`** stays unseekable. Indexing it would need many range requests
    over the network. Local files are fixed.
 4. **TV relay:** HLS with a separate audio rendition (17 of 63 Malayalam channels), fMP4/CMAF,

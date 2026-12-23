@@ -9,8 +9,10 @@ import com.zinccast.app.zinc
  * User preferences. Only settings a person can change in Settings live here, plus two one-time
  * flags (coachmark, dismissed clipboard). See docs/ZINC_CAST_SETTINGS_SIMPLIFICATION.md.
  */
-class ZincPrefs(context: Context) {
+class ZincPrefs(context: Context) : AdChoices {
     private val sp = context.getSharedPreferences("zinc_prefs", Context.MODE_PRIVATE)
+    /** For [Backup]. */
+    internal val file get() = sp
     private val listeners = mutableListOf<() -> Unit>()
 
     /** Mirrors the corner trigger, ring and bottom stack to the left (spec: mirror x only). */
@@ -49,6 +51,16 @@ class ZincPrefs(context: Context) {
     var desktopSite: Boolean
         get() = sp.getBoolean(K_DESKTOP, false)
         set(v) = put(K_DESKTOP, v)
+
+    /** Block ads and trackers in the Browser. On unless switched off, as in Brave. */
+    override var blockAds: Boolean
+        get() = sp.getBoolean(K_BLOCK_ADS, true)
+        set(v) = put(K_BLOCK_ADS, v)
+
+    /** Sites the person lets show ads (page menu), by [AdRules.siteOf]. */
+    override var sitesWithAds: Set<String>
+        get() = sp.getStringSet(K_SITES_WITH_ADS, null)?.toSet().orEmpty()
+        set(v) { sp.edit { putStringSet(K_SITES_WITH_ADS, v) } }
 
     /** Text of the copied link the user dismissed; that clip never reappears (N3/N4). */
     var dismissedClip: String?
@@ -111,6 +123,8 @@ class ZincPrefs(context: Context) {
         private const val K_LIST = "list_navigation"
         private const val K_COACH = "coachmark_done"
         private const val K_DESKTOP = "desktop_site"
+        private const val K_BLOCK_ADS = "block_ads"
+        private const val K_SITES_WITH_ADS = "sites_with_ads"
         private const val K_CLIP = "dismissed_clip"
         private const val K_VIDEO_SORT = "video_sort"
         private const val K_MUSIC_TRACK_SORT = "music_track_sort"
@@ -118,6 +132,13 @@ class ZincPrefs(context: Context) {
         private const val K_MUSIC_ARTIST_SORT = "music_artist_sort"
         private const val K_PHOTO_INTERVAL = "photo_interval"
         private const val K_PHOTO_SHUFFLE = "photo_shuffle"
+
+        /** What a backup takes along, each with a value of its type. A new setting belongs here too. */
+        internal val BACKED_UP: Map<String, Any> = mapOf(
+            K_TRANSPARENCY to false, K_APPEARANCE to 0, K_LEFT to false, K_MOTION to false, K_LIST to false, K_COACH to false,
+            K_DESKTOP to false, K_BLOCK_ADS to true, K_SITES_WITH_ADS to emptySet<String>(), K_VIDEO_SORT to "", K_MUSIC_TRACK_SORT to "",
+            K_MUSIC_ALBUM_SORT to "", K_MUSIC_ARTIST_SORT to "", K_PHOTO_INTERVAL to "", K_PHOTO_SHUFFLE to false,
+        )
     }
 }
 

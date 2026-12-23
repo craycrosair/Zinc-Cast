@@ -14,6 +14,7 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.zinccast.app.R
 import com.zinccast.app.core.FavKey
+import com.zinccast.app.core.GuideText
 import com.zinccast.app.core.LEGACY_ID
 import com.zinccast.app.core.LiveChannel
 import com.zinccast.app.core.LiveNav
@@ -23,6 +24,7 @@ import com.zinccast.app.core.PlaylistKind
 import com.zinccast.app.core.PlaylistLoader
 import com.zinccast.app.core.PlaylistRecord
 import com.zinccast.app.core.PlaylistText
+import com.zinccast.app.core.TvGuides
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.core.ZincMotion
@@ -30,6 +32,7 @@ import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.sheets.PlaylistActionsSheet
 import com.zinccast.app.ui.sheets.UnavailableFavouriteSheet
+import com.zinccast.app.zinc
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -260,6 +263,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     fun playlistRemoved(id: String) {
         if (pendingOpenId == id) pendingOpenId = null
         loaders.remove(id)?.cancel()
+        context.zinc.guides.remove(id)
         val cur = nav.current
         if (cur is LivePage.Channels && cur.playlistId == id) {
             handleBack()
@@ -434,6 +438,9 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             onImportAgain = { onImportAgain?.invoke(rec) },
             onCopy = { url -> onCopyLink?.invoke(url) },
             onRemove = { onRemove?.invoke(rec) },
+            guide = GuideText.summary(context.zinc.guides.links(rec.id), context.zinc.guides.state.value.takeIf { it.playlistId == rec.id } ?: TvGuides.State(), System.currentTimeMillis()),
+            guideLink = context.zinc.guides.links(rec.id).own,
+            onGuideLink = { context.zinc.guides.setOwn(rec.id, it) },
         ).show()
     }
 
@@ -604,8 +611,13 @@ class LiveScreen(context: Context) : FrameLayout(context) {
 
         val owner = findViewTreeLifecycleOwner()
         if (owner != null) {
+            val guides = context.zinc.guides
             pageJob = owner.lifecycleScope.launch {
-                loader.state.collect { page.render(it, System.currentTimeMillis()) }
+                launch { guides.state.collect { page.setGuide(it.guide.takeIf { _ -> it.playlistId == id }) } }
+                loader.state.collect {
+                    page.render(it, System.currentTimeMillis())
+                    if (!it.loading) it.snapshot?.let { s -> guides.open(id, s.channels) }
+                }
             }
         }
         loader.open()

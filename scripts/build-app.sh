@@ -58,7 +58,8 @@ apt_missing=()
 java_home >/dev/null || apt_missing+=(openjdk-21-jdk-headless)
 command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] || apt_missing+=(rustup)
 command -v cc >/dev/null || apt_missing+=(gcc libc6-dev) # Rust build scripts run on this PC
-for tool in curl unzip; do command -v "$tool" >/dev/null || apt_missing+=("$tool"); done
+for tool in curl unzip make; do command -v "$tool" >/dev/null || apt_missing+=("$tool"); done
+command -v xz >/dev/null || apt_missing+=(xz-utils) # FFmpeg's source archive
 
 sdk_missing=()
 [ -d "$ANDROID_HOME/platforms/$platform" ] || sdk_missing+=("platforms;$platform")
@@ -114,7 +115,7 @@ fi
 step "Rust toolchain (pinned in rust/rust-toolchain.toml)"
 (cd "$root/rust" && { rustup toolchain install || rustup show active-toolchain; } && rustc --version)
 
-step "Native library for four CPU types (the first build takes a while)"
+step "Native libraries for four CPU types (the first build takes a while)"
 "$root/scripts/build-native.sh"
 
 step "Android app"

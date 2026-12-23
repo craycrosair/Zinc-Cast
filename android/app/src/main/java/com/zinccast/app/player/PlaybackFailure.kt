@@ -31,6 +31,7 @@ object PlaybackFailure {
         TIMEOUT("network", true),
         TLS("tls", false),
         CLEARTEXT("policy", false),
+        LOCAL_ADDRESS("policy", false),
         HTTP_NOT_FOUND("server", false),
         HTTP_RESTRICTED("server", false),
         HTTP_SERVER_ERROR("server", true),
@@ -66,7 +67,9 @@ object PlaybackFailure {
             isTls(cause) ->
                 Failure(Category.TLS, "This channel's secure connection failed verification (its certificate isn't valid for this address), so Zinc Cast won't connect to it.", name + tlsDetail(cause))
             errorCode == PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ->
-                Failure(Category.CLEARTEXT, "This stream is redirected to an insecure (http) address, which Zinc Cast doesn't play. Try “Open in another app”.", name)
+                Failure(Category.CLEARTEXT, "Android didn't allow this unencrypted (http) address. Try “Open in another app”.", name)
+            find<PlainHttp.LocalAddressException>(cause) != null ->
+                Failure(Category.LOCAL_ADDRESS, "This stream leads to a device on your own network that you didn't pick, so Zinc Cast won't open it.", name)
             http != null -> httpFailure(http.responseCode, name)
             offline && isNetworkIo(errorCode) ->
                 Failure(Category.OFFLINE, "This phone is offline. Playback will resume when it reconnects.", name)
@@ -97,16 +100,19 @@ object PlaybackFailure {
                 errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ->
                 Failure(Category.DECODER_FAILED, "This phone's ${codec ?: "video"} decoder failed while playing this stream.", name + (rendererMime?.let { " ($it)" } ?: ""))
             errorCode in 6000..6999 ->
-                Failure(Category.DRM, "This video is protected (DRM), so it can't be played here.", name)
+                Failure(Category.DRM, PROTECTED, name)
             isNetworkIo(errorCode) ->
                 Failure(Category.CONNECT, "The connection to the channel's server was interrupted.", name)
             else -> Failure(Category.UNKNOWN, "This video couldn't be played.", name)
         }
     }
 
+    private const val PROTECTED = "This video is copy-protected (DRM). Only its own app or website can play it."
+
     private fun httpFailure(code: Int, name: String): Failure = when (code) {
         404, 410 -> Failure(Category.HTTP_NOT_FOUND, "The channel's server says this stream doesn't exist (HTTP $code). The playlist entry is probably out of date.", "$name HTTP $code")
-        401, 403, 451 -> Failure(Category.HTTP_RESTRICTED, "The channel's server refused to send this stream (HTTP $code). It may be limited to certain regions or apps.", "$name HTTP $code")
+        451 -> Failure(Category.HTTP_RESTRICTED, "The channel's server says this stream isn't allowed in your country (HTTP 451).", "$name HTTP $code")
+        401, 403 -> Failure(Category.HTTP_RESTRICTED, "The channel's server refused to send this stream (HTTP $code). It may be limited to certain regions or apps.", "$name HTTP $code")
         in 500..599 -> Failure(Category.HTTP_SERVER_ERROR, "The channel's server has a problem (HTTP $code). Try again later.", "$name HTTP $code")
         else -> Failure(Category.HTTP_OTHER, "The channel's server answered with an error (HTTP $code).", "$name HTTP $code")
     }
@@ -123,6 +129,7 @@ object PlaybackFailure {
             return c == 408 || c == 429 || c >= 500 || (mediaSegment && (c == 404 || c == 410))
         }
         if (find<HttpDataSource.CleartextNotPermittedException>(e) != null) return false
+        if (find<PlainHttp.LocalAddressException>(e) != null) return false
         if (e is androidx.media3.common.ParserException) return false
         if (find<androidx.media3.datasource.DataSourceException>(e)?.reason == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) return false
         return true
@@ -176,7 +183,7 @@ object PlaybackFailure {
     }
 
     /** Tracks the phone can't decode, as reported by Media3 (not an error by itself). */
-    data class TrackInfo(val type: Int, val mime: String?, val supported: Boolean)
+    data class TrackInfo(val type: Int, val mime: String?, val supported: Boolean, val protected: Boolean = false)
 
     sealed class TrackVerdict {
         object Ok : TrackVerdict()
@@ -198,6 +205,9 @@ object PlaybackFailure {
         fun names(l: List<TrackInfo>) = l.mapNotNull { it.mime }.distinct().joinToString(", ") { codecName(it) }
         return when {
             video.isEmpty() && audio.isEmpty() -> TrackVerdict.Ok
+            // Not the phone's fault: with a licence it could play these.
+            (video + audio).any { it.protected && !it.supported } && (!videoOk || !audioOk) ->
+                TrackVerdict.Unplayable(Failure(Category.DRM, PROTECTED, "tracks protected"))
             !videoOk && (!audioOk || audio.isEmpty()) -> TrackVerdict.Unplayable(Failure(Category.CODEC_UNSUPPORTED,
                 "This phone has no decoder for this stream (${names(video + audio)}). Try “Open in another app”.", "tracks unsupported"))
             !videoOk && video.isNotEmpty() -> TrackVerdict.Partial("Sound only: this phone has no decoder for ${names(video)}.")

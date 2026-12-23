@@ -106,13 +106,13 @@ class SegmentTest {
 }
 
 class PhonePlayerTest {
-    @Test fun builtInPlayerTakesSecureLinksAndPhoneFiles() {
+    @Test fun builtInPlayerTakesWebLinksAndPhoneFiles() {
         val p = com.zinccast.app.player.PlayerLinks
         assertTrue(p.canPlay("https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8"))
         assertTrue(p.canPlay("content://media/external/video/media/42"))
         assertTrue(p.canPlay("HTTPS://example.com/a.mp4"))
-        // Cleartext is refused by the network security config: another app opens it.
-        assertFalse(p.canPlay("http://stream.example/live/index.m3u8"))
+        // Unencrypted streams play here since the owner allowed them (2026-12-23), and only here.
+        assertTrue(p.canPlay("http://stream.example/live/index.m3u8"))
         assertFalse(p.canPlay("rtmp://x/y"))
         assertFalse(p.canPlay(""))
     }
