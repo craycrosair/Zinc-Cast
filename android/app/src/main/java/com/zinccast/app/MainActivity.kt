@@ -167,6 +167,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -570,6 +571,7 @@ class MainActivity : AppCompatActivity() {
     private fun onReady() {
         if (ready) return
         ready = true
+        updateListening()
         chromecast.listener = chromecastListener
         // The Cast framework's synchronous set-up (~25 ms of main thread in a debug trace) is posted,
         // so it leaves the warm-start critical path: there onReady runs inside onCreate, before root
@@ -598,9 +600,13 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 render()
-                launch { followTvClock() }
-                engine.events().collect { handle(it) }
+                followTvClock()
             }
+        }
+        // The engine asks the TV only while somebody listens. While something plays there this goes
+        // on with the screen off, so the notification stays right and a queue goes on.
+        lifecycleScope.launch {
+            listening.collectLatest { on -> if (on) engine.events().collect { handle(it) } }
         }
         startDiscovery() // unawaited, after the critical path (boot-loader contract)
     }
@@ -1174,7 +1180,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     override fun cast(item: QueueItem) {
-                        castMedia(item.uri, item.title)
+                        castFromQueue(item)
                     }
 
                     override fun selectedTvName(): String? = selectedName()
@@ -1648,11 +1654,81 @@ class MainActivity : AppCompatActivity() {
     /** The TV's place in the video between two of its answers, and right after a skip. */
     private val tvClock = com.zinccast.app.cast.TvClock(android.os.SystemClock::elapsedRealtime)
 
-    private fun report(st: com.zinccast.core.PlaybackStatus) =
+    private fun report(st: com.zinccast.core.PlaybackStatus) {
         tvClock.report(st.positionMs.toLong(), st.durationMs?.toLong(), st.state == PlaybackState.PLAYING, st.mediaUrl)
+        if (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED) tvQueue.played(tvClock.position(), st.durationMs?.toLong())
+    }
+
+    // ---------------------------------------------------------------- queue and sleep timer on the TV
+
+    private val listening = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private var started = false
+    private val tvQueue = com.zinccast.app.cast.TvQueue()
+    /** Asked to cast from a queue; it counts once the cast really begins (the user may still say no). */
+    private var queueAsk: QueueItem? = null
+    private val tvSleep = com.zinccast.app.player.SleepTimer()
+    private var tvSleepJob: Job? = null
+
+    private fun updateListening() {
+        listening.value = started || isCasting() || castJob?.isActive == true
+    }
+
+    private fun castFromQueue(item: QueueItem) {
+        queueAsk = item
+        castMedia(item.uri, item.title, isAudio = item.kind == QueueKind.MUSIC)
+    }
+
+    /** Called when a cast begins: from the queue it was asked from, or from none. */
+    private fun noteQueue(url: String) {
+        val item = queueAsk?.takeIf { it.uri == url }
+        queueAsk = null
+        if (item == null) { tvQueue.casting(url); return }
+        tvQueue.began(item)
+        app.queues.store(item.kind).update { QueueOps.select(it, item.entryId) }
+    }
+
+    /** The queue's next item, after one ended on the TV or on the remote's "Next". */
+    private fun castNextInQueue() {
+        val kind = tvQueue.kind ?: return
+        val tv = activeTarget() ?: return
+        lifecycleScope.launch {
+            var next: QueueItem? = null
+            app.queues.store(kind).updateAwait(tvQueue.advance { next = it })
+            val item = next ?: return@launch
+            if (activeTarget()?.id != tv.id) return@launch
+            queueAsk = item
+            executeCast(item.uri, item.title, tv, 0, isAudio = kind == QueueKind.MUSIC)
+        }
+    }
+
+    private fun upcomingOnTv(): QueueItem? {
+        val kind = tvQueue.kind ?: return null
+        return tvQueue.upcoming((app.queues.store(kind).state.value as? QueueLoad.Ready)?.queue)
+    }
+
+    private fun openTvSleepTimer() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        com.zinccast.app.player.SleepTimerSheet(this, tvSleep.choice, tvSleep.status(now)) { setTvSleep(it) }.show()
+    }
+
+    /** Stops the TV after a time or when the video ends; what was seen can be resumed later. */
+    private fun setTvSleep(choice: com.zinccast.app.player.SleepTimer.Choice) {
+        val now = android.os.SystemClock::elapsedRealtime
+        tvSleep.set(choice, now())
+        tvSleepJob?.cancel()
+        tvSleepJob = if (tvSleep.remainingMs(now()) == null) null else lifecycleScope.launch {
+            while (!tvSleep.expired(now())) delay(tvSleep.remainingMs(now())?.coerceIn(1, 30_000) ?: return@launch)
+            if (isCasting()) stopWithUndo() else tvSleep.cancel()
+        }
+        render()
+    }
+
+    private fun endTvSleep() { tvSleep.cancel(); tvSleepJob = null }
 
     private fun remoteModel(st: com.zinccast.core.PlaybackStatus) = RemoteModel(
-        selectedName() ?: "TV", st.copy(positionMs = tvClock.position().toULong()), stalled, lost, isLocal(st.mediaUrl))
+        selectedName() ?: "TV", st.copy(positionMs = tvClock.position().toULong()), stalled, lost, isLocal(st.mediaUrl),
+        next = upcomingOnTv()?.let { Zui.readableName(it.title) },
+        sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
     /** Moves the time on the remote, the Dock and Home with the picture on the TV. */
     private suspend fun followTvClock() {
@@ -1710,6 +1786,7 @@ class MainActivity : AppCompatActivity() {
         photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         remoteSheet?.takeIf { it.isShowing }?.bind(remoteModel(st))
         notifications?.updatePlayback(sel?.name, st, castTargets.of(castTargetKey()))
+        updateListening()
         if (lost && dlnaIsTarget() && sel != null) reconnector.start() else reconnector.stop()
         followTvVolume()
         if (chromecast.isActive) giveVolumeButtons(chromecast.remoteState)
@@ -1736,6 +1813,9 @@ class MainActivity : AppCompatActivity() {
             if (!recentAppCast && sawPlayingSinceAppCast) {
                 sawPlayingSinceAppCast = false
                 PhotoSlideshow.onRemoteEnded()
+                val sleep = tvSleep.choice == com.zinccast.app.player.SleepTimer.Choice.EndOfItem
+                if (sleep) endTvSleep()
+                if (tvQueue.item != null && tvQueue.endedByItself() && !sleep) castNextInQueue()
             }
             if (PhotoSlideshow.state.value.target != SlideTarget.TV &&
                 !engine.isSharing() &&
@@ -2210,6 +2290,7 @@ class MainActivity : AppCompatActivity() {
             castResult?.complete(false)
             return
         }
+        noteQueue(url)
         val audio = !isPhoto && (isAudio || isAudioUrl(url))
         if (url != liveChannelUrl) { liveChannelUrl = null; liveChannelHeaders = null }
         // Only a Live TV channel's own URL carries its request headers (ADR-0002).
@@ -2682,6 +2763,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopWithUndo() {
+        tvQueue.clear()
+        endTvSleep()
         val st = castStatus()
         val wasPhoto = lastCastPhoto != null && isLocal(st.mediaUrl)
         val url = stableUrl(st.mediaUrl); val title = st.mediaTitle ?: url?.let { Input.mediaTitle(it) }; val pos = st.positionMs.toLong()
@@ -2776,6 +2859,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             },
+            onNext = { castNextInQueue() },
+            onSleepTimer = { openTvSleepTimer() },
             preview = com.zinccast.app.player.SeekPreview(this, lifecycleScope) { previewSource() },
         )
         remoteSheet = sheet
@@ -3431,7 +3516,7 @@ class MainActivity : AppCompatActivity() {
                     val item = MusicPlayback.state.value.item
                         ?: app.queues.store(QueueKind.MUSIC).queue.current
                         ?: return
-                    castMedia(item.uri, item.title, isAudio = true)
+                    castFromQueue(item)
                 }
 
                 override fun selectedTvName(): String? = selectedName()
@@ -3450,7 +3535,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun cast(item: QueueItem) {
-                    castMedia(item.uri, item.title, isAudio = true)
+                    castFromQueue(item)
                 }
 
                 override fun selectedTvName(): String? = selectedName()
@@ -3571,8 +3656,16 @@ class MainActivity : AppCompatActivity() {
         if (ready) saveProgress(force = true)
     }
 
+    override fun onStart() {
+        super.onStart()
+        started = true
+        if (ready) updateListening()
+    }
+
     override fun onStop() {
         super.onStop()
+        started = false
+        if (ready) updateListening()
         scanJob?.cancel()
         MulticastLockManager.release()
     }

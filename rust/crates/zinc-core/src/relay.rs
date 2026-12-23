@@ -862,7 +862,7 @@ fn segment_duration(value: &str) -> Duration {
 /// [`CoreError::UnsupportedMedia`] if a TV can't play any of them.
 pub fn choose_variant(variants: &[Variant]) -> Result<&Variant> {
     /// Keeps what `test` accepts, unless that is nothing.
-    fn prefer<'a>(from: Vec<&'a Variant>, test: impl Fn(&Variant) -> bool) -> Vec<&'a Variant> {
+    fn prefer(from: Vec<&Variant>, test: impl Fn(&Variant) -> bool) -> Vec<&Variant> {
         let kept: Vec<_> = from.iter().copied().filter(|v| test(v)).collect();
         if kept.is_empty() {
             from
