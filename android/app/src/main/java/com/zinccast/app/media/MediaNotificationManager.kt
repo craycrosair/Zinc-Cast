@@ -99,6 +99,7 @@ class MediaNotificationManager(
     private var isReceiverRegistered = false
     /** A notification or a non-stopped session state may be out there (true at start: unknown). */
     private var active = true
+    private var shown = false
     private var lastMetadata: Triple<String, String, Long>? = null
 
     init {
@@ -144,7 +145,9 @@ class MediaNotificationManager(
      * ([com.zinccast.app.cast.TargetEpoch]), which every button carries back.
      */
     fun updatePlayback(tvName: String?, status: PlaybackStatus, epoch: Int) {
-        val isCasting = status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
+        // A skip or a refill passes through LOADING: controls that are showing stay.
+        val refilling = shown && status.state == PlaybackState.LOADING
+        val isCasting = refilling || status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
         if (!isCasting) {
             // Called on every engine event (e.g. each TV found during discovery). Once dismissed,
             // repeating cancel() and the STOPPED state is two no-op IPCs per event: skip them.
@@ -152,7 +155,8 @@ class MediaNotificationManager(
             return
         }
 
-        val isPlaying = status.state == PlaybackState.PLAYING
+        shown = true
+        val isPlaying = refilling || status.state == PlaybackState.PLAYING
         val title = status.mediaTitle ?: status.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Casting"
         val tvLabel = tvName ?: "your TV"
         val positionMs = status.positionMs.toLong()
@@ -168,7 +172,11 @@ class MediaNotificationManager(
         val playbackState = PlaybackStateCompat.Builder()
             .setActions(if (seekable) transport or seeking else transport)
             .setState(
-                if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
+                when {
+                    refilling -> PlaybackStateCompat.STATE_BUFFERING
+                    isPlaying -> PlaybackStateCompat.STATE_PLAYING
+                    else -> PlaybackStateCompat.STATE_PAUSED
+                },
                 positionMs,
                 1.0f
             )
@@ -251,6 +259,7 @@ class MediaNotificationManager(
 
     fun dismiss() {
         active = false
+        shown = false
         notificationManager.cancel(NOTIFICATION_ID)
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()

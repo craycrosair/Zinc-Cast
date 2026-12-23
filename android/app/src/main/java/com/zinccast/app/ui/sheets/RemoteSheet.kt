@@ -267,17 +267,23 @@ class RemoteSheet(
         limited.visibility = if (!seekable && !finished && !m.lost && !buffering) View.VISIBLE else View.GONE
         back10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
         fwd10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
-        if (seekable && !dragging) {
-            seek.progress = ((st.positionMs.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
-            tNow.text = Zui.formatTime(st.positionMs.toLong())
-            tEnd.text = "−" + Zui.formatTime((dur - st.positionMs.toLong()).coerceAtLeast(0))
-            tEnd.contentDescription = "${Zui.formatTime(dur - st.positionMs.toLong())} remaining of ${Zui.formatTime(dur)}"
-        }
+        if (seekable) showPosition(st.positionMs.toLong())
         transport.visibility = if (finished || m.lost) View.GONE else View.VISIBLE
         this.buffering.visibility = if (buffering) View.VISIBLE else View.GONE
         play.setImageResource(if (st.state == PlaybackState.PLAYING) R.drawable.ic_zinc_pause else R.drawable.ic_zinc_play)
         play.imageAlpha = if (buffering) 0 else 255
         play.contentDescription = if (buffering) "Loading" else if (st.state == PlaybackState.PLAYING) "Pause" else "Play"
+    }
+
+    /** The place in the video, also between two answers of the TV. */
+    fun showPosition(ms: Long) {
+        val dur = model?.status?.durationMs?.toLong()?.takeIf { it > 0 } ?: return
+        if (dragging) return
+        seek.progress = ((ms.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
+        tNow.text = Zui.formatTime(ms)
+        val left = (dur - ms).coerceAtLeast(0)
+        tEnd.text = "−" + Zui.formatTime(left)
+        tEnd.contentDescription = "${Zui.formatTime(left)} remaining of ${Zui.formatTime(dur)}"
     }
 
     private fun notice(icon: Int, text: String, color: Int) {

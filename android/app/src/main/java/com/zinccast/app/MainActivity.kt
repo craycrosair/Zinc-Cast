@@ -577,7 +577,7 @@ class MainActivity : AppCompatActivity() {
             onPlayAction = { control { tvPlay() } },
             onPauseAction = { control { tvPause() } },
             onStopAction = { stopWithUndo() },
-            onSeekAction = { pos -> control { tvSeek(pos.toULong()) } },
+            onSeekAction = { pos -> seekTv(pos) },
             onSkipAction = { delta -> skipBy(delta) },
             acceptsEpoch = { epoch -> castTargets.of(castTargetKey()); castTargets.accepts(epoch) },
         )
@@ -592,6 +592,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 render()
+                launch { followTvClock() }
                 engine.events().collect { handle(it) }
             }
         }
@@ -1638,15 +1639,42 @@ class MainActivity : AppCompatActivity() {
     private fun isLostStatus(st: com.zinccast.core.PlaybackStatus) =
         st.state == PlaybackState.UNKNOWN && st.lastError != null && st.mediaUrl != null
 
+    /** The TV's place in the video between two of its answers, and right after a skip. */
+    private val tvClock = com.zinccast.app.cast.TvClock(android.os.SystemClock::elapsedRealtime)
+
+    private fun report(st: com.zinccast.core.PlaybackStatus) =
+        tvClock.report(st.positionMs.toLong(), st.durationMs?.toLong(), st.state == PlaybackState.PLAYING, st.mediaUrl)
+
+    private fun remoteModel(st: com.zinccast.core.PlaybackStatus) = RemoteModel(
+        selectedName() ?: "TV", st.copy(positionMs = tvClock.position().toULong()), stalled, lost, isLocal(st.mediaUrl))
+
+    /** Moves the time on the remote, the Dock and Home with the picture on the TV. */
+    private suspend fun followTvClock() {
+        while (true) {
+            delay(500)
+            if (lost || castStatus().state != PlaybackState.PLAYING) continue
+            showTvPosition(castStatus().durationMs?.toLong())
+        }
+    }
+
+    private fun showTvPosition(dur: Long?) {
+        val pos = tvClock.position()
+        dock.updateProgress(dur?.takeIf { it > 0 }?.let { pos.toFloat() / it })
+        home.featured.updatePosition(pos, dur)
+        remoteSheet?.takeIf { it.isShowing }?.showPosition(pos)
+    }
+
     private fun render() {
         if (!ready) return
         val sel = activeTarget()
         val st = castStatus()
+        report(st)
         if (isLostStatus(st) && sel != null) lost = true
         val casting = isCastingTo(sel, st)
         val title = st.mediaTitle ?: st.mediaUrl?.let { Input.mediaTitle(it) } ?: "Video"
         val dur = st.durationMs?.toLong()
-        val progress = if (dur != null && dur > 0) st.positionMs.toFloat() / dur else null
+        val position = tvClock.position()
+        val progress = if (dur != null && dur > 0) position.toFloat() / dur else null
         val buffering = st.state == PlaybackState.LOADING
 
         if (casting) castFailure = null
@@ -1664,7 +1692,7 @@ class MainActivity : AppCompatActivity() {
         applyBottomPlan()
         home.featured.render(when {
             lost && sel != null && st.mediaUrl != null -> Featured.Lost(title, sel.name)
-            casting -> Featured.Casting(title, sel!!.name, st.positionMs.toLong(), dur, st.state == PlaybackState.PLAYING, buffering)
+            casting -> Featured.Casting(title, sel!!.name, position, dur, st.state == PlaybackState.PLAYING, buffering)
             else -> app.stores.resumeCandidate()?.let { Featured.Resume(it) } ?: Featured.Welcome
         })
         val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: stableUrl(st.mediaUrl)
@@ -1674,7 +1702,7 @@ class MainActivity : AppCompatActivity() {
         browserSlot.ifBuilt { it.setCasting(casting, sel?.name) }
         photosSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
-        remoteSheet?.takeIf { it.isShowing }?.bind(RemoteModel(sel?.name ?: "TV", st, stalled, lost, isLocal(st.mediaUrl)))
+        remoteSheet?.takeIf { it.isShowing }?.bind(remoteModel(st))
         notifications?.updatePlayback(sel?.name, st, castTargets.of(castTargetKey()))
         stack.post { updateAnchor() }
     }
@@ -1713,12 +1741,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Position update of the active target. */
-    private fun onTvPosition(positionMs: ULong, durationMs: ULong?) {
+    private fun onTvPosition(durationMs: ULong?) {
         lost = false
-        val dur = durationMs?.toLong()
-        dock.updateProgress(dur?.takeIf { it > 0 }?.let { positionMs.toFloat() / it })
-        home.featured.updatePosition(positionMs.toLong(), dur)
-        remoteSheet?.takeIf { it.isShowing }?.bind(castStatus().let { RemoteModel(selectedName() ?: "TV", it, stalled, lost, isLocal(it.mediaUrl)) })
+        val st = castStatus()
+        report(st)
+        showTvPosition(durationMs?.toLong())
+        remoteSheet?.takeIf { it.isShowing }?.bind(remoteModel(st))
         saveProgress(force = false)
     }
 
@@ -1745,7 +1773,7 @@ class MainActivity : AppCompatActivity() {
                 if (dlnaIsTarget()) onTvPlaybackState(e.status)
             }
             is EngineEvent.PositionUpdated -> {
-                if (dlnaIsTarget()) onTvPosition(e.positionMs, e.durationMs)
+                if (dlnaIsTarget()) onTvPosition(e.durationMs)
             }
             is EngineEvent.PlaybackStalled -> {
                 if (!dlnaIsTarget()) return
@@ -1998,7 +2026,7 @@ class MainActivity : AppCompatActivity() {
                     reportCastFailure(ChromecastMedia.LOAD_FAILED)
                 }
             } else {
-                onTvPosition(status.positionMs, status.durationMs)
+                onTvPosition(status.durationMs)
             }
         }
     }
@@ -2232,10 +2260,12 @@ class MainActivity : AppCompatActivity() {
                     var cast = false
                     try {
                         // A channel's headers: the engine relays/proxies it with them, or refuses it.
+                        // A video relayed by this phone begins right where it was left (#t=).
+                        val from = if (!phoneFile && !isPhoto && startAtMs > 5_000 && '#' !in target) "$target#t=${startAtMs / 1000}" else target
                         if (!phoneFile && streamHeaders != null) {
-                            engine.castWithHeaders(target, title, streamHeaders.toFfi())
+                            engine.castWithHeaders(from, title, streamHeaders.toFfi())
                         } else {
-                            engine.cast(target, title)
+                            engine.cast(from, title)
                         }
                         cast = true
                     } finally {
@@ -2257,8 +2287,9 @@ class MainActivity : AppCompatActivity() {
                 render()
                 subtitleNote?.let { snack(it) }
                 castResult?.complete(true)
-                // DLNA seeks after the TV starts; a Chromecast got the start position in the load request.
-                if (!isPhoto && !r.chromecast && startAtMs > 5_000) { resumePending = true; resumeAt(startAtMs) }
+                // DLNA seeks after the TV starts, unless the relay already began there; a Chromecast got the start position in the load request.
+                val landed = castStatus().positionMs.toLong() >= startAtMs / 2
+                if (!isPhoto && !r.chromecast && startAtMs > 5_000 && !landed) { resumePending = true; resumeAt(startAtMs) }
             } catch (e: CancellationException) {
                 connectingTv = null; render()
                 castResult?.complete(false)
@@ -2583,22 +2614,19 @@ class MainActivity : AppCompatActivity() {
         if (castStatus().state == PlaybackState.PLAYING) control { tvPause() } else control { tvPlay() }
     }
 
-    private var skipTarget: Long? = null
-    private var skipAt = 0L
-
     /**
-     * Relative skip (remote ±10 s, notification, media buttons). The TV's reported position lags
-     * a seek by a poll interval, so taps within [SKIP_CHAIN_MS] build on the previous target:
-     * three quick taps of +10 s move 30 s, not 10.
+     * Relative skip (remote ±10 s, notification, media buttons). It builds on what is shown, and a
+     * skip shows its target at once: three quick taps of +10 s move 30 s, not 10.
      */
     private fun skipBy(deltaMs: Long) {
-        val st = castStatus()
-        val dur = st.durationMs?.toLong()?.takeIf { it > 0 } ?: return
-        val now = android.os.SystemClock.elapsedRealtime()
-        val base = skipTarget?.takeIf { now - skipAt < SKIP_CHAIN_MS } ?: st.positionMs.toLong()
-        val target = (base + deltaMs).coerceIn(0, dur)
-        skipTarget = target; skipAt = now
-        control { tvSeek(target.toULong()) }
+        val dur = castStatus().durationMs?.toLong()?.takeIf { it > 0 } ?: return
+        seekTv((tvClock.position() + deltaMs).coerceIn(0, dur))
+    }
+
+    private fun seekTv(ms: Long) {
+        tvClock.skip(ms)
+        showTvPosition(castStatus().durationMs?.toLong())
+        control { tvSeek(ms.toULong()) }
     }
 
     private fun stopWithUndo() {
@@ -2659,7 +2687,7 @@ class MainActivity : AppCompatActivity() {
         val sel = activeTarget() ?: return openDevices()
         val sheet = RemoteSheet(this,
             onPlay = { control { tvPlay() } }, onPause = { control { tvPause() } },
-            onSeek = { ms -> skipTarget = null; control { tvSeek(ms.toULong()) } },
+            onSeek = { ms -> seekTv(ms) },
             onSkip = { delta -> skipBy(delta) },
             onVolume = { v -> if (chromecast.isActive) chromecast.setVolume(v) else dlnaRemote?.setVolume(v) },
             onMute = { on -> if (chromecast.isActive) chromecast.setMuted(on) else dlnaRemote?.setMuted(on) },
@@ -2698,7 +2726,7 @@ class MainActivity : AppCompatActivity() {
         )
         remoteSheet = sheet
         sheet.show()
-        sheet.bind(castStatus().let { RemoteModel(sel.name, it, stalled, lost, isLocal(it.mediaUrl)) })
+        sheet.bind(remoteModel(castStatus()))
         if (chromecast.isActive) { sheet.bindCast(chromecast.remoteState); return }
         if (dlnaIsTarget()) followTvVolume(sheet, sel)
     }
@@ -3477,7 +3505,6 @@ class MainActivity : AppCompatActivity() {
 
         const val TAG = "ZincMain"
         const val SCAN_MS = 6_000
-        const val SKIP_CHAIN_MS = 2_500L
         const val PHOTO_CAST_MIME = "image/jpeg"
         const val STATE_SCREEN = "zinc.screen"
         /** How long a browsing-data clear waits for startup before clearing WebView data alone. */

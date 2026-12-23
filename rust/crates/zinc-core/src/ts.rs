@@ -329,7 +329,7 @@ pub(crate) mod fixtures {
             .as_chunks::<PACKET>()
             .0
             .iter()
-            .filter(|p| Packet(p).pid() == VIDEO_PID)
+            .filter(|p| Packet(p.as_slice()).pid() == VIDEO_PID)
             .map(|p| p[PACKET - 1])
             .collect()
     }
