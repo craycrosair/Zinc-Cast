@@ -1,5 +1,6 @@
 package com.zinccast.app
 
+import android.app.Dialog
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -19,6 +20,11 @@ import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastManager.SessionState
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.RemoteSessionState
+import com.zinccast.app.core.ActivePlayer
+import com.zinccast.app.core.DetectedSource
+import com.zinccast.app.core.Detection
+import com.zinccast.app.core.PageSubtitle
+import com.zinccast.app.core.SourceRole
 import com.zinccast.app.core.Stores
 import com.zinccast.app.core.queue.QueueItem
 import com.zinccast.app.core.queue.QueueKind
@@ -32,8 +38,12 @@ import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleLibrary
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.screens.PhotosScreen
+import com.zinccast.app.ui.sheets.PageVideoSheet
+import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
 import com.zinccast.core.OwnedFile
+import com.zinccast.core.PlaybackState
+import com.zinccast.core.PlaybackStatus
 import com.zinccast.core.ZincEngine
 import com.zinccast.core.defaultEngineOptions
 import kotlinx.coroutines.runBlocking
@@ -131,6 +141,53 @@ class ScreensTest {
         }
     }
 
+    /** A website video on a TV that knows its length: time bar, skips, the queue's next item, sleep timer. */
+    @Test fun theRemoteSkipsShowsTheTimeAndTheNextItem() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String>()
+            lateinit var sheet: RemoteSheet
+            fun status(durationMs: Long?) = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "https://films.example/f.m3u8", "Film", 65_000u, durationMs?.toULong(), null)
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, {}, { asked += "skip $it" }, {}, {}, {}, {}, {}, { _, _ -> }, {},
+                    onNext = { asked += "next" }, onSleepTimer = { asked += "sleep" })
+                sheet.show()
+                sheet.bind(RemoteModel("TV", status(3_600_000), stalled = false, lost = false, next = "Part 2", sleep = "23 min left"))
+            }
+            waitFor("the skip buttons") { on(s) { shownButton(sheet, "Forward 10 seconds") } != null }
+            on(s) {
+                assertTrue(shownText(sheet, "1:05") && shownText(sheet, "Sleep timer \u00B7 23 min left"))
+                shownButton(sheet, "Forward 10 seconds")!!.performClick()
+                shownButton(sheet, "Back 10 seconds")!!.performClick()
+                shownButton(sheet, "Play next in the queue: Part 2")!!.performClick()
+                sheet.showPosition(66_000) // between two answers of the TV
+                assertTrue(shownText(sheet, "1:06"))
+                sheet.bind(RemoteModel("TV", status(null), stalled = false, lost = false))
+                assertEquals("nothing to skip in without a length", null, shownButton(sheet, "Forward 10 seconds"))
+            }
+            assertEquals(listOf("skip 10000", "skip -10000", "next"), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    @Test fun thePagesSubtitlesCanBeChosenBesideItsVideo() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String?>()
+            lateinit var sheet: PageVideoSheet
+            val video = DetectedSource("https://films.example/f.mp4", "MP4", "films.example", SourceRole.PLAYER)
+            val page = Detection("Film", ActivePlayer("films.example", "films.example", video), emptyList(), 0, null,
+                subtitles = listOf(PageSubtitle("https://films.example/en.vtt", "English", "en"), PageSubtitle("https://films.example/ta.vtt", "Tamil", "ta")))
+            s.onActivity { a -> sheet = PageVideoSheet(a, page, "TV", false, {}, {}, { asked += it?.label }); sheet.show() }
+            waitFor("no subtitles at first") { on(s) { shownButton(sheet, "Subtitles: Off, selected") } != null }
+            on(s) { shownButton(sheet, "Subtitles: Tamil")!!.performClick() }
+            waitFor("Tamil in use") { on(s) { shownButton(sheet, "Subtitles: Tamil, selected") } != null }
+            on(s) { sheet.showSubtitle(null, "The site said no.") }
+            waitFor("the reason") { on(s) { shownText(sheet, "The site said no.") && shownButton(sheet, "Subtitles: Off, selected") != null } }
+            on(s) { shownButton(sheet, "Subtitles: Off, selected")!!.performClick() }
+            assertEquals(listOf("Tamil", null), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
     /** What the Cast SDK really sends for a video with a subtitle file, and for one without. */
     @Test fun aChromecastLoadCarriesTheSubtitleFileSwitchedOn() {
         val plain = ChromecastMedia.LoadPlan("http://192.168.1.5/v.mp4", "video/mp4", ChromecastMedia.Kind.VIDEO, live = false, title = "Film")
@@ -187,7 +244,11 @@ class ScreensTest {
         }
     }
 
-    private fun shownButton(sheet: RemoteSheet, name: String): View? = arrayListOf<View>().also {
+    private fun shownText(sheet: Dialog, text: String): Boolean = arrayListOf<View>().also {
+        sheet.window!!.decorView.findViewsWithText(it, text, View.FIND_VIEWS_WITH_TEXT)
+    }.any { it.isShown }
+
+    private fun shownButton(sheet: Dialog, name: String): View? = arrayListOf<View>().also {
         sheet.window!!.decorView.findViewsWithText(it, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
     }.firstOrNull { it.isShown && it.isClickable && it.contentDescription == name }
 
