@@ -408,8 +408,13 @@ impl Engine {
     /// HLS links (`.m3u8`, i.e. live TV) are not given to the TV directly: they are relayed
     /// through this device as continuous MPEG-TS (see [`crate::relay`] for why). The stream is
     /// checked first, so an unplayable channel fails here with a clear error.
+    ///
+    /// A `#t=90` at the end of `url` (a [media fragment](https://www.w3.org/TR/media-frags/))
+    /// asks for a relayed video to begin there. Everything else begins at the start and is told
+    /// to [`Self::seek`] once it plays; the position in [`Self::playback_status`] shows which.
     pub async fn cast(&self, url: String, title: Option<String>) -> Result<()> {
-        let url = ValidatedMediaUrl::parse(&url)?;
+        let (url, start) = split_start(&url);
+        let url = ValidatedMediaUrl::parse(url)?;
         let title = title
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
@@ -419,19 +424,21 @@ impl Engine {
             .validate_url(url.as_str())
             .is_ok();
         if url.is_hls() && public {
-            return self.cast_via_relay(url, title).await;
+            return self.cast_via_relay(url, title, start).await;
         }
         // Public https files go through the phone too: TVs such as the LG webOS TV can't fetch
         // https at all (UPnP 716). DASH is refused by the probe as a web page / unsupported.
         if public && url.url().scheme() == "https" {
-            return self.cast_via_proxy(url, title).await;
+            return self.cast_via_proxy(url, title, start).await;
         }
         let mut byte_seekable = self.inner.media.serves(url.url());
         if public && !byte_seekable {
             // A TV told nothing about a file believes it can't seek in it (LG webOS answers
             // `Seek` with 200 and plays on). Not being able to look doesn't stop the cast.
             match self.probe_public(self.stream_client()?, &url).await {
-                Ok(crate::source::Probed::Hls) => return self.cast_via_relay(url, title).await,
+                Ok(crate::source::Probed::Hls) => {
+                    return self.cast_via_relay(url, title, start).await
+                }
                 Ok(crate::source::Probed::File(f)) => byte_seekable = f.seekable(),
                 Err(e) => log::info!("[engine] the source can't be looked at first: {e}"),
             }
@@ -469,7 +476,8 @@ impl Engine {
         if headers.is_empty() {
             return self.cast(url, title).await;
         }
-        let url = ValidatedMediaUrl::parse(&url)?;
+        let (url, start) = split_start(&url);
+        let url = ValidatedMediaUrl::parse(url)?;
         let title = title
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
@@ -478,10 +486,10 @@ impl Engine {
             .is_ok();
         let client = self.stream_client()?.with_request_headers(&headers);
         if public && url.is_hls() {
-            return self.cast_via_relay_with(url, title, client).await;
+            return self.cast_via_relay_with(url, title, start, client).await;
         }
         if public && url.url().scheme() == "https" {
-            return self.cast_via_proxy_with(url, title, client).await;
+            return self.cast_via_proxy_with(url, title, start, client).await;
         }
         Err(CoreError::UnsupportedMedia {
             detail: "this channel needs request headers the TV can't send".into(),
@@ -499,15 +507,21 @@ impl Engine {
             .await
     }
 
-    async fn cast_via_relay(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
+    async fn cast_via_relay(
+        &self,
+        url: ValidatedMediaUrl,
+        title: Option<String>,
+        start: Duration,
+    ) -> Result<()> {
         let client = self.stream_client()?;
-        self.cast_via_relay_with(url, title, client).await
+        self.cast_via_relay_with(url, title, start, client).await
     }
 
     async fn cast_via_relay_with(
         &self,
         url: ValidatedMediaUrl,
         title: Option<String>,
+        start: Duration,
         client: crate::net::PublicHttpClient,
     ) -> Result<()> {
         self.ensure_running()?;
@@ -523,28 +537,34 @@ impl Engine {
         let fetcher: Arc<dyn crate::relay::Fetch> = Arc::new(client);
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
-        let (relay_url, duration) = self
+        let (relay_url, vod) = self
             .run(async move {
                 let found = crate::relay::probe(&*fetcher, &source).await?;
-                let duration = found.playlist.total_duration();
-                let vod = duration.map(|_| Arc::new(found));
+                let vod = found.playlist.total_duration().map(|duration| VodSpan {
+                    duration,
+                    // So close to the end there is nothing left to watch.
+                    start: if start + MIN_REST < duration {
+                        start
+                    } else {
+                        Duration::ZERO
+                    },
+                });
+                let start = vod.map_or(Duration::ZERO, |v| v.start);
+                let known = vod.map(|_| Arc::new(found));
                 let url = server
-                    .share_live(&handle, source, fetcher, vod, Duration::ZERO, peer, local)
+                    .share_live(&handle, source, fetcher, known, start, peer, local)
                     .await?;
-                Ok((url, duration))
+                Ok((url, vod))
             })
             .await?;
-        log::info!("[engine] casting through the relay (length: {duration:?})");
+        log::info!("[engine] casting through the relay ({vod:?})");
         let result = self
             .command(Command::Load(Box::new(MediaRequest {
                 url: ValidatedMediaUrl::parse(&relay_url)?,
                 title,
                 byte_seekable: false,
                 live: true,
-                vod: duration.map(|duration| VodSpan {
-                    duration,
-                    start: Duration::ZERO,
-                }),
+                vod,
                 origin: Some(url.as_str().to_string()),
             })))
             .await
@@ -555,15 +575,21 @@ impl Engine {
         result
     }
 
-    async fn cast_via_proxy(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
+    async fn cast_via_proxy(
+        &self,
+        url: ValidatedMediaUrl,
+        title: Option<String>,
+        start: Duration,
+    ) -> Result<()> {
         let client = self.stream_client()?;
-        self.cast_via_proxy_with(url, title, client).await
+        self.cast_via_proxy_with(url, title, start, client).await
     }
 
     async fn cast_via_proxy_with(
         &self,
         url: ValidatedMediaUrl,
         title: Option<String>,
+        start: Duration,
         client: crate::net::PublicHttpClient,
     ) -> Result<()> {
         self.ensure_running()?;
@@ -583,7 +609,7 @@ impl Engine {
         }
         let crate::source::Probed::File(info) = self.probe_public(client.clone(), &url).await?
         else {
-            return self.cast_via_relay_with(url, title, client).await;
+            return self.cast_via_relay_with(url, title, start, client).await;
         };
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
@@ -1094,6 +1120,59 @@ impl<T> Future for AbortOnDrop<T> {
 impl<T> Drop for AbortOnDrop<T> {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+/// A video asked to begin later than this before its end begins at the start.
+const MIN_REST: Duration = Duration::from_secs(5);
+
+/// Splits a `#t=<seconds>` fragment off `url`.
+fn split_start(url: &str) -> (&str, Duration) {
+    url.rsplit_once("#t=")
+        .and_then(|(rest, t)| {
+            let t = t.split(',').next()?.parse::<f64>().ok()?;
+            Some((rest, Duration::try_from_secs_f64(t).ok()?))
+        })
+        .unwrap_or((url, Duration::ZERO))
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::split_start;
+    use std::time::Duration;
+
+    #[test]
+    fn the_start_is_split_off_the_link() {
+        for (link, url, ms) in [
+            ("https://a.example/v.m3u8", "https://a.example/v.m3u8", 0),
+            (
+                "https://a.example/v.m3u8#t=90",
+                "https://a.example/v.m3u8",
+                90_000,
+            ),
+            (
+                "https://a.example/v.mp4?x=1#t=1.5,20",
+                "https://a.example/v.mp4?x=1",
+                1500,
+            ),
+            (
+                "https://a.example/v.mp4#t=-4",
+                "https://a.example/v.mp4#t=-4",
+                0,
+            ),
+            (
+                "https://a.example/v.mp4#t=inf",
+                "https://a.example/v.mp4#t=inf",
+                0,
+            ),
+            (
+                "https://a.example/v.mp4#part",
+                "https://a.example/v.mp4#part",
+                0,
+            ),
+        ] {
+            assert_eq!(split_start(link), (url, Duration::from_millis(ms)));
+        }
     }
 }
 

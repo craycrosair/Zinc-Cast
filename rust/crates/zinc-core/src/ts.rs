@@ -326,7 +326,9 @@ pub(crate) mod fixtures {
     /// The numbers of the pictures in a stream made by [`segment`].
     pub fn pictures(stream: &[u8]) -> Vec<u8> {
         stream
-            .chunks_exact(PACKET)
+            .as_chunks::<PACKET>()
+            .0
+            .iter()
             .filter(|p| Packet(p).pid() == VIDEO_PID)
             .map(|p| p[PACKET - 1])
             .collect()
