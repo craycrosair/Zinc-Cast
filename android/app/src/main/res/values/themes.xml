@@ -29,6 +29,17 @@
 
     <style name="Theme.ZincCast" parent="Base.Theme.ZincCast" />
 
+    <!-- For the start window that Android draws while MainActivity loads; the activity itself then
+         uses Theme.ZincCast. It shows the loading animation, so no empty dark screen comes first.
+         Android 11 and older can only show a still picture: the finished mark, where the loader's
+         loop begins. Android 12+ plays the animation's opening (values-v31). -->
+    <style name="Base.Theme.ZincCast.Launch" parent="Theme.ZincCast">
+        <item name="android:windowBackground">@drawable/start_window</item>
+    </style>
+
+    <style name="Theme.ZincCast.Launch" parent="Base.Theme.ZincCast.Launch" />
+    <style name="Theme.ZincCast.Launch.Still" /> <!-- used on Android 12+ only (values-v31) -->
+
     <style name="ThemeOverlay.ZincCast.BottomSheet" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.ZincCast.BottomSheet</item>
         <item name="android:windowIsFloating">false</item>

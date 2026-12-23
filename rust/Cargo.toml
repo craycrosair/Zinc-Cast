@@ -20,5 +20,7 @@ log = "0.4"
 [profile.release]
 # Unwinding is required: UniFFI converts Rust panics into foreign exceptions via catch_unwind.
 panic = "unwind"
-lto = "thin"
+# One unit and whole-program optimization: a smaller library that loads faster. Builds take longer.
+lto = "fat"
+codegen-units = 1
 strip = "debuginfo"

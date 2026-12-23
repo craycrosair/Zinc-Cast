@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: what the screen shows until the app draws, the same as the loader's frame 48. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/zinc_boot_bg" />
+    <item android:width="240dp" android:height="240dp" android:drawable="@drawable/loader_mark" android:gravity="center" />
+</layer-list>

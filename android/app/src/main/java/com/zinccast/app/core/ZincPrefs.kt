@@ -85,6 +85,11 @@ class ZincPrefs(context: Context) {
         get() = sp.getBoolean(K_PHOTO_SHUFFLE, false)
         set(v) { sp.edit { putBoolean(K_PHOTO_SHUFFLE, v) } }
 
+    /** Android's start window shows the still mark (set through SplashScreen from [reduceMotion]). */
+    var stillStartWindow: Boolean
+        get() = sp.getBoolean(K_STILL_START, false)
+        set(v) { sp.edit { putBoolean(K_STILL_START, v) } }
+
     fun addListener(l: () -> Unit) { listeners += l }
 
     private fun put(key: String, v: Boolean) {
@@ -108,6 +113,7 @@ class ZincPrefs(context: Context) {
         private const val K_APPEARANCE = "appearance"
         private const val K_LEFT = "left_handed"
         private const val K_MOTION = "reduce_motion"
+        private const val K_STILL_START = "still_start_window"
         private const val K_LIST = "list_navigation"
         private const val K_COACH = "coachmark_done"
         private const val K_DESKTOP = "desktop_site"

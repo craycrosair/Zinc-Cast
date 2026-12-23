@@ -1,11 +1,22 @@
 <resources>
-    <!-- K1 (approved): the Android 12+ system splash is background-only brand ink. The boot loader
-         (Lottie) then draws the mark from nothing on the same colour, so the logo appears once and
-         there is no second loading screen. -->
+    <!-- Other screens that Android may start on their own: the loader's dark ground, no picture. -->
     <style name="Theme.ZincCast" parent="Base.Theme.ZincCast">
-        <item name="android:windowSplashScreenBackground">@color/zinc_surface_0</item>
+        <item name="android:windowSplashScreenBackground">@color/zinc_boot_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/zinc_surface_0</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+
+    <!-- The start window plays the opening of the loading animation itself (frames 4 to 48, made by
+         branding/tools/loader_to_splash.py); BootLoaderView goes on from the frame it has reached. -->
+    <style name="Base.Theme.ZincCast.Launch" parent="Theme.ZincCast">
+        <item name="android:windowSplashScreenBackground">@color/zinc_boot_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_loader</item>
+        <item name="android:windowSplashScreenAnimationDuration">750</item>
+    </style>
+
+    <!-- Settings › Reduce motion: the finished mark, still (SplashScreen.setSplashScreenTheme). -->
+    <style name="Theme.ZincCast.Launch.Still">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_still</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>

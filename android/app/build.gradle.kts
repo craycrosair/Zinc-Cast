@@ -223,6 +223,21 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // The optimized version for the owner's own phone (scripts/build-app.sh): shrunk and compiled
+        // like the release, but with the debug build's name and key, so it installs over a debug
+        // build and keeps its data. Not for a store: that is the release build.
+        create("personal") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-personal"
+            signingConfig = signingConfigs.getByName("debug")
+            // Only to record the start-up profile (.github/perf): R8 would rename what it lists.
+            if (providers.gradleProperty("zincRecordProfile").isPresent) {
+                isMinifyEnabled = false
+                isShrinkResources = false
+            }
+        }
     }
 
     testOptions {

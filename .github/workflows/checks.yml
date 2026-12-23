@@ -22,6 +22,8 @@ jobs:
       - name: Tool versions
         working-directory: rust
         run: rustup toolchain install && rustc --version && cargo --version
+      - name: The start window's pictures match the loading animation
+        run: python3 branding/tools/loader_to_splash.py --check
       - name: Tests
         working-directory: rust
         run: |
@@ -142,8 +144,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh
-      - name: assembleRelease
+      - name: assembleRelease, and the optimized version for the owner's phone
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          .github/scripts/gradle_ci.sh assembleRelease
-          ls -l android/app/build/outputs/apk/release/
+          .github/scripts/gradle_ci.sh assembleRelease assemblePersonal
+          ls -l android/app/build/outputs/apk/release/ android/app/build/outputs/apk/personal/

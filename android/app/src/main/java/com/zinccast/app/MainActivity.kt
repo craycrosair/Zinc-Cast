@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -435,6 +436,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_ZincCast) // Theme.ZincCast.Launch was for Android's start window only
         super.onCreate(savedInstanceState)
         if (isDuplicateInOwnTask(savedInstanceState)) {
             // An outside start while another of our screens (e.g. the player) is on top: show the
@@ -444,6 +446,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
         restoredState = savedInstanceState
+        if (!app.isEngineReady) {
+            // Both work in the background while the views below are built.
+            app.boot()
+            BootLoaderView.preload(this)
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Android 15+ (API 35) draws edge-to-edge and ignores these; they still apply on API 26–34.
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -463,6 +470,7 @@ class MainActivity : AppCompatActivity() {
         SheetCoordinator.onSheetOpening = sheetOpening
         SheetCoordinator.windowBlurAllowed = blurAllowed
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) followStartWindow()
         if (app.isEngineReady) {
             boot.skip() // warm start: never mount the loader
             updateBackEnabled()
@@ -523,6 +531,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ================================================================ startup
+
+    /**
+     * Android 12+ shows the opening of the loading animation in its own start window
+     * (drawable/splash_loader.xml). The boot loader takes over at the frame it has reached.
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun followStartWindow() {
+        splashScreen.setOnExitAnimationListener { startWindow ->
+            if (boot.visibility == View.VISIBLE) {
+                startWindow.iconAnimationStart?.let { started ->
+                    boot.followStartWindow(java.time.Duration.between(started, java.time.Instant.now()).toMillis())
+                }
+                startWindow.remove()
+            } else {
+                startWindow.animate().alpha(0f).setDuration(START_WINDOW_FADE_MS).withEndAction(startWindow::remove).start()
+            }
+        }
+    }
+
+    /** Settings › Reduce motion also holds for the start window, from the next start on. */
+    private fun updateStartWindowMotion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val still = app.prefs.reduceMotion
+        if (still == app.prefs.stillStartWindow) return
+        splashScreen.setSplashScreenTheme(if (still) R.style.Theme_ZincCast_Launch_Still else android.content.res.Resources.ID_NULL)
+        app.prefs.stillStartWindow = still
+    }
 
     private fun startBoot() {
         boot.start(finished = { afterLoader() }, retry = { startBoot() })
@@ -3745,6 +3780,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         started = false
+        updateStartWindowMotion()
         if (ready) updateListening()
         scanJob?.cancel()
         MulticastLockManager.release()
@@ -3813,6 +3849,8 @@ class MainActivity : AppCompatActivity() {
         const val SCAN_MS = 6_000
         const val PHOTO_CAST_MIME = "image/jpeg"
         const val STATE_SCREEN = "zinc.screen"
+        /** Opening the app again while it still runs: Android's start window fades into Home. */
+        private const val START_WINDOW_FADE_MS = 160L
         /** How long a browsing-data clear waits for startup before clearing WebView data alone. */
         private const val CLEAR_BOOT_WAIT_MS = 20_000L
         const val STATE_TABS = "zinc.browser_tabs"
