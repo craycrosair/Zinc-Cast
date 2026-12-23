@@ -1,7 +1,6 @@
 {
-  "images": ["35", "30"],
+  "images": ["30"],
   "include": [
-    { "label": "before", "ref": "a20042c266747beae4b4caf9b44195e9e9884067", "task": "assembleDebug", "pkg": "com.zinccast.app.debug" },
-    { "label": "after", "ref": "2d57cf886c55f301adb858bedad5f0a47848ca19", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
+    { "label": "after", "ref": "a8f7338c7174671cc7e30dd1de66c44cf0d3e038", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
   ]
 }
