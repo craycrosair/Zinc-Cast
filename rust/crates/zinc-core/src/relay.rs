@@ -616,7 +616,8 @@ enum KeyTag {
 }
 
 /// scripts/build-release.sh looks for these words in the store version's library.
-const STORE_ENCRYPTED: &str = "this stream is encrypted, and this version doesn't send those to a TV";
+const STORE_ENCRYPTED: &str =
+    "this stream is encrypted, and this version doesn't send those to a TV";
 
 /// Reads a key tag. DRM is refused, and so is a malformed key without a METHOD. The store version
 /// refuses every key: passing a stream on without its encryption is not for a public app.
