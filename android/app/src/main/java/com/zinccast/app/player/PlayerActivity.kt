@@ -1207,6 +1207,8 @@ class PlayerActivity : AppCompatActivity() {
      */
     @Suppress("DEPRECATION") // bar colours: without effect from Android 15 on, needed before
     private fun drawEdgeToEdge() {
+        // Building the decor reads the theme, which turns the bars' contrast strip back on, so it goes first.
+        window.decorView
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) {
