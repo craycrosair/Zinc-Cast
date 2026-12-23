@@ -122,12 +122,11 @@ tap("^Navigation: ")
 picture("4-ring")
 tap("^Videos$|^Videos[,.]")
 time.sleep(2)
-if maybe_tap("^Allow access$|^Allow|^Continue$"):
-    maybe_tap("^Allow all$|^Allow$|^While using")
+tap("^Allow access$")
+tap("^Allow all$|^Allow$")  # Android's own question
 tap("zinc.test")
 picture("5-video-sheet")
-if maybe_tap("^Play on this phone"):
-    pass
+tap("^Play on this phone", 10)
 time.sleep(8)
 picture("6-player")
 alive()
@@ -144,11 +143,16 @@ log = [l for l in sh("logcat", "-d").splitlines() if "ZincPlayback" in l or "Zin
 print("\n".join(log[-12:]))
 focus = [l for l in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in l]
 print("\n".join(focus))
-codecs = sh("dumpsys", "media.player")
+first = position()[1]
+time.sleep(4)
+second = position()[1]
+print(f"position: {first} ms, then {second} ms")
 if not any("PlayerActivity" in l for l in focus):
     raise SystemExit("FAILED: the player isn't open")
 crash = sh("logcat", "-d", "-b", "crash")
 if APP in crash:
     print(crash)
     raise SystemExit("FAILED: something crashed")
+if not any('"event":"first_frame"' in l or "firstFrame" in l for l in log) and second <= first:
+    raise SystemExit("FAILED: nothing shows that the video plays")
 print("RELEASE VERSION: started, engine works, page shown, player open")
