@@ -12,6 +12,9 @@
         <item name="android:windowSplashScreenBackground">@color/zinc_boot_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_loader</item>
         <item name="android:windowSplashScreenAnimationDuration">750</item>
+        <!-- Android may draw this window in its own light mode: the bars stay dark all the same. -->
+        <item name="android:statusBarColor">@color/zinc_boot_bg</item>
+        <item name="android:navigationBarColor">@color/zinc_boot_bg</item>
     </style>
 
     <!-- Settings › Reduce motion: the finished mark, still (SplashScreen.setSplashScreenTheme). -->
