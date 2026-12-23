@@ -539,13 +539,19 @@ class MainActivity : AppCompatActivity() {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun followStartWindow() {
         splashScreen.setOnExitAnimationListener { startWindow ->
+            // Its picture is a surface of its own that goes at once, while the app's next frame can take
+            // a moment: removed directly, it leaves an empty dark screen (filmed). So the app is drawn
+            // over it first, and it is taken away once that frame is on the screen.
+            startWindow.translationZ = -1f
             if (boot.visibility == View.VISIBLE) {
                 startWindow.iconAnimationStart?.let { started ->
                     boot.followStartWindow(java.time.Duration.between(started, java.time.Instant.now()).toMillis())
                 }
-                startWindow.remove()
+                startWindow.viewTreeObserver.registerFrameCommitCallback { startWindow.post(startWindow::remove) }
+                root.invalidate()
             } else {
-                startWindow.animate().alpha(0f).setDuration(START_WINDOW_FADE_MS).withEndAction(startWindow::remove).start()
+                root.alpha = 0f
+                root.animate().alpha(1f).setDuration(START_WINDOW_FADE_MS).withEndAction(startWindow::remove).start()
             }
         }
     }
