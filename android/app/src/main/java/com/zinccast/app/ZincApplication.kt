@@ -11,11 +11,13 @@ import android.util.Log
 import com.zinccast.app.core.AdBlocker
 import com.zinccast.app.core.AndroidDirSync
 import com.zinccast.app.core.Connectivity
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.FilePlaylistFs
 import com.zinccast.app.core.LegacyMigrator
 import com.zinccast.app.core.LiveStorage
 import com.zinccast.app.core.MigrationOutcome
 import com.zinccast.app.core.PlaylistStore
+import com.zinccast.app.core.RestrictedSites
 import com.zinccast.app.core.RustUrlNormalizer
 import com.zinccast.app.core.Stores
 import com.zinccast.app.core.ZincPlatform
@@ -77,6 +79,7 @@ class ZincApplication : Application() {
             ready = { boot().await() },
             download = { url, validators -> boot().await().fetchFilterList(url, validators) },
             isOnline = { Connectivity.isOnline(this) },
+            leavesAlone = { Edition.store && RestrictedSites.isRestricted(it) },
         )
     }
 

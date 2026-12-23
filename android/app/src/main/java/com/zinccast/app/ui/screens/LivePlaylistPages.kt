@@ -28,6 +28,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.zinccast.app.R
 import com.zinccast.app.core.ChannelFilterRunner
 import com.zinccast.app.core.ChannelHandoff
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.FAV_CAP
 import com.zinccast.app.core.FavKey
 import com.zinccast.app.core.FavoriteHash
@@ -485,7 +486,7 @@ internal class ChannelsPage(
                 val btnLabel = if (record.kind == PlaylistKind.FILE) "Import again" else "Refresh"
                 val btnAction = if (record.kind == PlaylistKind.FILE) onImportAgain else onRefresh
                 showState(Zui.emptyState(context, R.drawable.ic_zinc_tvoff, "No channels in this playlist",
-                    if (snap.skipped > 0) "The source lists ${snap.skipped} entries, but none has a stream Zinc Cast can play."
+                    if (snap.skipped > 0) "The source lists ${snap.skipped} entries, but none has a stream ${Edition.NAME} can play."
                     else "The source currently lists no channels. Try again later.",
                     btnLabel, R.drawable.ic_zinc_refresh) { btnAction() })
             }
@@ -645,8 +646,8 @@ internal class ChannelsPage(
                         FavouritesState.NONE_PLAYABLE_UNAVAILABLE_ONLY -> {
                             if (trimmedQ.isEmpty() || u.isNotEmpty()) {
                                 displayItems.add(DisplayItem.EmptyBanner(
-                                    "None of your saved favourites can play in Zinc Cast",
-                                    "They use links Zinc Cast can't play. You can open them in another app or copy the link.",
+                                    "None of your saved favourites can play in ${Edition.NAME}",
+                                    "They use links ${Edition.NAME} can't play. You can open them in another app or copy the link.",
                                 ))
                                 if (u.isNotEmpty()) {
                                     displayItems.add(DisplayItem.UnavailableHeader(u.size))

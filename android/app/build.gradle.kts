@@ -93,6 +93,19 @@ val zincVersionCode: Int = ZincVersion.code(
     zincVersion.getProperty("VERSION_BUILD")?.trim()?.toIntOrNull() ?: error("version.properties: VERSION_BUILD missing or not a number"),
 ).also { ZincVersion.check(ZincVersion.readLedger(rootProject.file("version-history.txt").readText()), zincVersionName, it) }
 
+/** The Google Play version: its name, ID and version stand in `android/store.properties`. */
+val store = Properties().apply { rootProject.file("store.properties").inputStream().use { load(it) } }
+fun storeProperty(key: String): String =
+    store.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() } ?: error("store.properties: $key missing")
+val storeVersionName = storeProperty("STORE_VERSION_NAME")
+val storeVersionCode = ZincVersion.code(
+    storeVersionName,
+    (providers.gradleProperty("zincStoreBuild").orNull ?: storeProperty("STORE_VERSION_BUILD")).toInt(),
+)
+/** What scripts/build-release.sh asks for; empty in a practice build. */
+fun publisher(name: String): String = providers.gradleProperty(name).orNull?.trim().orEmpty()
+fun javaText(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 /** Permissions the merged manifest may request (D-12 media access; DL-27). Anything else fails the build. */
 val approvedPermissions = listOf(
     "android.permission.INTERNET",
@@ -190,6 +203,18 @@ android {
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // See core/Edition.kt. The release build type below changes them.
+        buildConfigField("boolean", "STORE", "false")
+        buildConfigField("String", "APP_NAME", javaText("Zinc Cast"))
+        buildConfigField("String", "PUBLISHER", javaText(""))
+        buildConfigField("String", "PUBLISHER_EMAIL", javaText(""))
+        buildConfigField("String", "PRIVACY_POLICY_URL", javaText(""))
+        manifestPlaceholders["appName"] = "Zinc Cast"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     sourceSets {
@@ -213,7 +238,14 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // The version for Google Play (scripts/build-release.sh): Edition.store says what it does differently.
         release {
+            buildConfigField("boolean", "STORE", "true")
+            buildConfigField("String", "APP_NAME", javaText(storeProperty("STORE_NAME")))
+            buildConfigField("String", "PUBLISHER", javaText(publisher("zincPublisher")))
+            buildConfigField("String", "PUBLISHER_EMAIL", javaText(publisher("zincPublisherEmail")))
+            buildConfigField("String", "PRIVACY_POLICY_URL", javaText(publisher("zincPrivacyPolicyUrl")))
+            manifestPlaceholders["appName"] = storeProperty("STORE_NAME")
             // R8 (code + resource shrinking): ~17 MB of unshrunk dex was most of the APK and of
             // what ART loads at startup. proguard-rules.pro keeps what is reached by reflection
             // or from native code: JNA, the UniFFI bindings, org.rustls.platformverifier and the
@@ -231,6 +263,9 @@ android {
         create("personal") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
+            buildConfigField("boolean", "STORE", "false")
+            buildConfigField("String", "APP_NAME", javaText("Zinc Cast"))
+            manifestPlaceholders["appName"] = "Zinc Cast"
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-personal"
             signingConfig = signingConfigs.getByName("debug")
@@ -308,6 +343,13 @@ dependencies {
 }
 
 androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.applicationId.set(storeProperty("STORE_ID"))
+        variant.outputs.forEach {
+            it.versionName.set(storeVersionName)
+            it.versionCode.set(storeVersionCode)
+        }
+    }
     onVariants { variant ->
         val cap = variant.name.replaceFirstChar { it.uppercase() }
         val verify = tasks.register("verify${cap}MergedManifestPermissions", VerifyMergedManifestPermissions::class.java) {

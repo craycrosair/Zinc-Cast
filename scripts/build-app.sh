@@ -69,6 +69,7 @@ java_home >/dev/null || apt_missing+=(openjdk-21-jdk-headless)
 command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] || apt_missing+=(rustup)
 command -v cc >/dev/null || apt_missing+=(gcc libc6-dev) # Rust build scripts run on this PC
 for tool in curl unzip make; do command -v "$tool" >/dev/null || apt_missing+=("$tool"); done
+if [ "$mode" = setup ] || [ "$mode" = store ]; then command -v python3 >/dev/null || apt_missing+=(python3); fi
 command -v xz >/dev/null || apt_missing+=(xz-utils) # FFmpeg's source archive
 
 sdk_missing=()
@@ -136,6 +137,7 @@ step "Android app"
 # Gradle keeps (or creates) the debug signing key.
 mkdir -p "$HOME/.android"
 if [ "$mode" = store ]; then
+    python3 -I "$root/scripts/store_licences.py" -DANDROID_USER_HOME="$HOME/.android"
     (cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" "${@:2}" bundleRelease assembleRelease)
     exit
 fi

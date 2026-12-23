@@ -80,32 +80,48 @@ def run(title, answers, expect_code, expect_text):
             failures.append(f"{title}: a password was shown")
 
 
+def key_owner():
+    java = subprocess.run(["scripts/build-app.sh", "--java-home"], cwd=project, capture_output=True, text=True, check=True).stdout.strip()
+    out = subprocess.run([f"{java}/bin/keytool", "-J-Duser.language=en", "-list", "-v", "-keystore", KEY, "-storepass:file", "/dev/stdin"],
+                         input=password, capture_output=True, text=True).stdout
+    return re.search(r"^Owner: (.*)$", out, re.M)[1]
+
+
 def digest():
     return hashlib.sha256(KEY.read_bytes()).hexdigest() if KEY.exists() else None
 
 
+# What the questions before the key get. The page exists; it only has to open.
+PAGE = "https://policies.google.com/privacy"
+WHO = [("Developer name", "Test & Owner"), ("Support email", "not an address"), ("Support email", "help@example.com"),
+       ("Its web address", "http://example.com"), ("Its web address", PAGE)]
+SAME = [("Developer name", ""), ("Support email", ""), ("Its web address", "")]  # Enter keeps the last answers
+
 stop = threading.Event()
 threading.Thread(target=watch, args=(stop,), daemon=True).start()
 
-run("New key: a short password and a typo are asked again; no backup, no build", [
+run("New key: a short password and a typo are asked again; no backup, no build", WHO + [
     ("already have an upload key", "n"), ("Make it\\?", "y"),
     ("New password", "short"), ("New password", password), ("same password again", wrong),
     ("New password", password), ("same password again", password),
-    ("Name for the key", 'Test, "Zinc" = Owner'), ("saved the password", "n")], 1, "The key stays where it is")
+    ("first and last name", 'Test, "Zinc" = Owner'), ("Organizational unit", ""), ("Organization \\[", ""), ("City", "Kochi"),
+    ("State", ""), ("Country code", "India"), ("Country code", "in"), ("saved the password", "n")], 1, "The key stays where it is")
 first = digest()
 if first is None:
     failures.append("no key was made")
+elif (owner := key_owner()) != r'CN="Test, \"Zinc\" = Owner", OU=Individual, O=Individual Developer, L=Kochi, C=IN':
+    failures.append(f"the key carries other details: {owner}")
 elif KEY.stat().st_mode & 0o377 or KEY.parent.stat().st_mode & 0o077:
     failures.append("others can read the key or its folder, or the key can be written to")
 
-run("Wrong password three times", [("Key file", "")] + [("Password of this key file", wrong)] * 3, 1, "three wrong passwords")
+run("Wrong password three times", SAME + [("Key file", "")] + [("Password of this key file", wrong)] * 3, 1, "three wrong passwords")
 inside = project / "my.p12"
 inside.write_bytes(KEY.read_bytes())
-run("A key inside the project is refused", [("Key file", str(inside))], 1, "inside the project folder")
+run("A key inside the project is refused", SAME + [("Key file", str(inside))], 1, "inside the project folder")
 inside.unlink()
 
 if not quick:
-    run("Build with the existing key", [
+    run("Build with the existing key", SAME + [
         ("Key file", ""), ("Password of this key file", wrong), ("Password of this key file", password)], 0, "Done. Version")
 
 if digest() != first:
@@ -124,6 +140,9 @@ for folder in (HOME, project, pathlib.Path("/tmp")):
 handover = os.environ.get("HANDOVER")  # the emulator job continues with the signed files
 if handover and not quick:
     built = sorted((HOME / "zinc-cast-release").iterdir())[-1]
+    page = (built / "privacy-policy.html").read_text()
+    if "{{" in page or "Test &amp; Owner" not in page or "help@example.com" not in page:
+        failures.append("the privacy policy page isn't filled in")
     print("\n".join(f"{p.stat().st_size:>10}  {p.name}" for p in sorted(built.iterdir())))
     for p in built.iterdir():
         (pathlib.Path(handover) / p.name).write_bytes(p.read_bytes())

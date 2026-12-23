@@ -195,5 +195,5 @@ object RestrictedSites {
     }
 
     fun refusal(site: RestrictedSite): String =
-        "Zinc Cast can't cast or play ${site.provider} videos. Watch them in the Browser or the ${site.provider} app."
+        "${Edition.NAME} can't cast or play ${site.provider} videos. Watch them in the Browser or the ${site.provider} app."
 }

@@ -41,7 +41,8 @@ class AdBlockerTest {
 
     private fun blocker() = AdBlocker(dir, choices, scope, Dispatchers.Unconfined, ready = {},
         download = { url, v -> asked += url to v?.etag; if ("privacy" in url) privacy() else ads() },
-        isOnline = { online }, now = { time }, log = {})
+        isOnline = { online }, now = { time }, log = {}, leavesAlone = { u -> leftAlone.any { it in u } })
+    private var leftAlone = emptyList<String>()
 
     private fun AdBlocker.settle(retry: Boolean = false) = apply {
         ensure(retry)
@@ -73,6 +74,19 @@ class AdBlockerTest {
         assertFalse(b.refuses("https://ads.example/a.js"))
         assertFalse(b.blocks("https://pop.example/", page, WebRequestKind.POPUP))
         assertTrue("other sites", b.refuses("https://ads.example/a.js", from = "https://news.example/"))
+    }
+
+    /** The store version and the big video services: not on their pages, not in their players on other pages, not for them. */
+    @Test fun sitesLeftAloneAreNotTouched() {
+        val b = blocker().settle()
+        leftAlone = listOf("tube.example")
+        val tube = "https://www.tube.example/watch"
+        assertFalse(b.refuses("https://ads.example/a.js", from = tube))
+        assertFalse("its player in another page", b.refuses("https://ads.example/a.js", "Referer" to "https://www.tube.example/"))
+        assertFalse(b.refuses("https://cdn.tube.example/video-ad/a.js"))
+        assertNull(b.pageRules(tube, page))
+        assertNull(b.pageRules(tube, tube))
+        assertTrue("other sites", b.refuses("https://ads.example/a.js", "Referer" to page))
     }
 
     @Test fun whileSwitchedOffNothingIsDownloaded() {

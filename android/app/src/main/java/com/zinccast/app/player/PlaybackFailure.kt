@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
+import com.zinccast.app.core.Edition
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -65,11 +66,11 @@ object PlaybackFailure {
             errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ->
                 Failure(Category.BEHIND_LIVE, "Rejoining the live broadcast…", name)
             isTls(cause) ->
-                Failure(Category.TLS, "This channel's secure connection failed verification (its certificate isn't valid for this address), so Zinc Cast won't connect to it.", name + tlsDetail(cause))
+                Failure(Category.TLS, "This channel's secure connection failed verification (its certificate isn't valid for this address), so ${Edition.NAME} won't connect to it.", name + tlsDetail(cause))
             errorCode == PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ->
                 Failure(Category.CLEARTEXT, "Android didn't allow this unencrypted (http) address. Try “Open in another app”.", name)
             find<PlainHttp.LocalAddressException>(cause) != null ->
-                Failure(Category.LOCAL_ADDRESS, "This stream leads to a device on your own network that you didn't pick, so Zinc Cast won't open it.", name)
+                Failure(Category.LOCAL_ADDRESS, "This stream leads to a device on your own network that you didn't pick, so ${Edition.NAME} won't open it.", name)
             http != null -> httpFailure(http.responseCode, name)
             offline && isNetworkIo(errorCode) ->
                 Failure(Category.OFFLINE, "This phone is offline. Playback will resume when it reconnects.", name)
@@ -83,7 +84,7 @@ object PlaybackFailure {
             errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
                 Failure(Category.HTTP_NOT_FOUND, "This file is no longer on the phone.", name)
             errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
-                Failure(Category.NO_ACCESS, "Zinc Cast no longer has access to this file.", name)
+                Failure(Category.NO_ACCESS, "${Edition.NAME} no longer has access to this file.", name)
             errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
                 errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
                 Failure(Category.MANIFEST_INVALID, "The channel's playlist is damaged or in a form this player doesn't read.", name)

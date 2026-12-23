@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zinccast.app.R
 import com.zinccast.app.ZincApplication
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.GrantResult
 import com.zinccast.app.core.PhotoLibrary
 import com.zinccast.app.core.PhotoLoader
@@ -712,7 +713,7 @@ class PhotosScreen(context: Context) : FrameLayout(context) {
                             context,
                             R.drawable.ic_zinc_photos,
                             "No photos yet",
-                            "Tap + to choose photos. Zinc Cast sees only the photos you pick.",
+                            "Tap + to choose photos. ${Edition.NAME} sees only the photos you pick.",
                         ),
                     )
                 } else {
@@ -1019,7 +1020,7 @@ class PhotosScreen(context: Context) : FrameLayout(context) {
                 context,
                 R.drawable.ic_zinc_trash,
                 "Clear all",
-                "Remove all ${photoCountText(currentItems.size)} from Zinc Cast",
+                "Remove all ${photoCountText(currentItems.size)} from ${Edition.NAME}",
                 iconTint = R.color.zinc_status_danger,
             ) {
                 sheet.dismiss()
@@ -1034,7 +1035,7 @@ class PhotosScreen(context: Context) : FrameLayout(context) {
         if (count == 0) return
         MaterialAlertDialogBuilder(context)
             .setTitle("Clear all ${photoCountText(count)}?")
-            .setMessage("This removes them from Zinc Cast. Nothing is deleted from your phone.")
+            .setMessage("This removes them from ${Edition.NAME}. Nothing is deleted from your phone.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear all") { _, _ -> clearAllPhotos() }
             .show()

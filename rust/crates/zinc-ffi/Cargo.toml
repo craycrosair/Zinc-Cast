@@ -21,6 +21,8 @@ required-features = ["bindgen"]
 default = []
 # Builds the in-workspace binding generator (host only; never shipped in the app).
 bindgen = ["uniffi/cli", "uniffi/cargo-metadata"]
+# The version for Google Play (scripts/build-native.sh --store). It doesn't change the bindings.
+store = ["zinc-core/store"]
 
 [dependencies]
 zinc-core = { path = "../zinc-core" }

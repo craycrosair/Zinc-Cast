@@ -32,6 +32,7 @@ import com.zinccast.app.core.CacheValidators
 import com.zinccast.app.core.CastIntents
 import com.zinccast.app.core.CommitResult
 import com.zinccast.app.core.CreateResult
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.ErrorText
 import com.zinccast.app.core.FavKey
 import com.zinccast.app.core.FavoriteResult
@@ -382,6 +383,10 @@ class MainActivity : AppCompatActivity() {
 
     private val backups = com.zinccast.app.ui.BackupFlow(this) { snack(it) }
     private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
+    /** One video through Android's own picker, for people who don't allow access to all of them. */
+    private val pickVideo = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) offerVideo(uri.toString(), contentResolver.getType(uri), "Chosen video")
+    }
     private val askMusic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val hasPerm = granted || MusicMedia.hasPermission(this)
         lastMusicPermission = hasPerm
@@ -579,7 +584,7 @@ class MainActivity : AppCompatActivity() {
                 throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "boot failed: ${e.javaClass.simpleName}: ${UrlRedaction.scrub(e.message)}")
-                boot.notifyBootFailed("Zinc Cast couldn't start. Your library is safe.")
+                boot.notifyBootFailed("${Edition.NAME} couldn't start. Your library is safe.")
                 updateBackEnabled()
             }
         }
@@ -595,7 +600,7 @@ class MainActivity : AppCompatActivity() {
         // Startup metric (TTFD): Home is on screen with real data ("Fully drawn" in logcat).
         reportFullyDrawn()
         if (!app.prefs.coachmarkDone && !isRailMode()) nav.showCoachmark { app.prefs.coachmarkDone = true }
-        root.announceForAccessibility("Zinc Cast, Home")
+        root.announceForAccessibility("${Edition.NAME}, Home")
         pendingShare?.let { pendingShare = null; openShared(it) }
         updateBackEnabled()
     }
@@ -1168,7 +1173,7 @@ class MainActivity : AppCompatActivity() {
                 onSettings = { navigation.navigateTo(Screen.SETTINGS) },
                 officialAppProvider = officialProvider,
                 onOfficialApp = { official?.let { u -> openOfficialApp(u, officialProvider ?: "official") } },
-                adsBlocked = site?.takeIf { app.prefs.blockAds }?.let { it !in app.prefs.sitesWithAds },
+                adsBlocked = site?.takeIf { app.prefs.blockAds && !app.adBlock.leavesAlone(browser.currentUrl.orEmpty()) }?.let { it !in app.prefs.sitesWithAds },
                 onAdsBlocked = { on ->
                     site?.let { app.prefs.sitesWithAds = if (on) app.prefs.sitesWithAds - it else app.prefs.sitesWithAds + it }
                     browser.reload()
@@ -1186,11 +1191,14 @@ class MainActivity : AppCompatActivity() {
                 // The system won't ask again after a denial; the only path left is app settings.
                 startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     android.net.Uri.fromParts("package", packageName, null)))
-                snack("Turn on Photos and videos access for Zinc Cast, then come back.")
+                snack("Turn on Photos and videos access for ${Edition.NAME}, then come back.")
             } else {
                 sp.edit().putBoolean("asked_videos", true).apply()
                 askVideos.launch(perm)
             }
+        }
+        if (Edition.store) library.onChooseVideo = {
+            pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }
         library.onVideo = { v ->
             val store = (application as ZincApplication).queues.store(QueueKind.VIDEOS)
@@ -2509,9 +2517,9 @@ class MainActivity : AppCompatActivity() {
                 connectingTv = null; render()
                 snack(
                     when {
-                        isPhoto -> "Zinc Cast no longer has access to this photo."
-                        audio -> "Zinc Cast no longer has access to this file."
-                        else -> "Zinc Cast no longer has access to this video."
+                        isPhoto -> "${Edition.NAME} no longer has access to this photo."
+                        audio -> "${Edition.NAME} no longer has access to this file."
+                        else -> "${Edition.NAME} no longer has access to this video."
                     }
                 )
                 castResult?.complete(false)
@@ -3725,9 +3733,13 @@ class MainActivity : AppCompatActivity() {
             if (link == null) snack("There's no link in what you shared.") else handleInput(link)
             return
         }
-        val mime = shared.getStringExtra(CastIntents.EXTRA_SHARED_MIME)?.takeIf { '*' !in it }
+        offerVideo(file, shared.getStringExtra(CastIntents.EXTRA_SHARED_MIME)?.takeIf { '*' !in it }, "Shared video")
+    }
+
+    /** What to do with a video that isn't in the library: a sheet to cast it or play it here. */
+    private fun offerVideo(file: String, mime: String?, unnamed: String) {
         lifecycleScope.launch {
-            val name = withContext(Dispatchers.IO) { displayName(android.net.Uri.parse(file)) } ?: "Shared video"
+            val name = withContext(Dispatchers.IO) { displayName(android.net.Uri.parse(file)) } ?: unnamed
             LocalVideoSheet(this@MainActivity, com.zinccast.app.model.LocalVideo(0, file, name, 0, 0, mime), selectedName(),
                 onCast = { castMedia(file, name) },
                 onPhone = { playOnPhone(file, name, mime) }).show()
@@ -3774,7 +3786,7 @@ class MainActivity : AppCompatActivity() {
             val at = intent.getLongExtra(PlayerActivity.EXTRA_CAST_POSITION, 0)
             // A channel played on the phone keeps its request headers (and is cast as live).
             PlayerActivity.headersOf(intent)?.let { liveChannelUrl = url; liveChannelHeaders = it }
-            if (ready) castMedia(url, title, at) else snack("Zinc Cast is still starting. Try Cast again in a moment.")
+            if (ready) castMedia(url, title, at) else snack("${Edition.NAME} is still starting. Try Cast again in a moment.")
         }
     }
 

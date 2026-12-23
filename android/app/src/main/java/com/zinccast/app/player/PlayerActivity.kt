@@ -66,6 +66,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import com.zinccast.app.core.Edition
 import com.zinccast.app.media.VideoBackground
 import com.zinccast.app.media.VideoSessionService
 import com.zinccast.app.MainActivity
@@ -2864,7 +2865,7 @@ class PlayerActivity : AppCompatActivity() {
         try {
             contentResolver.takePersistableUriPermission(uri, PlayerSettings.TREE_FLAGS)
         } catch (e: SecurityException) {
-            showHud("Zinc Cast couldn't keep access to that folder", -1)
+            showHud("${Edition.NAME} couldn't keep access to that folder", -1)
             return@registerForActivityResult
         }
         for (old in settings.addSidecarTree(uri)) {

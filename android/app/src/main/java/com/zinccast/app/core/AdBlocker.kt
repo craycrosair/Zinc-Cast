@@ -45,6 +45,8 @@ class AdBlocker(
     private val isOnline: () -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
     private val lists: List<FilterList> = LISTS,
+    /** Addresses that nothing is blocked on or for, whatever the lists say. */
+    val leavesAlone: (url: String) -> Boolean = { false },
     private val log: (String) -> Unit = { Log.i("ZincAds", it) },
 ) {
     class FilterList(val file: String, val url: String)
@@ -167,16 +169,17 @@ class AdBlocker(
     /** The filter to use for a page at [pageUrl]; null while blocking is off for it. */
     private fun filterFor(pageUrl: String?): AdFilter? {
         val f = filter ?: return null
-        if (!choices.blockAds || pageUrl == null) return null
+        if (!choices.blockAds || pageUrl == null || leavesAlone(pageUrl)) return null
         return f.takeUnless { AdRules.siteOf(pageUrl) in choices.sitesWithAds }
     }
 
     /** Whether the page at [pageUrl] may not have [url]. Any thread; fast. */
     fun blocks(url: String, pageUrl: String?, kind: WebRequestKind): Boolean =
-        filterFor(pageUrl)?.shouldBlock(url, pageUrl!!, kind) == true
+        filterFor(pageUrl)?.takeUnless { leavesAlone(url) }?.shouldBlock(url, pageUrl!!, kind) == true
 
     /** What to hide in a frame at [frameUrl] of the page at [pageUrl]. Not on the main thread. */
-    fun pageRules(frameUrl: String, pageUrl: String?): PageRules? = filterFor(pageUrl)?.pageRules(frameUrl)
+    fun pageRules(frameUrl: String, pageUrl: String?): PageRules? =
+        filterFor(pageUrl)?.takeUnless { leavesAlone(frameUrl) }?.pageRules(frameUrl)
 
     fun hideFor(classes: List<String>, ids: List<String>, exceptions: List<String>, pageUrl: String?): List<String> =
         filterFor(pageUrl)?.hideFor(classes, ids, exceptions).orEmpty()
@@ -231,6 +234,8 @@ object AdRules {
         if (!url.startsWith("https://", true) && !url.startsWith("http://", true)) return false
         val kind = kindOf(url, headers)
         if (kind == WebRequestKind.MEDIA && !VideoDetection.isAdHost(url)) return false
+        // A player inside another site's page: its own frame is what counts.
+        if (listOf("Referer", "Origin").any { h -> header(headers, h)?.let(blocker.leavesAlone) == true }) return false
         return blocker.blocks(url, pageUrl, kind)
     }
 

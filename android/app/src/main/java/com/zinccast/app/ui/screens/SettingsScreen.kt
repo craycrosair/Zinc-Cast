@@ -9,6 +9,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.PlaylistText
 import com.zinccast.app.player.PlayerGestures
 import com.zinccast.app.player.PlayerSettings
@@ -135,7 +136,8 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
 
         inner.addView(section("Privacy"))
         inner.addView(group(
-            switchRow("Block ads", "Ads and trackers in the Browser. A page's menu can allow them on one site.", prefs.blockAds) {
+            switchRow("Block ads", if (Edition.store) "Ads and trackers in the Browser. YouTube and other big video services stay as they are."
+                else "Ads and trackers in the Browser. A page's menu can allow them on one site.", prefs.blockAds) {
                 prefs.blockAds = it
                 context.zinc.adBlock.ensure(retry = true)
                 showAdLists()
@@ -159,14 +161,17 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
 
         inner.addView(section("About"))
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-        inner.addView(group(
+        inner.addView(group(*listOfNotNull(
             // R-10: one short line; the compatibility details open on demand.
-            Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version", "TVs and compatibility") {
+            Zui.listRow(context, R.drawable.ic_zinc_info, "${Edition.NAME} $version", "TVs and compatibility") {
                 showAbout(version)
             }.apply { background = null },
-            Zui.listRow(context, R.drawable.ic_zinc_file, "Licences", "Open-source parts of this app") { showLicences() }.apply { background = null },
+            if (!Edition.store) null
+            else Zui.listRow(context, R.drawable.ic_zinc_file, "Privacy policy", "What stays on this phone and what leaves it") { showPrivacyPolicy(context) }
+                .apply { background = null },
+            Zui.listRow(context, R.drawable.ic_zinc_file, "Licences", "Open-source parts of this app") { showLicences(context) }.apply { background = null },
             engineLine,
-        ))
+        ).toTypedArray()))
         addView(column)
     }
 
@@ -176,22 +181,12 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
     }
 
     private fun showAbout(version: String) {
-        com.zinccast.app.ui.kit.ZincSheet(context, "Zinc Cast $version", engineLine.text?.toString()?.takeIf { it.isNotBlank() }).apply {
+        com.zinccast.app.ui.kit.ZincSheet(context, "${Edition.NAME} $version", engineLine.text?.toString()?.takeIf { it.isNotBlank() }).apply {
             listOf(
                 "Casts to DLNA / UPnP TVs and Chromecast on your Wi-Fi.",
                 "Chromecast needs Google Play services.",
                 "AirPlay isn't supported. Fire TV works through a DLNA receiver app.",
             ).forEach { body.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, it).margins(bottom = 8)) }
-        }.show()
-    }
-
-    /** Notices that FFmpeg's, the ad blocker's and the block lists' licences ask for. */
-    private fun showLicences() {
-        com.zinccast.app.ui.kit.ZincSheet(context, "Licences").apply {
-            Licences.NOTICES.forEach { (name, text) ->
-                body.addView(Zui.text(context, ZType.BODY_STRONG, value = name).margins(top = 8, bottom = 2))
-                body.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, text).apply { setTextIsSelectable(true) }.margins(bottom = 8))
-            }
         }.show()
     }
 

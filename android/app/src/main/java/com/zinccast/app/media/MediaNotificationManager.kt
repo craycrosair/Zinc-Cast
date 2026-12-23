@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.media.VolumeProviderCompat
 import com.zinccast.app.MainActivity
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.core.PlaybackState
 import com.zinccast.core.PlaybackStatus
 
@@ -48,7 +49,7 @@ class MediaNotificationManager(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                    nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Zinc Cast Playback", NotificationManager.IMPORTANCE_LOW).apply {
+                    nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "${Edition.NAME} Playback", NotificationManager.IMPORTANCE_LOW).apply {
                         description = "Casting media transport controls"; setShowBadge(false)
                     })
                 }
@@ -139,7 +140,7 @@ class MediaNotificationManager(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Zinc Cast Playback",
+                "${Edition.NAME} Playback",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Casting media transport controls"
@@ -254,7 +255,7 @@ class MediaNotificationManager(
             .setSilent(true)
             .setContentTitle(title)
             .setContentText("On $tvLabel")
-            .setSubText("Zinc Cast")
+            .setSubText(Edition.NAME)
             .setContentIntent(contentIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(isPlaying)

@@ -52,9 +52,9 @@ class ZincPrefs(context: Context) : AdChoices {
         get() = sp.getBoolean(K_DESKTOP, false)
         set(v) = put(K_DESKTOP, v)
 
-    /** Block ads and trackers in the Browser. On unless switched off, as in Brave. */
+    /** Block ads and trackers in the Browser. On unless switched off, as in Brave; in the store version the person switches it on. */
     override var blockAds: Boolean
-        get() = sp.getBoolean(K_BLOCK_ADS, true)
+        get() = sp.getBoolean(K_BLOCK_ADS, !Edition.store)
         set(v) = put(K_BLOCK_ADS, v)
 
     /** Sites the person lets show ads (page menu), by [AdRules.siteOf]. */

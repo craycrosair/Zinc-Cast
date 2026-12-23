@@ -13,6 +13,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.FavKey
 import com.zinccast.app.core.GuideText
 import com.zinccast.app.core.LEGACY_ID
@@ -315,7 +316,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             ViewCompat.setAccessibilityHeading(this, true)
         })
         col.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary,
-            "Zinc Cast doesn't provide TV channels. Add a playlist you have the right to use.").apply {
+            "${Edition.NAME} doesn't provide TV channels. Add a playlist you have the right to use.").apply {
             gravity = Gravity.CENTER
             setPadding(0, Zui.dp(context, 6), 0, Zui.dp(context, Zui.S5))
         })
@@ -489,9 +490,9 @@ class LiveScreen(context: Context) : FrameLayout(context) {
                 val base = if (n > 0) {
                     val reasonStr = if (parts.isNotEmpty()) " (${parts.joinToString("; ")})" else ""
                     if (n == 1) {
-                        "Your playlist is now in My playlists. 1 channel wasn't carried over because Zinc Cast can't play its link$reasonStr."
+                        "Your playlist is now in My playlists. 1 channel wasn't carried over because ${Edition.NAME} can't play its link$reasonStr."
                     } else {
-                        "Your playlist is now in My playlists. $n channels weren't carried over because Zinc Cast can't play their links$reasonStr."
+                        "Your playlist is now in My playlists. $n channels weren't carried over because ${Edition.NAME} can't play their links$reasonStr."
                     }
                 } else {
                     "Your playlist is now in My playlists."

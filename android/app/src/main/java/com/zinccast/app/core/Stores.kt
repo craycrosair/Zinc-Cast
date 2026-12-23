@@ -24,7 +24,7 @@ class Stores(context: Context) {
     @Volatile var casts: List<CastRecord> = emptyList(); private set
 
     fun warmUp() {
-        shortcuts = if (sp.contains(K_SHORTCUTS)) readShortcuts() else DEFAULT_SHORTCUTS
+        shortcuts = if (sp.contains(K_SHORTCUTS)) readShortcuts() else FIRST_SHORTCUTS
         history = readArray(K_HISTORY) { Visit(it.getString("t"), it.getString("u"), it.getLong("a")) }
         casts = readArray(K_CASTS, ::castOf)
     }
@@ -78,7 +78,7 @@ class Stores(context: Context) {
      * new installation starts with give way. Returns how many shortcuts are new. Main thread.
      */
     fun addRestored(moreShortcuts: List<Shortcut>, moreCasts: List<CastRecord>): Int {
-        val mine = if (shortcuts == DEFAULT_SHORTCUTS && moreShortcuts.isNotEmpty()) emptyList() else shortcuts
+        val mine = if (shortcuts == FIRST_SHORTCUTS && moreShortcuts.isNotEmpty()) emptyList() else shortcuts
         val before = shortcuts.toSet()
         shortcuts = (mine + moreShortcuts).distinctBy { it.url.lowercase() }
         casts = (casts + moreCasts).sortedByDescending { it.at }.distinctBy { it.url }.take(MAX_CASTS)
@@ -185,5 +185,10 @@ class Stores(context: Context) {
             Shortcut("Internet Archive", "https://archive.org/details/movies"),
             Shortcut("Dailymotion", "https://www.dailymotion.com"),
         )
+
+        /** The store version names no commercial video site: that would read as a link with them. */
+        fun firstShortcuts(store: Boolean): List<Shortcut> =
+            if (store) DEFAULT_SHORTCUTS.filter { it.title == "Internet Archive" } else DEFAULT_SHORTCUTS
+        private val FIRST_SHORTCUTS = firstShortcuts(Edition.store)
     }
 }

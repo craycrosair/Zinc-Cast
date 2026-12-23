@@ -1,6 +1,7 @@
 package com.zinccast.app.cast
 
 import com.google.android.gms.cast.MediaStatus
+import com.zinccast.app.core.Edition
 import com.zinccast.core.PlaybackState
 import java.net.URI
 import java.util.Locale
@@ -110,7 +111,7 @@ object ChromecastMedia {
     private val MANIFEST_TYPES = setOf("application/x-mpegurl", "application/vnd.apple.mpegurl", "application/dash+xml")
 
     fun cleanTitle(title: String): String =
-        title.replace(Regex("[\\p{Cntrl}]"), " ").trim().take(MAX_TITLE_LENGTH).ifEmpty { "Zinc Cast" }
+        title.replace(Regex("[\\p{Cntrl}]"), " ").trim().take(MAX_TITLE_LENGTH).ifEmpty { Edition.NAME }
 
     private fun kindFromMime(mime: String?): Kind? {
         val m = mime?.lowercase(Locale.ROOT) ?: return null

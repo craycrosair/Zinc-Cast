@@ -2,7 +2,7 @@
 Settings, loads a web page and plays a video stored on the phone. The app has no test hooks; everything
 goes through the screen (uiautomator) and Android's own media session list.
 
-Usage: release_ui.py <adb> <video file> <folder for pictures>
+Usage: release_ui.py <adb> <video file> <folder for pictures> <ID of the app>
 """
 import pathlib
 import re
@@ -12,7 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 
 ADB, VIDEO, PICTURES = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
-APP = "com.zinccast.app"
+APP, CLASSES = sys.argv[4], "com.zinccast.app"
 
 
 def sh(*args, check=False, timeout=60):
@@ -98,13 +98,25 @@ subprocess.run([ADB, "push", VIDEO, "/sdcard/Movies/zinc-test.mp4"], check=True,
 sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
 sh("logcat", "-c")
 
-print(sh("am", "start", "-W", "-n", f"{APP}/.MainActivity", check=True))
+print(sh("am", "start", "-W", "-n", f"{APP}/{CLASSES}.MainActivity", check=True))
 find("Search or type URL", 90)
 maybe_tap("^Got it$")
 picture("1-home")
 print("home screen: shown")
 
 tap("^Settings$")
+scroll_to("^Ad blocking is off")
+scroll_to("^Licences$")
+tap("^Privacy policy$")
+find("Test & Owner")
+picture("2-privacy-policy")
+tap("^Close$")
+tap("^Licences$")
+find("^FFmpeg")
+scroll_to("^MIT")
+picture("2-licences")
+sh("input", "keyevent", "BACK")
+time.sleep(1)
 engine = scroll_to(r"^Engine \S+")
 picture("2-settings")
 print(f"native library: works ({engine})")
@@ -122,6 +134,13 @@ tap("^Navigation: ")
 picture("4-ring")
 tap("^Videos$|^Videos[,.]")
 time.sleep(2)
+tap("^Choose one video instead$")
+time.sleep(3)
+picture("5-picker")
+if any(re.search("^Allow access$", t or "") for t, _d, _at in screen()):
+    raise SystemExit("FAILED: Android's picker didn't open")
+sh("input", "keyevent", "BACK")
+time.sleep(1.5)
 tap("^Allow access$")
 tap("^Allow all$|^Allow$")  # Android's own question
 tap("zinc.test")

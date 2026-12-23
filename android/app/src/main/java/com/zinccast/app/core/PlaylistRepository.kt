@@ -802,9 +802,9 @@ object PlaylistText {
             PlaylistProblem.TIMEOUT -> "The playlist took too long" to "The download timed out. Check your connection and try again.$keep"
             PlaylistProblem.INVALID -> "This isn't a valid playlist" to "The link didn't return an M3U playlist.$keep"
             PlaylistProblem.TOO_LARGE -> "Playlist too large" to
-                "The playlist is larger than Zinc Cast accepts (links up to 16 MiB after decompression, imported files up to 8 MiB).$keep"
+                "The playlist is larger than ${Edition.NAME} accepts (links up to 16 MiB after decompression, imported files up to 8 MiB).$keep"
             PlaylistProblem.REFUSED -> "Couldn't open the playlist securely" to
-                "The connection was refused by Zinc Cast's network safety rules (for example a certificate problem, an unsafe redirect, or more than 5 redirects).$keep"
+                "The connection was refused by ${Edition.NAME}'s network safety rules (for example a certificate problem, an unsafe redirect, or more than 5 redirects).$keep"
             PlaylistProblem.UNKNOWN -> "Couldn't load the playlist" to "Something went wrong. Try again.$keep"
         }
     }
@@ -838,9 +838,9 @@ object PlaylistText {
             PlaylistProblem.INVALID -> "This isn't a valid playlist" to
                 if (isFile) "The file isn't an M3U playlist." else "The link didn't return an M3U playlist."
             PlaylistProblem.TOO_LARGE -> "Playlist too large" to
-                if (isFile) "Zinc Cast accepts playlist files up to 8 MiB." else "Zinc Cast accepts playlist links up to 16 MiB (after decompression)."
+                if (isFile) "${Edition.NAME} accepts playlist files up to 8 MiB." else "${Edition.NAME} accepts playlist links up to 16 MiB (after decompression)."
             PlaylistProblem.REFUSED -> "Couldn't open the playlist securely" to
-                "Zinc Cast only downloads playlists from public https addresses and follows up to 5 redirects, each checked the same way. If your link is on your home network, save the playlist file to this phone and import it."
+                "${Edition.NAME} only downloads playlists from public https addresses and follows up to 5 redirects, each checked the same way. If your link is on your home network, save the playlist file to this phone and import it."
             PlaylistProblem.UNKNOWN -> "Couldn't add the playlist" to "Something went wrong. Try again."
         }
 

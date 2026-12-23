@@ -21,3 +21,6 @@
 *.pfx
 *.jks
 *.keystore
+# The store version's own libraries and licence texts (scripts/build-native.sh --store, scripts/store_licences.py)
+/android/app/src/release/jniLibs/
+/android/app/src/release/assets/licences.txt

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import com.zinccast.app.core.Edition
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -46,13 +47,13 @@ object SubtitleImport {
     }
 
     enum class Rejection(val message: String) {
-        TOO_LARGE("This subtitle file is larger than 3 MB, so Zinc Cast won't open it."),
+        TOO_LARGE("This subtitle file is larger than 3 MB, so ${Edition.NAME} won't open it."),
         BINARY("This file isn't a text subtitle file."),
-        UNRECOGNISED("This isn't a subtitle format Zinc Cast reads (SRT, WebVTT, ASS/SSA or TTML)."),
+        UNRECOGNISED("This isn't a subtitle format ${Edition.NAME} reads (SRT, WebVTT, ASS/SSA or TTML)."),
         TOO_MANY_CUES("This subtitle file has too many lines to load safely."),
         EMPTY("This subtitle file has no subtitles in it."),
-        UNREADABLE("Zinc Cast couldn't read this file."),
-        MALFORMED("This subtitle file is damaged or uses features Zinc Cast doesn't support."),
+        UNREADABLE("${Edition.NAME} couldn't read this file."),
+        MALFORMED("This subtitle file is damaged or uses features ${Edition.NAME} doesn't support."),
     }
 
     sealed class Result {

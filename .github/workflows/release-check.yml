@@ -7,6 +7,12 @@ on:
     branches: ["claude/**"]
     paths:
       - scripts/build-release.sh
+      - scripts/build-app.sh
+      - scripts/build-native.sh
+      - scripts/store_licences.py
+      - android/store.properties
+      - android/app/build.gradle.kts
+      - android/app/src/release/**
       - .github/workflows/release-check.yml
       - .github/scripts/try_release_command.py
       - .github/scripts/release_on_emulator.sh

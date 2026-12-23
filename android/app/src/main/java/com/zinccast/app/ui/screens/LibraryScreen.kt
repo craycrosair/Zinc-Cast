@@ -33,6 +33,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zinccast.app.R
 import com.zinccast.app.ZincApplication
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.LocalMedia
 import com.zinccast.app.core.VideoFolder
 import com.zinccast.app.core.VideoLibrary
@@ -58,6 +59,8 @@ import kotlinx.coroutines.withContext
 class LibraryScreen(context: Context) : FrameLayout(context) {
 
     var onRequestPermission: (() -> Unit)? = null
+    /** Opens Android's own picker for one video. Null: the choice isn't offered. */
+    var onChooseVideo: (() -> Unit)? = null
     var onVideo: ((LocalVideo) -> Unit)? = null
     var onOpenQueue: (() -> Unit)? = null
 
@@ -543,8 +546,14 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
     private fun showPermission() {
         count.text = ""
         showState(Zui.emptyState(context, R.drawable.ic_zinc_folder, "Allow access to your videos",
-            "Zinc Cast lists the videos stored on this phone so you can play them. Nothing leaves your phone.",
-            "Allow access", R.drawable.ic_zinc_check) { onRequestPermission?.invoke() })
+            "${Edition.NAME} lists the videos stored on this phone so you can play them. Nothing leaves your phone.",
+            "Allow access", R.drawable.ic_zinc_check) { onRequestPermission?.invoke() }.apply {
+            onChooseVideo?.let { choose ->
+                addView(Zui.ghostButton(context, "Choose one video instead") { choose() }.apply {
+                    layoutParams = Zui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, Zui.S2) }
+                })
+            }
+        })
     }
 
     private fun showScanning() {

@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.MediaTitles
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.ui.kit.Zui
@@ -145,7 +146,7 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
             Featured.Welcome -> {
                 // H5: one message, no buttons, no artwork. No slogan (content fundamentals).
                 Zui.style(title, ZType.TITLE_M)
-                title.text = "Welcome to Zinc Cast"
+                title.text = "Welcome to ${Edition.NAME}"
                 meta.text = "Search for a video, or open Videos, Music, Photos or Live TV."
                 show(meta, true); show(progressRow, false)
                 contentDescription = null

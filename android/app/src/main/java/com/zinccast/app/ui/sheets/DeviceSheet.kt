@@ -13,6 +13,7 @@ import android.widget.ProgressBar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zinccast.app.R
 import com.zinccast.app.cast.ChromecastManager
+import com.zinccast.app.core.Edition
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
@@ -207,7 +208,7 @@ class DeviceSheet(
             "TV ready" to "TV is on, with media sharing (DLNA) turned on, or the Chromecast is set up",
             "Router" to "Client or AP isolation is off",
             "VPN" to "Any VPN on this phone is off",
-            "Permission" to "Local network access is allowed for Zinc Cast",
+            "Permission" to "Local network access is allowed for ${Edition.NAME}",
         ).forEachIndexed { i, (t, d) ->
             extra.addView(Zui.hbox(ctx).apply {
                 gravity = Gravity.TOP
@@ -224,8 +225,8 @@ class DeviceSheet(
             })
         }
         extra.addView(Zui.text(ctx, ZType.META, R.color.zinc_text_secondary,
-            if (castAvailable) "Zinc Cast works with DLNA / UPnP TVs and Chromecast. AirPlay isn't supported."
-            else "Zinc Cast works with DLNA / UPnP TVs here. Chromecast needs Google Play services on this phone. AirPlay isn't supported.").margins(top = 10))
+            if (castAvailable) "${Edition.NAME} works with DLNA / UPnP TVs and Chromecast. AirPlay isn't supported."
+            else "${Edition.NAME} works with DLNA / UPnP TVs here. Chromecast needs Google Play services on this phone. AirPlay isn't supported.").margins(top = 10))
         extra.addView(Zui.primaryButton(ctx, "Search again", R.drawable.ic_zinc_refresh) { onRescan() }.apply {
             layoutParams = Zui.lp(h = Zui.dp(ctx, 48)).apply { topMargin = Zui.dp(ctx, 16) }
         })

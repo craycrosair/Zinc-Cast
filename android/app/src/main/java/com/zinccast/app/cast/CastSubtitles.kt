@@ -1,6 +1,7 @@
 package com.zinccast.app.cast
 
 import android.util.Log
+import com.zinccast.app.core.Edition
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.SubtitleChoice
@@ -19,7 +20,7 @@ import java.io.IOException
  * never guesses from a TV's name or from the video playing.
  */
 object CastSubtitles {
-    const val DLNA_UNSUPPORTED = "This TV can't show subtitle files from Zinc Cast."
+    const val DLNA_UNSUPPORTED = "This TV can't show subtitle files from ${Edition.NAME}."
     const val FORMAT_UNSUPPORTED = "This kind of subtitle file (TTML) can't be sent to a TV."
     const val UNREADABLE = "This subtitle file can't be read."
     const val NOT_SENT = "The subtitle file couldn't be sent, so the video plays without it."

@@ -13,6 +13,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.Input
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.Zui
@@ -136,11 +137,11 @@ internal class AddPlaylistPage(context: Context, onBack: () -> Unit) : LinearLay
 
         // 6. META description
         formColumn.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
-            "First save the playlist file to this phone or a storage app, then choose it here. Zinc Cast copies the channel list; it doesn't download the file for you. Use this when your link is http or on your home network. The channels themselves still play from their own addresses.").margins(top = 16))
+            "First save the playlist file to this phone or a storage app, then choose it here. ${Edition.NAME} copies the channel list; it doesn't download the file for you. Use this when your link is http or on your home network. The channels themselves still play from their own addresses.").margins(top = 16))
 
         // 7. META disclaimer
         formColumn.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary,
-            "Zinc Cast doesn't provide TV channels. Add a playlist you have the right to use.").margins(top = 16, bottom = 24))
+            "${Edition.NAME} doesn't provide TV channels. Add a playlist you have the right to use.").margins(top = 16, bottom = 24))
 
         scroll.addView(formColumn)
         content.addView(scroll, LayoutParams(-1, -1))

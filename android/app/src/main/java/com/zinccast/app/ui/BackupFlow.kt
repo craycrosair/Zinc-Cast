@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zinccast.app.core.Backup
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.ZincPrefs
 import com.zinccast.app.zinc
 import kotlinx.coroutines.CancellationException
@@ -44,7 +45,7 @@ class BackupFlow(private val activity: AppCompatActivity, private val say: (Stri
             .setMessage("The file holds your playlists and favourites, shortcuts, recent casts, playback positions and settings.\n\n" +
                 "Playlist links can contain your user name and password, so keep the file somewhere private.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Choose where") { _, _ -> launch { createFile.launch("Zinc Cast backup ${LocalDate.now()}.zip") } }
+            .setPositiveButton("Choose where") { _, _ -> launch { createFile.launch("${Edition.NAME} backup ${LocalDate.now()}.zip") } }
             .show()
     }
 

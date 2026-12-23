@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.app.model.Visit
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.ZincSheet
@@ -204,7 +205,7 @@ class BrowserHistorySheet(
     private fun confirmClear() {
         val dialog = MaterialAlertDialogBuilder(ctx)
             .setTitle("Clear history?")
-            .setMessage("This removes the sites you visited from Zinc Cast. Cookies, site data and cast history are not affected — use Clear browsing data for those.")
+            .setMessage("This removes the sites you visited from ${Edition.NAME}. Cookies, site data and cast history are not affected — use Clear browsing data for those.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
                 onClearHistory()

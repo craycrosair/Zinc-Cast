@@ -46,11 +46,27 @@ bindings, tracked files or your data. CI tries it on a fresh Kali container (`.g
 scripts/build-release.sh
 ```
 
-Asks for the owner's upload key and password (or makes a new key in `~/zinc-cast-keys`), builds the release version unsigned
-with `build-app.sh --release`, then signs the bundle with `jarsigner` and the `.apk` with `apksigner`. Both land in
+Asks for what people see (developer name, support email, privacy policy address), then for the owner's upload key and password
+(or makes a new key in `~/zinc-cast-keys`), builds the store version unsigned with `build-app.sh --store`, then signs the bundle with `jarsigner` and the `.apk` with `apksigner`. Both land in
 `~/zinc-cast-release/`. Gradle never sees the key, so there is no signing block in `app/build.gradle.kts`. The password goes to
 the tools through a pipe: never add an option, an environment variable or a file for it. Agents don't run this with the real key.
 `.github/workflows/release-check.yml` tries it on a fresh Kali with a throwaway key and uses the result on an emulator.
+
+The **store version** is the `release` build type. Its name, ID and version stand in `android/store.properties` and nowhere else.
+The owner's own version (`build-app.sh`, build type `personal`) and `debug` are untouched by all of this. What only the store
+version does, and where:
+
+| Difference | Where |
+|---|---|
+| Ad blocking is off until switched on, and never touches YouTube and the other restricted services | `ZincPrefs`, `ZincApplication.adBlock` |
+| Only Internet Archive as a ready-made shortcut | `Stores.firstShortcuts` |
+| "Choose one video instead" with Android's picker | `MainActivity.wireLibrary` |
+| No TrueHD and DTS decoders | `SoftSound.decoders`, `build-native.sh --store` |
+| AES-128 streams aren't passed on to TVs | Cargo feature `store`, `relay.rs` |
+| Privacy policy in Settings, every licence text | `src/release/assets`, `scripts/store_licences.py` |
+
+Kotlin asks `Edition.store`. `.github/scripts/compare_versions.sh` checks both versions in every run of the checks. The store
+version's libraries go to `src/release/jniLibs` (git-ignored), so they never replace the owner's.
 
 ## 3. Layout
 

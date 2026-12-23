@@ -13,6 +13,7 @@ import com.zinccast.app.cast.Capability
 import com.zinccast.app.cast.RemoteControl
 import com.zinccast.app.cast.RemoteSessionState
 import com.zinccast.app.cast.Standby
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
@@ -272,7 +273,7 @@ class RemoteSheet(
         val url = st.mediaUrl
         when {
             m.lost -> {
-                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. Zinc Cast keeps trying for ten minutes. Is the TV switched on and on this Wi-Fi?", R.color.zinc_status_warning)
+                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. ${Edition.NAME} keeps trying for ten minutes. Is the TV switched on and on this Wi-Fi?", R.color.zinc_status_warning)
                 noticeActions("Try now" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
             }
             m.stalled -> {

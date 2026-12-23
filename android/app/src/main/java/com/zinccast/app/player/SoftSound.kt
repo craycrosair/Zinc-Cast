@@ -16,6 +16,7 @@ import androidx.media3.decoder.SimpleDecoderOutputBuffer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DecoderAudioRenderer
+import com.zinccast.app.core.Edition
 import java.nio.ByteBuffer
 
 /**
@@ -27,7 +28,7 @@ import java.nio.ByteBuffer
 @OptIn(UnstableApi::class)
 object SoftSound {
     /** Format → FFmpeg decoder. Kept in step with the list in scripts/build-native.sh. */
-    private val DECODERS = mapOf(
+    private val ALL = mapOf(
         MimeTypes.AUDIO_MPEG to "mp3float",
         MimeTypes.AUDIO_MPEG_L1 to "mp1float",
         MimeTypes.AUDIO_MPEG_L2 to "mp2float",
@@ -41,6 +42,10 @@ object SoftSound {
         MimeTypes.AUDIO_DTS_HD to "dca",
         MimeTypes.AUDIO_DTS_EXPRESS to "dca",
     )
+
+    /** The store version goes without the two whose patents nobody has cleared; its library lacks them too. */
+    fun decoders(store: Boolean): Map<String, String> = if (store) ALL.filterValues { it != "truehd" && it != "dca" } else ALL
+    private val DECODERS = decoders(Edition.store)
 
     /** False when the library isn't in this build (or on this processor): the phone's decoders remain. */
     val available: Boolean by lazy {

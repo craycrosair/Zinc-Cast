@@ -16,6 +16,7 @@ import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.ZincMotion
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.ZType
@@ -66,7 +67,7 @@ class BootLoaderView @JvmOverloads constructor(
         setBackgroundColor(context.getColor(R.color.zinc_boot_bg)) // approved dark loader in every theme
         isClickable = true // swallow touches while visible
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        contentDescription = "Zinc Cast"
+        contentDescription = Edition.NAME
 
         val size = Zui.dp(context, 240)
         lottie = LottieAnimationView(context).apply {

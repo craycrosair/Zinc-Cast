@@ -51,7 +51,7 @@ object BrowserText {
         if (t.isEmpty() || t.contains(' ') || !t.contains("://")) return null
         val scheme = t.substringBefore("://").lowercase()
         return when {
-            scheme != "http" && scheme != "https" -> "Zinc Cast opens web pages (https). “$scheme” links can't be opened here."
+            scheme != "http" && scheme != "https" -> "${Edition.NAME} opens web pages (https). “$scheme” links can't be opened here."
             !Input.isValidHttpUrl(t) -> "That web address is incomplete or has a typo."
             else -> null
         }
@@ -74,7 +74,7 @@ object BrowserText {
     const val SLOW_MS = 8_000L
 
     const val CRASHED_TITLE = "This page crashed"
-    const val CRASHED_BODY = "Zinc Cast stopped the page to keep the app running. Reload to try again."
+    const val CRASHED_BODY = "${Edition.NAME} stopped the page to keep the app running. Reload to try again."
     const val RECLAIMED_TITLE = "This page was closed to save memory"
     const val RECLAIMED_BODY = "Android closed the page to free memory. Reload to open it again."
     const val POPUP_BLOCKED = "Pop-up blocked"
@@ -82,8 +82,8 @@ object BrowserText {
     const val CLEARING = "Clearing browsing data…"
     const val CLEARED_COMPLETE = "History, cookies, cache and site storage cleared"
     const val CLEARED_PARTIAL = "History, cookies and cache cleared. Some site data may remain because this device's WebView can't remove all of it."
-    const val CLEAR_UNFINISHED = "Cookies, cache and site storage cleared. Your browsing and cast history will finish clearing the next time Zinc Cast starts."
-    const val CLEAR_UNFINISHED_PARTIAL = "Cookies and cache cleared. Some site data may remain because this device's WebView can't remove all of it. Your browsing and cast history will finish clearing the next time Zinc Cast starts."
+    const val CLEAR_UNFINISHED = "Cookies, cache and site storage cleared. Your browsing and cast history will finish clearing the next time ${Edition.NAME} starts."
+    const val CLEAR_UNFINISHED_PARTIAL = "Cookies and cache cleared. Some site data may remain because this device's WebView can't remove all of it. Your browsing and cast history will finish clearing the next time ${Edition.NAME} starts."
 }
 
 enum class PopupDecision { OPEN_IN_NEW_TAB, BLOCK }

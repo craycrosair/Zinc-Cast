@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.zinccast.app.R
+import com.zinccast.app.core.Edition
 
 /**
  * Background audio for the phone video player (Stage B, OD-3: MediaSessionCompat, no
@@ -138,7 +139,7 @@ class VideoSessionService : Service() {
         session.setMetadata(
             MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, host.title.ifBlank { "Video" })
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Zinc Cast")
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, Edition.NAME)
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
                 .build(),
         )

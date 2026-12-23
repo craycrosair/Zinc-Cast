@@ -131,7 +131,7 @@ class Backup(private val app: ZincApplication) {
                         val n = try { zip.read(buffer) } catch (x: IOException) { throw NotABackup(DAMAGED) }
                         if (n < 0) break
                         budget -= n
-                        if (budget < 0) throw NotABackup("This file is too large to be a Zinc Cast backup.")
+                        if (budget < 0) throw NotABackup("This file is too large to be a ${Edition.NAME} backup.")
                         out.write(buffer, 0, n)
                     }
                 }
@@ -143,8 +143,8 @@ class Backup(private val app: ZincApplication) {
         val f = File(dir, MAIN)
         val root = f.takeIf { it.isFile && it.length() <= MAX_MAIN }?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
         val version = root?.optInt("zincCastBackup") ?: 0
-        if (root == null || version < 1) throw NotABackup("This isn't a Zinc Cast backup.")
-        if (version > VERSION) throw NotABackup("This backup was made by a newer version of Zinc Cast. Update the app first.")
+        if (root == null || version < 1) throw NotABackup("This isn't a ${Edition.NAME} backup.")
+        if (version > VERSION) throw NotABackup("This backup was made by a newer version of ${Edition.NAME}. Update the app first.")
         return root
     }
 
@@ -219,7 +219,7 @@ class Backup(private val app: ZincApplication) {
         private val CHANNELS = Regex("channels-\\d{1,3}\\.bin")
         private const val MAX_MAIN = 64L * 1024 * 1024
         private const val MAX_TOTAL = 512L * 1024 * 1024
-        private const val DAMAGED = "This file is damaged or isn't a Zinc Cast backup."
+        private const val DAMAGED = "This file is damaged or isn't a ${Edition.NAME} backup."
 
         private fun hex(k: FavKey) = "%016x%016x".format(k.hi, k.lo)
         private fun key(s: String): FavKey? = if (s.length != 32) null else runCatching {

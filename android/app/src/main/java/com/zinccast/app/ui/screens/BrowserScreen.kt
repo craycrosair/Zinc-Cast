@@ -48,6 +48,7 @@ import com.zinccast.app.core.BrowserBackStep
 import com.zinccast.app.core.BrowserText
 import com.zinccast.app.core.CastControl
 import com.zinccast.app.core.ClearOutcome
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.InputIntent
 import com.zinccast.app.core.PopupDecision
@@ -1493,7 +1494,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             val secure = url.replaceFirst("http://", "https://")
             errorView.addView(Zui.emptyState(
                 context, R.drawable.ic_zinc_lock, "This page isn't secure",
-                "${Zui.displayHost(url)} uses http. Zinc Cast only opens secure (https) pages to keep your browsing private.",
+                "${Zui.displayHost(url)} uses http. ${Edition.NAME} only opens secure (https) pages to keep your browsing private.",
                 "Try the secure version", R.drawable.ic_zinc_lock, R.color.zinc_status_warning,
             ) { errorView.visibility = GONE; open(secure) }, LayoutParams(-1, -2, Gravity.CENTER))
             errorView.setBackgroundColor(context.getColor(R.color.zinc_surface_0))
@@ -1509,7 +1510,7 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
             context, if (offline) R.drawable.ic_zinc_wifioff else R.drawable.ic_zinc_alert,
             when { offline -> "You're offline"; notFound -> "Couldn't find that site"; else -> "This page can't load" },
             when {
-                offline -> "Zinc Cast can't reach $host. Check your Wi-Fi or mobile data, then try again."
+                offline -> "${Edition.NAME} can't reach $host. Check your Wi-Fi or mobile data, then try again."
                 notFound -> "There's no site at $host. Check the address for typos."
                 else -> "$host didn't respond${detail?.let { " (${it.removePrefix("net::")})" } ?: ""}. Check the address or try again in a moment."
             },

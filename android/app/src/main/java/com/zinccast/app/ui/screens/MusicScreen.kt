@@ -36,6 +36,7 @@ import com.zinccast.app.ZincApplication
 import com.zinccast.app.core.AlbumSort
 import com.zinccast.app.core.ArtistSort
 import com.zinccast.app.core.ArtworkLoader
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.LocalTrack
 import com.zinccast.app.core.MusicAlbum
 import com.zinccast.app.core.MusicArtist
@@ -1070,7 +1071,7 @@ class MusicScreen(context: Context) : FrameLayout(context) {
                     context,
                     R.drawable.ic_zinc_music,
                     "Music access is off",
-                    "Allow music and audio access in Zinc Cast's app settings to see your library.",
+                    "Allow music and audio access in ${Edition.NAME}'s app settings to see your library.",
                     "Open settings",
                     R.drawable.ic_zinc_gear,
                 ) { onOpenAppSettings?.invoke() }
@@ -1081,7 +1082,7 @@ class MusicScreen(context: Context) : FrameLayout(context) {
                     context,
                     R.drawable.ic_zinc_music,
                     "Allow access to your music",
-                    "Zinc Cast lists the songs stored on this phone so you can play them. Nothing leaves your phone.",
+                    "${Edition.NAME} lists the songs stored on this phone so you can play them. Nothing leaves your phone.",
                     "Allow access",
                     R.drawable.ic_zinc_check,
                 ) { onRequestPermission?.invoke() }

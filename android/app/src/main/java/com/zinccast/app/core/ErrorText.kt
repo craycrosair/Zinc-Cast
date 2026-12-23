@@ -22,7 +22,7 @@ object ErrorText {
             "no_renderer_selected" -> "Choose a TV first."
             "invalid_device", "protocol_error", "invalid_endpoint", "response_too_large" ->
                 if (action == Action.ADD) "That address isn't a DLNA TV on this network. Check the link and try again."
-                else "$t answered in a way Zinc Cast can't use (${code.replace('_', ' ')})."
+                else "$t answered in a way ${Edition.NAME} can't use (${code.replace('_', ' ')})."
             "unsupported_media" -> "$t can't play this kind of video${detail?.let { " ($it)" } ?: ""}. Try Play on this phone."
             "playback_failed", "soap_fault" -> {
                 val upnp = upnpCode(detail)
@@ -38,7 +38,7 @@ object ErrorText {
             }
             "invalid_state" -> "$t isn't ready for that yet. Try again in a moment."
             "operation_cancelled" -> "Cancelled."
-            "shut_down" -> "Zinc Cast is restarting. Try again."
+            "shut_down" -> "${Edition.NAME} is restarting. Try again."
             else -> "Something went wrong ($code). Try again."
         }
     }

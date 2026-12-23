@@ -15,6 +15,7 @@ import com.zinccast.app.R
 import com.zinccast.app.core.CastReadiness
 import com.zinccast.app.core.DetectedSource
 import com.zinccast.app.core.Detection
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.PageSubtitle
 import com.zinccast.app.core.PlaylistKind
@@ -87,7 +88,7 @@ class PageVideoSheet(
                 "No video player is showing on this page yet."))
         } else if (player.source == null) {
             body.addView(Zui.listRow(context, R.drawable.ic_zinc_play, "${player.provider} player",
-                "Start the video in the page, then tap Cast again so Zinc Cast can find its stream.", null, R.color.zinc_accent))
+                "Start the video in the page, then tap Cast again so ${Edition.NAME} can find its stream.", null, R.color.zinc_accent))
         } else {
             addSource(player.source, player.provider, primary = true)
             if (detection.subtitles.isNotEmpty()) {
@@ -610,15 +611,15 @@ class UnavailableFavouriteSheet(
     context,
     entry.name,
     when (entry.reason) {
-        UnavailableReason.UNSUPPORTED_SCHEME -> "rtmp/rtsp/udp/rtp link · Zinc Cast can't play this link"
-        UnavailableReason.URL_TOO_LONG -> "link too long · Zinc Cast can't play this link"
-        UnavailableReason.MALFORMED -> "link isn't valid · Zinc Cast can't play this link"
+        UnavailableReason.UNSUPPORTED_SCHEME -> "rtmp/rtsp/udp/rtp link · ${Edition.NAME} can't play this link"
+        UnavailableReason.URL_TOO_LONG -> "link too long · ${Edition.NAME} can't play this link"
+        UnavailableReason.MALFORMED -> "link isn't valid · ${Edition.NAME} can't play this link"
     },
 ) {
     init {
         val explanation = when (entry.reason) {
-            UnavailableReason.UNSUPPORTED_SCHEME -> "Zinc Cast plays http and https links only."
-            UnavailableReason.URL_TOO_LONG -> "This link is longer than Zinc Cast accepts."
+            UnavailableReason.UNSUPPORTED_SCHEME -> "${Edition.NAME} plays http and https links only."
+            UnavailableReason.URL_TOO_LONG -> "This link is longer than ${Edition.NAME} accepts."
             UnavailableReason.MALFORMED -> "This link isn't a valid web address."
         }
         body.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, explanation).apply {

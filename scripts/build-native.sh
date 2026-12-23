@@ -2,7 +2,9 @@
 # Cross-compiles the app's native libraries into android/app/src/main/jniLibs (a git-ignored build output):
 #   libzinc_ffi.so    the Rust core
 #   libzinc_audio.so  FFmpeg's sound decoders with android/app/src/main/cpp/zinc_audio.c
-# Usage: scripts/build-native.sh [abi ...]   (default: every ABI the app ships)
+# Usage: scripts/build-native.sh [--store] [abi ...]   (default: every ABI the app ships)
+# --store: for Google Play, into android/app/src/release/jniLibs, which goes before the folder above in
+# the release build. It has no TrueHD and DTS decoders and doesn't pass on encrypted streams to a TV.
 # Needs rustup, the pinned NDK, make, curl and xz. It never touches the UniFFI bindings.
 set -euo pipefail
 
@@ -13,6 +15,15 @@ sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
 bin="$sdk/ndk/$ndk_version/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -x "$bin/clang" ] || { echo "NDK $ndk_version not found in $sdk/ndk" >&2; exit 1; }
 
+jni_libs="$root/android/app/src/main/jniLibs"
+rust_features=()
+store=false
+if [ "${1:-}" = --store ]; then
+    store=true
+    jni_libs="$root/android/app/src/release/jniLibs"
+    rust_features=(--features store)
+    shift
+fi
 abis=("$@")
 [ ${#abis[@]} -gt 0 ] || abis=(arm64-v8a armeabi-v7a x86_64 x86)
 
@@ -23,7 +34,10 @@ abis=("$@")
 ffmpeg_version=8.1.4
 ffmpeg_sha256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
 ffmpeg_decoders=mp1float,mp2float,mp3float,aac,alac,ac3,eac3,mlp,truehd,dca # see SoftSound.kt
+if $store; then ffmpeg_decoders="${ffmpeg_decoders%,mlp,truehd,dca}"; fi
 ffmpeg_work="$root/rust/target/ffmpeg"
+ffmpeg_built="$ffmpeg_work"
+if $store; then ffmpeg_built="$ffmpeg_work/store"; fi
 ffmpeg_source="$ffmpeg_work/ffmpeg-$ffmpeg_version"
 
 fetch_ffmpeg() {
@@ -46,30 +60,30 @@ build_audio() {
     local abi="$1" cc="$bin/$2$api-clang" arch="$3"
     shift 3
     local options=(
-        --prefix="$ffmpeg_work/$abi/install" --enable-cross-compile --target-os=android --arch="$arch"
+        --prefix="$ffmpeg_built/$abi/install" --enable-cross-compile --target-os=android --arch="$arch"
         --cc="$cc" --ar="$bin/llvm-ar" --nm="$bin/llvm-nm" --ranlib="$bin/llvm-ranlib" --strip="$bin/llvm-strip"
         --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-debug
         --disable-avdevice --disable-avfilter --disable-avformat --disable-swscale --disable-network
         --enable-swresample --enable-decoder="$ffmpeg_decoders" --enable-static --disable-shared --enable-pic "$@"
     )
-    local out="$root/android/app/src/main/jniLibs/$abi" stamp
+    local out="$jni_libs/$abi" stamp
     stamp="$ffmpeg_version ${options[*]}"
-    mkdir -p "$ffmpeg_work/$abi" "$out"
-    if [ "$(cat "$ffmpeg_work/$abi/stamp" 2>/dev/null)" != "$stamp" ]; then
+    mkdir -p "$ffmpeg_built/$abi" "$out"
+    if [ "$(cat "$ffmpeg_built/$abi/stamp" 2>/dev/null)" != "$stamp" ]; then
         echo "Building FFmpeg's sound decoders for $abi"
-        rm -rf "${ffmpeg_work:?}/$abi/build"
-        mkdir -p "$ffmpeg_work/$abi/build"
+        rm -rf "${ffmpeg_built:?}/$abi/build"
+        mkdir -p "$ffmpeg_built/$abi/build"
         (
-            cd "$ffmpeg_work/$abi/build"
+            cd "$ffmpeg_built/$abi/build"
             "$ffmpeg_source/configure" "${options[@]}" >configure.log || { tail -20 configure.log ffbuild/config.log; exit 1; }
             grep -q '^License: LGPL' configure.log || { echo "FFmpeg isn't configured under the LGPL" >&2; exit 1; }
             make -j"$(nproc)" install >make.log 2>&1 || { tail -30 make.log; exit 1; }
         )
-        echo "$stamp" >"$ffmpeg_work/$abi/stamp"
+        echo "$stamp" >"$ffmpeg_built/$abi/stamp"
     fi
     "$cc" -O2 -fPIC -shared -Wall -Wextra -Werror -std=c11 -fvisibility=hidden -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
-        -I"$ffmpeg_work/$abi/install/include" -o "$out/libzinc_audio.so" \
-        "$root/android/app/src/main/cpp/zinc_audio.c" -L"$ffmpeg_work/$abi/install/lib" \
+        -I"$ffmpeg_built/$abi/install/include" -o "$out/libzinc_audio.so" \
+        "$root/android/app/src/main/cpp/zinc_audio.c" -L"$ffmpeg_built/$abi/install/lib" \
         -lavcodec -lswresample -lavutil -lm -Wl,--exclude-libs,ALL -Wl,-Bsymbolic -Wl,--gc-sections \
         -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-z,relro,-z,now -Wl,-s
 }
@@ -98,8 +112,8 @@ for abi in "${abis[@]}"; do
     echo "Building libzinc_ffi.so for $abi"
     env "CC_$key=$bin/$clang$api-clang" "AR_$key=$bin/llvm-ar" \
         "CARGO_TARGET_${key^^}_LINKER=$bin/$clang$api-clang" \
-        cargo build --release --locked -p zinc-ffi --lib --target "$target"
-    out="$root/android/app/src/main/jniLibs/$abi"
+        cargo build --release --locked -p zinc-ffi --lib "${rust_features[@]}" --target "$target"
+    out="$jni_libs/$abi"
     lib="$root/rust/target/$target/release/libzinc_ffi.so"
     check_alignment "$abi" "$lib"
     mkdir -p "$out"

@@ -615,7 +615,11 @@ enum KeyTag {
     Plain(String, Option<[u8; 16]>),
 }
 
-/// Reads a key tag. DRM is refused, and so is a malformed key without a METHOD.
+/// scripts/build-release.sh looks for these words in the store version's library.
+const STORE_ENCRYPTED: &str = "this stream is encrypted, and this version doesn't send those to a TV";
+
+/// Reads a key tag. DRM is refused, and so is a malformed key without a METHOD. The store version
+/// refuses every key: passing a stream on without its encryption is not for a public app.
 fn key_tag(attrs: &[(String, String)]) -> Result<KeyTag> {
     let encrypted = || unsupported("this stream is encrypted, so it can't be sent to the TV");
     let method = attr(attrs, "METHOD").ok_or_else(encrypted)?;
@@ -627,6 +631,9 @@ fn key_tag(attrs: &[(String, String)]) -> Result<KeyTag> {
         return Err(unsupported(
             "this stream is DRM-protected (encrypted), so it can't be cast",
         ));
+    }
+    if cfg!(feature = "store") {
+        return Err(unsupported(STORE_ENCRYPTED));
     }
     let iv = match attr(attrs, "IV") {
         Some(v) => Some(
@@ -1749,6 +1756,19 @@ pub(crate) mod tests {
                 other => panic!("{body:?} → {other:?}"),
             }
         }
+    }
+
+    #[cfg(feature = "store")]
+    #[test]
+    fn store_version_refuses_plain_aes_but_not_open_streams() {
+        let base = u("https://s.example/media.m3u8");
+        let keyed = b"#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\na.ts\n";
+        match parse(&base, keyed) {
+            Err(CoreError::UnsupportedMedia { detail }) => assert_eq!(detail, STORE_ENCRYPTED),
+            other => panic!("{other:?}"),
+        }
+        let open = b"#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\na.ts\n";
+        assert!(matches!(parse(&base, open), Ok(Hls::Media(_))));
     }
 
     #[test]

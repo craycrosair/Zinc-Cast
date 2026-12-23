@@ -10,6 +10,7 @@ export ANDROID_AVD_HOME="$work/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 adb="$ANDROID_HOME/platform-tools/adb"
 pictures="${PICTURES:-$work/pictures}"
+app="$(sed -n 's/^STORE_ID=//p' "$root/android/store.properties")"
 
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
 "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
@@ -23,13 +24,13 @@ timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sle
 echo "Android $("$adb" shell getprop ro.build.version.release), page size $("$adb" shell getconf PAGE_SIZE)"
 
 use() {
-    python3 -I "$root/.github/scripts/release_ui.py" "$adb" "$root/android/app/src/androidTest/assets/solid_16x9.mp4" "$pictures/$1"
+    python3 -I "$root/.github/scripts/release_ui.py" "$adb" "$root/android/app/src/androidTest/assets/solid_16x9.mp4" "$pictures/$1" "$app"
 }
 echo "######## the .apk"
 "$adb" install "$files"/*.apk
-"$adb" shell dumpsys package com.zinccast.app | grep -E "versionName|versionCode|flags=" | head -3
+"$adb" shell dumpsys package "$app" | grep -E "versionName|versionCode|flags=" | head -3
 use apk
-"$adb" uninstall com.zinccast.app
+"$adb" uninstall "$app"
 
 echo "######## the .aab, as the parts Play would send to this phone"
 unzip -q "$files/from-bundle.apks" -d "$work/parts"

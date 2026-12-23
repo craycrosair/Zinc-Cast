@@ -29,6 +29,9 @@ jobs:
         run: |
           set -o pipefail
           cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/rust.log"
+      - name: The store version's own rule
+        working-directory: rust
+        run: cargo test -p zinc-core --features store --locked --lib store_version
       - name: Format and clippy
         if: ${{ !cancelled() }}
         working-directory: rust
@@ -145,12 +148,18 @@ jobs:
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
-          scripts/build-native.sh
+          scripts/build-native.sh &&
+          scripts/build-native.sh --store
       - name: assembleRelease, and the optimized version for the owner's phone
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
+          python3 -I scripts/store_licences.py
           .github/scripts/gradle_ci.sh assembleRelease assemblePersonal
           ls -l android/app/build/outputs/apk/release/ android/app/build/outputs/apk/personal/
+      - name: The owner's version has everything, the store version what Play allows
+        run: |
+          .github/scripts/compare_versions.sh android/app/build/outputs/apk/personal/app-personal.apk \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
 
   # The optimized version for the owner's phone, installed over a debug build with the same key.
   own-phone:

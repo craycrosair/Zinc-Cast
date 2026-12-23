@@ -64,7 +64,7 @@ internal class BrowserAds(private val context: Context, private val blocker: AdB
 
     /** The message comes from the page's world: anything may stand in it. */
     private fun answer(text: String, origin: String, pageUrl: String?, reply: JavaScriptReplyProxy) {
-        if (text.length > MAX_MESSAGE) return
+        if (text.length > MAX_MESSAGE || blocker.leavesAlone(origin)) return
         scope.launch {
             val out = withContext(worker) {
                 runCatching {

@@ -7,6 +7,10 @@ rust-version.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[features]
+# The version for Google Play: encrypted streams aren't decrypted for a TV (relay.rs).
+store = []
+
 [dependencies]
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
 tokio-util = { workspace = true }

@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.zinccast.app.MainActivity
 import com.zinccast.app.R
 import com.zinccast.app.cast.ChromecastManager
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.events
 import com.zinccast.app.zinc
 import com.zinccast.core.EngineEvent
@@ -115,7 +116,7 @@ class LocalCastService : Service() {
         return NotificationCompat.Builder(this, MediaNotificationManager.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_zinc_tv)
             .setContentTitle("Casting from this phone")
-            .setContentText("Zinc Cast is sending the video to your TV")
+            .setContentText("${Edition.NAME} is sending the video to your TV")
             .setContentIntent(open)
             .setSilent(true)
             .setOngoing(true)

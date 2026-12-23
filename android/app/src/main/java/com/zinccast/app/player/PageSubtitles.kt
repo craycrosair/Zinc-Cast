@@ -1,5 +1,6 @@
 package com.zinccast.app.player
 
+import com.zinccast.app.core.Edition
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.PageSubtitle
 import com.zinccast.app.player.SubtitleLibrary.ImportOutcome
@@ -72,7 +73,7 @@ class PageSubtitles(
 
     companion object {
         const val UNREACHABLE = "The site didn't hand over this subtitle file."
-        const val ONLY_A_PART = "This site sends its subtitles in small pieces, so Zinc Cast can't use them."
+        const val ONLY_A_PART = "This site sends its subtitles in small pieces, so ${Edition.NAME} can't use them."
 
         /** HLS subtitle segments carry this line; each one holds only a few seconds. */
         internal fun isPartOfAStream(bytes: ByteArray) = head(bytes).contains("X-TIMESTAMP-MAP", ignoreCase = true)
