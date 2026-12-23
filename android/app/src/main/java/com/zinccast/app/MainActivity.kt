@@ -1197,7 +1197,7 @@ class MainActivity : AppCompatActivity() {
                 askVideos.launch(perm)
             }
         }
-        if (Edition.store) library.onChooseVideo = {
+        library.onChooseVideo = {
             pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }
         library.onVideo = { v ->
