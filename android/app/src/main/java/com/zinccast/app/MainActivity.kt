@@ -2766,7 +2766,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Built-in player; `http` links (refused by the network security config) go to another app.
+     * Built-in player; links it doesn't read (rtsp and the like) go to another app.
      * [queue] (channel list + position) enables channel up/down inside the player.
      */
     private fun playOnPhone(
@@ -2778,7 +2778,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (refuseRestricted(url)) return
         if (PlayerActivity.canPlay(url)) { PlayerActivity.start(this, url, title, mime, queue, headers); return }
-        if (!PhonePlayback.play(this, url, title, mime)) snack("This link isn't secure (http), and no other video player on this phone can open it.")
+        if (!PhonePlayback.play(this, url, title, mime)) snack("No video player on this phone can open this kind of link.")
     }
 
     // ================================================================ Live › user playlists
