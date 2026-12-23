@@ -5,10 +5,10 @@
 #   scripts/build-app.sh --check   only say what is missing
 #
 # From nothing on a new PC, and again later to bring that folder up to date and build:
-#   [ -d ~/zinc-cast-build ] || git clone -b claude/project-thread-x6fs4g https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git pull --ff-only && scripts/build-app.sh
+#   [ -d ~/zinc-cast-build ] || git clone https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git fetch origin && git switch claude/project-thread-h5xdis && git pull --ff-only && scripts/build-app.sh
 #
 # The pull only moves forward: if it would overwrite an edit of yours, git stops and says so, and
-# nothing is changed or built. Once this branch is merged, leave out "-b claude/project-thread-x6fs4g".
+# nothing is changed or built. Once this branch is merged, leave out the "git switch" part.
 #
 # It asks before installing anything, and Google's SDK licences are shown for you to answer.
 # It never regenerates the UniFFI bindings, never changes tracked files and never uninstalls or deletes.

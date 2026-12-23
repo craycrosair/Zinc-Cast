@@ -1,11 +1,11 @@
 # Measures versions of the app side by side on one emulator: start-up (with a screen recording),
-# scrolling, memory, idle work and size. Runs only when .github/perf changes.
+# scrolling, memory, idle work and size. Runs only when .github/perf/variants.json changes.
 name: perf
 
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/perf/**"]
+    paths: [".github/perf/variants.json"]
 
 permissions:
   contents: read

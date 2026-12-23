@@ -5,7 +5,7 @@ name: checks
 on:
   push:
     branches: ["claude/**"]
-    paths-ignore: [".github/perf/**", ".github/workflows/perf.yml"]
+    paths-ignore: [".github/perf/variants.json", ".github/workflows/perf.yml"]
   workflow_dispatch:
 
 permissions:
@@ -151,3 +151,43 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           .github/scripts/gradle_ci.sh assembleRelease assemblePersonal
           ls -l android/app/build/outputs/apk/release/ android/app/build/outputs/apk/personal/
+
+  # The optimized version for the owner's phone, installed over a debug build with the same key.
+  own-phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-own-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Build both versions
+        run: |
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          scripts/build-native.sh x86_64
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh assembleDebug assemblePersonal
+      - name: Install one over the other and use it
+        run: |
+          sudo chmod 666 /dev/kvm
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20
+          apks=android/app/build/outputs/apk
+          python3 -u .github/perf/own_phone.py "$adb" $apks/debug/app-debug.apk $apks/personal/app-personal.apk
