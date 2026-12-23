@@ -1,0 +1,69 @@
+# TEMPORARY (2026-12-23): opens a sample of the owner's playlist to see what plays and what doesn't.
+# Reads public streams for a few seconds each; prints counts only.
+name: playlist-sample
+
+on:
+  push:
+    branches: ["claude/more-formats-0ehc34"]
+    paths: [".github/workflows/playlist-sample.yml", ".github/scripts/playlist_sample.py"]
+
+permissions:
+  contents: read
+
+env:
+  PLAYLIST: https://iptv-org.github.io/iptv/index.m3u
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null
+      - run: python3 -I .github/scripts/playlist_sample.py probe "$PLAYLIST" 1500
+
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        offset: [0, 40]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-device-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Build
+        run: |
+          sudo chmod 666 /dev/kvm
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          scripts/build-native.sh x86_64
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh assembleDebug assembleDebugAndroidTest
+      - name: Play every 80th channel
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"; apks=android/app/build/outputs/apk
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -gpu swangle_indirect -memory 4096 >/dev/null 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          "$adb" install -r $apks/debug/app-debug.apk
+          "$adb" install -r $apks/androidTest/debug/app-debug-androidTest.apk
+          timeout 2400 "$adb" shell am instrument -w -e class com.zinccast.app.PlaybackMatrixTest -e suite "$PLAYLIST" \
+            -e every 80 -e offset ${{ matrix.offset }} -e observeMs 2000 com.zinccast.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tail -5 || true
+          "$adb" pull /sdcard/Android/data/com.zinccast.app.debug/files/matrix "$RUNNER_TEMP/matrix" >/dev/null
+          python3 -I .github/scripts/playlist_sample.py app "$RUNNER_TEMP"/matrix/*.jsonl
