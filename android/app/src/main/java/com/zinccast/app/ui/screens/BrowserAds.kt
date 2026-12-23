@@ -53,12 +53,13 @@ internal class BrowserAds(private val context: Context, private val blocker: AdB
     fun install(w: WebView, pageUrl: () -> String?) {
         coverServiceWorkers()
         val js = script ?: return
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        WebViewCompat.addWebMessageListener(w, "zincHide", setOf("*")) { _, message, sourceOrigin, _, reply ->
-            if (message.type == WebMessageCompat.TYPE_STRING) message.data?.let { answer(it, sourceOrigin.toString(), pageUrl(), reply) }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addWebMessageListener(w, "zincHide", setOf("*")) { _, message, sourceOrigin, _, reply ->
+                if (message.type == WebMessageCompat.TYPE_STRING) message.data?.let { answer(it, sourceOrigin.toString(), pageUrl(), reply) }
+            }
+            WebViewCompat.addDocumentStartJavaScript(w, js, setOf("*"))
         }
-        WebViewCompat.addDocumentStartJavaScript(w, js, setOf("*"))
     }
 
     /** The message comes from the page's world: anything may stand in it. */

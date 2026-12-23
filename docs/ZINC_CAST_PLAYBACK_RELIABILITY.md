@@ -456,6 +456,23 @@ News on the same screen.
 
 ---
 
+### 7.1 The owner's playlist (iptv-org `index.m3u`, as published on 2026-12-23)
+
+Counted from the file with the app's own parser; the streams themselves were not opened.
+
+| | Entries |
+|---|---|
+| In the file | 11,487 |
+| Read by the app | 11,473 (14 left out: `rtmp`, `srt`) |
+| `http`: closed in the app before §4.9, now open | 2,333 (20 %) |
+| Ask for a User-Agent or Referer; the app sends it | 699 |
+| Marked "Geo-blocked" by the list's authors | 605 |
+| Marked "Not 24/7" | 1,257 |
+| TV guide named by the list | 1 (channels in the USA) |
+
+How many of the rest are gone, blocked in India or in a format the phone can't show is not known: that needs the streams opened, from the
+owner's own network.
+
 ## 8. Buffering measurements
 
 **Malayalam, 12 s windows, 49 playing channels (production):**
