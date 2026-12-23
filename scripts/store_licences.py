@@ -125,6 +125,10 @@ add("SIL Open Font License 1.1", (ROOT / "licences/Inter-OFL.txt").read_text(), 
 add("MIT", "libffi - Copyright (c) 1996-2024 Anthony Green, Red Hat, Inc and others.\n\n" + MIT, "libffi (in JNA)")
 ffmpeg = next((ROOT / "rust/target/ffmpeg").glob("ffmpeg-*/COPYING.LGPLv2.1"))
 add("GNU Lesser General Public License 2.1 or later", ffmpeg.read_text(), ffmpeg.parent.name.replace("-", " "))
+# The LGPL asks for the code that FFmpeg is linked with, and how. Here it reaches everyone, also when the project is private.
+glue = "\n\n".join(f"---- {f} ----\n{(ROOT / f).read_text()}" for f in ("android/app/src/main/cpp/zinc_audio.c", "scripts/build-native.sh"))
+add("Source code that goes with FFmpeg", "You may change FFmpeg or this code, build libzinc_audio.so again and use it in this app.\n\n" + glue,
+    "libzinc_audio.so: the code FFmpeg is linked with, and how it is built")
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 listed = sorted(entries.values(), key=lambda e: (-len(e[2]), e[0]))

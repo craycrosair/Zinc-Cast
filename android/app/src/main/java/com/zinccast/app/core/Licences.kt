@@ -18,7 +18,7 @@ object Licences {
             "Sound decoding uses libavcodec, libavutil and libswresample from the FFmpeg project (ffmpeg.org), licensed under the GNU Lesser " +
             "General Public License, version 2.1 or later. They are built without the parts under the GPL or non-free licences.\n" +
             "Source: ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz. How it is built and linked: scripts/build-native.sh and " +
-            "android/app/src/main/cpp in this app's source. Licence: gnu.org/licenses/old-licenses/lgpl-2.1.html",
+            "android/app/src/main/cpp/zinc_audio.c. Licence: gnu.org/licenses/old-licenses/lgpl-2.1.html",
         "adblock 0.14.0" to
             "Ad blocking uses Brave's adblock-rust, licensed under the Mozilla Public License 2.0, unchanged.\n" +
             "Source: github.com/brave/adblock-rust. Licence: mozilla.org/MPL/2.0",
