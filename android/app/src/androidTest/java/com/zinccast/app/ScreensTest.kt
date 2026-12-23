@@ -19,18 +19,36 @@ import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastManager.SessionState
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.RemoteSessionState
+import com.zinccast.app.core.Backup
+import com.zinccast.app.core.CacheMeta
+import com.zinccast.app.core.CreateResult
+import com.zinccast.app.core.FavKey
+import com.zinccast.app.core.FavoriteHash
+import com.zinccast.app.core.Guide
+import com.zinccast.app.core.LiveChannel
+import com.zinccast.app.core.PlaylistKind
+import com.zinccast.app.core.PlaylistRecord
+import com.zinccast.app.core.PlaylistSnapshot
+import com.zinccast.app.core.PlaylistSource
+import com.zinccast.app.core.PlaylistState
+import com.zinccast.app.core.Programme
 import com.zinccast.app.core.Stores
+import com.zinccast.app.core.StreamRequestHeaders
 import com.zinccast.app.core.queue.QueueItem
 import com.zinccast.app.core.queue.QueueKind
 import com.zinccast.app.core.queue.QueueLoad
 import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.debug.DesignGalleryActivity
+import com.zinccast.app.model.CastRecord
+import com.zinccast.app.model.Shortcut
 import com.zinccast.app.player.ItemMemory
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
+import com.zinccast.app.player.PlayerSettings
 import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleLibrary
 import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.screens.ChannelsPage
 import com.zinccast.app.ui.screens.PhotosScreen
 import com.zinccast.app.ui.sheets.RemoteSheet
 import com.zinccast.core.OwnedFile
@@ -182,6 +200,107 @@ class ScreensTest {
             dir.deleteRecursively()
         }
     }
+
+    /** Save, lose everything as after an uninstall, restore: it is all there again. */
+    @Test fun aBackupBringsEverythingBack() {
+        val app = ctx.applicationContext as ZincApplication
+        runBlocking { app.boot().await(); app.liveReady.await() }
+        val store = app.live.store
+        val memory = PlaybackMemory.shared(ctx).apply { load() }
+        val backup = Backup(app)
+        fun wipe() {
+            runBlocking(app.liveWriter) { store.playlists().forEach { store.remove(it.id) } }
+            instr.runOnMainSync {
+                app.stores.shortcuts.forEach(app.stores::removeShortcut)
+                app.stores.clearBrowsingData()
+                app.prefs.blockAds = true; app.prefs.sitesWithAds = emptySet(); app.prefs.leftHanded = false
+            }
+            memory.forget("k1"); memory.forget("k2")
+            PlayerSettings(ctx).doubleTapSeekSeconds = 10
+        }
+        wipe()
+        val headers = StreamRequestHeaders.of("Tv/1", "https://site.example/", null)
+        val channels = listOf(LiveChannel("One", "http://tv.example/1.m3u8", "News", null, true, "One.in", headers), LiveChannel("Two", "https://tv.example/2.m3u8", null, null, false))
+        val link = "https://tv.example/list.m3u?user=me&password=secret"
+        try {
+            runBlocking(app.liveWriter) {
+                val web = store.reserveId()
+                assertTrue(store.create(PlaylistKind.URL, link, null, "Web list", 5, web) is CreateResult.Committed)
+                store.setFavorite(web, FavoriteHash.of("https://x/1"), true); store.setFavorite(web, FavKey(-1, Long.MIN_VALUE), true)
+                app.guides.setOwn(web, "https://guide.example/a.xml.gz")
+                val file = store.reserveId()
+                app.live.cache.write(PlaylistSource(file, "My file", "file-import:$file"), PlaylistSnapshot(channels, 3, 77), CacheMeta(1, "My file", "tv.m3u", 6))
+                assertTrue(store.create(PlaylistKind.FILE, null, "tv.m3u", "My file", 6, file) is CreateResult.Committed)
+                store.setFavorite(file, FavoriteHash.of(channels[0].streamUrl), true)
+            }
+            instr.runOnMainSync {
+                app.stores.addShortcut(Shortcut("Site", "https://site.example/"))
+                app.stores.recordCast(CastRecord("https://v.example/f.mp4", "Film", 60_000, 600_000, 9, "TV"))
+                app.prefs.blockAds = false; app.prefs.sitesWithAds = setOf("news.example"); app.prefs.leftHanded = true
+            }
+            PlayerSettings(ctx).doubleTapSeekSeconds = 30
+            memory.put("k1", ItemMemory(90_000, 900_000, "ta", SubtitleChoice.Embedded("en", null), 500, 100))
+            memory.put("k2", ItemMemory(1, 2, null, SubtitleChoice.Imported("gone"), 0, 100))
+            val out = java.io.ByteArrayOutputStream()
+            runBlocking { backup.save(out) }
+            val before = store.playlists().map { listOf(it.kind, it.url, it.fileName, it.title, it.addedAt, it.favorites) }
+            assertEquals(2, before.size)
+
+            wipe()
+            assertTrue(store.playlists().isEmpty())
+            val r = runBlocking { backup.restore(out.toByteArray().inputStream()) }
+            assertEquals(listOf(2, 3, 1, 2, 0), listOf(r.playlists, r.favourites, r.shortcuts, r.positions, r.left.size))
+            assertEquals(before, store.playlists().map { listOf(it.kind, it.url, it.fileName, it.title, it.addedAt, it.favorites) })
+            val (web, file) = store.playlists().sortedBy { it.addedAt }
+            assertEquals("https://guide.example/a.xml.gz", app.guides.links(web.id).own)
+            val snap = app.live.cache.read(PlaylistSource(file.id, file.title, "file-import:${file.id}"))!!
+            assertEquals(channels.map { listOf(it.name, it.streamUrl, it.group, it.tvgId, it.requestHeaders?.userAgent) },
+                snap.channels.map { listOf(it.name, it.streamUrl, it.group, it.tvgId, it.requestHeaders?.userAgent) })
+            assertEquals(listOf(Shortcut("Site", "https://site.example/")), app.stores.shortcuts)
+            assertEquals(60_000L, app.stores.casts.single().positionMs)
+            assertEquals(false, app.prefs.blockAds); assertEquals(setOf("news.example"), app.prefs.sitesWithAds); assertTrue(app.prefs.leftHanded)
+            assertEquals(30, PlayerSettings(ctx).doubleTapSeekSeconds)
+            assertEquals(90_000L, memory.get("k1")!!.positionMs)
+            assertEquals("a subtitle file stays behind", null, memory.get("k2")!!.subtitle)
+
+            // Once more: nothing doubles. And nothing else passes for a backup.
+            val again = runBlocking { backup.restore(out.toByteArray().inputStream()) }
+            assertEquals(listOf(0, 0, 0, 0, 0), listOf(again.playlists, again.favourites, again.shortcuts, again.positions, again.left.size))
+            assertEquals(2, store.playlists().size)
+            for (junk in listOf("hello", "")) assertTrue(runCatching { runBlocking { backup.restore(junk.byteInputStream()) } }.exceptionOrNull() is Backup.NotABackup)
+        } finally {
+            wipe()
+        }
+    }
+
+    /** A channel's row says what is on now and next, and the screen reader hears it. */
+    @Test fun channelRowsShowTheProgramme() {
+        val channel = LiveChannel("One", "https://tv.example/1.m3u8", "News", null, false, "One.in")
+        val now = System.currentTimeMillis()
+        val hour = 3_600_000L
+        val guide = Guide(now, mapOf(Guide.key(channel) to listOf(Programme(now - hour, now + hour, "News at Six"), Programme(now + hour, now + 2 * hour, "Film"))))
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            lateinit var page: ChannelsPage
+            s.onActivity { a ->
+                page = ChannelsPage(a, PlaylistRecord("u-legacy", PlaylistKind.FILE, null, "tv.m3u", "Mine", 1, emptyList()), {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {})
+                a.setContentView(page)
+                page.render(PlaylistState(snapshot = PlaylistSnapshot(listOf(channel), 0, now), cacheChecked = true), now)
+            }
+            fun line() = on(s) { texts(page).firstOrNull { "News at Six" in it } }
+            waitFor("the channel") { on(s) { "One" in texts(page) } }
+            assertEquals(null, line())
+            s.onActivity { page.setGuide(guide) }
+            waitFor("the programme") { line() != null }
+            assertTrue(line()!!, line()!!.startsWith("News at Six · ") && line()!!.endsWith(" Film"))
+            assertTrue(on(s) { described(page).any { "now News at Six" in it } })
+            s.onActivity { page.setGuide(null) }
+            waitFor("the row without it") { line() == null }
+        }
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+    private fun texts(v: View) = all(v).filter { it.isShown }.mapNotNull { (it as? android.widget.TextView)?.text?.toString() }
+    private fun described(v: View) = all(v).mapNotNull { it.contentDescription?.toString() }
 
     private fun shownButton(sheet: RemoteSheet, name: String): View? = arrayListOf<View>().also {
         sheet.window!!.decorView.findViewsWithText(it, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)

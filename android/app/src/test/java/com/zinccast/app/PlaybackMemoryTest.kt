@@ -207,4 +207,20 @@ class PlaybackMemoryTest {
         assertFalse(onDisk.contains("token999"))
         assertFalse(onDisk.contains("test.mp4"))
     }
+
+    @Test
+    fun aBackupsPositionsAreAddedAndTheNewerOneStays() {
+        val old = PlaybackMemory(File(tempFolder.root, "old.json"), maxEntries = 3).apply {
+            put("a", item(positionMs = 1, updatedAt = 10)); put("b", item(positionMs = 2, updatedAt = 20, subtitle = SubtitleChoice.Imported("x")))
+            put("c", item(positionMs = 3, updatedAt = 30))
+        }
+        val here = PlaybackMemory(File(tempFolder.root, "here.json"), maxEntries = 3).apply { put("a", item(positionMs = 9, updatedAt = 11)); put("d", item(positionMs = 4, updatedAt = 25)) }
+        assertEquals(2, here.merge(old.snapshot()))
+        // Room for three: the eldest, "a", went.
+        assertNull(here.get("a"))
+        assertEquals(2L, here.get("b")!!.positionMs)
+        assertNull("an imported subtitle file doesn't travel", here.get("b")!!.subtitle)
+        assertEquals(4L, here.get("d")!!.positionMs)
+        assertEquals(0, here.merge("not json"))
+    }
 }

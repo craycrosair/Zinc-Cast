@@ -29,6 +29,8 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
 
     var onClose: (() -> Unit)? = null
     var onClearBrowsingData: (() -> Unit)? = null
+    var onSaveBackup: (() -> Unit)? = null
+    var onRestoreBackup: (() -> Unit)? = null
     var onNavigationSettingsChanged: (() -> Unit)? = null
     var onTransparencyChanged: (() -> Unit)? = null
     var onAppearanceChanged: ((Int) -> Unit)? = null
@@ -145,6 +147,16 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
             }.apply { background = null },
         ))
 
+        inner.addView(section("Backup"))
+        inner.addView(group(
+            Zui.listRow(context, R.drawable.ic_zinc_download, "Save a backup", "Playlists, favourites, shortcuts, positions and settings.") {
+                onSaveBackup?.invoke()
+            }.apply { background = null },
+            Zui.listRow(context, R.drawable.ic_zinc_folder, "Restore a backup", "Adds what the file holds to what is here.") {
+                onRestoreBackup?.invoke()
+            }.apply { background = null },
+        ))
+
         inner.addView(section("About"))
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
         inner.addView(group(
@@ -152,6 +164,7 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
             Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version", "TVs and compatibility") {
                 showAbout(version)
             }.apply { background = null },
+            Zui.listRow(context, R.drawable.ic_zinc_file, "Licences", "Open-source parts of this app") { showLicences() }.apply { background = null },
             engineLine,
         ))
         addView(column)
@@ -169,6 +182,16 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
                 "Chromecast needs Google Play services.",
                 "AirPlay isn't supported. Fire TV works through a DLNA receiver app.",
             ).forEach { body.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, it).margins(bottom = 8)) }
+        }.show()
+    }
+
+    /** Notices that FFmpeg's, the ad blocker's and the block lists' licences ask for. */
+    private fun showLicences() {
+        com.zinccast.app.ui.kit.ZincSheet(context, "Licences").apply {
+            Licences.NOTICES.forEach { (name, text) ->
+                body.addView(Zui.text(context, ZType.BODY_STRONG, value = name).margins(top = 8, bottom = 2))
+                body.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, text).apply { setTextIsSelectable(true) }.margins(bottom = 8))
+            }
         }.show()
     }
 

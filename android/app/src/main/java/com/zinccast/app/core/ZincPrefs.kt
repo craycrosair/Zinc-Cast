@@ -11,6 +11,8 @@ import com.zinccast.app.zinc
  */
 class ZincPrefs(context: Context) : AdChoices {
     private val sp = context.getSharedPreferences("zinc_prefs", Context.MODE_PRIVATE)
+    /** For [Backup]. */
+    internal val file get() = sp
     private val listeners = mutableListOf<() -> Unit>()
 
     /** Mirrors the corner trigger, ring and bottom stack to the left (spec: mirror x only). */
@@ -130,6 +132,13 @@ class ZincPrefs(context: Context) : AdChoices {
         private const val K_MUSIC_ARTIST_SORT = "music_artist_sort"
         private const val K_PHOTO_INTERVAL = "photo_interval"
         private const val K_PHOTO_SHUFFLE = "photo_shuffle"
+
+        /** What a backup takes along, each with a value of its type. A new setting belongs here too. */
+        internal val BACKED_UP: Map<String, Any> = mapOf(
+            K_TRANSPARENCY to false, K_APPEARANCE to 0, K_LEFT to false, K_MOTION to false, K_LIST to false, K_COACH to false,
+            K_DESKTOP to false, K_BLOCK_ADS to true, K_SITES_WITH_ADS to emptySet<String>(), K_VIDEO_SORT to "", K_MUSIC_TRACK_SORT to "",
+            K_MUSIC_ALBUM_SORT to "", K_MUSIC_ARTIST_SORT to "", K_PHOTO_INTERVAL to "", K_PHOTO_SHUFFLE to false,
+        )
     }
 }
 

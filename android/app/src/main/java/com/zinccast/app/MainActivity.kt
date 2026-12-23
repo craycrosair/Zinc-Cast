@@ -371,6 +371,7 @@ class MainActivity : AppCompatActivity() {
     private fun stableUrl(url: String?): String? = shares.stableUrl(url)
     private var railStart = 0
 
+    private val backups = com.zinccast.app.ui.BackupFlow(this) { snack(it) }
     private val askVideos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { library.refresh(force = true) }
     private val askMusic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val hasPerm = granted || MusicMedia.hasPermission(this)
@@ -1475,6 +1476,8 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(com.zinccast.app.core.ZincPrefs.nightModeFor(mode))
         }
         settings.onClearBrowsingData = { runBrowsingDataClear(resumed = false) }
+        settings.onSaveBackup = backups::save
+        settings.onRestoreBackup = backups::restore
     }
 
     private fun openBrowserHistory() {
