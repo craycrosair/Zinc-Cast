@@ -1,0 +1,179 @@
+# Measures versions of the app side by side on one emulator: start-up (with a screen recording),
+# scrolling, memory, idle work and size. Runs only when .github/perf/variants.json changes.
+name: perf
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/variants.json"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      variants: ${{ steps.v.outputs.variants }}
+      images: ${{ steps.v.outputs.images }}
+      record: ${{ steps.v.outputs.record }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - id: v
+        run: |
+          echo "variants=$(jq -c '{include}' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
+          echo "record=$(jq -r '.record // ""' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
+          echo "images=$(jq -c '.images // ["35"]' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      matrix: ${{ fromJson(needs.plan.outputs.variants) }}
+    name: build-${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      # One build of one commit is the same app: measured again without building again.
+      - id: apk
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/apk
+          key: perf-apk-3-${{ matrix.label }}-${{ matrix.ref }}-${{ matrix.task }}-${{ matrix.args }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-perf-${{ hashFiles('android/**/*.gradle.kts', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Build
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          scripts/build-native.sh x86_64
+          ls -l android/app/src/main/jniLibs/x86_64
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh ${{ matrix.task }} ${{ matrix.args }}
+          apk="$(find android/app/build/outputs/apk -name '*.apk' ! -path '*androidTest*' | head -1)"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          mkdir -p "$RUNNER_TEMP/apk"
+          "$tools/zipalign" -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          # A throwaway key, made here and gone with this machine.
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/k.jks" -storepass throwaway -keypass throwaway \
+            -alias k -dname CN=perf -keyalg RSA -validity 30 2>/dev/null
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass pass:throwaway \
+            --out "$RUNNER_TEMP/apk/${{ matrix.label }}.apk" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/k.jks" "$RUNNER_TEMP"/apk/*.idsig
+
+  measure:
+    needs: [plan, build]
+    if: needs.plan.outputs.record == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJson(needs.plan.outputs.images) }}
+    name: measure-android-api-${{ matrix.api }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: The built apps
+        env:
+          VARIANTS: ${{ needs.plan.outputs.variants }}
+        run: |
+          echo "$VARIANTS" | jq -r '.include[] | "perf-apk-3-\(.label)-\(.ref)-\(.task)-\(.args // "")"' | tee "$RUNNER_TEMP/keys"
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: { path: "${{ runner.temp }}/apk", key: "${{ format('perf-apk-3-{0}-{1}-{2}-{3}', fromJson(needs.plan.outputs.variants).include[0].label, fromJson(needs.plan.outputs.variants).include[0].ref, fromJson(needs.plan.outputs.variants).include[0].task, fromJson(needs.plan.outputs.variants).include[0].args) }}" }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: fromJson(needs.plan.outputs.variants).include[1] != null
+        with: { path: "${{ runner.temp }}/apk", key: "${{ format('perf-apk-3-{0}-{1}-{2}-{3}', fromJson(needs.plan.outputs.variants).include[1].label, fromJson(needs.plan.outputs.variants).include[1].ref, fromJson(needs.plan.outputs.variants).include[1].task, fromJson(needs.plan.outputs.variants).include[1].args) }}" }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: fromJson(needs.plan.outputs.variants).include[2] != null
+        with: { path: "${{ runner.temp }}/apk", key: "${{ format('perf-apk-3-{0}-{1}-{2}-{3}', fromJson(needs.plan.outputs.variants).include[2].label, fromJson(needs.plan.outputs.variants).include[2].ref, fromJson(needs.plan.outputs.variants).include[2].task, fromJson(needs.plan.outputs.variants).include[2].args) }}" }
+      - name: Emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 40
+      - name: Measure
+        env:
+          VARIANTS: ${{ needs.plan.outputs.variants }}
+          IDLE: ${{ matrix.api == '30' && 'false' || 'true' }}
+        run: python3 -u .github/perf/measure.py "$ANDROID_HOME/platform-tools/adb" "$RUNNER_TEMP/apk" "$RUNNER_TEMP/pictures" | tee "$RUNNER_TEMP/perf.log"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: grep '^| ' "$RUNNER_TEMP/perf.log" >> "$GITHUB_STEP_SUMMARY" || true
+      # Small copies in the log, so that a person can look at them.
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/pictures" || exit 0
+          for f in *; do echo "=== $f"; base64 -w 0 "$f"; echo; done
+
+  # The start-up profile (android/app/src/main/baseline-prof.txt): "record" in variants.json names the commit.
+  record:
+    needs: plan
+    if: needs.plan.outputs.record != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ needs.plan.outputs.record }}
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          path: now
+          persist-credentials: false
+      - name: Emulator and build
+        run: |
+          sudo chmod 666 /dev/kvm
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          scripts/build-native.sh x86_64
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh assemblePersonal -PzincRecordProfile
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 30
+      - name: Record
+        run: |
+          python3 -u now/.github/perf/record.py "$ANDROID_HOME/platform-tools/adb" \
+            android/app/build/outputs/apk/personal/app-personal.apk com.zinccast.app.debug "$RUNNER_TEMP/profile.txt"
+      - name: The profile, packed for the log
+        run: echo "=== profile"; xz -9e -c "$RUNNER_TEMP/profile.txt" | base64 -w 4000

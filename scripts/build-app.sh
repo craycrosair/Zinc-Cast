@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# Builds the Zinc Cast debug APK on a Debian-family x86_64 PC (Kali, Debian, Ubuntu).
+# Builds the optimized Zinc Cast APK for your own phone on a Debian-family x86_64 PC (Kali, Debian, Ubuntu).
 #
 #   scripts/build-app.sh           check the tools, offer to install what is missing, build
 #   scripts/build-app.sh --check   only say what is missing
+#   scripts/build-app.sh --all     also for emulators on a PC; phones don't need the bigger file
 #
 # scripts/build-release.sh, which makes the signed version for Google Play, uses three more:
-#   --setup      install what is missing, build nothing
-#   --release    build the release version, unsigned, instead of the debug one
-#   --java-home  print where JDK 21 is
+#   --setup           install what is missing, build nothing
+#   --store [-P…]     build the store version, unsigned, for every processor; passes -P… to Gradle
+#   --java-home       print where JDK 21 is
 #
 # From nothing on a new PC, and again later to bring that folder up to date and build:
-#   [ -d ~/zinc-cast-build ] || git clone -b claude/project-thread-x6fs4g https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git pull --ff-only && scripts/build-app.sh
+#   [ -d ~/zinc-cast-build ] || git clone https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git fetch origin && git switch claude/project-thread-h5xdis && git pull --ff-only && scripts/build-app.sh
 #
 # The pull only moves forward: if it would overwrite an edit of yours, git stops and says so, and
-# nothing is changed or built. Once this branch is merged, leave out "-b claude/project-thread-x6fs4g".
+# nothing is changed or built. Once this branch is merged, leave out the "git switch" part.
 #
 # It asks before installing anything, and Google's SDK licences are shown for you to answer.
 # It never regenerates the UniFFI bindings, never changes tracked files and never uninstalls or deletes.
@@ -28,10 +29,14 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 # Google's command-line tools; only used when the SDK has no sdkmanager yet.
 cmdline_tools_url=https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
 
-mode="${1:-debug}"
-case "$mode" in
-    debug|--check|--setup|--release|--java-home) ;;
-    *) echo "Usage: scripts/build-app.sh [--check|--setup|--release|--java-home]" >&2; exit 2 ;;
+mode=personal
+abis=(arm64-v8a armeabi-v7a) # every Android phone
+case "${1:-}" in
+    "") ;;
+    --check|--setup|--java-home) mode="${1#--}" ;;
+    --all) abis+=(x86_64 x86) ;;
+    --store) mode=store; abis+=(x86_64 x86) ;;
+    *) echo "Usage: scripts/build-app.sh [--check|--all]" >&2; exit 2 ;;
 esac
 
 die() { echo; echo "Stopped: $*" >&2; exit 1; }
@@ -55,7 +60,7 @@ java_home() {
     done
     return 1
 }
-if [ "$mode" = --java-home ]; then java_home; exit; fi
+if [ "$mode" = java-home ]; then java_home; exit; fi
 sdkmanager() { local s="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; [ -x "$s" ] && echo "$s"; }
 
 # ---- what is missing
@@ -63,7 +68,8 @@ apt_missing=()
 java_home >/dev/null || apt_missing+=(openjdk-21-jdk-headless)
 command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] || apt_missing+=(rustup)
 command -v cc >/dev/null || apt_missing+=(gcc libc6-dev) # Rust build scripts run on this PC
-for tool in curl unzip; do command -v "$tool" >/dev/null || apt_missing+=("$tool"); done
+for tool in curl unzip make; do command -v "$tool" >/dev/null || apt_missing+=("$tool"); done
+command -v xz >/dev/null || apt_missing+=(xz-utils) # FFmpeg's source archive
 
 sdk_missing=()
 [ -d "$ANDROID_HOME/platforms/$platform" ] || sdk_missing+=("platforms;$platform")
@@ -75,7 +81,7 @@ echo "Repository:   $root ($(git -C "$root" rev-parse --short HEAD 2>/dev/null |
 echo "Android SDK:  $ANDROID_HOME"
 echo "From apt:     ${apt_missing[*]:-nothing missing}"
 echo "From the SDK: ${sdk_missing[*]:-nothing missing}"
-if [ "$mode" = --check ]; then
+if [ "$mode" = check ]; then
     [ ${#apt_missing[@]} -eq 0 ] && [ ${#sdk_missing[@]} -eq 0 ]
     exit
 fi
@@ -115,27 +121,29 @@ if [ ${#sdk_missing[@]} -gt 0 ]; then
     done
 fi
 
-if [ "$mode" = --setup ]; then exit; fi
+if [ "$mode" = setup ]; then exit; fi
 
 # ---- build
 step "Rust toolchain (pinned in rust/rust-toolchain.toml)"
 (cd "$root/rust" && { rustup toolchain install || rustup show active-toolchain; } && rustc --version)
 
-step "Native library for four CPU types (the first build takes a while)"
-"$root/scripts/build-native.sh"
+step "Native libraries for ${#abis[@]} CPU types (the first build takes a while)"
+if [ "$mode" = store ]; then store=(--store); else store=(); fi
+"$root/scripts/build-native.sh" "${store[@]}" "${abis[@]}"
 
 step "Android app"
 # gradle.properties names a folder on the old machine; use this user's normal Android folder, where
 # Gradle keeps (or creates) the debug signing key.
 mkdir -p "$HOME/.android"
-if [ "$mode" = --release ]; then
-    (cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" bundleRelease assembleRelease)
+if [ "$mode" = store ]; then
+    (cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" "${@:2}" bundleRelease assembleRelease)
     exit
 fi
-(cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" assembleDebug)
+(cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" -PzincAbis="$(IFS=,; echo "${abis[*]}")" assemblePersonal)
 
-apk="$root/android/app/build/outputs/apk/debug/app-debug.apk"
+apk="$root/android/app/build/outputs/apk/personal/app-personal.apk"
 [ -f "$apk" ] || die "Gradle finished but $apk is missing."
 echo
-echo "Done: $apk"
+echo "Done: $apk ($(du -m "$apk" | cut -f1) MB)"
+echo "It installs over the Zinc Cast (debug) you already have and keeps its playlists and settings."
 echo "SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"

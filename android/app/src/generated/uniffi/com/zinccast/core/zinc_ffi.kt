@@ -692,6 +692,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_func_parse_playlist(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_method_adfilter_hide_for(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_adfilter_page_rules(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_adfilter_save(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_adfilter_should_block(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_is_closed(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_next(
@@ -721,6 +729,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_check_media(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_fetch_filter_list(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_method_zincengine_fetch_guide(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist(
     ): Int
@@ -784,6 +796,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_volume_changes(
     ): Int
+    external fun uniffi_zinc_ffi_checksum_constructor_adfilter_from_lists(
+    ): Int
+    external fun uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved(
+    ): Int
     external fun uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt(
     ): Int
     external fun uniffi_zinc_ffi_checksum_constructor_zincengine_new(
@@ -810,6 +826,22 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_zinc_ffi_fn_clone_adfilter(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_free_adfilter(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_zinc_ffi_fn_constructor_adfilter_from_lists(`lists`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_constructor_adfilter_from_saved(`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_adfilter_hide_for(`ptr`: Long,`classes`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`exceptions`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zinc_ffi_fn_method_adfilter_page_rules(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zinc_ffi_fn_method_adfilter_save(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zinc_ffi_fn_method_adfilter_should_block(`ptr`: Long,`url`: RustBuffer.ByValue,`pageUrl`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_zinc_ffi_fn_clone_eventstream(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_zinc_ffi_fn_free_eventstream(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -865,6 +897,10 @@ internal object UniffiLib {
     external fun uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_check_media(`ptr`: Long,`url`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_fetch_filter_list(`ptr`: Long,`url`: RustBuffer.ByValue,`validators`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_zinc_ffi_fn_method_zincengine_fetch_guide(`ptr`: Long,`url`: RustBuffer.ByValue,`wanted`: RustBuffer.ByValue,`fromMs`: Long,`toMs`: Long,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_fetch_playlist(`ptr`: Long,`url`: RustBuffer.ByValue,
     ): Long
@@ -1067,6 +1103,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_func_parse_playlist() and 0xFFFF) != 16426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zinc_ffi_checksum_method_adfilter_hide_for() and 0xFFFF) != 33191) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_adfilter_page_rules() and 0xFFFF) != 20643) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_adfilter_save() and 0xFFFF) != 32332) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_adfilter_should_block() and 0xFFFF) != 34266) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zinc_ffi_checksum_method_eventstream_is_closed() and 0xFFFF) != 51236) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1110,6 +1158,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_check_media() and 0xFFFF) != 27051) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_fetch_filter_list() and 0xFFFF) != 34803) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_fetch_guide() and 0xFFFF) != 49394) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist() and 0xFFFF) != 5795) {
@@ -1203,6 +1257,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_volume_changes() and 0xFFFF) != 52082) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_constructor_adfilter_from_lists() and 0xFFFF) != 32217) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved() and 0xFFFF) != 3052) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() and 0xFFFF) != 37662) {
@@ -1653,6 +1713,381 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
     override fun write(value: ByteArray, buf: ByteBuffer) {
         buf.putInt(value.size)
         buf.put(value)
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Ad and tracker blocking for the Browser, on Brave's engine. Building one from lists takes up to
+ * a few seconds (never on the UI thread); asking it is fast and allowed from any thread.
+ */
+public interface AdFilterInterface {
+    
+    /**
+     * The selectors to hide among elements with these classes and ids.
+     */
+    fun `hideFor`(`classes`: List<kotlin.String>, `ids`: List<kotlin.String>, `exceptions`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * What to hide on the page at `url`.
+     */
+    fun `pageRules`(`url`: kotlin.String): PageRules
+    
+    /**
+     * The built filter, for a quick start next time.
+     */
+    fun `save`(): kotlin.ByteArray
+    
+    /**
+     * Whether to refuse `url`, asked for by the page at `page_url`.
+     */
+    fun `shouldBlock`(`url`: kotlin.String, `pageUrl`: kotlin.String, `kind`: WebRequestKind): kotlin.Boolean
+    
+    companion object
+}
+
+/**
+ * Ad and tracker blocking for the Browser, on Brave's engine. Building one from lists takes up to
+ * a few seconds (never on the UI thread); asking it is fast and allowed from any thread.
+ */
+open class AdFilter: Disposable, AutoCloseable, AdFilterInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zinc_ffi_fn_free_adfilter(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_zinc_ffi_fn_clone_adfilter(handle, status)
+        }
+    }
+
+    
+    /**
+     * The selectors to hide among elements with these classes and ids.
+     */override fun `hideFor`(`classes`: List<kotlin.String>, `ids`: List<kotlin.String>, `exceptions`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_adfilter_hide_for(
+        it,
+        
+        FfiConverterSequenceString.lower(`classes`),
+        FfiConverterSequenceString.lower(`ids`),
+        FfiConverterSequenceString.lower(`exceptions`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What to hide on the page at `url`.
+     */override fun `pageRules`(`url`: kotlin.String): PageRules {
+            return FfiConverterTypePageRules.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_adfilter_page_rules(
+        it,
+        
+        FfiConverterString.lower(`url`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The built filter, for a quick start next time.
+     */override fun `save`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_adfilter_save(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether to refuse `url`, asked for by the page at `page_url`.
+     */override fun `shouldBlock`(`url`: kotlin.String, `pageUrl`: kotlin.String, `kind`: WebRequestKind): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_method_adfilter_should_block(
+        it,
+        
+        FfiConverterString.lower(`url`),
+        FfiConverterString.lower(`pageUrl`),
+        FfiConverterTypeWebRequestKind.lower(`kind`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Builds a filter from the texts of its lists (`ZincEngine.fetch_filter_list`).
+     *
+     * # Errors
+     * `UnsupportedMedia` for a text that isn't a filter list.
+     */
+    @Throws(ZincException::class) fun `fromLists`(`lists`: List<kotlin.String>): AdFilter {
+            return FfiConverterTypeAdFilter.lift(
+    uniffiRustCallWithError(ZincException) { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_constructor_adfilter_from_lists(
+    
+        
+        FfiConverterSequenceString.lower(`lists`),_status)
+}
+    )
+    }
+    
+
+        
+    /**
+     * Loads what `save` returned.
+     *
+     * # Errors
+     * `UnsupportedMedia` if it is damaged or from another version: build it from the lists.
+     */
+    @Throws(ZincException::class) fun `fromSaved`(`data`: kotlin.ByteArray): AdFilter {
+            return FfiConverterTypeAdFilter.lift(
+    uniffiRustCallWithError(ZincException) { _status ->
+    UniffiLib.uniffi_zinc_ffi_fn_constructor_adfilter_from_saved(
+    
+        
+        FfiConverterByteArray.lower(`data`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAdFilter: FfiConverter<AdFilter, Long> {
+    override fun lower(value: AdFilter): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): AdFilter {
+        return AdFilter(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): AdFilter {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: AdFilter) = 8UL
+
+    override fun write(value: AdFilter, buf: ByteBuffer) {
+        buf.putLong(lower(value))
     }
 }
 
@@ -3056,6 +3491,24 @@ public interface ZincEngineInterface {
     suspend fun `checkMedia`(`url`: kotlin.String): MediaCheck
     
     /**
+     * Downloads an ad filter list (same network rules as `fetch_playlist`), or finds with
+     * `validators` that the saved copy is current.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `UnsupportedMedia` if it isn't a filter list.
+     */
+    suspend fun `fetchFilterList`(`url`: kotlin.String, `validators`: PlaylistValidators?): FilterListDownload
+    
+    /**
+     * Downloads a TV guide (XMLTV, plain or gzip; same network rules as `fetch_playlist`) and
+     * returns the programmes of the `wanted` channels between `from_ms` and `to_ms`.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `InvalidPlaylist` if it isn't a guide.
+     */
+    suspend fun `fetchGuide`(`url`: kotlin.String, `wanted`: List<GuideWanted>, `fromMs`: kotlin.Long, `toMs`: kotlin.Long): List<GuideChannel>
+    
+    /**
      * Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
      * calling coroutine/task aborts the download.
      *
@@ -3527,6 +3980,68 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
         { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeMediaCheck.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Downloads an ad filter list (same network rules as `fetch_playlist`), or finds with
+     * `validators` that the saved copy is current.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `UnsupportedMedia` if it isn't a filter list.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchFilterList`(`url`: kotlin.String, `validators`: PlaylistValidators?) : FilterListDownload {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_fetch_filter_list(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`url`),
+        FfiConverterOptionalTypePlaylistValidators.lower(`validators`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFilterListDownload.lift(it) },
+        // Error FFI converter
+        ZincException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Downloads a TV guide (XMLTV, plain or gzip; same network rules as `fetch_playlist`) and
+     * returns the programmes of the `wanted` channels between `from_ms` and `to_ms`.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `InvalidPlaylist` if it isn't a guide.
+     */
+    @Throws(ZincException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchGuide`(`url`: kotlin.String, `wanted`: List<GuideWanted>, `fromMs`: kotlin.Long, `toMs`: kotlin.Long) : List<GuideChannel> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_fetch_guide(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`url`),
+        FfiConverterSequenceTypeGuideWanted.lower(`wanted`),
+        FfiConverterLong.lower(`fromMs`),
+        FfiConverterLong.lower(`toMs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeGuideChannel.lift(it) },
         // Error FFI converter
         ZincException.ErrorHandler,
     )
@@ -4394,6 +4909,183 @@ public object FfiConverterTypeErrorInfo: FfiConverterRustBuffer<ErrorInfo> {
 
 
 /**
+ * Result of `ZincEngine.fetch_filter_list`. `text` is null when the saved copy is current.
+ */
+data class FilterListDownload (
+    var `text`: kotlin.String?
+    , 
+    /**
+     * Store with the list and pass back next time.
+     */
+    var `validators`: PlaylistValidators
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFilterListDownload: FfiConverterRustBuffer<FilterListDownload> {
+    override fun read(buf: ByteBuffer): FilterListDownload {
+        return FilterListDownload(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypePlaylistValidators.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FilterListDownload) = (
+            FfiConverterOptionalString.allocationSize(value.`text`) +
+            FfiConverterTypePlaylistValidators.allocationSize(value.`validators`)
+    )
+
+    override fun write(value: FilterListDownload, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`text`, buf)
+            FfiConverterTypePlaylistValidators.write(value.`validators`, buf)
+    }
+}
+
+
+
+/**
+ * Programmes in time order for the wanted channels at the positions `channels`.
+ */
+data class GuideChannel (
+    var `channels`: List<kotlin.UInt>
+    , 
+    var `programmes`: List<GuideProgramme>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGuideChannel: FfiConverterRustBuffer<GuideChannel> {
+    override fun read(buf: ByteBuffer): GuideChannel {
+        return GuideChannel(
+            FfiConverterSequenceUInt.read(buf),
+            FfiConverterSequenceTypeGuideProgramme.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GuideChannel) = (
+            FfiConverterSequenceUInt.allocationSize(value.`channels`) +
+            FfiConverterSequenceTypeGuideProgramme.allocationSize(value.`programmes`)
+    )
+
+    override fun write(value: GuideChannel, buf: ByteBuffer) {
+            FfiConverterSequenceUInt.write(value.`channels`, buf)
+            FfiConverterSequenceTypeGuideProgramme.write(value.`programmes`, buf)
+    }
+}
+
+
+
+/**
+ * One programme. Untrusted text: display it as plain text only. Times are ms since 1970, UTC.
+ */
+data class GuideProgramme (
+    var `startMs`: kotlin.Long
+    , 
+    var `endMs`: kotlin.Long
+    , 
+    var `title`: kotlin.String
+    , 
+    var `description`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGuideProgramme: FfiConverterRustBuffer<GuideProgramme> {
+    override fun read(buf: ByteBuffer): GuideProgramme {
+        return GuideProgramme(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GuideProgramme) = (
+            FfiConverterLong.allocationSize(value.`startMs`) +
+            FfiConverterLong.allocationSize(value.`endMs`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`description`)
+    )
+
+    override fun write(value: GuideProgramme, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`startMs`, buf)
+            FfiConverterLong.write(value.`endMs`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+    }
+}
+
+
+
+/**
+ * A playlist channel to find in a TV guide.
+ */
+data class GuideWanted (
+    var `tvgId`: kotlin.String?
+    , 
+    var `name`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGuideWanted: FfiConverterRustBuffer<GuideWanted> {
+    override fun read(buf: ByteBuffer): GuideWanted {
+        return GuideWanted(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GuideWanted) = (
+            FfiConverterOptionalString.allocationSize(value.`tvgId`) +
+            FfiConverterString.allocationSize(value.`name`)
+    )
+
+    override fun write(value: GuideWanted, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`tvgId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+    }
+}
+
+
+
+/**
  * Result of `ZincEngine.checkMedia`.
  */
 data class MediaCheck (
@@ -4457,6 +5149,53 @@ public object FfiConverterTypeMediaCheck: FfiConverterRustBuffer<MediaCheck> {
             FfiConverterOptionalULong.write(value.`sizeBytes`, buf)
             FfiConverterBoolean.write(value.`seekable`, buf)
             FfiConverterString.write(value.`detail`, buf)
+    }
+}
+
+
+
+/**
+ * What to hide on one page: `hide` at once; with `look_up`, also ask [`AdFilter::hide_for`]
+ * about the page's classes and ids, passing `exceptions` back.
+ */
+data class PageRules (
+    var `hide`: List<kotlin.String>
+    , 
+    var `exceptions`: List<kotlin.String>
+    , 
+    var `lookUp`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
+    override fun read(buf: ByteBuffer): PageRules {
+        return PageRules(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PageRules) = (
+            FfiConverterSequenceString.allocationSize(value.`hide`) +
+            FfiConverterSequenceString.allocationSize(value.`exceptions`) +
+            FfiConverterBoolean.allocationSize(value.`lookUp`)
+    )
+
+    override fun write(value: PageRules, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`hide`, buf)
+            FfiConverterSequenceString.write(value.`exceptions`, buf)
+            FfiConverterBoolean.write(value.`lookUp`, buf)
     }
 }
 
@@ -4541,6 +5280,11 @@ data class Playlist (
      * `srt`, malformed URL).
      */
     var `skippedEntries`: kotlin.UInt
+    , 
+    /**
+     * TV guide (XMLTV) links the playlist names, for `ZincEngine.fetch_guide`.
+     */
+    var `guideUrls`: List<kotlin.String> = listOf() 
     
 ){
     
@@ -4559,17 +5303,20 @@ public object FfiConverterTypePlaylist: FfiConverterRustBuffer<Playlist> {
         return Playlist(
             FfiConverterSequenceTypePlaylistChannel.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
     override fun allocationSize(value: Playlist) = (
             FfiConverterSequenceTypePlaylistChannel.allocationSize(value.`channels`) +
-            FfiConverterUInt.allocationSize(value.`skippedEntries`)
+            FfiConverterUInt.allocationSize(value.`skippedEntries`) +
+            FfiConverterSequenceString.allocationSize(value.`guideUrls`)
     )
 
     override fun write(value: Playlist, buf: ByteBuffer) {
             FfiConverterSequenceTypePlaylistChannel.write(value.`channels`, buf)
             FfiConverterUInt.write(value.`skippedEntries`, buf)
+            FfiConverterSequenceString.write(value.`guideUrls`, buf)
     }
 }
 
@@ -5720,6 +6467,50 @@ public object FfiConverterTypeSourceKind: FfiConverterRustBuffer<SourceKind> {
 
 
 
+/**
+ * What a page asks for ([`AdFilter::should_block`]). `Unknown` when the platform doesn't say.
+ */
+
+enum class WebRequestKind {
+    
+    FRAME,
+    SCRIPT,
+    STYLESHEET,
+    IMAGE,
+    FONT,
+    MEDIA,
+    FETCH,
+    POPUP,
+    UNKNOWN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebRequestKind: FfiConverterRustBuffer<WebRequestKind> {
+    override fun read(buf: ByteBuffer) = try {
+        WebRequestKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: WebRequestKind) = 4UL
+
+    override fun write(value: WebRequestKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -6532,6 +7323,34 @@ public object FfiConverterOptionalTypeEngineEvent: FfiConverterRustBuffer<Engine
 /**
  * @suppress
  */
+public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
+    override fun read(buf: ByteBuffer): List<kotlin.UInt> {
+        val len = buf.getInt()
+        return List<kotlin.UInt>(len) {
+            FfiConverterUInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.UInt>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterUInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.UInt>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -6578,6 +7397,90 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGuideChannel: FfiConverterRustBuffer<List<GuideChannel>> {
+    override fun read(buf: ByteBuffer): List<GuideChannel> {
+        val len = buf.getInt()
+        return List<GuideChannel>(len) {
+            FfiConverterTypeGuideChannel.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GuideChannel>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGuideChannel.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GuideChannel>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGuideChannel.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGuideProgramme: FfiConverterRustBuffer<List<GuideProgramme>> {
+    override fun read(buf: ByteBuffer): List<GuideProgramme> {
+        val len = buf.getInt()
+        return List<GuideProgramme>(len) {
+            FfiConverterTypeGuideProgramme.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GuideProgramme>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGuideProgramme.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GuideProgramme>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGuideProgramme.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGuideWanted: FfiConverterRustBuffer<List<GuideWanted>> {
+    override fun read(buf: ByteBuffer): List<GuideWanted> {
+        val len = buf.getInt()
+        return List<GuideWanted>(len) {
+            FfiConverterTypeGuideWanted.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GuideWanted>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGuideWanted.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GuideWanted>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGuideWanted.write(it, buf)
         }
     }
 }

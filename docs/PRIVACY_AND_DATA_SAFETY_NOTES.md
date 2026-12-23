@@ -8,6 +8,11 @@ Everything here is host-verified or read from code; nothing was observed on a de
 - Zinc Cast has no account, no analytics SDK and no server of its own. It sends no user data off the local network
   except what the user's chosen sources and receivers fetch (links the user opens, playlists the user adds).
 - Local data (queues, cast history, settings) stays on the phone; backup/device-transfer exclusions: WP-6.
+- Backup file (2026-12-23): written only when the person asks, to the place they pick. It holds playlist links as they are, which can
+  carry a password; the screen says so. No browsing history and no cookies.
+- Ad lists (2026-12-23): downloaded from easylist.to, which sees the phone's address and nothing else. Pages are checked on the phone.
+- TV guide (2026-12-23): fetched from the link in the playlist or the person's own; that server sees the phone's address.
+- http streams (2026-12-23): others on the network can see and change them; only the phone player opens them.
 
 ## Google Cast (Chromecast, D-13)
 - **SDK:** `com.google.android.gms:play-services-cast-framework` 22.3.1 (+ `androidx.mediarouter` 1.8.1). It needs

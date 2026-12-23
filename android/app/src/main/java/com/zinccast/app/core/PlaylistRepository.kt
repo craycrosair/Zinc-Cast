@@ -431,6 +431,14 @@ class FilePlaylistCache(
 
     private fun file(source: PlaylistSource) = File(dir, "${source.id}.bin")
 
+    /** The saved channels as they are on the disk, for a backup. False if there are none. */
+    fun copyTo(id: String, out: java.io.OutputStream): Boolean {
+        val f = File(dir, "$id.bin")
+        if (!isValidId(id) || !f.isFile) return false
+        f.inputStream().use { it.copyTo(out) }
+        return true
+    }
+
     private fun valFile(source: PlaylistSource) = File(dir, "${source.id}.val")
 
     private fun urlHash(url: String): String {

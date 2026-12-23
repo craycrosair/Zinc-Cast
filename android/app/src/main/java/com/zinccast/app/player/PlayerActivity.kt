@@ -96,10 +96,10 @@ import kotlin.math.roundToInt
 
 /** Which links the built-in player takes. Pure; unit-tested. */
 object PlayerLinks {
-    /** `https`, phone files. Cleartext `http` is refused by the app's network security config. */
+    /** Web links and phone files. `http` works in this player only ([StreamHttpDataSource]). */
     fun canPlay(url: String): Boolean {
         val scheme = url.trim().substringBefore(':', "").lowercase()
-        return scheme == "https" || scheme == "content" || scheme == "file"
+        return scheme == "https" || scheme == "http" || scheme == "content" || scheme == "file"
     }
 
     fun isHls(url: String): Boolean = StreamType.fromUrl(url) == androidx.media3.common.MimeTypes.APPLICATION_M3U8
@@ -354,6 +354,7 @@ class PlayerActivity : AppCompatActivity() {
         if (::gestureFrame.isInitialized) gestureFrame.cancelPending()
         saveQueuePositionToStore()
         saveMemory()
+        seekPreview.release()
         // Background sound (opt-in): keep the player, drop the picture. Never from PiP: closing the
         // PiP window means "stop", and a screen turned off while in PiP pauses as before.
         if (!(shouldKeepPlayingInBackground() && startBackgroundPlayback())) {
@@ -1347,6 +1348,11 @@ class PlayerActivity : AppCompatActivity() {
             val accent = ContextCompat.getColor(context, R.color.zinc_accent)
             findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
                 setPlayedColor(accent); setScrubberColor(accent); setBufferedColor(0x66FFFFFF); setUnplayedColor(0x33FFFFFF)
+                addListener(object : androidx.media3.ui.TimeBar.OnScrubListener {
+                    override fun onScrubStart(timeBar: androidx.media3.ui.TimeBar, position: Long) = previewAt(position)
+                    override fun onScrubMove(timeBar: androidx.media3.ui.TimeBar, position: Long) = previewAt(position)
+                    override fun onScrubStop(timeBar: androidx.media3.ui.TimeBar, position: Long, canceled: Boolean) = seekPreview.hide()
+                })
             }
             listOf(androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration).forEach { id ->
                 findViewById<TextView>(id)?.apply { com.zinccast.app.ui.kit.Zui.style(this, com.zinccast.app.ui.kit.ZType.META); fontFeatureSettings = "tnum" }
@@ -1387,6 +1393,7 @@ class PlayerActivity : AppCompatActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         root.addView(seekFeedback, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        seekPreview.attachTo(root)
 
         // Top bar: back, title, chapters, brightness, volume, cast, more.
         topBar = LinearLayout(this).apply {
@@ -1702,6 +1709,18 @@ class PlayerActivity : AppCompatActivity() {
      * black strip along the bottom edge. The row's own shade goes. The shade for the whole picture moves
      * behind the controls' container, so it reaches every edge while the container keeps clear of bars.
      */
+    /** The picture above the finger while the time bar is dragged, or a finger is drawn across the video. */
+    private val seekPreview by lazy {
+        SeekPreview(this, lifecycleScope) { request?.takeUnless { controller?.state?.value?.isLive == true } }
+    }
+
+    private fun previewAt(positionMs: Long) {
+        val duration = controller?.player?.duration?.takeIf { it > 0 } ?: return
+        val bar = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress) ?: return
+        val above = controlStrip.takeIf { it.isShown } ?: bar
+        seekPreview.show(positionMs, bar, positionMs.toFloat() / duration, above)
+    }
+
     private fun prepareControlsShade() {
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.background = null
         val container = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_controller) ?: return
@@ -1990,7 +2009,10 @@ class PlayerActivity : AppCompatActivity() {
                 snap.videoDecoder,
                 snap.audioDecoder,
                 hw,
-            ) + listOfNotNull(snap.slowSource?.let { "Slow source" to it })
+            ) + listOfNotNull(
+                snap.slowSource?.let { "Slow source" to it },
+                c.request?.takeIf { StreamHttpDataSource.isPlain(it.url) }?.let { "Connection" to "Not encrypted (http)" },
+            )
             if (controller !== c) return@launch
             MediaInfoSheet(this@PlayerActivity, rows).tracked().show()
         }
@@ -2191,12 +2213,14 @@ class PlayerActivity : AppCompatActivity() {
                         "$deltaStr \u00B7 ${formatTime(target)}"
                     }
                     showHud(text, -1)
+                    previewAt(target)
                 }
                 PlayerGestures.Drag.NONE -> Unit
             }
         }
 
         private fun finishDrag(ev: MotionEvent) {
+            seekPreview.hide()
             if (active == PlayerGestures.Drag.SEEK) {
                 val p = controller?.player
                 if (p != null && seekAllowed()) {
@@ -2355,6 +2379,7 @@ class PlayerActivity : AppCompatActivity() {
                     active = PlayerGestures.Drag.NONE
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    if (active == PlayerGestures.Drag.SEEK) seekPreview.hide()
                     active = PlayerGestures.Drag.NONE
                 }
             }
@@ -2974,7 +2999,7 @@ class PlayerActivity : AppCompatActivity() {
 
         fun canPlay(url: String) = PlayerLinks.canPlay(url)
 
-        /** Channel list → queue of the channels the built-in player can open (https only). */
+        /** Channel list → queue of the channels the built-in player can open. */
         fun queueOf(list: List<LiveChannel>, chosen: LiveChannel): ChannelQueue? {
             val playable = list.filter { PlayerLinks.canPlay(it.streamUrl) }
             val i = playable.indexOfFirst { it.streamUrl == chosen.streamUrl && it.name == chosen.name }

@@ -1,43 +1,45 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-23 · Claude Code (**master brief: Batches B2, 4, 5, 6 and the bug hunt done on the work branch**)
-**Work branch:** `claude/project-thread-x6fs4g`, from `main` @ `6f1c68e`. `main` is unchanged; no pull request, no merge.
-**Next owner action:** try the app on a real phone, a Chromecast and a DLNA TV; then DL-35, the release key and the merge.
+**Updated:** 2026-12-23 · Claude Code (**the TV work and the sound, channels and ad blocking work joined on one branch**)
+**Work branch:** `claude/project-thread-caa60b`, from `claude/project-thread-x6fs4g` @ `f088a3e`, with `claude/more-formats-0ehc34` @ `2a2da43`
+merged into it at `91b7164`. `main` is unchanged; no pull request, no merge.
+**Next owner action:** try the joined build on a real phone and TV; then DL-35, the release key and the merge.
 
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
 - Register: `docs/DEFECTS_AND_LIMITATIONS.md` · matrix: `docs/REQUIREMENTS_TRACEABILITY.md` · changes: `docs/CHANGELOG.md`.
-- Builds: `scripts/build-app.sh` (debug, from nothing, tried on a fresh Kali container). Release compiles unsigned in CI.
-- The old debug signing key is gone with the old machine: a build from a new machine can't update an installed debug app;
-  that one has to be uninstalled first, which deletes its data. Production signing is undecided (D-11).
+- Builds: `scripts/build-app.sh` (optimized for the owner's phone, from nothing, FFmpeg included, tried on a fresh Kali container). Release compiles unsigned in CI.
+- Bindings: regenerated once on this branch (`4bb8037`, only additions), with the owner's yes of 2026-12-23.
 
 ## Done on this branch
 | Work | Status |
 |---|---|
-| Browser Back (P1) | Emulator-verified; device-pending |
-| Player edge to edge (black strip along the bottom) | Emulator-verified on Android 11 and 15 with screenshots; device-pending |
-| Double-tap seek interval, single buffering ring | Emulator-verified; device-pending |
-| Stage B2 player audit | five defects fixed; Host-tested, background sound Emulator-verified; device-pending |
-| Batch 4 Chromecast remote | Host-tested with fakes; TV-pending |
-| Batch 5 GENA, polling, mute, subtitles (Rust) | Host-tested with a scripted TV; TV-pending |
-| Batch 5 bindings | regenerated with the owner's yes (2026-12-22), only additions |
-| Batch 6: TV volume and mute in the remote, subtitle files on a Chromecast | Host-tested through the real library; TV-pending |
-| DL-01, 02, 25, 33, 34, 37, 38, 39, banner, flaky filter test | closed; evidence in the register |
+| Own sound decoders: AC-3, E-AC-3, TrueHD, DTS, MP2, ALAC (ADR-0003) | Emulator-verified (pitch measured); device-pending |
+| http streams in the phone player only (ADR-0003) | Emulator-verified; device-pending |
+| Silent streams with half a codec list, broadcasts without clean restart pictures, reasons for not playing | Emulator-verified; device-pending |
+| Ad blocking, switch in Settings, per site (ADR-0003) | Emulator-verified with test lists, host-tested with the real lists; device-pending |
+| TV guide: now and next | Host-tested, row Emulator-verified; no real guide server tried |
+| Backup: save and restore | Round trip Emulator-verified; the system's file screen is device-pending |
+| Website videos on a DLNA TV: length, skipping, resume, fMP4, separate sound, open AES-128 | Host-tested with a scripted TV, output compared with ffmpeg; TV-pending |
+| Phone files told by what they are, under the TV's own name for the type | Host-tested; TV-pending |
+| Preview picture while dragging the time bar | Emulator-verified; device-pending |
+| Remembered TV, reconnecting, volume buttons, next item and sleep timer on the TV | Host-tested, remote's screen Emulator-verified; TV-pending |
+| Share menu, Chromecast check, a page's subtitles | Host-tested, sheet Emulator-verified; device- and TV-pending |
+| Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Commit 73f1942, run 51228753944 (only docs changed after it):
-- `cargo test --workspace --locked`: 271 passed, 0 failed, 7 ignored. `cargo fmt --check` and `cargo clippy -D warnings`: clean.
-- `testDebugUnitTest`: 773 tests, 0 failures, 2 skipped. `lintDebug`: 0 errors, 172 warnings (170 at the start).
-- Emulator, Android 15, gesture navigation: BrowserBackTest 21/21, PlayerUxTest 15/15, ScreensTest 5/5.
-- Emulator, Android 11 and 15, gesture and three-button navigation, with and without a cutout: PlayerEdgeTest 4/4 each.
-- `assembleRelease`, unsigned, R8, 4 ABIs: builds, not run.
+Run 51338334398, `91b7164`, the joined app (only documents changed after it): all 11 parts passed.
+Rust 329 passed, 7 ignored · Android unit tests 848, 0 failed, 2 skipped · lint 0 errors, 179 warnings · unsigned release build succeeds.
+Emulator tests: formats 15, ad blocking 5, screens and seek preview 11, player 15, Browser 21, player edges 4 on Android 15 and 4 on Android 11.
+`kali-build.yml`, run 51338334597: `scripts/build-app.sh` builds the joined app on a fresh Kali container.
+DL-40 (a paused video stays black, rarely) is not fixed; see the register.
+Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
 
 ## Still open
 1. A real phone, a real Chromecast, a real DLNA TV: nothing on this branch was tried on one.
-2. DL-07 retry tuning, DL-08 share lifetime (accepted), DL-16 (by design), DL-21 (monitor), DL-26 and DL-32 (need a TV),
-   DL-35 (owner decision, with the next regeneration).
-3. TalkBack speech, Switch Access, hardware keyboard (LIM-15, LIM-41).
-4. A signed release build has never been installed or run (LIM-10).
+2. A sample of the owner's playlist was opened from a server in the USA (reliability doc §7.1); from India the country limits differ.
+3. FFmpeg's video decoders are a new question for the owner: MPEG-2 pictures are about 1 % of the channels, 10-bit H.264 none of the sample.
+4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-55, DL-40: see the register.
 
 ## Working rules that changed
 - Checks run in `.github/workflows/checks.yml` on every push to `claude/**`: Rust, unit tests, lint, emulator tests,

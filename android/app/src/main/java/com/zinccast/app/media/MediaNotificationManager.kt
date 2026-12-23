@@ -14,6 +14,7 @@ import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.media.VolumeProviderCompat
 import com.zinccast.app.MainActivity
 import com.zinccast.app.R
 import com.zinccast.core.PlaybackState
@@ -35,6 +36,8 @@ class MediaNotificationManager(
     private val onSeekAction: (Long) -> Unit,
     /** Relative skip in ms (negative = back); notification buttons, headset and car keys. */
     private val onSkipAction: (Long) -> Unit,
+    /** A volume (0–100) from the phone's volume buttons or slider while they control the TV. */
+    private val onVolumeAction: (Int) -> Unit,
     /** False when the notification that was tapped was made for an earlier TV or session. */
     private val acceptsEpoch: (Int) -> Boolean,
 ) {
@@ -61,6 +64,8 @@ class MediaNotificationManager(
         const val ACTION_BACK = "com.zinccast.app.ACTION_BACK10"
         const val ACTION_FORWARD = "com.zinccast.app.ACTION_FWD10"
         const val SKIP_MS = 10_000L
+        /** One press of a volume button: about what one step on the phone itself is. */
+        const val VOLUME_STEP = 4
         private const val EXTRA_EPOCH = "com.zinccast.app.TARGET_EPOCH"
         private const val REQUEST_CODES = 8
     }
@@ -96,9 +101,33 @@ class MediaNotificationManager(
         }
     }
 
+    private var tvVolume: VolumeProviderCompat? = null
+
+    /**
+     * The volume buttons change the TV's volume while [percent] is known, also with the screen off;
+     * with null they are the phone's own again.
+     */
+    fun updateVolume(percent: Int?) {
+        if (percent == null) {
+            if (tvVolume != null) { tvVolume = null; mediaSession.setPlaybackToLocal(android.media.AudioManager.STREAM_MUSIC) }
+            return
+        }
+        val provider = tvVolume ?: object : VolumeProviderCompat(VOLUME_CONTROL_ABSOLUTE, 100, percent) {
+            override fun onSetVolumeTo(volume: Int) = change(volume)
+            override fun onAdjustVolume(direction: Int) { if (direction != 0) change(currentVolume + direction * VOLUME_STEP) }
+            private fun change(to: Int) {
+                // Shown at once: the next press builds on it, not on the TV's late answer.
+                currentVolume = to.coerceIn(0, 100)
+                onVolumeAction(currentVolume)
+            }
+        }.also { tvVolume = it; mediaSession.setPlaybackToRemote(it) }
+        if (provider.currentVolume != percent) provider.currentVolume = percent
+    }
+
     private var isReceiverRegistered = false
     /** A notification or a non-stopped session state may be out there (true at start: unknown). */
     private var active = true
+    private var shown = false
     private var lastMetadata: Triple<String, String, Long>? = null
 
     init {
@@ -144,7 +173,9 @@ class MediaNotificationManager(
      * ([com.zinccast.app.cast.TargetEpoch]), which every button carries back.
      */
     fun updatePlayback(tvName: String?, status: PlaybackStatus, epoch: Int) {
-        val isCasting = status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
+        // A skip or a refill passes through LOADING: controls that are showing stay.
+        val refilling = shown && status.state == PlaybackState.LOADING
+        val isCasting = refilling || status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
         if (!isCasting) {
             // Called on every engine event (e.g. each TV found during discovery). Once dismissed,
             // repeating cancel() and the STOPPED state is two no-op IPCs per event: skip them.
@@ -152,7 +183,8 @@ class MediaNotificationManager(
             return
         }
 
-        val isPlaying = status.state == PlaybackState.PLAYING
+        shown = true
+        val isPlaying = refilling || status.state == PlaybackState.PLAYING
         val title = status.mediaTitle ?: status.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Casting"
         val tvLabel = tvName ?: "your TV"
         val positionMs = status.positionMs.toLong()
@@ -168,7 +200,11 @@ class MediaNotificationManager(
         val playbackState = PlaybackStateCompat.Builder()
             .setActions(if (seekable) transport or seeking else transport)
             .setState(
-                if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
+                when {
+                    refilling -> PlaybackStateCompat.STATE_BUFFERING
+                    isPlaying -> PlaybackStateCompat.STATE_PLAYING
+                    else -> PlaybackStateCompat.STATE_PAUSED
+                },
                 positionMs,
                 1.0f
             )
@@ -251,6 +287,7 @@ class MediaNotificationManager(
 
     fun dismiss() {
         active = false
+        shown = false
         notificationManager.cancel(NOTIFICATION_ID)
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()

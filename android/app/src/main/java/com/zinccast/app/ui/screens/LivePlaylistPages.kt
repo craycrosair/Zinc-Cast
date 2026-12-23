@@ -34,6 +34,8 @@ import com.zinccast.app.core.FavoriteHash
 import com.zinccast.app.core.FetchStage
 import com.zinccast.app.core.FavouritesState
 import com.zinccast.app.core.FavouritesView
+import com.zinccast.app.core.Guide
+import com.zinccast.app.core.GuideText
 import com.zinccast.app.core.LEGACY_ID
 import com.zinccast.app.core.LiveChannel
 import com.zinccast.app.core.LiveChip
@@ -50,6 +52,7 @@ import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.Zui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -198,6 +201,30 @@ internal class ChannelsPage(
         gravity = Gravity.CENTER
     }
 
+    /** The playlist's TV guide, when it has one. */
+    private var guide: Guide? = null
+    private var guideClock: Job? = null
+    private val timeOfDay = android.text.format.DateFormat.getTimeFormat(context)
+    private fun clock(ms: Long): String = timeOfDay.format(java.util.Date(ms))
+
+    fun setGuide(g: Guide?) {
+        if (g === guide) return
+        guide = g
+        refreshProgrammes()
+        runGuideClock()
+    }
+
+    private fun refreshProgrammes() = adapter.notifyItemRangeChanged(0, adapter.itemCount, PROGRAMMES)
+
+    /** Programmes change on the minute. */
+    private fun runGuideClock() {
+        guideClock?.cancel()
+        if (guide == null) return
+        guideClock = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
+            while (isActive) { delay(60_000 - System.currentTimeMillis() % 60_000); refreshProgrammes() }
+        }
+    }
+
     private var allChannels: List<LiveChannel> = emptyList()
     private var currentIndex: PlaylistIndex? = null
     private val favorites = LinkedHashSet<FavKey>()
@@ -284,6 +311,7 @@ internal class ChannelsPage(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ensureRunner()
+        runGuideClock()
         if (currentIndex == null && allChannels.isNotEmpty() && indexJob?.isActive != true) {
             buildIndexAsync(allChannels)
         }
@@ -296,6 +324,7 @@ internal class ChannelsPage(
         indexJob = null
         countsJob?.cancel()
         countsJob = null
+        guideClock?.cancel()
         super.onDetachedFromWindow()
     }
 
@@ -773,6 +802,7 @@ internal class ChannelsPage(
                     }
                     val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
                     val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 1)
+                    val programme = Zui.text(ctx, ZType.META, R.color.zinc_text_primary, "", 1).apply { visibility = GONE }
                     val star = Zui.iconButton(ctx, R.drawable.ic_zinc_star, "Favourite") {}
                     val sep = GroupedList.separator(ctx)
                     val root = Zui.vbox(ctx).apply {
@@ -790,13 +820,14 @@ internal class ChannelsPage(
                                 layoutParams = Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                                 addView(name)
                                 addView(meta.apply { setPadding(0, Zui.dp(ctx, 2), 0, 0) })
+                                addView(programme.apply { setPadding(0, Zui.dp(ctx, 2), 0, 0) })
                             })
                             addView(star)
                         })
                         addView(sep.apply { (layoutParams as LayoutParams).marginStart = Zui.dp(ctx, 60) })
                         layoutParams = RecyclerView.LayoutParams(-1, -2)
                     }
-                    ChannelVH(root, tile, name, meta, star, sep)
+                    ChannelVH(root, tile, name, meta, programme, star, sep)
                 }
                 1 -> {
                     val tv = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "").apply {
@@ -854,6 +885,23 @@ internal class ChannelsPage(
             }
         }
 
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isEmpty() || payloads.any { it !== PROGRAMMES }) onBindViewHolder(holder, position)
+            else if (holder is ChannelVH) bindProgramme(holder)
+        }
+
+        private fun bindProgramme(h: ChannelVH) {
+            val c = h.channel ?: return
+            val (onNow, next) = guide?.at(c, System.currentTimeMillis()) ?: (null to null)
+            val line = GuideText.line(onNow, next, ::clock)
+            h.programme.text = line.orEmpty()
+            h.programme.visibility = if (line == null) View.GONE else View.VISIBLE
+            h.root.contentDescription = listOfNotNull(
+                c.name, c.group?.ifBlank { null } ?: "Uncategorised", if (ChannelHandoff.mayNotPlay(c)) "may not play" else null,
+                GuideText.spoken(onNow, next, ::clock),
+            ).joinToString(", ")
+        }
+
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val item = items[position]) {
                 is DisplayItem.Channel -> {
@@ -889,7 +937,7 @@ internal class ChannelsPage(
                         onToggleFavorite(boundKey, newState, gen)
                     }
 
-                    h.root.contentDescription = listOfNotNull(c.name, grp, if (ChannelHandoff.mayNotPlay(c)) "may not play" else null).joinToString(", ")
+                    bindProgramme(h)
                     h.root.setOnClickListener {
                         val boundChannel = h.channel ?: return@setOnClickListener
                         onChannel(boundChannel, displayedChannels)
@@ -934,6 +982,7 @@ internal class ChannelsPage(
         val tile: TextView,
         val name: TextView,
         val meta: TextView,
+        val programme: TextView,
         val star: ImageView,
         val sep: View,
     ) : RecyclerView.ViewHolder(root) {
@@ -959,4 +1008,9 @@ internal class ChannelsPage(
 
     private class SimpleVH(view: View) : RecyclerView.ViewHolder(view)
     private class BannerVH(val container: FrameLayout) : RecyclerView.ViewHolder(container)
+
+    private companion object {
+        /** A refresh of the guide's line only. */
+        val PROGRAMMES = Any()
+    }
 }

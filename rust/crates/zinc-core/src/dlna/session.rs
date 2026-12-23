@@ -130,9 +130,11 @@ impl DlnaSession {
 
     async fn load_impl(&self, media: &MediaRequest) -> Result<()> {
         let didl = if media.live {
-            media
-                .url
-                .didl_lite_with(media.title.as_deref(), crate::media::DLNA_LIVE_FEATURES)
+            media.url.didl_lite_with(
+                media.title.as_deref(),
+                crate::media::DLNA_LIVE_FEATURES,
+                media.vod.map(|v| v.remaining()),
+            )
         } else {
             media
                 .url
@@ -344,6 +346,10 @@ impl RendererSession for DlnaSession {
             cancel,
         )));
         Some(rx)
+    }
+
+    fn own_name<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, Option<&'static str>> {
+        Box::pin(async move { actions::sink_name(self.sink_protocols().await?, mime) })
     }
 
     fn media_support<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, MediaSupport> {

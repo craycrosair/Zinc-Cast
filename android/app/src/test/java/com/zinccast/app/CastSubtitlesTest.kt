@@ -11,6 +11,7 @@ import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleImport.Format
 import com.zinccast.app.player.SubtitleLibrary.ImportedSubtitle
 import com.zinccast.core.ZincException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,30 +26,29 @@ class CastSubtitlesTest {
 
     @Test fun aPhoneVideoTakesItsChosenFileToAChromecast() {
         for (f in files.filter { it.format != Format.TTML }) {
-            assertEquals(Decision.Send(f), CastSubtitles.decide(imported(f.id), files, chromecast = true, phoneFile = true))
+            assertEquals(Decision.Send(f), CastSubtitles.decide(imported(f.id), files, chromecast = true))
         }
     }
 
     @Test fun nothingIsSaidWithoutAChosenFile() {
         for (choice in listOf(null, SubtitleChoice.Off, SubtitleChoice.Embedded("en", "English"), imported("deleted"))) {
-            for (chromecast in listOf(true, false)) for (phoneFile in listOf(true, false)) {
-                assertEquals(Decision.Nothing, CastSubtitles.decide(choice, files, chromecast, phoneFile))
+            for (chromecast in listOf(true, false)) {
+                assertEquals(Decision.Nothing, CastSubtitles.decide(choice, files, chromecast))
             }
         }
     }
 
     @Test fun aDlnaTvGetsTheHonestMessage() {
-        for (f in files) for (phoneFile in listOf(true, false)) {
+        for (f in files) {
             assertEquals(
                 Decision.Tell("This TV can't show subtitle files from Zinc Cast."),
-                CastSubtitles.decide(imported(f.id), files, chromecast = false, phoneFile = phoneFile),
+                CastSubtitles.decide(imported(f.id), files, chromecast = false),
             )
         }
     }
 
     @Test fun whatTheServerCantHandOverIsSaid() {
-        assertEquals(Decision.Tell(CastSubtitles.WEB_VIDEO), CastSubtitles.decide(imported("a"), files, chromecast = true, phoneFile = false))
-        assertEquals(Decision.Tell(CastSubtitles.FORMAT_UNSUPPORTED), CastSubtitles.decide(imported("t"), files, chromecast = true, phoneFile = true))
+        assertEquals(Decision.Tell(CastSubtitles.FORMAT_UNSUPPORTED), CastSubtitles.decide(imported("t"), files, chromecast = true))
     }
 
     @Test fun theTrackKeepsTheFilesNameAndLanguage() {
@@ -65,34 +65,39 @@ class CastSubtitlesTest {
 
     private val video = "content://media/external/video/media/7"
 
-    private fun source(choice: SubtitleChoice? = imported("a"), attach: (String, ByteArray, Long) -> List<String>): CastSubtitleSource {
+    private fun source(choice: SubtitleChoice? = imported("a"), attach: suspend (String?, ByteArray, Long) -> List<String>): CastSubtitleSource {
         val memory = PlaybackMemory(File("unused"))
         memory.put(PlaybackKeys.of(video), ItemMemory(60_000, 600_000, null, choice, -750, 1))
         return CastSubtitleSource(memory, filesOf(video, files), attach)
     }
 
-    @Test fun theChosenFileAndItsOffsetReachTheServer() {
-        val asked = ArrayList<Triple<String, String, Long>>()
+    @Test fun theChosenFileAndItsOffsetReachTheServer() = runBlocking {
+        val asked = ArrayList<Triple<String?, String, Long>>()
         val r = source { url, file, offset -> asked += Triple(url, String(file), offset); listOf("$url/s0") }
             .prepare(video, chromecast = true, servedUrl = "http://192.168.1.5/v")
-        assertEquals(listOf(Triple("http://192.168.1.5/v", "text of a", -750L)), asked)
+        assertEquals(listOf(Triple<String?, String, Long>("http://192.168.1.5/v", "text of a", -750L)), asked)
         assertEquals(listOf(ChromecastMedia.SubtitleTrack("http://192.168.1.5/v/s0", "Film.en.srt", "und")), r.tracks)
         assertNull(r.note)
     }
 
-    @Test fun nothingIsServedForOtherVideosTvsOrChoices() {
-        val never = { _: String, _: ByteArray, _: Long -> throw AssertionError("served") }
+    @Test fun aWebVideosFileIsServedAlone() = runBlocking {
+        val r = source { url, _, _ -> assertNull(url); listOf("http://192.168.1.5/s0") }.prepare(video, chromecast = true, servedUrl = null)
+        assertEquals("http://192.168.1.5/s0", r.tracks.single().url)
+        assertNull(r.note)
+    }
+
+    @Test fun nothingIsServedForOtherVideosTvsOrChoices() = runBlocking {
+        val never: suspend (String?, ByteArray, Long) -> List<String> = { _, _, _ -> throw AssertionError("served") }
         with(source(attach = never)) {
             assertNull(prepare("content://media/external/video/media/8", chromecast = true, servedUrl = "http://x/v").note)
             assertEquals(CastSubtitles.DLNA_UNSUPPORTED, prepare(video, chromecast = false, servedUrl = null).note)
-            assertEquals(CastSubtitles.WEB_VIDEO, prepare(video, chromecast = true, servedUrl = null).note)
         }
         with(source(SubtitleChoice.Off, never).prepare(video, chromecast = true, servedUrl = "http://x/v")) {
             assertNull(note); assertTrue(tracks.isEmpty())
         }
     }
 
-    @Test fun aFileThatFailsNeverStopsTheVideo() {
+    @Test fun aFileThatFailsNeverStopsTheVideo() = runBlocking {
         for ((error, note) in listOf(
             ZincException.UnsupportedMedia("x") to CastSubtitles.UNREADABLE,
             ZincException.InvalidState("x") to CastSubtitles.NOT_SENT,

@@ -11,7 +11,7 @@ pub mod gena;
 pub mod session;
 pub mod soap;
 pub mod ssdp;
-mod xmltext;
+pub(crate) mod xmltext;
 
 pub use backend::{DlnaBackend, DlnaConfig};
 pub use session::DlnaSession;

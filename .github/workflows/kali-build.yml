@@ -39,11 +39,12 @@ jobs:
               cp -r /licenses /home/kali/Android/Sdk/licenses
               chown -R kali: /home/kali/Android
               sudo -u kali -H --preserve-env=BRANCH python3 -I /ci/answer_prompts.py bash -euc "
-                run() { [ -d ~/zinc-cast-build ] || git clone -q -b \$BRANCH https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git pull --ff-only && \"\$@\"; }
-                run true
-                # An older folder with an edit of its own: the same command updates it and keeps the edit.
-                git reset -q --hard HEAD~3 && echo my-edit >> AGENTS.md
+                run() { [ -d ~/zinc-cast-build ] || git clone -q https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git fetch -q origin && git switch -q \$BRANCH && git pull -q --ff-only && \"\$@\"; }
+                # The folder of the first build command, on its older branch and with an edit of its own:
+                # the same command updates it and keeps the edit.
+                git clone -q -b claude/project-thread-x6fs4g https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build
+                cd ~/zinc-cast-build && echo my-edit >> CLAUDE_HANDOVER.md
                 run scripts/build-app.sh
-                [ \"\$(git rev-parse HEAD)\" = \"\$(git rev-parse origin/\$BRANCH)\" ] && tail -n 1 AGENTS.md | grep -qx my-edit
+                [ \"\$(git rev-parse HEAD)\" = \"\$(git rev-parse origin/\$BRANCH)\" ] && tail -n 1 CLAUDE_HANDOVER.md | grep -qx my-edit
                 git status --short && scripts/build-app.sh --check"
             '

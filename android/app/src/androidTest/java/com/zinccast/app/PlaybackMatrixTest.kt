@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.zinccast.app.player.PlaybackController
 import com.zinccast.app.player.PlaybackRequest
+import com.zinccast.app.player.ZincPlayers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,7 +55,7 @@ import java.util.concurrent.TimeUnit
  * - `suite` `files` (every file in the app's `files/samples/`), or a playlist URL / catalogue
  *           id (`iptv-org-mal`, …) downloaded and parsed by the production Rust engine,
  *           or `switch` (channel-switching scenario over a playlist given by `playlist`).
- * - `limit` optional max number of channels.
+ * - `limit` optional max number of channels; `every` and `offset` pick a sample (every nth, beginning at the offset-th).
  *
  * Output: one JSON object per case in logcat (tag `ZincMatrix`) and in
  * `Android/data/com.zinccast.app/files/matrix/<suite>-<mode>.jsonl`.
@@ -110,10 +111,13 @@ class PlaybackMatrixTest {
         val limit = args.getString("limit")?.toIntOrNull() ?: Int.MAX_VALUE
         val only = args.getString("only")?.let { Regex(it) }
         val urlOnly = args.getString("urlonly")?.let { Regex(it) }
+        val every = args.getString("every")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val offset = args.getString("offset")?.toIntOrNull() ?: 0
         val pauseMs = args.getString("pauseMs")?.toLongOrNull() ?: 0L
-        for (c in playlist.channels.filter { (only == null || only.containsMatchIn(it.name)) && (urlOnly == null || urlOnly.containsMatchIn(it.streamUrl)) }.take(limit)) {
+        for (c in playlist.channels.filter { (only == null || only.containsMatchIn(it.name)) && (urlOnly == null || urlOnly.containsMatchIn(it.streamUrl)) }
+            .filterIndexed { i, _ -> i % every == offset }.take(limit)) {
             if (pauseMs > 0) Thread.sleep(pauseMs)
-            val case = Case(c.name, c.streamUrl, live = true, headers = emptyMap(), needsHeaders = c.needsHeaders)
+            val case = Case(c.name, c.streamUrl, live = true, headers = c.toLiveChannel().requestHeaders?.toMap().orEmpty(), needsHeaders = c.needsHeaders)
             emit(out, play(case, seekChecks = false))
         }
     }
@@ -250,7 +254,9 @@ class PlaybackMatrixTest {
 
     /** Production: the app's [PlaybackController] (recovery, fallback, verdicts). Baseline: old player. */
     private inner class Subject(private val scope: CoroutineScope) {
-        val ctl: PlaybackController? = if (mode == "baseline") null else PlaybackController(ctx, scope, stallLimitMs = 30_000)
+        val ctl: PlaybackController? = if (mode == "baseline") null else PlaybackController(ctx, scope, stallLimitMs = 30_000,
+            // No screen is open here, and Android 15 gives the sound only to an app on screen.
+            options = ZincPlayers.Options(handleAudioFocus = false))
         val player: ExoPlayer = ctl?.player ?: baselinePlayer(ctx)
         fun open(c: Case) {
             if (ctl != null) ctl.open(PlaybackRequest(c.url, c.name, null, c.headers))
@@ -269,9 +275,7 @@ class PlaybackMatrixTest {
             .put("mode", mode)
         if (c.needsHeaders) r.put("playlistDeclaresHeaders", true)
         if (!com.zinccast.app.player.PlayerLinks.canPlay(c.url)) {
-            // Both before and after this audit the app hands http links to another app
-            // (cleartext is refused by the network security config); measured as such.
-            return r.put("stage", "refused-before-player").put("result", "http link sent to another app")
+            return r.put("stage", "refused-before-player").put("result", "not a web link")
         }
         val texture = SurfaceTexture(false) // must stay referenced: a collected SurfaceTexture abandons the Surface
         val surface = Surface(texture)

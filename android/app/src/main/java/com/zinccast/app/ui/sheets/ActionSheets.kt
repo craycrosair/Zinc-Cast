@@ -16,12 +16,15 @@ import com.zinccast.app.core.CastReadiness
 import com.zinccast.app.core.DetectedSource
 import com.zinccast.app.core.Detection
 import com.zinccast.app.core.Input
+import com.zinccast.app.core.PageSubtitle
 import com.zinccast.app.core.PlaylistKind
 import com.zinccast.app.core.Readiness
 import com.zinccast.app.core.SourceRole
+import com.zinccast.app.core.TvGuides
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UnavailableReason
 import com.zinccast.app.core.UrlRedaction
+import com.zinccast.app.player.SubtitleImport
 import com.zinccast.app.model.LocalVideo
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.ui.kit.ZincSheet
@@ -65,12 +68,15 @@ private fun castLabel(tv: String?) = if (tv != null && tv.length <= 14) "Cast to
  * ([bind] updates rows as checks finish). Ads and hidden players are never listed.
  */
 class PageVideoSheet(
-    context: Context, private val detection: Detection, private val tv: String?,
+    context: Context, private val detection: Detection, private val tv: String?, private val chromecast: Boolean,
     private val onCast: (DetectedSource) -> Unit, private val onPhone: (DetectedSource) -> Unit,
+    /** A subtitle file of the page was tapped; null = none. Answered with [showSubtitle]. */
+    private val onSubtitle: (PageSubtitle?) -> Unit = {},
 ) : ZincSheet(context, "Cast video", subtitleFor(detection)) {
 
     private class Row(val source: DetectedSource, val provider: String, val inPage: Boolean, val status: TextView, val cast: View, val phone: View)
     private val rows = mutableListOf<Row>()
+    private val subtitles by lazy { Zui.vbox(context) }
 
     init {
         val player = detection.player
@@ -84,6 +90,14 @@ class PageVideoSheet(
                 "Start the video in the page, then tap Cast again so Zinc Cast can find its stream.", null, R.color.zinc_accent))
         } else {
             addSource(player.source, player.provider, primary = true)
+            if (detection.subtitles.isNotEmpty()) {
+                body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Subtitles from this page").margins(top = 12, bottom = 8))
+                body.addView(subtitles)
+                showSubtitle(null, null)
+                body.addView(Zui.text(context, ZType.META, R.color.zinc_text_tertiary,
+                    if (tv != null && !chromecast) "They show on this phone and on a Chromecast. This TV can't show them."
+                    else "They show on this phone and on a Chromecast, not on other TVs.").margins(top = 4))
+            }
         }
         if (detection.others.isNotEmpty()) {
             body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Other sources on this page").margins(top = 20, bottom = 8))
@@ -131,16 +145,36 @@ class PageVideoSheet(
     }
 
     private fun apply(row: Row, r: Readiness) {
-        row.status.text = CastReadiness.status(r, row.provider, row.inPage)
+        row.status.text = CastReadiness.status(r, row.provider, row.inPage, chromecast)
         row.status.setTextColor(context.getColor(when {
             CastReadiness.canCast(r) -> R.color.zinc_status_success
             r is Readiness.Checking -> R.color.zinc_text_secondary
             else -> R.color.zinc_status_warning
         }))
-        val castOk = CastReadiness.canCast(r)
+        val castOk = CastReadiness.canCast(r, chromecast)
         val phoneOk = CastReadiness.canPlayOnPhone(r)
         row.cast.isEnabled = castOk; row.cast.alpha = if (castOk) 1f else 0.4f
         row.phone.isEnabled = phoneOk; row.phone.alpha = if (phoneOk) 1f else 0.4f
+    }
+
+    /** Marks the subtitle file in use ([label], null = none) and says why the last tap failed. */
+    fun showSubtitle(label: String?, problem: String?) {
+        subtitles.removeAllViews()
+        val current = detection.subtitles.firstOrNull { SubtitleImport.safeLabel(it.label) == label?.let(SubtitleImport::safeLabel) }
+        subtitleRow("Off", current == null) { showSubtitle(null, null); onSubtitle(null) }
+        for (s in detection.subtitles) subtitleRow(s.label, s == current) {
+            showSubtitle(s.label, null)
+            onSubtitle(s)
+        }
+        if (problem != null) {
+            subtitles.addView(Zui.text(context, ZType.META, R.color.zinc_status_warning, problem).margins(top = 4))
+        }
+    }
+
+    private fun subtitleRow(name: String, on: Boolean, choose: () -> Unit) {
+        val row = Zui.listRow(context, if (on) R.drawable.ic_zinc_check else null, name, iconTint = R.color.zinc_accent) { choose() }
+        row.contentDescription = if (on) "Subtitles: $name, selected" else "Subtitles: $name"
+        subtitles.addView(row, Zui.lp().apply { bottomMargin = Zui.dp(context, 6) })
     }
 
     /** Updates the source with this URL once its check finished. */
@@ -176,6 +210,9 @@ class PageMenuSheet(
     onSettings: () -> Unit,
     officialAppProvider: String? = null,
     onOfficialApp: () -> Unit = {},
+    /** Whether ads are blocked on this site; null when blocking is off or there is no page. */
+    adsBlocked: Boolean? = null,
+    onAdsBlocked: (Boolean) -> Unit = {},
 ) : ZincSheet(context, title.ifBlank { "Page" }, url?.let { Zui.displayHost(it) }) {
     init {
         val nav = Zui.hbox(context)
@@ -254,6 +291,7 @@ class PageMenuSheet(
         row(R.drawable.ic_zinc_clock, "History") { onHistory() }
         divider()
         row(R.drawable.ic_zinc_globe, "Desktop site", if (desktop) "On" else "Off") { onDesktop(!desktop) }
+        if (adsBlocked != null) row(R.drawable.ic_zinc_block, "Block ads on this site", if (adsBlocked) "On" else "Off") { onAdsBlocked(!adsBlocked) }
         if (officialAppProvider != null) {
             row(R.drawable.ic_zinc_phone, "Open in $officialAppProvider app") { onOfficialApp() }
         }
@@ -281,12 +319,48 @@ fun confirmClearBrowsingData(context: Context, onConfirm: () -> Unit) {
 class LiveChannelSheet(
     context: Context, plan: com.zinccast.app.core.ChannelHandoff.Plan, group: String?, tv: String?,
     onTv: () -> Unit, onPhone: () -> Unit,
+    /** What is on now and next, from the TV guide. */
+    programmes: List<String> = emptyList(),
 ) : ZincSheet(context, plan.title, listOfNotNull(group, plan.kind, UrlRedaction.playlistLabel(plan.url)).joinToString(" · ")) {
     init {
+        programmes.forEach { body.addView(Zui.text(context, ZType.BODY, value = it, lines = 2).margins(bottom = 4)) }
+        if (programmes.isNotEmpty()) body.addView(View(context), Zui.lp(h = Zui.dp(context, 8)))
         tvPhoneActions(castLabel(tv), onTv, "Play on this phone", onPhone, tv)
         val note = plan.warning ?: "Channels come from your playlist. Some streams may be offline or blocked in your region."
         body.addView(Zui.text(context, ZType.META, if (plan.warning != null) R.color.zinc_status_warning else R.color.zinc_text_secondary, note)
             .apply { setPadding(0, Zui.dp(context, 14), 0, 0) })
+    }
+}
+
+/** Asks for a link to a TV guide (XMLTV); an empty one goes back to the playlist's own. */
+private fun guideDialog(context: Context, link: String?, onLink: (String?) -> Unit) {
+    val input = EditText(context).apply {
+        Zui.style(this, ZType.BODY)
+        setText(link.orEmpty())
+        hint = "https://…"
+        contentDescription = "Link to a TV guide"
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        filters = arrayOf(InputFilter.LengthFilter(2048))
+        isSingleLine = true
+        setTextColor(context.getColor(R.color.zinc_text_primary))
+        setHintTextColor(context.getColor(R.color.zinc_text_secondary))
+    }
+    val dialog = MaterialAlertDialogBuilder(context)
+        .setTitle("TV guide")
+        .setMessage("A link to an XMLTV guide (.xml or .xml.gz) for these channels. Leave it empty to use the one the playlist names, if any.")
+        .setView(FrameLayout(context).apply {
+            val p = Zui.dp(context, Zui.S5)
+            setPadding(p, Zui.dp(context, 8), p, 0)
+            addView(input)
+        })
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Save", null)
+        .show()
+    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+        val text = input.text.toString().trim()
+        if (text.isNotEmpty() && !TvGuides.isLink(text)) { input.error = "The link must start with https://"; return@setOnClickListener }
+        dialog.dismiss()
+        onLink(text.ifEmpty { null })
     }
 }
 
@@ -439,6 +513,10 @@ class PlaylistActionsSheet(
     onImportAgain: () -> Unit,
     onCopy: (String) -> Unit,
     onRemove: () -> Unit,
+    /** The TV guide's state in words, the person's own link to one, and what to do with a new one. */
+    guide: String? = null,
+    guideLink: String? = null,
+    onGuideLink: (String?) -> Unit = {},
 ) : ZincSheet(context, title, meta) {
     init {
         body.addView(Zui.listRow(context, R.drawable.ic_zinc_edit, "Rename") {
@@ -496,6 +574,11 @@ class PlaylistActionsSheet(
                 onImportAgain()
             }.apply { background = null })
         }
+
+        if (guide != null) body.addView(Zui.listRow(context, R.drawable.ic_zinc_clock, "TV guide", guide) {
+            dismiss()
+            guideDialog(context, guideLink, onGuideLink)
+        }.apply { background = null })
 
         body.addView(Zui.listRow(
             context,

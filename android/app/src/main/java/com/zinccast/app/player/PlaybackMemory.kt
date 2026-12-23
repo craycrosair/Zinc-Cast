@@ -189,6 +189,32 @@ class PlaybackMemory(
         }
     }
 
+    /**
+     * Adds what another [snapshot] holds. For a video known here the newer entry stays. Imported
+     * subtitle files don't travel with a snapshot, so a choice of one is dropped. Returns how many
+     * entries were taken.
+     */
+    fun merge(json: String): Int {
+        val other = parseStore(json) ?: return 0
+        return synchronized(lock) {
+            var taken = 0
+            for ((k, m) in other.items) {
+                if (k.length > 100 || (items[k]?.updatedAt ?: Long.MIN_VALUE) >= m.updatedAt) continue
+                items[k] = if (m.subtitle is SubtitleChoice.Imported) m.copy(subtitle = null) else m
+                taken++
+            }
+            // The eldest go first when there are too many, so put them back in order of age.
+            val byAge = items.entries.map { it.key to it.value }.sortedBy { it.second.updatedAt }
+            items.clear()
+            byAge.forEach { (k, m) -> items[k] = m }
+            evictEldestLocked()
+            for (l in other.audio) if (audioLanguages.size < MAX_AUDIO_PREFS && l !in audioLanguages) audioLanguages.add(l)
+            if (textLanguage == null) textLanguage = other.text
+            generation++
+            taken
+        }
+    }
+
     fun snapshot(): String = snapshotWithGeneration().first
 
     fun snapshotWithGeneration(): Pair<String, Long> = synchronized(lock) {

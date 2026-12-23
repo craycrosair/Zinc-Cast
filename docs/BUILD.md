@@ -21,7 +21,7 @@
 | 1 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` |
 | 2 | `cargo audit` (RustSec; exceptions in `rust/.cargo/audit.toml`) and `cargo deny check` (`rust/deny.toml`) |
 | 3 | Host build of `libzinc_ffi.so`, then UniFFI binding generation (`rust/scripts/gen-bindings.sh`) |
-| 4 | `cargo ndk` release build of `libzinc_ffi.so` for 4 ABIs into `android/app/src/main/jniLibs/` |
+| 4 | `cargo ndk` release build of `libzinc_ffi.so`, and FFmpeg's sound decoders as `libzinc_audio.so` (`scripts/build-native.sh`; source from ffmpeg.org, checked by SHA-256; needs `make` and `xz`), for 4 ABIs into `android/app/src/main/jniLibs/` |
 | 5 | 16 KB `LOAD` alignment check of the 64-bit libraries |
 | 6 | Android JVM tests: the generated Kotlin bindings run against the host library through JNA (`ZincBridgeTest`) |
 | 7 | `assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` |
@@ -33,7 +33,11 @@ scripts/build-app.sh          # --check only lists what is missing
 ```
 
 Checks JDK 21, rustup, a C compiler and the Android SDK, asks before it installs anything, leaves Google's licences to you,
-then builds the native library for the 4 ABIs (`scripts/build-native.sh`) and `assembleDebug`. It never touches the
+then builds the native libraries for phones (`scripts/build-native.sh`; `--all` adds the two ABIs that only emulators use) and
+`assemblePersonal` →
+`android/app/build/outputs/apk/personal/app-personal.apk`: shrunk by R8 and not debuggable, like the release, but with the
+debug build's name (`com.zinccast.app.debug`) and this PC's debug key, so it installs over a debug build and keeps its data.
+It is not for a store. Tests and `assembleDebug` still use the debug build. It never touches the
 bindings, tracked files or your data. CI tries it on a fresh Kali container (`.github/workflows/kali-build.yml`).
 
 ### The signed version for Google Play

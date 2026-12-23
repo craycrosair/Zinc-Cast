@@ -11,14 +11,21 @@ in-app Lottie boot loader started on top: two consecutive, visually different lo
 ## 2. The single startup experience
 
 ```
-process start ─► system splash (API 31+): brand ink #08080C only, no icon   [values-v31/themes.xml]
-             └► MainActivity first frame: BootLoaderView on the same ink    [no visible hand-off]
-                  intro 0–48 (mark slices in)
-                  ├─ boot done ─► outro 168–198 ─► 280 ms fade ─► Home
-                  └─ not done ─► loop 48–168 … boot done ─► finish loop at 3× ─► outro ─► fade
+tap ─► Android's start window
+        Android 12+:  the loader's intro itself, frames 4–48 (drawable/splash_loader.xml)
+        Android 8–11: the finished mark, still, frame 48 (drawable/loader_mark.xml)
+    └► MainActivity's first frame: BootLoaderView on the same ink, at the frame the start window has reached
+         ├─ boot done ─► outro 168–198 ─► 280 ms fade ─► Home
+         └─ not done ─► loop 48–168 … boot done ─► finish loop at 3× ─► outro ─► fade
 ```
 
-- The logo is drawn exactly once, by the approved vector Lottie (K1–K4).
+- No empty dark screen comes first (owner's request, 2026-12-23; replaces the blank start window of K1).
+  Android always draws a start window, so the loading animation is what that window shows.
+- The start window's pictures are made from the approved Lottie by `branding/tools/loader_to_splash.py`
+  (CI fails if they differ). The intro starts at frame 4 because the mark is invisible at frame 0.
+- MainActivity's first frame waits for the Lottie file, so the start window never gives way to an empty view.
+- Settings › Reduce motion shows the still mark in the start window from the next start on; Android's own
+  "Remove animations" does so by itself.
 - **Critical path** (`ZincApplication.boot()`, off the main thread): native library load + TLS
   platform init, `ZincEngine()` construction (Tokio runtime), first read of the local stores.
   Previously all of this ran synchronously on the main thread in `Application.onCreate`, and the
@@ -31,12 +38,12 @@ process start ─► system splash (API 31+): brand ink #08080C only, no icon   
 
 | Case | Behaviour |
 |---|---|
-| Fast boot (< 0.8 s) | intro → outro, ≈ 1.3 s total. No loop. |
+| Fast boot (< 0.8 s) | intro → outro. No loop. The intro runs while the app is still being loaded. |
 | Slow boot | loop until ready; rest of the current loop at 3×; outro; fade |
 | Boot throws | stops on calm frame 48; "Zinc Cast couldn't start. Your library is safe." + Try again (assertive live region). Retry re-runs the critical path. |
-| Reduced motion (system "Remove animations" or Settings › Reduce motion) | static frame 48 (≥ 600 ms), then 220 ms opacity fade |
+| Reduced motion (system "Remove animations" or Settings › Reduce motion) | the still mark, frame 48, from the start window on (≥ 600 ms), then 220 ms opacity fade |
 | Broken/missing Lottie asset | failure listener skips straight to Home |
-| Warm start / activity recreation (font scale, rotation) | loader is never shown (engine already ready) |
+| Warm start / activity recreation (font scale, rotation) | loader is never shown (engine already ready); a start window Android draws fades into Home |
 | Back during boot | finishes the activity (no navigation behind the loader) |
 
 The loader is `GONE` after the fade, consumes no input afterwards, and cancels its animations and
@@ -62,7 +69,7 @@ state), loaders end on success, failure or cancel.
 Not implemented: the 300 ms show-delay / 500 ms minimum-display rule for in-app loaders (K7 is a
 proposal); the separate connecting "sweep" animation (the words and pulse carry the state).
 
-## 4. Verified on LDPlayer
+## 4. Verified on LDPlayer (2026-11-18, before the start window showed the animation)
 
 - Cold start, 15 consecutive screenshots: ink → Lottie → Home, no icon splash, no second screen
   (`evidence/2026-11-18/after/startup-sequence.png`).

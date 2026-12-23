@@ -2,6 +2,7 @@ package com.zinccast.app.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -22,7 +23,10 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
@@ -36,12 +40,13 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.FileInputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 
 /** Side-loaded subtitle file attached to a [PlaybackRequest]. */
@@ -71,13 +76,28 @@ data class PlaybackRequest(
 
 /**
  * [DefaultRenderersFactory] that wraps every text renderer in [SubtitleOffsetRenderer] so live
- * subtitle timing adjustments apply without re-preparing the player.
+ * subtitle timing adjustments apply without re-preparing the player, and adds the app's own sound
+ * decoders behind the phone's, so they only get what the phone can't decode.
  */
 @OptIn(UnstableApi::class)
-class ZincRenderersFactory(
+open class ZincRenderersFactory(
     context: Context,
     private val subtitleOffset: SubtitleOffset,
 ) : DefaultRenderersFactory(context) {
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>,
+    ) {
+        super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
+        out.add(SoftSoundRenderer(eventHandler, eventListener, audioSink))
+    }
+
     override fun buildTextRenderers(
         context: Context,
         output: TextOutput,
@@ -106,9 +126,10 @@ class ZincRenderersFactory(
  * - **Stream type detection** ([StreamType]) for links without a `.m3u8`/`.mpd` extension.
  * - **Source-declared request headers**, per item.
  * - 10 s skip increments.
- *
- * Unchanged: Java HTTP stack (so the app's network security config still applies: TLS
- * verified by the platform, cleartext refused), audio focus, no extra decoders or codecs.
+ * - **Unencrypted streams** ([StreamHttpDataSource]): `http` only here, by the owner's decision of
+ *   2026-12-23. `https` still goes through the platform, which checks its certificates.
+ * - **Sound decoders of its own** ([SoftSoundRenderer]) for formats the phone can't decode.
+ * - Broadcast streams that start between two full pictures ([STREAM_FLAGS]).
  */
 @OptIn(UnstableApi::class)
 object ZincPlayers {
@@ -122,7 +143,36 @@ object ZincPlayers {
     data class Options(val handleAudioFocus: Boolean = true)
 
     /** Headers for the item being played; read whenever Media3 opens a connection. */
-    class HeaderHolder { @Volatile var headers: Map<String, String> = emptyMap() }
+    class HeaderHolder {
+        @Volatile var headers: Map<String, String> = emptyMap()
+        /** Set together with the item, before anything of it is loaded. */
+        val picked = PickedStream()
+    }
+
+    /**
+     * TV broadcasts often have no "clean" restart picture (IDR), only pictures that rebuild the image
+     * within a moment. Without this flag Media3 waits for a clean one, and the screen stays black
+     * while the sound plays.
+     */
+    const val STREAM_FLAGS = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+    /** How far into a .ts file its clock is searched for; without one the file can't be skipped through. */
+    private const val TS_CLOCK_SEARCH_BYTES = 1_500 * TsExtractor.TS_PACKET_SIZE
+
+    private fun httpSource(userAgent: String, properties: Map<String, String>, picked: PickedStream, clock: TransferListener?): HttpDataSource {
+        val secure = DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setTransferListener(clock)
+            .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
+            .setReadTimeoutMs(READ_TIMEOUT_MS)
+            // A hop between https and http is made by StreamHttpDataSource, which sees it as an answer.
+            .setAllowCrossProtocolRedirects(false)
+            .createDataSource()
+        val plain = PlainHttpDataSource(userAgent, picked, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS)
+        clock?.let { plain.addTransferListener(it) }
+        return StreamHttpDataSource(secure, plain).apply {
+            for ((k, v) in properties) setRequestProperty(k, v)
+        }
+    }
 
     /**
      * Source-declared headers → (User-Agent, other request properties). Media3 applies the
@@ -162,8 +212,15 @@ object ZincPlayers {
             if (name != null) excluded.remove(name)
         }
 
+        /** Sound formats whose decoder on this phone failed: the app's own decoder takes them. */
+        private val softSound = java.util.concurrent.CopyOnWriteArraySet<String>()
+
+        /** Hands [mime] to the app's own sound decoder. False if it has none or was already asked. */
+        fun useOwnSoundDecoder(mime: String?): Boolean =
+            mime != null && SoftSound.supports(mime) && softSound.addAll(SoftSound.sameDecoder(mime))
+
         val selector = MediaCodecSelector { mime, secure, tunneling ->
-            DecoderChoice.order(
+            if (mime in softSound) emptyList() else DecoderChoice.order(
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling),
                 { it.name },
                 preferred[mime],
@@ -209,42 +266,27 @@ object ZincPlayers {
         decoders: DecoderExclusions = DecoderExclusions(),
         clock: TransferClock? = null,
         subtitleOffset: SubtitleOffset = SubtitleOffset(),
+        /** Last word on the builder, for a player with a special purpose ([SeekPreview]). */
+        configure: ExoPlayer.Builder.() -> Unit = {},
     ): ExoPlayer {
-        fun httpFactory(userAgent: String) = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgent)
-            .setTransferListener(clock)
-            .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
-            .setReadTimeoutMs(READ_TIMEOUT_MS)
-            // https → http hops are still refused by the network security config; allowing the
-            // hop here lets Media3 report that as "cleartext not permitted" instead of a 3xx.
-            .setAllowCrossProtocolRedirects(true)
-        val http = httpFactory(USER_AGENT)
         val withHeaders = object : HttpDataSource.Factory {
             @Volatile private var defaults: Map<String, String> = emptyMap()
-            /** Factory for the last source-declared User-Agent (one channel plays at a time). */
-            @Volatile private var custom: Pair<String, DefaultHttpDataSource.Factory>? = null
-
             override fun createDataSource(): HttpDataSource {
                 val (ua, properties) = splitUserAgent(headers.headers)
-                val factory = if (ua == null) {
-                    http
-                } else {
-                    custom?.takeIf { it.first == ua }?.second
-                        ?: httpFactory(ua).setDefaultRequestProperties(defaults).also { custom = ua to it }
-                }
-                return factory.createDataSource().apply {
-                    for ((k, v) in properties) setRequestProperty(k, v)
-                }
+                return httpSource(ua ?: USER_AGENT, defaults + properties, headers.picked, clock)
             }
             override fun setDefaultRequestProperties(defaultRequestProperties: Map<String, String>): HttpDataSource.Factory {
                 defaults = defaultRequestProperties.toMap()
-                http.setDefaultRequestProperties(defaultRequestProperties)
-                custom = null
                 return this
             }
         }
         val upstream: DataSource.Factory = DefaultDataSource.Factory(context, withHeaders)
-        val extractors = MatroskaSeeking.extractorsFactory(DefaultExtractorsFactory())
+        val extractors = MatroskaSeeking.extractorsFactory(
+            DefaultExtractorsFactory()
+                .setTsExtractorFlags(STREAM_FLAGS)
+                .setTsExtractorTimestampSearchBytes(TS_CLOCK_SEARCH_BYTES)
+                .setConstantBitrateSeekingEnabled(true),
+        )
         val sources = ZincMediaSourceFactory(upstream, DefaultMediaSourceFactory(upstream, extractors))
             .setLoadErrorHandlingPolicy(ZincLoadErrorPolicy())
         val renderers = ZincRenderersFactory(context, subtitleOffset)
@@ -259,6 +301,7 @@ object ZincPlayers {
                 options.handleAudioFocus,
             )
             .setHandleAudioBecomingNoisy(true)
+            .apply(configure)
             .build()
     }
 
@@ -335,21 +378,24 @@ object ZincPlayers {
 
     /** One small GET (first 2 KiB) to tell HLS / DASH / progressive apart. Null = let Media3 decide. */
     private suspend fun sniffRemote(req: PlaybackRequest): String? = withContext(Dispatchers.IO) {
-        if (!req.url.startsWith("https://", ignoreCase = true)) return@withContext null
-        runCatching {
-            val c = URL(req.url).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 6_000; c.readTimeout = 6_000
-                c.setRequestProperty("User-Agent", USER_AGENT)
-                c.setRequestProperty("Range", "bytes=0-2047")
-                for ((k, v) in req.headers) c.setRequestProperty(k, v)
-                if (c.responseCode !in 200..299) return@runCatching null
-                val head = ByteArray(2048)
-                val n = c.inputStream.use { s -> var t = 0; while (t < head.size) { val r = s.read(head, t, head.size - t); if (r < 0) break; t += r }; t }
-                StreamType.sniff(c.contentType, head.copyOf(n))
-            } finally { c.disconnect() }
-        }.getOrNull()
+        if (!req.url.startsWith("https://", ignoreCase = true) && !StreamHttpDataSource.isPlain(req.url)) return@withContext null
+        runInterruptible {
+            runCatching {
+                val (ua, properties) = splitUserAgent(req.headers)
+                val source = httpSource(ua ?: USER_AGENT, properties, PickedStream().apply { set(req.url) }, null)
+                try {
+                    source.open(DataSpec.Builder().setUri(req.url).setLength(SNIFF_BYTES.toLong()).build())
+                    val head = ByteArray(SNIFF_BYTES)
+                    var n = 0
+                    while (n < head.size) { val r = source.read(head, n, head.size - n); if (r < 0) break; n += r }
+                    val type = source.responseHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value?.firstOrNull()
+                    StreamType.sniff(type, head.copyOf(n))
+                } finally { source.close() }
+            }.getOrNull()
+        }
     }
+
+    private const val SNIFF_BYTES = 2_048
 }
 
 /** Stream type from URL, MIME or the first bytes. Pure; unit-tested. */
@@ -421,7 +467,9 @@ class ZincMediaSourceFactory(
     upstream: DataSource.Factory,
     private val fallback: DefaultMediaSourceFactory,
 ) : MediaSource.Factory {
-    private val hls = HlsMediaSource.Factory(upstream).setPlaylistParserFactory(HlsManifestFix.ParserFactory())
+    private val hls = HlsMediaSource.Factory(upstream)
+        .setPlaylistParserFactory(HlsManifestFix.ParserFactory())
+        .setExtractorFactory(DefaultHlsExtractorFactory(ZincPlayers.STREAM_FLAGS, /* exposeCea608WhenMissingDeclarations = */ true))
 
     override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider): MediaSource.Factory {
         hls.setDrmSessionManagerProvider(p); fallback.setDrmSessionManagerProvider(p); return this
@@ -451,7 +499,12 @@ class ZincMediaSourceFactory(
  * empty video entry makes Media3 treat the variant as audio-only, so the MPEG-2 video in the
  * segments is never even offered (black screen with sound, no explanation). A `CODECS` list
  * with an empty entry says nothing reliable, so it is dropped; Media3 then reads the tracks from
- * the segments themselves. Well-formed manifests are passed through byte-for-byte.
+ * the segments themselves.
+ *
+ * The same goes for a list that names only one half of a normal video: many sites write
+ * `CODECS="avc1.64001f"` although the segments carry sound too, and Media3 then plays the picture
+ * in silence. Only a variant that has no separate sound (`AUDIO=`) is touched. A list that names a
+ * picture size but no video codec is dropped as well. Complete lists are passed through byte-for-byte.
  */
 object HlsManifestFix {
     private val codecsAttr = Regex(",?CODECS=\"([^\"]*)\"")
@@ -489,6 +542,20 @@ object HlsManifestFix {
         return out.toByteArray()
     }
 
+    private val SOUND = listOf("mp4a", "ac-3", "ec-3", "ac-4", "dts", "opus", "vorbis", "flac", "alac", "mp3")
+    private val PICTURE = listOf("avc", "hvc1", "hev1", "dvh", "dva", "av01", "vp8", "vp08", "vp9", "vp09", "mp4v", "mp2v", "vvc1", "vvi1")
+
+    private fun saysTooLittle(line: String, entries: List<String>): Boolean {
+        fun names(known: List<String>) = entries.any { e -> known.any { e.trim().startsWith(it, ignoreCase = true) } }
+        return when {
+            entries.any { it.isBlank() } -> true
+            line.startsWith("#EXT-X-I-FRAME-STREAM-INF:") -> false // pictures only, by definition
+            names(PICTURE) && !names(SOUND) -> !line.contains(",AUDIO=") && !line.contains(":AUDIO=")
+            names(SOUND) && !names(PICTURE) -> line.contains("RESOLUTION=")
+            else -> false
+        }
+    }
+
     /** Returns the repaired manifest, or null when nothing needed repair. */
     fun repair(text: String): String? {
         if (!text.contains("CODECS=")) return null
@@ -497,7 +564,7 @@ object HlsManifestFix {
             if (!line.startsWith("#EXT-X-STREAM-INF:") && !line.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) return@joinToString line
             val m = codecsAttr.find(line) ?: return@joinToString line
             val entries = m.groupValues[1].split(',')
-            if (entries.none { it.isBlank() }) return@joinToString line
+            if (!saysTooLittle(line, entries)) return@joinToString line
             changed = true
             line.removeRange(m.range).replace(":,", ":")
         }

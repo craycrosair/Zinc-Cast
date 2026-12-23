@@ -49,7 +49,7 @@ left out").
   what the TV path would (one byte with `Range: bytes=0-0`, or the HLS playlist chain) under
   the public-stream policy, with no cookies and no forged headers. Verdicts: Ready,
   Restricted (401/403/451: "only its own player"), Unavailable, Unsupported (web page,
-  DASH, encrypted, fMP4), LocalNetwork (not fetched). Checks are cancelled when the sheet
+  DASH, DRM, a codec TVs don't take from a relay), LocalNetwork (not fetched). Checks are cancelled when the sheet
   closes.
 * **Hand-off**: `castMedia(url, pageTitle)` → `Engine::cast`. HLS goes through the live relay;
   public **https files go through a new byte-range proxy** on the phone
@@ -84,15 +84,31 @@ Verified on the TV: the Rumble episode played (confirmed on screen by the user; 
 relayed); the archive.org MP4 played through the proxy (`PLAYING`, duration 16:11, position
 advancing, byte-range requests answered 206).
 
+## 5a. Ad blocking and detection (2026-12-23)
+The ad blocker (ADR-0003) runs behind detection: `shouldInterceptRequest` reports a media request first, then asks the lists, and the
+lists are never asked to refuse a media request except from a host in `VideoDetection.AD_HOSTS`. Elements that are or hold a `video` or a
+full-screen frame get `data-zinc-show`, which every hiding rule leaves alone. Proven on the emulator by `BrowserAdsTest`.
+
 ## 6. Not done / limits
 
 * Provider restrictions are respected, not bypassed: Dailymotion (and similar) stay
   watch-in-Browser only.
 * DASH: detected and playable on the phone; DLNA TVs can't take it.
-* `http` sources: cast to the TV directly; on the phone they open in another app (network
-  security config, unchanged).
-* A relayed HLS video (e.g. Rumble) plays like a live stream on the TV: no seeking and no
-  duration. Direct files (proxy) are seekable.
+* `http` sources: cast to the TV directly; on the phone they play in the built-in player since
+  2026-12-23. The app itself fetches nothing else over http.
+* A relayed HLS video (e.g. Rumble) has its full length and can be skipped since 2026-12-23: the
+  phone starts a new stream at the key frame before the chosen place and loads it on the TV
+  (`engine/vod.rs`, `relay.rs`). Limits: every skip is a short wait; the TV's own remote can't skip
+  in a relayed stream, and the TV's own time display counts from the place skipped to. Host-tested
+  with a scripted TV; TV-pending. Direct files (proxy) are seekable by the TV itself.
+* Subtitles (2026-12-23): the reporter also names `<track>` files (subtitles and captions), and
+  `.vtt`, `.srt` and `.ass` files that the page fetches are noted (`VideoDetection.subtitles`). They
+  are offered in the video sheet; a tap fetches one (https only, no cookies, no page address),
+  checks it like a picked file and chooses it for the video. The phone player shows it. A
+  Chromecast gets it from the phone; if the site doesn't let other players read the video together
+  with a subtitle file, the video is sent again without it. A DLNA TV can't show it. Subtitles cut
+  into pieces (HLS segments) are not offered as files; the phone player and a Chromecast read those
+  from the stream itself.
 
 ## 7. Restricted platforms, DRM and audio (WP-3, 2026-11-24)
 
@@ -110,7 +126,7 @@ What is switched off is detection, casting and every hand-off of their streams.
 | Hand-off guard (`MainActivity.refuseRestricted`) | First statement of `castMedia`, `executeCast`, `playOnPhone`, the pasted-media branch of `handleInput`, and the Live "unavailable → open" action. The Live channel queue drops restricted entries, so channel up/down can't reach them. Restricted URLs are refused with a snackbar ("Open app" when an official-app URL exists). A pasted restricted media URL is **not** opened in the Browser (owner decision Q2). http(s) links whose host can't be determined are refused ("This link can't be opened."). |
 | Open in official app (`core/Platform.kt` `OfficialApp`) | https app hosts only; requires `java.net.URI` and the WHATWG-style parser to agree on the host. `ACTION_VIEW` + `CATEGORY_BROWSABLE`, no extras or grants. API 30+: `FLAG_ACTIVITY_REQUIRE_NON_BROWSER`. API 26–29: a chooser that excludes browsers and Zinc Cast. If no app is installed: "The <Provider> app isn't installed. You can keep watching here in the Browser." |
 | DRM, page | The reporter reads `video.mediaKeys` and listens for the `encrypted` event (read-only, no EME hooks). A protected player is excluded and counted as blocked. |
-| DRM, Rust | `relay::parse` refuses `EXT-X-KEY` **and** `EXT-X-SESSION-KEY` other than `NONE` (a key with no METHOD is refused too). SAMPLE-AES variants, ISO-23001-7 and non-identity KEYFORMATs are reported as "DRM-protected (encrypted)"; AES-128 keeps "encrypted". All public DASH stays refused (test fixtures with `ContentProtection`). |
+| DRM, Rust | `relay::parse` refuses `EXT-X-KEY` **and** `EXT-X-SESSION-KEY` other than `NONE` (a key with no METHOD is refused too). SAMPLE-AES variants, ISO-23001-7 and non-identity KEYFORMATs are reported as "DRM-protected (encrypted)"; Plain AES-128 whose key the site serves openly (`identity` key format) is relayed since 2026-12-23; a key that can't be fetched keeps "encrypted". All public DASH stays refused (test fixtures with `ContentProtection`). |
 | Audio | Leaving Browser (view hidden) or backgrounding the app pauses media in **every frame** of every tab: a main-frame script plus a `"zinc:pause"` message through each frame's `JavaScriptReplyProxy`. Proxies are kept per frame by object identity (`FrameChannels`, 64 max, least recently seen evicted; cleared on page start, tab close and destroy). Each frame also pauses itself on `visibilitychange` → hidden. Nothing auto-resumes. **Frame limit (closure fix, 2026-11-24):** a frame that plays steadily sends no reports, so its channel could be evicted at the limit or cleared at page start and then miss the pause. The reporter now sends a bare `"zinc:alive"` heartbeat on `play`/`playing` and every 3 s while any of its `video`/`audio` plays (at most one a second, on the monotonic clock, so a page that restarts playback after each pause can't cause a message storm). While a tab is *suspended* (a background tab, Browser hidden, or the app paused), every message from one of its frames is answered with `"zinc:pause"` on that frame's own proxy. A frame missed by the broadcast is therefore paused at its next heartbeat (≈3 s; longer if WebView throttles timers). This applies whatever its URL and even if WebView hands out a new proxy object. A proxy that throws on send is dropped and counted (`FrameChannels.failed`). Only string messages are read as reports: a frame posting an ArrayBuffer used to crash the app, because `WebMessageCompat.getData()` throws for non-strings. The old-WebView fallback ignores the heartbeat. |
 | Provider names | The file-host display names (Streamtape, DoodStream, MixDrop, Filemoon, VOE, StreamWish, VidHide) were removed; those hosts now show as their bare host name (detection itself is unchanged for them). YouTube is no longer a default Home/New Tab shortcut; saved shortcut lists are not rewritten. |
 

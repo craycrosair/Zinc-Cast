@@ -86,15 +86,16 @@ class LocalCastService : Service() {
         val generation = intent?.getLongExtra(EXTRA_GENERATION, 0L) ?: 0L
         val served = intent?.getStringExtra(EXTRA_SERVED_URL)
         val chromecast = intent?.getBooleanExtra(EXTRA_CHROMECAST, false) == true && served != null
+        val playing = intent?.getStringExtra(EXTRA_PLAYING_URL) ?: served
         if (idle.watch(generation, served)) {
             // A new cast (or a switch of protocol): start the idle tracking over.
             chromecastMode = chromecast
             castWatch?.cancel(); castWatch = null
-            if (chromecast && served != null) castWatch = scope.launch {
+            if (chromecast && playing != null) castWatch = scope.launch {
                 while (true) {
                     delay(CAST_POLL_MS)
                     // Null = the session is reconnecting: keep serving (no idle verdict).
-                    ChromecastManager.receiverState(served)?.let { onState(it) }
+                    ChromecastManager.receiverState(playing)?.let { onState(it) }
                 }
             }
         }
@@ -133,6 +134,7 @@ class LocalCastService : Service() {
         private const val CAST_POLL_MS = 5_000L
         private const val RETRY_MS = 2_000L
         private const val EXTRA_SERVED_URL = "com.zinccast.app.extra.SERVED_URL"
+        private const val EXTRA_PLAYING_URL = "com.zinccast.app.extra.PLAYING_URL"
         private const val EXTRA_CHROMECAST = "com.zinccast.app.extra.CHROMECAST"
         private const val EXTRA_GENERATION = "com.zinccast.app.extra.GENERATION"
         private var generations = 0L
@@ -140,14 +142,16 @@ class LocalCastService : Service() {
         /**
          * Starts the service for a new cast (each call is a new generation). [servedUrl] is the
          * phone file's served URL (null for a live relay through this phone); [chromecast] when a
-         * Chromecast plays it (the service then polls the Cast session).
+         * Chromecast plays it (the service then polls the Cast session). [playingUrl]: what the
+         * Chromecast plays when that is not [servedUrl] (a web video whose subtitles are served).
          */
-        fun start(context: Context, servedUrl: String?, chromecast: Boolean = false) {
+        fun start(context: Context, servedUrl: String?, chromecast: Boolean = false, playingUrl: String? = null) {
             MediaNotificationManager.ensureChannel(context)
             val intent = Intent(context, LocalCastService::class.java)
                 .putExtra(EXTRA_GENERATION, ++generations)
                 .putExtra(EXTRA_CHROMECAST, chromecast)
             if (servedUrl != null) intent.putExtra(EXTRA_SERVED_URL, servedUrl)
+            if (playingUrl != null) intent.putExtra(EXTRA_PLAYING_URL, playingUrl)
             ContextCompat.startForegroundService(context, intent)
         }
 

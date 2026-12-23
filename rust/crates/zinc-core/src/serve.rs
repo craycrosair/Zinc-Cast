@@ -18,7 +18,8 @@
 //! **Live relay shares** ([`MediaServer::share_live`]) follow the same rules (token, single
 //! renderer, one active share, lifetime). Instead of a file, a `GET` streams a public HLS
 //! source as continuous MPEG-TS through [`crate::relay::feed`], with no `Content-Length` and
-//! no byte ranges. Revoking the share ends every feed in progress.
+//! no byte ranges. Revoking the share ends every feed in progress. A finished video can begin
+//! anywhere: [`MediaServer::reposition`] gives a new address under the same token.
 //!
 //! **Proxy shares** ([`MediaServer::share_proxy`]) pass a public file through for TVs that
 //! can't fetch it themselves (the LG webOS TV can't fetch `https`, UPnP 716). The TV's byte
@@ -32,7 +33,7 @@
 //! before anything else, a preflight included, so a page elsewhere learns nothing.
 
 use crate::error::{CoreError, Result};
-use crate::relay::{FeedMeter, FeedTiming, Fetch};
+use crate::relay::{FeedMeter, FeedPlan, FeedTiming, Fetch, Resolved};
 use std::collections::HashMap;
 use std::fs::File;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -65,7 +66,11 @@ enum Source {
     Live {
         source: url::Url,
         fetcher: Arc<dyn Fetch>,
+        /// The playlist of a finished video.
+        vod: Option<Arc<Resolved>>,
+        /// Delivery at the address given out last ([`live_name`] of its start).
         meter: Arc<FeedMeter>,
+        start: Duration,
         /// Cancelled when the share is revoked; ends feeds in progress.
         cancel: CancellationToken,
     },
@@ -200,18 +205,22 @@ impl MediaServer {
         Ok(format!("http://{addr}/media/{token}/{path_name}"))
     }
 
-    /// Shares a live HLS `source` with the renderer at `peer` as continuous MPEG-TS and returns
+    /// Shares an HLS `source` with the renderer at `peer` as continuous MPEG-TS and returns
     /// the URL to cast. `source` must already be validated by the stream policy; `fetcher`
-    /// downloads it. Any previous share is revoked first.
+    /// downloads it. `vod` is the playlist of a finished video, which may begin at `start`.
+    /// Any previous share is revoked first.
     ///
     /// # Errors
     /// [`CoreError::InvalidDevice`] for a loopback peer, [`CoreError::NetworkUnavailable`] if
     /// the address can't be bound.
+    #[allow(clippy::too_many_arguments)]
     pub async fn share_live(
         &self,
         handle: &Handle,
         source: url::Url,
         fetcher: Arc<dyn Fetch>,
+        vod: Option<Arc<Resolved>>,
+        start: Duration,
         peer: Ipv4Addr,
         local: Ipv4Addr,
     ) -> Result<String> {
@@ -234,7 +243,9 @@ impl MediaServer {
                 source: Source::Live {
                     source,
                     fetcher,
-                    meter: Arc::new(FeedMeter::new()),
+                    vod,
+                    meter: Arc::new(FeedMeter::starting_at(start)),
+                    start,
                     cancel,
                 },
                 subtitles: Vec::new(),
@@ -242,7 +253,43 @@ impl MediaServer {
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
         );
-        Ok(format!("http://{addr}/media/{token}/live.ts"))
+        Ok(format!("http://{addr}/media/{token}/{}", live_name(start)))
+    }
+
+    /// A new address for the finished video being relayed, beginning at `start`. The old address
+    /// keeps working for a TV that is still reading it, but no longer counts for the state of
+    /// the relay. `None` if no finished video is relayed.
+    #[must_use]
+    pub fn reposition(&self, to: Duration) -> Option<String> {
+        let mut st = lock(&self.state);
+        let addr = st.listening.as_ref().map(|l| l.addr)?;
+        st.assets
+            .iter_mut()
+            .find_map(|(token, a)| match &mut a.source {
+                Source::Live {
+                    vod: Some(_),
+                    meter,
+                    start,
+                    ..
+                } => {
+                    *meter = Arc::new(FeedMeter::starting_at(to));
+                    *start = to;
+                    Some(format!("http://{addr}/media/{token}/{}", live_name(to)))
+                }
+                _ => None,
+            })
+    }
+
+    /// Delivery of the relayed stream, at the address given out last.
+    #[must_use]
+    pub fn live_meter(&self) -> Option<Arc<FeedMeter>> {
+        lock(&self.state)
+            .assets
+            .values()
+            .find_map(|a| match &a.source {
+                Source::Live { meter, .. } => Some(Arc::clone(meter)),
+                Source::File { .. } | Source::Proxy { .. } => None,
+            })
     }
 
     /// Shares a public file (normally `https`, which many TVs can't fetch) with the renderer
@@ -369,19 +416,13 @@ impl MediaServer {
     /// Whether a live relay delivered data to the TV within `window`.
     #[must_use]
     pub fn live_feed_active(&self, window: Duration) -> bool {
-        lock(&self.state).assets.values().any(|a| match &a.source {
-            Source::Live { meter, .. } => meter.active_within(window),
-            Source::File { .. } | Source::Proxy { .. } => false,
-        })
+        self.live_meter().is_some_and(|m| m.active_within(window))
     }
 
     /// Whether the live relay's feed to the TV ended before delivering anything.
     #[must_use]
     pub fn live_feed_failed(&self) -> bool {
-        lock(&self.state).assets.values().any(|a| match &a.source {
-            Source::Live { meter, .. } => meter.failed(),
-            Source::File { .. } | Source::Proxy { .. } => false,
-        })
+        self.live_meter().is_some_and(|m| m.failed())
     }
 
     /// Whether `url` points at a file this server is sharing right now (same listener address
@@ -400,6 +441,25 @@ impl MediaServer {
                     .get(t)
                     .is_some_and(|a| matches!(a.source, Source::File { .. }))
             })
+    }
+
+    /// Serves the file at `url` under another name for its type ([`crate::media::other_names`]):
+    /// some TVs compare it with what they were told. Nothing happens for any other URL.
+    pub fn rename_type(&self, url: &url::Url, to: &str) {
+        let mut st = lock(&self.state);
+        let ours = st
+            .listening
+            .as_ref()
+            .is_some_and(|l| is_listener(url, l.addr));
+        let Some(asset) = token_from_path(url.path())
+            .filter(|_| ours)
+            .and_then(|t| st.assets.get_mut(t))
+        else {
+            return;
+        };
+        if let Source::File { mime, .. } | Source::Proxy { mime, .. } = &mut asset.source {
+            *mime = to.to_string();
+        }
     }
 
     async fn ensure_listening(&self, handle: &Handle, local: Ipv4Addr) -> Result<SocketAddrV4> {
@@ -503,15 +563,22 @@ pub fn safe_file_name(name: &str, mime: &str) -> String {
 
 fn extension_for(mime: &str) -> &'static str {
     match mime {
-        "video/x-matroska" => "mkv",
         "video/webm" => "webm",
         "video/mp2t" => "ts",
         "video/quicktime" => "mov",
-        "video/x-msvideo" => "avi",
-        "audio/mpeg" => "mp3",
+        "video/x-matroska" | "video/x-mkv" | "video/mkv" | "video/matroska" => "mkv",
+        "video/x-msvideo" | "video/avi" | "video/msvideo" | "video/divx" => "avi",
+        "video/mp2ts" | "video/mpeg-tts" | "video/vnd.dlna.mpeg-tts" => "ts",
+        "video/3gpp" => "3gp",
+        "video/3gpp2" => "3g2",
+        "video/mpeg" | "video/mp2p" => "mpg",
+        "video/x-ms-wmv" => "wmv",
+        "video/x-flv" => "flv",
+        "video/ogg" => "ogv",
+        "audio/mpeg" | "audio/mp3" => "mp3",
         "audio/aac" => "aac",
         "audio/mp4" | "audio/x-m4a" => "m4a",
-        "audio/flac" => "flac",
+        "audio/flac" | "audio/x-flac" => "flac",
         "audio/wav" | "audio/x-wav" => "wav",
         "audio/ogg" => "ogg",
         "image/jpeg" => "jpg",
@@ -651,6 +718,29 @@ pub(crate) fn token_from_path(path: &str) -> Option<&str> {
     ok.then_some(token)
 }
 
+/// The name a relayed stream has when it begins at `start`: `live.ts`, `live-90000.ts` (ms).
+fn live_name(start: Duration) -> String {
+    match start.as_millis() {
+        0 => "live.ts".into(),
+        ms => format!("live-{ms}.ts"),
+    }
+}
+
+/// The inverse of [`live_name`].
+fn live_start(path: &str) -> Option<Duration> {
+    let name = path.rsplit('/').next()?;
+    let ms = match name {
+        "live.ts" => 0,
+        _ => name
+            .strip_prefix("live-")?
+            .strip_suffix(".ts")?
+            .parse()
+            .ok()?,
+    };
+    let start = Duration::from_millis(ms);
+    (live_name(start) == name).then_some(start)
+}
+
 const SUBTITLE_PREFIX: &str = "subtitles-";
 const SUBTITLE_SUFFIX: &str = ".vtt";
 
@@ -725,14 +815,25 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         Source::Live {
             source,
             fetcher,
+            vod,
             meter,
+            start,
             cancel,
         } => {
+            // An address given out earlier: the TV may still finish reading it.
+            let asked = live_start(&req.path).unwrap_or(start);
+            let meter = if asked == start {
+                meter
+            } else {
+                Arc::new(FeedMeter::starting_at(asked))
+            };
+            let plan = FeedPlan { start: asked, vod };
             serve_live(
                 &mut stream,
                 peer,
                 is_head,
                 &source,
+                &plan,
                 &*fetcher,
                 &meter,
                 &cancel,
@@ -887,11 +988,13 @@ async fn serve_subtitle(
 
 /// Answers a request for a live relay share: headers, then (for `GET`) the MPEG-TS feed until
 /// the TV disconnects, the share is revoked or the source ends.
+#[allow(clippy::too_many_arguments)]
 async fn serve_live(
     stream: &mut TcpStream,
     peer: IpAddr,
     is_head: bool,
     source: &url::Url,
+    plan: &FeedPlan,
     fetcher: &dyn Fetch,
     meter: &FeedMeter,
     cancel: &CancellationToken,
@@ -913,9 +1016,13 @@ async fn serve_live(
     if write_head(stream, 200, &headers).await.is_err() || is_head {
         return;
     }
+    meter.feed_started();
     let result = tokio::select! {
-        () = cancel.cancelled() => return,
-        r = crate::relay::feed(fetcher, source, stream, meter, FeedTiming::default()) => r,
+        () = cancel.cancelled() => {
+            meter.feed_ended();
+            return;
+        }
+        r = crate::relay::feed(fetcher, source, plan, stream, meter, FeedTiming::default()) => r,
     };
     match result {
         Ok(bytes) => log::info!("media server: live feed to {peer} ended after {bytes} bytes"),
@@ -1034,6 +1141,11 @@ async fn serve_proxy(
         }
     }
     let _ = stream.flush().await;
+}
+
+/// The first bytes of `file`, wherever its own position is; fewer or none if it can't be read.
+pub(crate) fn file_head(file: &File, len: usize) -> Vec<u8> {
+    read_at(file, 0, len).unwrap_or_default()
 }
 
 #[cfg(unix)]
@@ -1470,6 +1582,8 @@ mod tests {
                 &Handle::current(),
                 url::Url::parse("https://cdn.example/live/index.m3u8").unwrap(),
                 Arc::new(TwoSegments),
+                None,
+                Duration::ZERO,
                 lo,
                 lo,
             )

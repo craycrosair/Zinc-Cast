@@ -8,6 +8,26 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- Start: no empty dark screen before the loading animation. Android 12+ plays the animation's opening in its own start
+  window and the loader goes on from the same frame; Android 8 to 11 show the finished mark, which then starts to move.
+  In the Light appearance the start window was light before the dark loader; it has the loader's ground now.
+- Speed: `scripts/build-app.sh` makes an optimized version for the owner's phone (`assemblePersonal`: shrunk, not
+  debuggable, with a start-up profile, installs over a debug build). The engine and the animation load while the first
+  screen is built, and the engine is compiled as one piece. Video thumbnails stop loading when they scroll away, the TV's
+  clock runs only while something plays there, and long web pages are searched for videos with far less work.
+- TV: a video from a website shows its full length on a DLNA TV and can be skipped (10 seconds, the time bar, any place),
+  paused for as long as you like and resumed. The phone gives the TV a new stream from the chosen place, so each skip takes
+  a moment. The remote's time runs with the picture between the TV's answers, and a skip shows at once.
+- TV: more kinds of website stream go to a DLNA TV: fMP4/CMAF, sound in a separate track, byte ranges, and plain AES-128
+  whose key the site hands out openly. Nothing is re-encoded. DRM, SAMPLE-AES, AV1 and VP9 stay refused.
+- TV: a phone file is described by what its first bytes say it is, under the name the TV itself lists for that type.
+- Preview picture while dragging the time bar, in the player and in the TV remote (a second, silent player on the phone).
+- TV: the TV used last is connected again when the app finds it (nothing is cast by that); a TV that stops answering is
+  asked again for ten minutes; the phone's volume buttons change the TV's volume while something plays there.
+- TV: a queue goes on with its next item, the remote has Next and a sleep timer.
+- Share menu: a link or a video, song or picture from another app opens in Zinc Cast. Nothing is cast without a tap.
+- Browser: the video sheet judges a source by the connected device (Chromecast or DLNA TV), and offers the page's own
+  subtitle files for this phone and for a Chromecast.
 - Browser: Back steps through each tab's own history, then to the page that opened the tab, the start page and Home, also
   after a theme change, a restart, a crashed page or while a page loads. Stop shows from the moment a page is asked for.
 - Player: double-tap seek interval (5, 10, 15, 30 or 60 seconds, default 10) in Settings and in the player's menu; works
@@ -28,6 +48,14 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   imported by an old version ask to be imported again when channels need it.
 - Photos: the last row scrolls clear of the Dock in landscape; a slow cloud photo no longer holds up the others.
 - Clear history: a failed clear brings the history back for good.
+- Sound: Dolby Digital, Dolby Digital Plus, TrueHD, DTS, MP2 and ALAC play on phones without decoders for them (FFmpeg 8.1.4, sound
+  only). Streams whose list names only the picture have their sound; broadcasts without clean restart pictures show their picture.
+- http streams play in the built-in player; everything else in the app still refuses http. A channel's reason for not playing names
+  copy protection, a country limit and a dead link apart.
+- Browser: ads and trackers are blocked with Brave's engine and the EasyList and EasyPrivacy lists. Switch in Settings, one site at a
+  time in the page's menu. Videos are never blocked or hidden from detection.
+- Live TV: what is on now and next, for playlists with a TV guide or with a guide link you add.
+- Settings: save and restore a backup of playlists, favourites, shortcuts, recent casts, positions and settings; licence notices.
 - `scripts/build-app.sh` builds the debug app from nothing on Kali, Debian or Ubuntu.
 - Tested on an emulator and on the host, not on a phone or a TV.
 

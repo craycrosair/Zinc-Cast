@@ -295,6 +295,18 @@ pub fn sink_advertises(sinks: &[String], mime: &str) -> bool {
     })
 }
 
+/// The other name of `mime` that the sinks list, when they don't list `mime` itself.
+#[must_use]
+pub fn sink_name(sinks: &[String], mime: &str) -> Option<&'static str> {
+    if sink_advertises(sinks, mime) {
+        return None;
+    }
+    crate::media::other_names(mime)
+        .iter()
+        .copied()
+        .find(|name| sink_advertises(sinks, name))
+}
+
 /// Parses `H+:MM:SS[.fff]` (also `H:MM:SS.F0/F1`). `NOT_IMPLEMENTED`, empty and zero map to
 /// `None`.
 #[must_use]
@@ -492,6 +504,21 @@ mod tests {
         assert!(parse_volume(&map(&[("CurrentVolume", "x")])).is_err());
         assert!(parse_volume(&map(&[("CurrentVolume", "250")])).is_err());
         assert!(parse_volume(&HashMap::new()).is_err());
+    }
+
+    #[test]
+    fn a_tv_gets_the_name_it_lists() {
+        let sinks: Vec<String> = ["http-get:*:video/x-mkv:*", "http-get:*:video/mp4:*"]
+            .map(String::from)
+            .into();
+        assert_eq!(sink_name(&sinks, "video/x-matroska"), Some("video/x-mkv"));
+        assert_eq!(sink_name(&sinks, "video/quicktime"), Some("video/mp4"));
+        assert_eq!(sink_name(&sinks, "video/mp4"), None);
+        assert_eq!(sink_name(&sinks, "video/x-msvideo"), None);
+        assert_eq!(
+            sink_name(&["http-get:*:*:*".into()], "video/x-matroska"),
+            None
+        );
     }
 
     #[test]

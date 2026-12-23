@@ -1,8 +1,11 @@
 package com.zinccast.app
 
+import android.app.Dialog
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -12,6 +15,9 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
 import com.google.android.gms.cast.MediaTrack
 import com.zinccast.app.cast.CastSubtitleSource
 import com.zinccast.app.cast.CastSubtitles
@@ -19,21 +25,49 @@ import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastManager.SessionState
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.RemoteSessionState
+import com.zinccast.app.core.ActivePlayer
+import com.zinccast.app.core.Backup
+import com.zinccast.app.core.CacheMeta
+import com.zinccast.app.core.CreateResult
+import com.zinccast.app.core.DetectedSource
+import com.zinccast.app.core.Detection
+import com.zinccast.app.core.FavKey
+import com.zinccast.app.core.FavoriteHash
+import com.zinccast.app.core.Guide
+import com.zinccast.app.core.LiveChannel
+import com.zinccast.app.core.PageSubtitle
+import com.zinccast.app.core.PlaylistKind
+import com.zinccast.app.core.PlaylistRecord
+import com.zinccast.app.core.PlaylistSnapshot
+import com.zinccast.app.core.PlaylistSource
+import com.zinccast.app.core.PlaylistState
+import com.zinccast.app.core.Programme
+import com.zinccast.app.core.SourceRole
 import com.zinccast.app.core.Stores
+import com.zinccast.app.core.StreamRequestHeaders
 import com.zinccast.app.core.queue.QueueItem
 import com.zinccast.app.core.queue.QueueKind
 import com.zinccast.app.core.queue.QueueLoad
 import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.debug.DesignGalleryActivity
+import com.zinccast.app.model.CastRecord
+import com.zinccast.app.model.Shortcut
 import com.zinccast.app.player.ItemMemory
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
+import com.zinccast.app.player.PlayerSettings
 import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleLibrary
+import com.zinccast.app.ui.components.BootLoaderView
 import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.screens.ChannelsPage
 import com.zinccast.app.ui.screens.PhotosScreen
+import com.zinccast.app.ui.sheets.PageVideoSheet
+import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
 import com.zinccast.core.OwnedFile
+import com.zinccast.core.PlaybackState
+import com.zinccast.core.PlaybackStatus
 import com.zinccast.core.ZincEngine
 import com.zinccast.core.defaultEngineOptions
 import kotlinx.coroutines.runBlocking
@@ -44,6 +78,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.Socket
 import java.net.URI
+import kotlin.math.abs
 
 /** Single screens and stores with the real framework underneath. */
 @RunWith(AndroidJUnit4::class)
@@ -82,6 +117,52 @@ class ScreensTest {
                     assertEquals("$count photos: no stretched tiles $sizes", 1, sizes.size)
                 }
             }
+        }
+    }
+
+    /**
+     * Android's start window shows the loader's own pictures: frame 4 where it begins, frame 48 where
+     * it rests, in the size the loader has. A new animation file needs loader_to_splash.py again.
+     */
+    @Test fun theStartWindowShowsTheLoadersOwnFrames() {
+        val animation = LottieCompositionFactory.fromAssetSync(ctx, "lottie/zinc-cast-loader.json").value!!
+        val size = Zui.dp(ctx, 240)
+        val loader = LottieDrawable().apply { composition = animation; setBounds(0, 0, size, size) }
+        fun picture(draw: (Canvas) -> Unit) = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+            it.eraseColor(ctx.getColor(R.color.zinc_boot_bg)); draw(Canvas(it))
+        }
+        fun loaderAt(frame: Int) = picture { loader.frame = frame; loader.draw(it) }
+        fun difference(a: Bitmap, b: Bitmap): Double {
+            val x = IntArray(size * size); val y = IntArray(size * size)
+            a.getPixels(x, 0, size, 0, 0, size, size); b.getPixels(y, 0, size, 0, 0, size, size)
+            return x.indices.sumOf { i -> (0..16 step 8).sumOf { abs((x[i] shr it and 255) - (y[i] shr it and 255)) } } / (3.0 * x.size)
+        }
+        val begins = picture { c ->
+            val whole = Zui.dp(ctx, 288); val edge = (size - whole) / 2
+            ctx.getDrawable(R.drawable.splash_loader)!!.apply { setBounds(edge, edge, edge + whole, edge + whole) }.draw(c)
+        }
+        val rests = picture { c -> ctx.getDrawable(R.drawable.loader_mark)!!.apply { setBounds(0, 0, size, size) }.draw(c) }
+        val apart = difference(loaderAt(4), loaderAt(48))
+        for ((name, d) in listOf("begins" to difference(begins, loaderAt(4)), "rests" to difference(rests, loaderAt(48)))) {
+            assertTrue("the picture where it $name differs by $d (two different frames: $apart)", d < 1.0 && d < apart / 5)
+        }
+    }
+
+    /** The loader goes on where the start window is, waits for the app in its loop, and then ends once. */
+    @Test fun theLoaderGoesOnFromTheStartWindow() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            var ended = 0
+            lateinit var boot: BootLoaderView
+            s.onActivity { a -> boot = BootLoaderView(a); boot.start({ ended++ }, {}); a.setContentView(boot) }
+            fun frame() = on(s) { ((boot.getChildAt(0)) as LottieAnimationView).frame }
+            waitFor("the animation") { frame() >= 4 }
+            on(s) { boot.followStartWindow(5_000) }
+            waitFor("the loop") { frame() in 50..167 }
+            Thread.sleep(2_500) // more than one round
+            assertTrue("still in the loop: ${frame()}", frame() in 48..168)
+            assertEquals(0, ended)
+            on(s) { boot.notifyBootSuccess() }
+            waitFor("the end") { on(s) { ended == 1 && !boot.isShown } }
         }
     }
 
@@ -131,6 +212,53 @@ class ScreensTest {
         }
     }
 
+    /** A website video on a TV that knows its length: time bar, skips, the queue's next item, sleep timer. */
+    @Test fun theRemoteSkipsShowsTheTimeAndTheNextItem() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String>()
+            lateinit var sheet: RemoteSheet
+            fun status(durationMs: Long?) = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "https://films.example/f.m3u8", "Film", 65_000u, durationMs?.toULong(), null)
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, {}, { asked += "skip $it" }, {}, {}, {}, {}, {}, { _, _ -> }, {},
+                    onNext = { asked += "next" }, onSleepTimer = { asked += "sleep" })
+                sheet.show()
+                sheet.bind(RemoteModel("TV", status(3_600_000), stalled = false, lost = false, next = "Part 2", sleep = "23 min left"))
+            }
+            waitFor("the skip buttons") { on(s) { shownButton(sheet, "Forward 10 seconds") } != null }
+            on(s) {
+                assertTrue(shownText(sheet, "1:05") && shownText(sheet, "Sleep timer \u00B7 23 min left"))
+                shownButton(sheet, "Forward 10 seconds")!!.performClick()
+                shownButton(sheet, "Back 10 seconds")!!.performClick()
+                shownButton(sheet, "Play next in the queue: Part 2")!!.performClick()
+                sheet.showPosition(66_000) // between two answers of the TV
+                assertTrue(shownText(sheet, "1:06"))
+                sheet.bind(RemoteModel("TV", status(null), stalled = false, lost = false))
+                assertEquals("nothing to skip in without a length", null, shownButton(sheet, "Forward 10 seconds"))
+            }
+            assertEquals(listOf("skip 10000", "skip -10000", "next"), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    @Test fun thePagesSubtitlesCanBeChosenBesideItsVideo() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String?>()
+            lateinit var sheet: PageVideoSheet
+            val video = DetectedSource("https://films.example/f.mp4", "MP4", "films.example", SourceRole.PLAYER)
+            val page = Detection("Film", ActivePlayer("films.example", "films.example", video), emptyList(), 0, null,
+                subtitles = listOf(PageSubtitle("https://films.example/en.vtt", "English", "en"), PageSubtitle("https://films.example/ta.vtt", "Tamil", "ta")))
+            s.onActivity { a -> sheet = PageVideoSheet(a, page, "TV", false, {}, {}, { asked += it?.label }); sheet.show() }
+            waitFor("no subtitles at first") { on(s) { shownButton(sheet, "Subtitles: Off, selected") } != null }
+            on(s) { shownButton(sheet, "Subtitles: Tamil")!!.performClick() }
+            waitFor("Tamil in use") { on(s) { shownButton(sheet, "Subtitles: Tamil, selected") } != null }
+            on(s) { sheet.showSubtitle(null, "The site said no.") }
+            waitFor("the reason") { on(s) { shownText(sheet, "The site said no.") && shownButton(sheet, "Subtitles: Off, selected") != null } }
+            on(s) { shownButton(sheet, "Subtitles: Off, selected")!!.performClick() }
+            assertEquals(listOf("Tamil", null), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
     /** What the Cast SDK really sends for a video with a subtitle file, and for one without. */
     @Test fun aChromecastLoadCarriesTheSubtitleFileSwitchedOn() {
         val plain = ChromecastMedia.LoadPlan("http://192.168.1.5/v.mp4", "video/mp4", ChromecastMedia.Kind.VIDEO, live = false, title = "Film")
@@ -159,6 +287,10 @@ class ScreensTest {
         val key = PlaybackKeys.of(video)
         val library = SubtitleLibrary(File(dir, "store"))
         val added = library.import(ctx.contentResolver, Uri.fromFile(srt), key, 1) as SubtitleLibrary.ImportOutcome.Added
+        // The same text from a web page is kept once, with the language the page gives.
+        val pageKey = PlaybackKeys.of("https://films.example/f.mp4")
+        repeat(2) { assertTrue(library.add(srt.readBytes(), "Tamil", "ta", pageKey, 2) is SubtitleLibrary.ImportOutcome.Added) }
+        assertEquals("Tamil" to "ta", library.list(pageKey).single().let { it.label to it.language })
         val memory = PlaybackMemory(File(dir, "memory.json"))
         memory.put(key, ItemMemory(0, 0, null, SubtitleChoice.Imported(added.sub.id), 1_500, 1))
         val engine = ZincEngine.withOptions(defaultEngineOptions().copy(allowLoopback = true))
@@ -167,15 +299,15 @@ class ScreensTest {
             val owned = OwnedFile.adopt(ParcelFileDescriptor.open(clip, ParcelFileDescriptor.MODE_READ_ONLY).detachFd())
             val served = runBlocking { engine.shareFileTo(owned, "video/mp4", "clip.mp4", "127.0.0.1") }
             owned.destroy()
-            val source = CastSubtitleSource(memory, CastSubtitleSource.Files.Of(library)) { url, f, offset -> engine.attachSubtitles(url, listOf(f), offset) }
-            val url = URI(source.prepare(video, chromecast = true, servedUrl = served).tracks.single().url)
+            val source = CastSubtitleSource(memory, CastSubtitleSource.Files.Of(library)) { url, f, offset -> engine.attachSubtitles(url!!, listOf(f), offset) }
+            val url = URI(runBlocking { source.prepare(video, chromecast = true, servedUrl = served) }.tracks.single().url)
             val answer = Socket(url.host, url.port).use { s ->
                 s.getOutputStream().write("GET ${url.rawPath} HTTP/1.1\r\nHost: ${url.host}\r\nConnection: close\r\n\r\n".toByteArray())
                 String(s.getInputStream().readBytes())
             }
             assertTrue(answer, answer.startsWith("HTTP/1.1 200") && "text/vtt" in answer)
             assertTrue(answer, "00:00:02.500 --> 00:00:03.500\n\u0B95\u0BA3\u0BBF Hello" in answer)
-            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, source.prepare(video, chromecast = false, servedUrl = null).note)
+            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, runBlocking { source.prepare(video, chromecast = false, servedUrl = null) }.note)
         } finally {
             engine.shutdown()
             engine.close()
@@ -183,7 +315,112 @@ class ScreensTest {
         }
     }
 
-    private fun shownButton(sheet: RemoteSheet, name: String): View? = arrayListOf<View>().also {
+    /** Save, lose everything as after an uninstall, restore: it is all there again. */
+    @Test fun aBackupBringsEverythingBack() {
+        val app = ctx.applicationContext as ZincApplication
+        runBlocking { app.boot().await(); app.liveReady.await() }
+        val store = app.live.store
+        val memory = PlaybackMemory.shared(ctx).apply { load() }
+        val backup = Backup(app)
+        fun wipe() {
+            runBlocking(app.liveWriter) { store.playlists().forEach { store.remove(it.id) } }
+            instr.runOnMainSync {
+                app.stores.shortcuts.forEach(app.stores::removeShortcut)
+                app.stores.clearBrowsingData()
+                app.prefs.blockAds = true; app.prefs.sitesWithAds = emptySet(); app.prefs.leftHanded = false
+            }
+            memory.forget("k1"); memory.forget("k2")
+            PlayerSettings(ctx).doubleTapSeekSeconds = 10
+        }
+        wipe()
+        val headers = StreamRequestHeaders.of("Tv/1", "https://site.example/", null)
+        val channels = listOf(LiveChannel("One", "http://tv.example/1.m3u8", "News", null, true, "One.in", headers), LiveChannel("Two", "https://tv.example/2.m3u8", null, null, false))
+        val link = "https://tv.example/list.m3u?user=me&password=secret"
+        try {
+            runBlocking(app.liveWriter) {
+                val web = store.reserveId()
+                assertTrue(store.create(PlaylistKind.URL, link, null, "Web list", 5, web) is CreateResult.Committed)
+                store.setFavorite(web, FavoriteHash.of("https://x/1"), true); store.setFavorite(web, FavKey(-1, Long.MIN_VALUE), true)
+                app.guides.setOwn(web, "https://guide.example/a.xml.gz")
+                val file = store.reserveId()
+                app.live.cache.write(PlaylistSource(file, "My file", "file-import:$file"), PlaylistSnapshot(channels, 3, 77), CacheMeta(1, "My file", "tv.m3u", 6))
+                assertTrue(store.create(PlaylistKind.FILE, null, "tv.m3u", "My file", 6, file) is CreateResult.Committed)
+                store.setFavorite(file, FavoriteHash.of(channels[0].streamUrl), true)
+            }
+            instr.runOnMainSync {
+                app.stores.addShortcut(Shortcut("Site", "https://site.example/"))
+                app.stores.recordCast(CastRecord("https://v.example/f.mp4", "Film", 60_000, 600_000, 9, "TV"))
+                app.prefs.blockAds = false; app.prefs.sitesWithAds = setOf("news.example"); app.prefs.leftHanded = true
+            }
+            PlayerSettings(ctx).doubleTapSeekSeconds = 30
+            memory.put("k1", ItemMemory(90_000, 900_000, "ta", SubtitleChoice.Embedded("en", null), 500, 100))
+            memory.put("k2", ItemMemory(1, 2, null, SubtitleChoice.Imported("gone"), 0, 100))
+            val out = java.io.ByteArrayOutputStream()
+            runBlocking { backup.save(out) }
+            val before = store.playlists().map { listOf(it.kind, it.url, it.fileName, it.title, it.addedAt, it.favorites) }
+            assertEquals(2, before.size)
+
+            wipe()
+            assertTrue(store.playlists().isEmpty())
+            val r = runBlocking { backup.restore(out.toByteArray().inputStream()) }
+            assertEquals(listOf(2, 3, 1, 2, 0), listOf(r.playlists, r.favourites, r.shortcuts, r.positions, r.left.size))
+            assertEquals(before, store.playlists().map { listOf(it.kind, it.url, it.fileName, it.title, it.addedAt, it.favorites) })
+            val (web, file) = store.playlists().sortedBy { it.addedAt }
+            assertEquals("https://guide.example/a.xml.gz", app.guides.links(web.id).own)
+            val snap = app.live.cache.read(PlaylistSource(file.id, file.title, "file-import:${file.id}"))!!
+            assertEquals(channels.map { listOf(it.name, it.streamUrl, it.group, it.tvgId, it.requestHeaders?.userAgent) },
+                snap.channels.map { listOf(it.name, it.streamUrl, it.group, it.tvgId, it.requestHeaders?.userAgent) })
+            assertEquals(listOf(Shortcut("Site", "https://site.example/")), app.stores.shortcuts)
+            assertEquals(60_000L, app.stores.casts.single().positionMs)
+            assertEquals(false, app.prefs.blockAds); assertEquals(setOf("news.example"), app.prefs.sitesWithAds); assertTrue(app.prefs.leftHanded)
+            assertEquals(30, PlayerSettings(ctx).doubleTapSeekSeconds)
+            assertEquals(90_000L, memory.get("k1")!!.positionMs)
+            assertEquals("a subtitle file stays behind", null, memory.get("k2")!!.subtitle)
+
+            // Once more: nothing doubles. And nothing else passes for a backup.
+            val again = runBlocking { backup.restore(out.toByteArray().inputStream()) }
+            assertEquals(listOf(0, 0, 0, 0, 0), listOf(again.playlists, again.favourites, again.shortcuts, again.positions, again.left.size))
+            assertEquals(2, store.playlists().size)
+            for (junk in listOf("hello", "")) assertTrue(runCatching { runBlocking { backup.restore(junk.byteInputStream()) } }.exceptionOrNull() is Backup.NotABackup)
+        } finally {
+            wipe()
+        }
+    }
+
+    /** A channel's row says what is on now and next, and the screen reader hears it. */
+    @Test fun channelRowsShowTheProgramme() {
+        val channel = LiveChannel("One", "https://tv.example/1.m3u8", "News", null, false, "One.in")
+        val now = System.currentTimeMillis()
+        val hour = 3_600_000L
+        val guide = Guide(now, mapOf(Guide.key(channel) to listOf(Programme(now - hour, now + hour, "News at Six"), Programme(now + hour, now + 2 * hour, "Film"))))
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            lateinit var page: ChannelsPage
+            s.onActivity { a ->
+                page = ChannelsPage(a, PlaylistRecord("u-legacy", PlaylistKind.FILE, null, "tv.m3u", "Mine", 1, emptyList()), {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {})
+                a.setContentView(page)
+                page.render(PlaylistState(snapshot = PlaylistSnapshot(listOf(channel), 0, now), cacheChecked = true), now)
+            }
+            fun line() = on(s) { texts(page).firstOrNull { "News at Six" in it } }
+            waitFor("the channel") { on(s) { "One" in texts(page) } }
+            assertEquals(null, line())
+            s.onActivity { page.setGuide(guide) }
+            waitFor("the programme") { line() != null }
+            assertTrue(line()!!, line()!!.startsWith("News at Six · ") && line()!!.endsWith(" Film"))
+            assertTrue(on(s) { described(page).any { "now News at Six" in it } })
+            s.onActivity { page.setGuide(null) }
+            waitFor("the row without it") { line() == null }
+        }
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+    private fun texts(v: View) = all(v).filter { it.isShown }.mapNotNull { (it as? android.widget.TextView)?.text?.toString() }
+    private fun described(v: View) = all(v).mapNotNull { it.contentDescription?.toString() }
+
+    private fun shownText(sheet: Dialog, text: String): Boolean = arrayListOf<View>().also {
+        sheet.window!!.decorView.findViewsWithText(it, text, View.FIND_VIEWS_WITH_TEXT)
+    }.any { it.isShown }
+
+    private fun shownButton(sheet: Dialog, name: String): View? = arrayListOf<View>().also {
         sheet.window!!.decorView.findViewsWithText(it, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
     }.firstOrNull { it.isShown && it.isClickable && it.contentDescription == name }
 

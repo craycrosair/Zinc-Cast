@@ -384,7 +384,7 @@ object SubtitleImport {
  *
  * **Worker thread only** (callers must invoke from `Dispatchers.IO`).
  */
-class SubtitleLibrary(private val root: File) {
+class SubtitleLibrary(private val root: File) : PageSubtitles.Store {
 
     data class ImportedSubtitle(
         val id: String,
@@ -404,7 +404,7 @@ class SubtitleLibrary(private val root: File) {
     private val random = SecureRandom()
 
     @Synchronized
-    fun list(itemKey: String): List<ImportedSubtitle> {
+    override fun list(itemKey: String): List<ImportedSubtitle> {
         requireItemKey(itemKey)
         val dir = File(root, itemKey)
         return readIndex(dir)
@@ -494,6 +494,25 @@ class SubtitleLibrary(private val root: File) {
         }
     }
 
+    /**
+     * Files subtitles that are already in memory (from a web page). The same text under the same
+     * name is kept once, so choosing it again never fills the list.
+     */
+    @Synchronized
+    override fun add(bytes: ByteArray, name: String, language: String?, itemKey: String, now: Long): ImportOutcome {
+        requireItemKey(itemKey)
+        val ok = when (val processed = SubtitleImport.process(bytes)) {
+            is SubtitleImport.Result.Rejected -> return ImportOutcome.Rejected(processed.reason)
+            is SubtitleImport.Result.Ok -> processed
+        }
+        val same = list(itemKey).firstOrNull {
+            it.label == SubtitleImport.safeLabel(name) && it.format == ok.format &&
+                runCatching { fileOf(itemKey, it).readText(Charsets.UTF_8) }.getOrNull() == ok.text
+        }
+        if (same != null) return ImportOutcome.Added(same)
+        return storeProcessed(itemKey, name, ok, now, language)
+    }
+
     @Synchronized
     fun remove(itemKey: String, id: String) {
         requireItemKey(itemKey)
@@ -525,6 +544,7 @@ class SubtitleLibrary(private val root: File) {
         displayName: String?,
         ok: SubtitleImport.Result.Ok,
         now: Long,
+        language: String? = null,
     ): ImportOutcome {
         val dir = File(root, itemKey)
         if (!dir.exists() && !dir.mkdirs()) {
@@ -540,7 +560,7 @@ class SubtitleLibrary(private val root: File) {
         val entry = ImportedSubtitle(
             id = id,
             label = SubtitleImport.safeLabel(displayName),
-            language = SubtitleImport.languageFromName(displayName),
+            language = language ?: SubtitleImport.languageFromName(displayName),
             format = ok.format,
             charset = ok.charset,
             cues = ok.cues,
@@ -573,20 +593,6 @@ class SubtitleLibrary(private val root: File) {
         val keep = kept.mapTo(HashSet()) { "${it.id}.${it.format.ext}" }
         keep.add(INDEX_FILE)
         dir.listFiles()?.forEach { f -> if (f.isFile && f.name !in keep) f.delete() }
-    }
-
-    private fun readBounded(input: InputStream, maxBytes: Long): ByteArray? {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0L
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > maxBytes) return null
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
     }
 
     private fun readIndex(dir: File): List<ImportedSubtitle> {
@@ -684,6 +690,21 @@ class SubtitleLibrary(private val root: File) {
         private const val INDEX_VERSION = 1
         private const val MAX_PER_ITEM = 20
         private const val MAX_INDEX_BYTES = 1024L * 1024L
+
+        /** The stream's bytes, or null when there are more than [maxBytes]. */
+        internal fun readBounded(input: InputStream, maxBytes: Long): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) return null
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
 
         private val ITEM_KEY_REGEX = Regex("^[0-9a-f]{32}$")
         private val ID_REGEX = Regex("^[0-9a-f]{16}$")

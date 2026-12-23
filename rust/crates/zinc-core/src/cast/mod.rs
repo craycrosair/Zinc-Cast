@@ -90,9 +90,29 @@ pub struct MediaRequest {
     /// The URL is this device's live relay ([`crate::relay`]): an endless MPEG-TS stream with
     /// no length and no seeking.
     pub live: bool,
+    /// The relay carries a finished video ([`Self::live`] is set too): its length is known, and
+    /// it can be loaded again from another place.
+    pub vod: Option<VodSpan>,
     /// What the user asked to cast, when `url` is a relay for it. Reported as the status
     /// `media_url`, so the app sees the channel's own link rather than the relay address.
     pub origin: Option<String>,
+}
+
+/// The part of a finished video that a relayed stream carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VodSpan {
+    /// Length of the whole video.
+    pub duration: Duration,
+    /// Where in it the stream begins.
+    pub start: Duration,
+}
+
+impl VodSpan {
+    /// How long the stream itself is.
+    #[must_use]
+    pub fn remaining(&self) -> Duration {
+        self.duration.saturating_sub(self.start)
+    }
 }
 
 /// Whether the renderer advertises support for a media type. This is advisory only: Phase 0
@@ -199,6 +219,11 @@ pub trait RendererSession: Send + Sync + 'static {
         _cancel: CancellationToken,
     ) -> Option<tokio::sync::mpsc::Receiver<RemoteEvent>> {
         None
+    }
+    /// The name under which the renderer lists `mime`, when it lists only another one
+    /// ([`crate::media::other_names`]).
+    fn own_name<'a>(&'a self, _mime: &'a str) -> BoxFuture<'a, Option<&'static str>> {
+        Box::pin(async { None })
     }
     /// Advisory media-type support; must not fail the cast.
     fn media_support<'a>(&'a self, mime: &'a str) -> BoxFuture<'a, MediaSupport>;

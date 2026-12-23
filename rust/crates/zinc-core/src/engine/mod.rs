@@ -17,11 +17,12 @@
 pub mod events;
 mod playlist_fetch;
 mod session;
+mod vod;
 
 pub use events::{EngineEvent, EventSubscription, Operation, PlaybackStatus};
 pub use playlist_fetch::{FetchOutcome, FetchProgress, FetchStage, PlaylistFetch};
 
-use crate::cast::{CastBackend, MediaRequest, RendererChange, RendererInfo, ScanRequest};
+use crate::cast::{CastBackend, MediaRequest, RendererChange, RendererInfo, ScanRequest, VodSpan};
 use crate::dlna::{DlnaBackend, DlnaConfig};
 use crate::error::{CoreError, Result};
 use crate::media::ValidatedMediaUrl;
@@ -91,6 +92,40 @@ impl Default for EngineConfig {
             event_capacity: 256,
             shutdown_timeout: Duration::from_secs(2),
             playlist: PlaylistConfig::default(),
+        }
+    }
+}
+
+/// Largest TV guide download, as sent (guides are usually sent packed).
+const MAX_GUIDE_DOWNLOAD: u64 = 64 * 1024 * 1024;
+const GUIDE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Reads the chunks of a download as one file.
+struct ChunkReader {
+    chunks: std::sync::mpsc::Receiver<Vec<u8>>,
+    current: std::io::Cursor<Vec<u8>>,
+}
+
+impl ChunkReader {
+    fn new(chunks: std::sync::mpsc::Receiver<Vec<u8>>) -> Self {
+        Self {
+            chunks,
+            current: std::io::Cursor::default(),
+        }
+    }
+}
+
+impl std::io::Read for ChunkReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            let n = self.current.read(buf)?;
+            if n > 0 || buf.is_empty() {
+                return Ok(n);
+            }
+            match self.chunks.recv() {
+                Ok(next) => self.current = std::io::Cursor::new(next),
+                Err(_) => return Ok(0),
+            }
         }
     }
 }
@@ -407,8 +442,13 @@ impl Engine {
     /// HLS links (`.m3u8`, i.e. live TV) are not given to the TV directly: they are relayed
     /// through this device as continuous MPEG-TS (see [`crate::relay`] for why). The stream is
     /// checked first, so an unplayable channel fails here with a clear error.
+    ///
+    /// A `#t=90` at the end of `url` (a [media fragment](https://www.w3.org/TR/media-frags/))
+    /// asks for a relayed video to begin there. Everything else begins at the start and is told
+    /// to [`Self::seek`] once it plays; the position in [`Self::playback_status`] shows which.
     pub async fn cast(&self, url: String, title: Option<String>) -> Result<()> {
-        let url = ValidatedMediaUrl::parse(&url)?;
+        let (url, start) = split_start(&url);
+        let url = ValidatedMediaUrl::parse(url)?;
         let title = title
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
@@ -418,25 +458,37 @@ impl Engine {
             .validate_url(url.as_str())
             .is_ok();
         if url.is_hls() && public {
-            return self.cast_via_relay(url, title).await;
+            return self.cast_via_relay(url, title, start).await;
         }
         // Public https files go through the phone too: TVs such as the LG webOS TV can't fetch
         // https at all (UPnP 716). DASH is refused by the probe as a web page / unsupported.
         if public && url.url().scheme() == "https" {
-            return self.cast_via_proxy(url, title).await;
+            return self.cast_via_proxy(url, title, start).await;
         }
-        let byte_seekable = self.inner.media.serves(url.url());
-        if !byte_seekable {
+        let mut byte_seekable = self.inner.media.serves(url.url());
+        if public && !byte_seekable {
+            // A TV told nothing about a file believes it can't seek in it (LG webOS answers
+            // `Seek` with 200 and plays on). Not being able to look doesn't stop the cast.
+            match self.probe_public(self.stream_client()?, &url).await {
+                Ok(crate::source::Probed::Hls) => {
+                    return self.cast_via_relay(url, title, start).await
+                }
+                Ok(crate::source::Probed::File(f)) => byte_seekable = f.seekable(),
+                Err(e) => log::info!("[engine] the source can't be looked at first: {e}"),
+            }
+        }
+        if !self.inner.media.serves(url.url()) {
             // Something else replaces a live channel: end its relay.
             self.inner.media.stop_relays();
         }
-        self.command(Command::Load(MediaRequest {
+        self.command(Command::Load(Box::new(MediaRequest {
             url,
             title,
             byte_seekable,
             live: false,
+            vod: None,
             origin: None,
-        }))
+        })))
         .await
         .map(drop)
     }
@@ -458,7 +510,8 @@ impl Engine {
         if headers.is_empty() {
             return self.cast(url, title).await;
         }
-        let url = ValidatedMediaUrl::parse(&url)?;
+        let (url, start) = split_start(&url);
+        let url = ValidatedMediaUrl::parse(url)?;
         let title = title
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
@@ -467,25 +520,42 @@ impl Engine {
             .is_ok();
         let client = self.stream_client()?.with_request_headers(&headers);
         if public && url.is_hls() {
-            return self.cast_via_relay_with(url, title, client).await;
+            return self.cast_via_relay_with(url, title, start, client).await;
         }
         if public && url.url().scheme() == "https" {
-            return self.cast_via_proxy_with(url, title, client).await;
+            return self.cast_via_proxy_with(url, title, start, client).await;
         }
         Err(CoreError::UnsupportedMedia {
             detail: "this channel needs request headers the TV can't send".into(),
         })
     }
 
-    async fn cast_via_relay(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
+    /// Looks at what a public link delivers.
+    async fn probe_public(
+        &self,
+        client: crate::net::PublicHttpClient,
+        url: &ValidatedMediaUrl,
+    ) -> Result<crate::source::Probed> {
+        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
+        self.run(async move { crate::source::probe(&client, &source).await })
+            .await
+    }
+
+    async fn cast_via_relay(
+        &self,
+        url: ValidatedMediaUrl,
+        title: Option<String>,
+        start: Duration,
+    ) -> Result<()> {
         let client = self.stream_client()?;
-        self.cast_via_relay_with(url, title, client).await
+        self.cast_via_relay_with(url, title, start, client).await
     }
 
     async fn cast_via_relay_with(
         &self,
         url: ValidatedMediaUrl,
         title: Option<String>,
+        start: Duration,
         client: crate::net::PublicHttpClient,
     ) -> Result<()> {
         self.ensure_running()?;
@@ -501,23 +571,36 @@ impl Engine {
         let fetcher: Arc<dyn crate::relay::Fetch> = Arc::new(client);
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
-        let relay_url = self
+        let (relay_url, vod) = self
             .run(async move {
-                crate::relay::probe(&*fetcher, &source).await?;
-                server
-                    .share_live(&handle, source, fetcher, peer, local)
-                    .await
+                let found = crate::relay::probe(&*fetcher, &source).await?;
+                let vod = found.playlist.total_duration().map(|duration| VodSpan {
+                    duration,
+                    // So close to the end there is nothing left to watch.
+                    start: if start + MIN_REST < duration {
+                        start
+                    } else {
+                        Duration::ZERO
+                    },
+                });
+                let start = vod.map_or(Duration::ZERO, |v| v.start);
+                let known = vod.map(|_| Arc::new(found));
+                let url = server
+                    .share_live(&handle, source, fetcher, known, start, peer, local)
+                    .await?;
+                Ok((url, vod))
             })
             .await?;
-        log::info!("[engine] casting a live stream through the relay");
+        log::info!("[engine] casting through the relay ({vod:?})");
         let result = self
-            .command(Command::Load(MediaRequest {
+            .command(Command::Load(Box::new(MediaRequest {
                 url: ValidatedMediaUrl::parse(&relay_url)?,
                 title,
                 byte_seekable: false,
                 live: true,
+                vod,
                 origin: Some(url.as_str().to_string()),
-            }))
+            })))
             .await
             .map(drop);
         if result.is_err() {
@@ -526,15 +609,21 @@ impl Engine {
         result
     }
 
-    async fn cast_via_proxy(&self, url: ValidatedMediaUrl, title: Option<String>) -> Result<()> {
+    async fn cast_via_proxy(
+        &self,
+        url: ValidatedMediaUrl,
+        title: Option<String>,
+        start: Duration,
+    ) -> Result<()> {
         let client = self.stream_client()?;
-        self.cast_via_proxy_with(url, title, client).await
+        self.cast_via_proxy_with(url, title, start, client).await
     }
 
     async fn cast_via_proxy_with(
         &self,
         url: ValidatedMediaUrl,
         title: Option<String>,
+        start: Duration,
         client: crate::net::PublicHttpClient,
     ) -> Result<()> {
         self.ensure_running()?;
@@ -552,13 +641,16 @@ impl Engine {
                 detail: "DASH streams can't be sent to DLNA TVs".into(),
             });
         }
+        let crate::source::Probed::File(info) = self.probe_public(client.clone(), &url).await?
+        else {
+            return self.cast_via_relay_with(url, title, start, client).await;
+        };
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
         let name = url.default_title();
         let (proxy_url, seekable) = self
             .run(async move {
-                let info = crate::source::probe_progressive(&client, &source).await?;
-                let seekable = info.ranges && info.size.is_some();
+                let seekable = info.seekable();
                 let u = server
                     .share_proxy(&handle, source, client, info, &name, peer, local)
                     .await?;
@@ -567,13 +659,14 @@ impl Engine {
             .await?;
         log::info!("[engine] casting a web video through the phone (seekable: {seekable})");
         let result = self
-            .command(Command::Load(MediaRequest {
+            .command(Command::Load(Box::new(MediaRequest {
                 url: ValidatedMediaUrl::parse(&proxy_url)?,
                 title,
                 byte_seekable: seekable,
                 live: false,
+                vod: None,
                 origin: Some(url.as_str().to_string()),
-            }))
+            })))
             .await
             .map(drop);
         if result.is_err() {
@@ -794,11 +887,9 @@ impl Engine {
             None => crate::serve::local_address_towards(peer)?,
         };
         // The type comes from the platform (a content provider): it must be a clean media type
-        // before it reaches the response header and DIDL metadata.
-        let mime = mime
-            .as_deref()
-            .and_then(crate::media::valid_mime_type)
-            .unwrap_or_else(|| crate::media::detect_mime_type(&file_name).to_string());
+        // before it reaches the response header and DIDL metadata, and it must be true.
+        let head = crate::serve::file_head(&file, crate::media::FILE_HEAD_BYTES);
+        let mime = crate::media::file_type(mime.as_deref(), &file_name, &head);
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
         self.run(async move {
@@ -838,17 +929,7 @@ impl Engine {
         self.ensure_running()?;
         let cfg = self.inner.config.playlist;
         let url = cfg.policy.validate_url(&url)?;
-        let client = {
-            let mut slot = lock(&self.inner.public_http);
-            match slot.as_ref() {
-                Some(c) => c.clone(),
-                None => {
-                    let c = crate::net::PublicHttpClient::new(cfg.policy)?;
-                    *slot = Some(c.clone());
-                    c
-                }
-            }
-        };
+        let client = self.public_client()?;
         self.run(async move {
             let resp = client
                 .get_with_idle(&url, cfg.max_bytes, cfg.read_idle, cfg.timeout)
@@ -876,17 +957,7 @@ impl Engine {
         self.ensure_running()?;
         let cfg = self.inner.config.playlist;
         let url = cfg.policy.validate_url(&url)?;
-        let client = {
-            let mut slot = lock(&self.inner.public_http);
-            match slot.as_ref() {
-                Some(c) => c.clone(),
-                None => {
-                    let c = crate::net::PublicHttpClient::new(cfg.policy)?;
-                    *slot = Some(c.clone());
-                    c
-                }
-            }
-        };
+        let client = self.public_client()?;
         Ok(playlist_fetch::start(
             &self.handle,
             self.inner.shutdown.clone(),
@@ -895,6 +966,114 @@ impl Engine {
             url,
             validators.map(Validators::sanitized),
         ))
+    }
+
+    /// The client for public text sources, made at first use.
+    fn public_client(&self) -> Result<crate::net::PublicHttpClient> {
+        let mut slot = lock(&self.inner.public_http);
+        if let Some(c) = slot.as_ref() {
+            return Ok(c.clone());
+        }
+        let c = crate::net::PublicHttpClient::new(self.inner.config.playlist.policy)?;
+        *slot = Some(c.clone());
+        Ok(c)
+    }
+
+    // ---------------------------------------------------------------- filter lists and guides
+
+    /// Downloads an ad filter list ([`crate::ads`]) under the network rules of playlists. With
+    /// `validators` of the saved copy, `Ok(None)` for the text means that copy is current.
+    ///
+    /// # Errors
+    /// As [`Engine::fetch_playlist`]; [`CoreError::UnsupportedMedia`] if it isn't a filter list.
+    pub async fn fetch_filter_list(
+        &self,
+        url: String,
+        validators: Option<Validators>,
+    ) -> Result<(Option<String>, Validators)> {
+        let cfg = self.inner.config.playlist;
+        let url = cfg.policy.validate_url(&url)?;
+        let client = self.public_client()?;
+        self.run(async move {
+            let limits = crate::net::public::StreamLimits {
+                max_bytes: crate::ads::MAX_LIST_BYTES as u64,
+                read_idle: cfg.read_idle,
+                ceiling: cfg.timeout,
+            };
+            let validators = validators.map(Validators::sanitized);
+            let mut body = Vec::new();
+            let outcome = client
+                .get_conditional_streaming(
+                    &url,
+                    limits,
+                    validators.as_ref().filter(|v| !v.is_empty()),
+                    |_| {},
+                    |chunk| {
+                        body.extend_from_slice(chunk);
+                        Ok(())
+                    },
+                )
+                .await?;
+            match outcome {
+                crate::net::public::ConditionalOutcome::NotModified { validators } => {
+                    Ok((None, validators))
+                }
+                crate::net::public::ConditionalOutcome::Body { validators, .. } => {
+                    let text = String::from_utf8_lossy(&body).into_owned();
+                    crate::ads::check_list(&text)?;
+                    Ok((Some(text), validators))
+                }
+            }
+        })
+        .await
+    }
+
+    /// Downloads a TV guide (XMLTV, plain or gzip) under the network rules of playlists and keeps
+    /// the programmes of the `wanted` channels between `from_ms` and `to_ms` ([`crate::guide`]).
+    /// The file itself is never kept.
+    ///
+    /// # Errors
+    /// As [`Engine::fetch_playlist`].
+    pub async fn fetch_guide(
+        &self,
+        url: String,
+        wanted: Vec<crate::guide::WantedChannel>,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<Vec<crate::guide::ChannelGuide>> {
+        let cfg = self.inner.config.playlist;
+        let url = cfg.policy.validate_url(&url)?;
+        let client = self.public_client()?;
+        self.run(async move {
+            let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+            // Unpacking and reading are CPU work: not on the workers that poll the TV. When the
+            // download ends in any way the sender is dropped and the reader sees the end.
+            let reading = tokio::task::spawn_blocking(move || {
+                crate::guide::read_guide(ChunkReader::new(rx), &wanted, from_ms, to_ms)
+            });
+            let limits = crate::net::public::StreamLimits {
+                max_bytes: MAX_GUIDE_DOWNLOAD,
+                read_idle: cfg.read_idle,
+                ceiling: GUIDE_TIMEOUT,
+            };
+            client
+                .get_conditional_streaming(
+                    &url,
+                    limits,
+                    None,
+                    |_| {},
+                    move |chunk| {
+                        // The reader may stop early (not a guide, or enough read): its answer counts.
+                        let _ = tx.send(chunk.to_vec());
+                        Ok(())
+                    },
+                )
+                .await?;
+            reading
+                .await
+                .map_err(|_| CoreError::internal("guide reader task failed"))?
+        })
+        .await
     }
 
     // ---------------------------------------------------------------- platform signals
@@ -1061,6 +1240,59 @@ impl<T> Future for AbortOnDrop<T> {
 impl<T> Drop for AbortOnDrop<T> {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+/// A video asked to begin later than this before its end begins at the start.
+const MIN_REST: Duration = Duration::from_secs(5);
+
+/// Splits a `#t=<seconds>` fragment off `url`.
+fn split_start(url: &str) -> (&str, Duration) {
+    url.rsplit_once("#t=")
+        .and_then(|(rest, t)| {
+            let t = t.split(',').next()?.parse::<f64>().ok()?;
+            Some((rest, Duration::try_from_secs_f64(t).ok()?))
+        })
+        .unwrap_or((url, Duration::ZERO))
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::split_start;
+    use std::time::Duration;
+
+    #[test]
+    fn the_start_is_split_off_the_link() {
+        for (link, url, ms) in [
+            ("https://a.example/v.m3u8", "https://a.example/v.m3u8", 0),
+            (
+                "https://a.example/v.m3u8#t=90",
+                "https://a.example/v.m3u8",
+                90_000,
+            ),
+            (
+                "https://a.example/v.mp4?x=1#t=1.5,20",
+                "https://a.example/v.mp4?x=1",
+                1500,
+            ),
+            (
+                "https://a.example/v.mp4#t=-4",
+                "https://a.example/v.mp4#t=-4",
+                0,
+            ),
+            (
+                "https://a.example/v.mp4#t=inf",
+                "https://a.example/v.mp4#t=inf",
+                0,
+            ),
+            (
+                "https://a.example/v.mp4#part",
+                "https://a.example/v.mp4#part",
+                0,
+            ),
+        ] {
+            assert_eq!(split_start(link), (url, Duration::from_millis(ms)));
+        }
     }
 }
 

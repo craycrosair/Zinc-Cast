@@ -13,3 +13,6 @@
 
 # Hand-written JNI entry point.
 -keep class com.zinccast.app.core.ZincPlatform { *; }
+
+# Sound decoders of our own: libzinc_audio.so finds its functions by this class's name.
+-keep class com.zinccast.app.player.SoftSound { native <methods>; }

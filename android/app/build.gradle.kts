@@ -184,7 +184,9 @@ android {
         versionName = zincVersionName
 
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))
+            // Fewer with -PzincAbis=…: scripts/build-app.sh leaves out the two that only emulators use.
+            val abis = providers.gradleProperty("zincAbis").orNull ?: "arm64-v8a,armeabi-v7a,x86_64,x86"
+            abiFilters.addAll(abis.split(','))
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -222,6 +224,21 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // The optimized version for the owner's own phone (scripts/build-app.sh): shrunk and compiled
+        // like the release, but with the debug build's name and key, so it installs over a debug
+        // build and keeps its data. Not for a store: that is the release build.
+        create("personal") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-personal"
+            signingConfig = signingConfigs.getByName("debug")
+            // Only to record the start-up profile (.github/perf): R8 would rename what it lists.
+            if (providers.gradleProperty("zincRecordProfile").isPresent) {
+                isMinifyEnabled = false
+                isShrinkResources = false
+            }
         }
     }
 

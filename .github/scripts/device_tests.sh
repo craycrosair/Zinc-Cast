@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boots a throwaway emulator, installs the debug app and runs one instrumentation class.
+# Boots a throwaway emulator, installs the debug app and runs instrumentation classes (comma-separated).
 # Exits non-zero unless every test finished and passed.
 # The emulator itself sometimes dies (a segmentation fault in its graphics). Only then is a new one
 # started and the tests that had not finished are run; a failed test is never run again.
@@ -41,7 +41,8 @@ details() {
 for attempt in 1 2 3 4; do
     boot
     # Finished tests of earlier attempts: a status code other than 1 (started) closes a test.
-    done_tests="$({ cat "$work"/out.* 2>/dev/null || true; } | awk -v c="$class" '
+    done_tests="$({ cat "$work"/out.* 2>/dev/null || true; } | awk '
+        /^INSTRUMENTATION_STATUS: class=/ { sub(/.*class=/, ""); c = $0 }
         /^INSTRUMENTATION_STATUS: test=/ { sub(/.*test=/, ""); name = $0 }
         /^INSTRUMENTATION_STATUS_CODE: / && $2 != 1 { printf "%s%s#%s", sep, c, name; sep = "," }')"
     set +e

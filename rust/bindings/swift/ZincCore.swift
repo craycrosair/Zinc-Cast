@@ -650,6 +650,225 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * Ad and tracker blocking for the Browser, on Brave's engine. Building one from lists takes up to
+ * a few seconds (never on the UI thread); asking it is fast and allowed from any thread.
+ */
+public protocol AdFilterProtocol: AnyObject, Sendable {
+    
+    /**
+     * The selectors to hide among elements with these classes and ids.
+     */
+    func hideFor(classes: [String], ids: [String], exceptions: [String])  -> [String]
+    
+    /**
+     * What to hide on the page at `url`.
+     */
+    func pageRules(url: String)  -> PageRules
+    
+    /**
+     * The built filter, for a quick start next time.
+     */
+    func save()  -> Data
+    
+    /**
+     * Whether to refuse `url`, asked for by the page at `page_url`.
+     */
+    func shouldBlock(url: String, pageUrl: String, kind: WebRequestKind)  -> Bool
+    
+}
+/**
+ * Ad and tracker blocking for the Browser, on Brave's engine. Building one from lists takes up to
+ * a few seconds (never on the UI thread); asking it is fast and allowed from any thread.
+ */
+open class AdFilter: AdFilterProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zinc_ffi_fn_clone_adfilter(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_zinc_ffi_fn_free_adfilter(handle, $0) }
+    }
+
+    
+    /**
+     * Builds a filter from the texts of its lists (`ZincEngine.fetch_filter_list`).
+     *
+     * # Errors
+     * `UnsupportedMedia` for a text that isn't a filter list.
+     */
+public static func fromLists(lists: [String])throws  -> AdFilter  {
+    return try  FfiConverterTypeAdFilter_lift(try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_constructor_adfilter_from_lists(
+        FfiConverterSequenceString.lower(lists),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Loads what `save` returned.
+     *
+     * # Errors
+     * `UnsupportedMedia` if it is damaged or from another version: build it from the lists.
+     */
+public static func fromSaved(data: Data)throws  -> AdFilter  {
+    return try  FfiConverterTypeAdFilter_lift(try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_constructor_adfilter_from_saved(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * The selectors to hide among elements with these classes and ids.
+     */
+open func hideFor(classes: [String], ids: [String], exceptions: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_adfilter_hide_for(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(classes),
+        FfiConverterSequenceString.lower(ids),
+        FfiConverterSequenceString.lower(exceptions),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What to hide on the page at `url`.
+     */
+open func pageRules(url: String) -> PageRules  {
+    return try!  FfiConverterTypePageRules_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_adfilter_page_rules(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The built filter, for a quick start next time.
+     */
+open func save() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_adfilter_save(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whether to refuse `url`, asked for by the page at `page_url`.
+     */
+open func shouldBlock(url: String, pageUrl: String, kind: WebRequestKind) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_adfilter_should_block(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(pageUrl),
+        FfiConverterTypeWebRequestKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdFilter: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AdFilter
+
+    public static func lift(_ handle: UInt64) throws -> AdFilter {
+        return AdFilter(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AdFilter) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdFilter {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AdFilter, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdFilter_lift(_ handle: UInt64) throws -> AdFilter {
+    return try FfiConverterTypeAdFilter.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdFilter_lower(_ value: AdFilter) -> UInt64 {
+    return FfiConverterTypeAdFilter.lower(value)
+}
+
+
+
+
+
+
+/**
  * A pull-based event subscription.
  */
 public protocol EventStreamProtocol: AnyObject, Sendable {
@@ -1376,6 +1595,24 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func checkMedia(url: String) async throws  -> MediaCheck
     
     /**
+     * Downloads an ad filter list (same network rules as `fetch_playlist`), or finds with
+     * `validators` that the saved copy is current.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `UnsupportedMedia` if it isn't a filter list.
+     */
+    func fetchFilterList(url: String, validators: PlaylistValidators?) async throws  -> FilterListDownload
+    
+    /**
+     * Downloads a TV guide (XMLTV, plain or gzip; same network rules as `fetch_playlist`) and
+     * returns the programmes of the `wanted` channels between `from_ms` and `to_ms`.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `InvalidPlaylist` if it isn't a guide.
+     */
+    func fetchGuide(url: String, wanted: [GuideWanted], fromMs: Int64, toMs: Int64) async throws  -> [GuideChannel]
+    
+    /**
      * Downloads and parses a Live TV playlist from a public HTTPS source. Cancelling the
      * calling coroutine/task aborts the download.
      *
@@ -1779,6 +2016,52 @@ open func checkMedia(url: String)async throws  -> MediaCheck  {
             completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
             freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeMediaCheck_lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Downloads an ad filter list (same network rules as `fetch_playlist`), or finds with
+     * `validators` that the saved copy is current.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `UnsupportedMedia` if it isn't a filter list.
+     */
+open func fetchFilterList(url: String, validators: PlaylistValidators?)async throws  -> FilterListDownload  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_fetch_filter_list(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url),FfiConverterOptionTypePlaylistValidators.lower(validators)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeFilterListDownload_lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Downloads a TV guide (XMLTV, plain or gzip; same network rules as `fetch_playlist`) and
+     * returns the programmes of the `wanted` channels between `from_ms` and `to_ms`.
+     *
+     * # Errors
+     * Those of `fetch_playlist`; `InvalidPlaylist` if it isn't a guide.
+     */
+open func fetchGuide(url: String, wanted: [GuideWanted], fromMs: Int64, toMs: Int64)async throws  -> [GuideChannel]  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_fetch_guide(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url),FfiConverterSequenceTypeGuideWanted.lower(wanted),FfiConverterInt64.lower(fromMs),FfiConverterInt64.lower(toMs)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceTypeGuideChannel.lift,
             errorHandler: FfiConverterTypeZincError_lift
         )
 }
@@ -2505,6 +2788,248 @@ public func FfiConverterTypeErrorInfo_lower(_ value: ErrorInfo) -> RustBuffer {
 
 
 /**
+ * Result of `ZincEngine.fetch_filter_list`. `text` is null when the saved copy is current.
+ */
+public struct FilterListDownload: Equatable, Hashable {
+    public var text: String?
+    /**
+     * Store with the list and pass back next time.
+     */
+    public var validators: PlaylistValidators
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String?, 
+        /**
+         * Store with the list and pass back next time.
+         */validators: PlaylistValidators) {
+        self.text = text
+        self.validators = validators
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilterListDownload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilterListDownload: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilterListDownload {
+        return
+            try FilterListDownload(
+                text: FfiConverterOptionString.read(from: &buf), 
+                validators: FfiConverterTypePlaylistValidators.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilterListDownload, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.text, into: &buf)
+        FfiConverterTypePlaylistValidators.write(value.validators, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilterListDownload_lift(_ buf: RustBuffer) throws -> FilterListDownload {
+    return try FfiConverterTypeFilterListDownload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilterListDownload_lower(_ value: FilterListDownload) -> RustBuffer {
+    return FfiConverterTypeFilterListDownload.lower(value)
+}
+
+
+/**
+ * Programmes in time order for the wanted channels at the positions `channels`.
+ */
+public struct GuideChannel: Equatable, Hashable {
+    public var channels: [UInt32]
+    public var programmes: [GuideProgramme]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(channels: [UInt32], programmes: [GuideProgramme]) {
+        self.channels = channels
+        self.programmes = programmes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GuideChannel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGuideChannel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GuideChannel {
+        return
+            try GuideChannel(
+                channels: FfiConverterSequenceUInt32.read(from: &buf), 
+                programmes: FfiConverterSequenceTypeGuideProgramme.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GuideChannel, into buf: inout [UInt8]) {
+        FfiConverterSequenceUInt32.write(value.channels, into: &buf)
+        FfiConverterSequenceTypeGuideProgramme.write(value.programmes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuideChannel_lift(_ buf: RustBuffer) throws -> GuideChannel {
+    return try FfiConverterTypeGuideChannel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuideChannel_lower(_ value: GuideChannel) -> RustBuffer {
+    return FfiConverterTypeGuideChannel.lower(value)
+}
+
+
+/**
+ * One programme. Untrusted text: display it as plain text only. Times are ms since 1970, UTC.
+ */
+public struct GuideProgramme: Equatable, Hashable {
+    public var startMs: Int64
+    public var endMs: Int64
+    public var title: String
+    public var description: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(startMs: Int64, endMs: Int64, title: String, description: String?) {
+        self.startMs = startMs
+        self.endMs = endMs
+        self.title = title
+        self.description = description
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GuideProgramme: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGuideProgramme: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GuideProgramme {
+        return
+            try GuideProgramme(
+                startMs: FfiConverterInt64.read(from: &buf), 
+                endMs: FfiConverterInt64.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                description: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GuideProgramme, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.startMs, into: &buf)
+        FfiConverterInt64.write(value.endMs, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.description, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuideProgramme_lift(_ buf: RustBuffer) throws -> GuideProgramme {
+    return try FfiConverterTypeGuideProgramme.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuideProgramme_lower(_ value: GuideProgramme) -> RustBuffer {
+    return FfiConverterTypeGuideProgramme.lower(value)
+}
+
+
+/**
+ * A playlist channel to find in a TV guide.
+ */
+public struct GuideWanted: Equatable, Hashable {
+    public var tvgId: String?
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tvgId: String?, name: String) {
+        self.tvgId = tvgId
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GuideWanted: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGuideWanted: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GuideWanted {
+        return
+            try GuideWanted(
+                tvgId: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GuideWanted, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.tvgId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuideWanted_lift(_ buf: RustBuffer) throws -> GuideWanted {
+    return try FfiConverterTypeGuideWanted.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuideWanted_lower(_ value: GuideWanted) -> RustBuffer {
+    return FfiConverterTypeGuideWanted.lower(value)
+}
+
+
+/**
  * Result of `ZincEngine.checkMedia`.
  */
 public struct MediaCheck: Equatable, Hashable {
@@ -2584,6 +3109,68 @@ public func FfiConverterTypeMediaCheck_lift(_ buf: RustBuffer) throws -> MediaCh
 #endif
 public func FfiConverterTypeMediaCheck_lower(_ value: MediaCheck) -> RustBuffer {
     return FfiConverterTypeMediaCheck.lower(value)
+}
+
+
+/**
+ * What to hide on one page: `hide` at once; with `look_up`, also ask [`AdFilter::hide_for`]
+ * about the page's classes and ids, passing `exceptions` back.
+ */
+public struct PageRules: Equatable, Hashable {
+    public var hide: [String]
+    public var exceptions: [String]
+    public var lookUp: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hide: [String], exceptions: [String], lookUp: Bool) {
+        self.hide = hide
+        self.exceptions = exceptions
+        self.lookUp = lookUp
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PageRules: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageRules {
+        return
+            try PageRules(
+                hide: FfiConverterSequenceString.read(from: &buf), 
+                exceptions: FfiConverterSequenceString.read(from: &buf), 
+                lookUp: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PageRules, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.hide, into: &buf)
+        FfiConverterSequenceString.write(value.exceptions, into: &buf)
+        FfiConverterBool.write(value.lookUp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageRules_lift(_ buf: RustBuffer) throws -> PageRules {
+    return try FfiConverterTypePageRules.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageRules_lower(_ value: PageRules) -> RustBuffer {
+    return FfiConverterTypePageRules.lower(value)
 }
 
 
@@ -2675,6 +3262,10 @@ public struct Playlist: Equatable, Hashable {
      * `srt`, malformed URL).
      */
     public var skippedEntries: UInt32
+    /**
+     * TV guide (XMLTV) links the playlist names, for `ZincEngine.fetch_guide`.
+     */
+    public var guideUrls: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2682,9 +3273,13 @@ public struct Playlist: Equatable, Hashable {
         /**
          * Entries that were present but unusable (no URL, unsupported scheme such as `rtmp` or
          * `srt`, malformed URL).
-         */skippedEntries: UInt32) {
+         */skippedEntries: UInt32, 
+        /**
+         * TV guide (XMLTV) links the playlist names, for `ZincEngine.fetch_guide`.
+         */guideUrls: [String] = []) {
         self.channels = channels
         self.skippedEntries = skippedEntries
+        self.guideUrls = guideUrls
     }
 
     
@@ -2704,13 +3299,15 @@ public struct FfiConverterTypePlaylist: FfiConverterRustBuffer {
         return
             try Playlist(
                 channels: FfiConverterSequenceTypePlaylistChannel.read(from: &buf), 
-                skippedEntries: FfiConverterUInt32.read(from: &buf)
+                skippedEntries: FfiConverterUInt32.read(from: &buf), 
+                guideUrls: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
     public static func write(_ value: Playlist, into buf: inout [UInt8]) {
         FfiConverterSequenceTypePlaylistChannel.write(value.channels, into: &buf)
         FfiConverterUInt32.write(value.skippedEntries, into: &buf)
+        FfiConverterSequenceString.write(value.guideUrls, into: &buf)
     }
 }
 
@@ -4078,6 +4675,124 @@ public func FfiConverterTypeSourceKind_lower(_ value: SourceKind) -> RustBuffer 
 
 
 /**
+ * What a page asks for ([`AdFilter::should_block`]). `Unknown` when the platform doesn't say.
+ */
+
+public enum WebRequestKind: Equatable, Hashable {
+    
+    case frame
+    case script
+    case stylesheet
+    case image
+    case font
+    case media
+    case fetch
+    case popup
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension WebRequestKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWebRequestKind: FfiConverterRustBuffer {
+    typealias SwiftType = WebRequestKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WebRequestKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .frame
+        
+        case 2: return .script
+        
+        case 3: return .stylesheet
+        
+        case 4: return .image
+        
+        case 5: return .font
+        
+        case 6: return .media
+        
+        case 7: return .fetch
+        
+        case 8: return .popup
+        
+        case 9: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: WebRequestKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .frame:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .script:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .stylesheet:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .image:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .font:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .media:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .fetch:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .popup:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWebRequestKind_lift(_ buf: RustBuffer) throws -> WebRequestKind {
+    return try FfiConverterTypeWebRequestKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWebRequestKind_lower(_ value: WebRequestKind) -> RustBuffer {
+    return FfiConverterTypeWebRequestKind.lower(value)
+}
+
+
+
+/**
  * Stable error categories. Variant names and `code` strings are a compatibility contract.
  */
 public 
@@ -4611,6 +5326,31 @@ fileprivate struct FfiConverterOptionTypeEngineEvent: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt32]
+
+    public static func write(_ value: [UInt32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -4653,6 +5393,81 @@ fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterData.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGuideChannel: FfiConverterRustBuffer {
+    typealias SwiftType = [GuideChannel]
+
+    public static func write(_ value: [GuideChannel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGuideChannel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GuideChannel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GuideChannel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGuideChannel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGuideProgramme: FfiConverterRustBuffer {
+    typealias SwiftType = [GuideProgramme]
+
+    public static func write(_ value: [GuideProgramme], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGuideProgramme.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GuideProgramme] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GuideProgramme]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGuideProgramme.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGuideWanted: FfiConverterRustBuffer {
+    typealias SwiftType = [GuideWanted]
+
+    public static func write(_ value: [GuideWanted], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGuideWanted.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GuideWanted] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GuideWanted]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGuideWanted.read(from: &buf))
         }
         return seq
     }
@@ -4828,6 +5643,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_func_parse_playlist() != 16426) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_adfilter_hide_for() != 33191) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_adfilter_page_rules() != 20643) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_adfilter_save() != 32332) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_adfilter_should_block() != 34266) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_eventstream_is_closed() != 51236) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4871,6 +5698,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_check_media() != 27051) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_fetch_filter_list() != 34803) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_fetch_guide() != 49394) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_fetch_playlist() != 5795) {
@@ -4964,6 +5797,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_volume_changes() != 52082) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_constructor_adfilter_from_lists() != 32217) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved() != 3052) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() != 37662) {

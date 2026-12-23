@@ -10,11 +10,13 @@
 //! dropped, which aborts the HTTP request.
 
 use super::events::{EngineEvent, Operation, PlaybackStatus};
+use super::vod::Vod;
 use crate::cast::{
     MediaRequest, MediaSupport, PlaybackState, RemoteEvent, RemoteStatus, RendererInfo,
-    RendererSession,
+    RendererSession, VodSpan,
 };
 use crate::error::{CoreError, Result};
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, mpsc, oneshot, watch, Notify};
@@ -31,8 +33,12 @@ const EVENT_POLL_GAP: Duration = Duration::from_millis(250);
 /// Volume is asked for this often at most, and only while the renderer doesn't report it itself.
 const VOLUME_POLL: Duration = Duration::from_secs(5);
 
+/// A skip in a relayed video loads it anew, so three quick taps should be one skip: this long
+/// after each one, another may replace it.
+const SKIP_SETTLE: Duration = Duration::from_millis(400);
+
 pub(crate) enum Command {
-    Load(MediaRequest),
+    Load(Box<MediaRequest>),
     Play,
     Pause,
     Stop,
@@ -111,6 +117,7 @@ pub(crate) fn spawn(
         stall_reported: false,
         poll_failures: 0,
         live: false,
+        vod: None,
         last_poll: None,
         event_poll_due: false,
         volume: Level::default(),
@@ -136,6 +143,8 @@ struct Actor {
     poll_failures: u32,
     /// The loaded media is this device's live relay.
     live: bool,
+    /// ... and it carries a finished video.
+    vod: Option<Vod>,
     last_poll: Option<Instant>,
     /// The renderer reported a change that a poll has not confirmed yet.
     event_poll_due: bool,
@@ -161,13 +170,18 @@ impl Actor {
         let _stop_events = events_cancel.clone().drop_guard();
         let mut remote = self.session.events(events_cancel);
         let observed = self.cfg.observed.clone();
+        // Requests read ahead while a skip settled.
+        let mut waiting = VecDeque::new();
         loop {
             let next_poll = self.next_poll();
             tokio::select! {
                 biased;
                 () = self.cancel.cancelled() => break,
-                msg = rx.recv() => match msg {
-                    Some(req) => self.handle(req).await,
+                msg = next_request(&mut waiting, &mut rx) => match msg {
+                    Some(req) => {
+                        let req = self.settle(req, &mut waiting, &mut rx).await;
+                        self.handle(req).await;
+                    }
                     None => break,
                 },
                 ev = next_event(&mut remote) => match ev {
@@ -313,6 +327,34 @@ impl Actor {
         }
     }
 
+    /// Lets a skip in a relayed video settle: of several in a row only the last is carried out.
+    /// The new place is shown right away.
+    async fn settle(
+        &mut self,
+        mut req: Request,
+        waiting: &mut VecDeque<Request>,
+        rx: &mut mpsc::Receiver<Request>,
+    ) -> Request {
+        while let (Command::Seek(to), Some(vod)) = (&req.cmd, &self.vod) {
+            let mut s = self.current();
+            s.position = vod.clamp(*to);
+            self.publish(s);
+            match tokio::time::timeout(SKIP_SETTLE, next_request(waiting, rx)).await {
+                Ok(Some(next)) if matches!(next.cmd, Command::Seek(_)) => {
+                    let _ = std::mem::replace(&mut req, next)
+                        .reply
+                        .send(Ok(Reply::Unit));
+                }
+                Ok(Some(next)) => {
+                    waiting.push_front(next);
+                    break;
+                }
+                Ok(None) | Err(_) => break,
+            }
+        }
+        req
+    }
+
     async fn handle(&mut self, req: Request) {
         let Request { cmd, mut reply } = req;
         let op = cmd.operation();
@@ -336,10 +378,11 @@ impl Actor {
 
     async fn exec(&mut self, cmd: Command) -> Result<Reply> {
         match cmd {
-            Command::Load(media) => self.load(media).await.map(|()| Reply::Unit),
+            Command::Load(media) => self.load(*media).await.map(|()| Reply::Unit),
             Command::Play => self.transport(Operation::Play).await,
             Command::Pause => self.transport(Operation::Pause).await,
             Command::Stop => self.transport(Operation::Stop).await,
+            Command::Seek(pos) if self.vod.is_some() => self.skip_to(pos).await,
             Command::Seek(pos) => {
                 let r = self.session.seek(pos).await;
                 // After a failed seek the renderer may be latched (Q05). Re-query, don't assume.
@@ -373,19 +416,79 @@ impl Actor {
         }
     }
 
+    /// Goes to another place in a relayed video. The TV can't seek in the stream it has, so it
+    /// gets a new one that begins there; a paused TV stays paused and gets it when it goes on.
+    async fn skip_to(&mut self, to: Duration) -> Result<Reply> {
+        let paused = self.current().state == PlaybackState::Paused;
+        let Some(vod) = &mut self.vod else {
+            return Err(CoreError::internal("no relayed video to skip in"));
+        };
+        let to = vod.clamp(to);
+        if paused {
+            vod.pending = Some(to);
+            let mut s = self.current();
+            s.position = to;
+            self.publish(s);
+            return Ok(Reply::Unit);
+        }
+        let duration = vod.duration;
+        let mut media = vod.media.clone();
+        let url = self
+            .cfg
+            .media
+            .as_ref()
+            .and_then(|m| m.reposition(to))
+            .ok_or_else(|| CoreError::InvalidState {
+                detail: "the video is no longer being sent to the TV".into(),
+            })?;
+        log::info!("[session] skipping to {to:?} of {duration:?}");
+        media.url = crate::media::ValidatedMediaUrl::parse(&url)?;
+        media.vod = Some(VodSpan {
+            duration,
+            start: to,
+        });
+        self.load(media).await.map(|()| Reply::Unit)
+    }
+
+    /// Where a relayed video has to be loaded anew before the TV can play on: a skip was made
+    /// while it was paused, or its connection ended meanwhile.
+    fn play_from(&self) -> Option<Duration> {
+        let vod = self.vod.as_ref()?;
+        vod.pending.or_else(|| {
+            let meter = self.cfg.media.as_ref()?.live_meter()?;
+            meter.broken_off().then(|| self.current().position)
+        })
+    }
+
     async fn transport(&mut self, op: Operation) -> Result<Reply> {
+        if let Some(from) = (op == Operation::Play).then(|| self.play_from()).flatten() {
+            if let Some(vod) = &mut self.vod {
+                vod.pending = None;
+            }
+            let mut s = self.current();
+            s.state = PlaybackState::Loading; // no longer paused: skip_to loads right away
+            self.publish(s);
+            return self.skip_to(from).await;
+        }
         let r = match op {
             Operation::Play => self.session.play().await,
             Operation::Pause => self.session.pause().await,
             _ => self.session.stop().await,
         };
+        if r.is_ok() {
+            if op == Operation::Stop {
+                self.vod = None;
+            } else if let Some(vod) = &mut self.vod {
+                vod.paused = op == Operation::Pause;
+            }
+        }
         self.poll_failures = 0;
         // The renderer is the source of truth: re-query instead of assuming the new state.
         let _ = self.poll().await;
         r.map(|()| Reply::Unit)
     }
 
-    async fn load(&mut self, media: MediaRequest) -> Result<()> {
+    async fn load(&mut self, mut media: MediaRequest) -> Result<()> {
         let mut s = self.current();
         s.state = PlaybackState::Loading;
         s.raw_transport_state.clear();
@@ -396,18 +499,30 @@ impl Actor {
                 .unwrap_or_else(|| media.url.as_str().to_string()),
         );
         self.live = media.live;
+        self.vod = media
+            .vod
+            .map(|v| Vod::new(media.clone(), v.duration, v.start, Instant::now()));
         s.media_title = media
             .title
             .clone()
             .or_else(|| Some(media.url.default_title()));
-        s.position = Duration::ZERO;
-        s.duration = None;
+        s.position = media.vod.map_or(Duration::ZERO, |v| v.start);
+        s.duration = media.vod.map(|v| v.duration);
         s.last_error = None;
         self.publish(s);
         self.loading_since = Some(Instant::now());
         self.stall_reported = false;
         self.poll_failures = 0;
 
+        if !media.live {
+            if let Some(name) = self.session.own_name(media.url.mime_type()).await {
+                log::info!("[engine] the renderer calls this type {name}");
+                if let Some(server) = &self.cfg.media {
+                    server.rename_type(media.url.url(), name);
+                }
+                media.url = media.url.described_as(name);
+            }
+        }
         if let Err(e) = self.session.load(&media).await {
             let mut s = self.current();
             s.state = PlaybackState::Unknown;
@@ -453,6 +568,10 @@ impl Actor {
     }
 
     fn apply(&mut self, mut rs: RemoteStatus) -> PlaybackStatus {
+        if let Some(vod) = &mut self.vod {
+            let meter = self.cfg.media.as_ref().and_then(|m| m.live_meter());
+            vod.correct(&mut rs, meter.as_deref(), Instant::now());
+        }
         // LG webOS reports a live MPEG-TS stream as LG_TRANSITIONING for as long as it plays.
         // While it keeps reading from the relay, it is playing (raw state is kept as reported).
         if rs.state == PlaybackState::Loading
@@ -523,10 +642,325 @@ impl Actor {
     }
 }
 
+async fn next_request(
+    waiting: &mut VecDeque<Request>,
+    rx: &mut mpsc::Receiver<Request>,
+) -> Option<Request> {
+    match waiting.pop_front() {
+        Some(r) => Some(r),
+        None => rx.recv().await,
+    }
+}
+
 /// The next renderer event; never completes for a renderer without events.
 async fn next_event(remote: &mut Option<mpsc::Receiver<RemoteEvent>>) -> Option<RemoteEvent> {
     match remote {
         Some(rx) => rx.recv().await,
         None => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cast::{BoxFuture, Protocol};
+    use crate::relay::Fetch;
+    use crate::serve::MediaServer;
+    use crate::ts::fixtures::{pictures, segment};
+    use std::net::Ipv4Addr;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const fn secs(s: u64) -> Duration {
+        Duration::from_secs(s)
+    }
+
+    /// Ten minutes of video: sixty segments of ten seconds, a key frame every second.
+    struct Video;
+
+    impl Fetch for Video {
+        fn fetch<'a>(
+            &'a self,
+            url: &'a url::Url,
+            _limit: u64,
+            _deadline: Duration,
+        ) -> BoxFuture<'a, Result<(Vec<u8>, url::Url)>> {
+            Box::pin(async move {
+                let body = if url.path().ends_with(".m3u8") {
+                    use std::fmt::Write;
+                    let mut l = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:10\n");
+                    for i in 0..60 {
+                        let _ = write!(l, "#EXTINF:10,\n{i}.ts\n");
+                    }
+                    l.push_str("#EXT-X-ENDLIST\n");
+                    l.into_bytes()
+                } else {
+                    segment(0, 10, 1, true)
+                };
+                Ok((body, url.clone()))
+            })
+        }
+    }
+
+    /// A TV like the LG: `Seek` does nothing for it, it reads whatever address it is given.
+    struct FakeTv {
+        info: RendererInfo,
+        state: Mutex<PlaybackState>,
+        position: Mutex<Duration>,
+        loads: Mutex<Vec<MediaRequest>>,
+        seeks: Mutex<u32>,
+        /// First picture of each stream it read.
+        first: Mutex<Vec<u8>>,
+    }
+
+    impl FakeTv {
+        fn set(&self, state: PlaybackState, position: Duration) {
+            *self.state.lock().unwrap() = state;
+            *self.position.lock().unwrap() = position;
+        }
+
+        fn loads(&self) -> usize {
+            self.loads.lock().unwrap().len()
+        }
+
+        fn last_start(&self) -> Duration {
+            self.loads
+                .lock()
+                .unwrap()
+                .last()
+                .unwrap()
+                .vod
+                .unwrap()
+                .start
+        }
+    }
+
+    impl RendererSession for FakeTv {
+        fn info(&self) -> &RendererInfo {
+            &self.info
+        }
+
+        fn load<'a>(&'a self, media: &'a MediaRequest) -> BoxFuture<'a, Result<()>> {
+            Box::pin(async move {
+                let u = media.url.url();
+                let addr = format!("{}:{}", u.host_str().unwrap(), u.port().unwrap());
+                let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+                s.write_all(format!("GET {} HTTP/1.1\r\n\r\n", u.path()).as_bytes())
+                    .await
+                    .unwrap();
+                let mut answer = Vec::new();
+                s.read_to_end(&mut answer).await.unwrap();
+                let body = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                self.first
+                    .lock()
+                    .unwrap()
+                    .push(pictures(&answer[body..])[0]);
+                self.loads.lock().unwrap().push(media.clone());
+                self.set(PlaybackState::Playing, Duration::ZERO);
+                Ok(())
+            })
+        }
+
+        fn play(&self) -> BoxFuture<'_, Result<()>> {
+            *self.state.lock().unwrap() = PlaybackState::Playing;
+            Box::pin(async { Ok(()) })
+        }
+
+        fn pause(&self) -> BoxFuture<'_, Result<()>> {
+            *self.state.lock().unwrap() = PlaybackState::Paused;
+            Box::pin(async { Ok(()) })
+        }
+
+        fn stop(&self) -> BoxFuture<'_, Result<()>> {
+            *self.state.lock().unwrap() = PlaybackState::Stopped;
+            Box::pin(async { Ok(()) })
+        }
+
+        fn seek(&self, _position: Duration) -> BoxFuture<'_, Result<()>> {
+            *self.seeks.lock().unwrap() += 1;
+            Box::pin(async { Ok(()) })
+        }
+
+        fn status(&self) -> BoxFuture<'_, Result<RemoteStatus>> {
+            let status = RemoteStatus {
+                state: *self.state.lock().unwrap(),
+                raw_state: String::new(),
+                position: *self.position.lock().unwrap(),
+                duration: None,
+                track_uri: None,
+            };
+            Box::pin(async move { Ok(status) })
+        }
+
+        fn set_volume(&self, _volume: u8) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn volume(&self) -> BoxFuture<'_, Result<u8>> {
+            Box::pin(async { Ok(10) })
+        }
+
+        fn media_support<'a>(&'a self, _mime: &'a str) -> BoxFuture<'a, MediaSupport> {
+            Box::pin(async { MediaSupport::Unknown })
+        }
+    }
+
+    struct Rig {
+        tv: Arc<FakeTv>,
+        handle: Arc<SessionHandle>,
+        status: Arc<watch::Sender<PlaybackStatus>>,
+    }
+
+    impl Rig {
+        async fn casting() -> Self {
+            let cancel = CancellationToken::new();
+            let server = MediaServer::new(cancel.clone(), true);
+            let rt = tokio::runtime::Handle::current();
+            let source = url::Url::parse("https://s.example/v/index.m3u8").unwrap();
+            let found = crate::relay::probe(&Video, &source).await.unwrap();
+            let duration = found.playlist.total_duration().unwrap();
+            let lo = Ipv4Addr::LOCALHOST;
+            let url = server
+                .share_live(
+                    &rt,
+                    source,
+                    Arc::new(Video),
+                    Some(Arc::new(found)),
+                    Duration::ZERO,
+                    lo,
+                    lo,
+                )
+                .await
+                .unwrap();
+            let tv = Arc::new(FakeTv {
+                info: RendererInfo {
+                    id: "tv".into(),
+                    protocol: Protocol::Dlna,
+                    name: "TV".into(),
+                    manufacturer: String::new(),
+                    model: String::new(),
+                    address: lo,
+                },
+                state: Mutex::new(PlaybackState::Idle),
+                position: Mutex::new(Duration::ZERO),
+                loads: Mutex::default(),
+                seeks: Mutex::default(),
+                first: Mutex::default(),
+            });
+            let status = Arc::new(watch::Sender::new(PlaybackStatus::default()));
+            let handle = spawn(
+                &rt,
+                tv.clone(),
+                status.clone(),
+                broadcast::channel(64).0,
+                ActorConfig {
+                    poll_interval: secs(2),
+                    paused_poll_interval: secs(5),
+                    observed: Arc::new(Notify::new()),
+                    stall_threshold: secs(30),
+                    media: Some(server),
+                },
+                cancel,
+            );
+            let rig = Self {
+                tv,
+                handle: Arc::new(handle),
+                status,
+            };
+            let media = MediaRequest {
+                url: crate::media::ValidatedMediaUrl::parse(&url).unwrap(),
+                title: Some("Film".into()),
+                byte_seekable: false,
+                live: true,
+                vod: Some(VodSpan {
+                    duration,
+                    start: Duration::ZERO,
+                }),
+                origin: Some("https://s.example/v/index.m3u8".into()),
+            };
+            rig.send(Command::Load(Box::new(media))).await.unwrap();
+            rig
+        }
+
+        async fn send(&self, cmd: Command) -> Result<Reply> {
+            let (reply, answer) = oneshot::channel();
+            let sent = self.handle.tx.send(Request { cmd, reply }).await;
+            assert!(sent.is_ok(), "the actor runs");
+            answer.await.unwrap()
+        }
+
+        fn now(&self) -> PlaybackStatus {
+            self.status.borrow().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_relayed_film_shows_its_length_and_skips() {
+        let rig = Rig::casting().await;
+        assert_eq!(rig.now().duration, Some(secs(600)));
+        assert_eq!(rig.now().state, PlaybackState::Playing);
+
+        rig.send(Command::Seek(Duration::from_millis(123_400)))
+            .await
+            .unwrap();
+        assert_eq!(rig.tv.loads(), 2, "a skip gives the TV a new stream");
+        assert_eq!(*rig.tv.seeks.lock().unwrap(), 0);
+        assert_eq!(rig.tv.first.lock().unwrap()[..], [0, 3]);
+        let s = rig.now();
+        assert_eq!(s.position, secs(123), "the key frame before 2:03.4");
+        assert_eq!(s.duration, Some(secs(600)));
+        assert_eq!(
+            s.media_url.as_deref(),
+            Some("https://s.example/v/index.m3u8")
+        );
+
+        // The TV counts from the beginning of the stream it got.
+        rig.tv.set(PlaybackState::Playing, secs(7));
+        rig.send(Command::Refresh).await.unwrap();
+        assert_eq!(rig.now().position, secs(130));
+    }
+
+    #[tokio::test]
+    async fn quick_taps_become_one_skip() {
+        let rig = Rig::casting().await;
+        let (a, b, c) = tokio::join!(
+            rig.send(Command::Seek(secs(10))),
+            rig.send(Command::Seek(secs(20))),
+            rig.send(Command::Seek(secs(30))),
+        );
+        assert!(a.is_ok() && b.is_ok() && c.is_ok());
+        assert_eq!(rig.tv.loads(), 2);
+        assert_eq!(rig.tv.last_start(), secs(30));
+    }
+
+    #[tokio::test]
+    async fn a_skip_while_paused_waits_for_play() {
+        let rig = Rig::casting().await;
+        rig.send(Command::Pause).await.unwrap();
+        rig.send(Command::Seek(secs(300))).await.unwrap();
+        assert_eq!(rig.tv.loads(), 1);
+        assert_eq!(rig.now().state, PlaybackState::Paused);
+        assert_eq!(rig.now().position, secs(300));
+        rig.send(Command::Refresh).await.unwrap();
+        assert_eq!(rig.now().position, secs(300));
+        rig.send(Command::Play).await.unwrap();
+        assert_eq!(rig.tv.loads(), 2);
+        assert_eq!(rig.tv.last_start(), secs(300));
+        assert_eq!(rig.now().state, PlaybackState::Playing);
+        // And once it plays, Play is just Play.
+        rig.send(Command::Pause).await.unwrap();
+        rig.send(Command::Play).await.unwrap();
+        assert_eq!(rig.tv.loads(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_command_that_follows_a_skip_is_not_lost() {
+        let rig = Rig::casting().await;
+        let (a, b) = tokio::join!(
+            rig.send(Command::Seek(secs(60))),
+            rig.send(Command::SetVolume(20)),
+        );
+        assert!(a.is_ok() && b.is_ok());
+        assert_eq!(rig.tv.last_start(), secs(60));
     }
 }

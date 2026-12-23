@@ -4,6 +4,7 @@ import com.zinccast.app.core.FrameReport
 import com.zinccast.app.core.MediaLink
 import com.zinccast.app.core.PageMeta
 import com.zinccast.app.core.ServerOption
+import com.zinccast.app.core.TrackElement
 import com.zinccast.app.core.VideoDetection
 
 /**
@@ -19,6 +20,7 @@ import com.zinccast.app.core.VideoDetection
 object FrameReports {
     const val MAX_MEDIA = 32
     const val MAX_SOURCES = 8
+    const val MAX_TRACKS = 16
     const val MAX_FRAMES = 32
     const val MAX_LINKS = 100
     const val MAX_SERVERS = 20
@@ -89,6 +91,9 @@ object FrameReports {
                 sources = m.sources.asSequence().mapNotNull(::url).take(MAX_SOURCES).toList(),
                 width = px(m.width),
                 height = px(m.height),
+                tracks = m.tracks.asSequence().take(MAX_TRACKS)
+                    .mapNotNull { t -> url(t.src)?.let { TrackElement(it, t.label?.let(::text), t.language?.let(::text)) } }
+                    .toList(),
             )
         },
         frames = r.frames.asSequence().take(MAX_FRAMES)

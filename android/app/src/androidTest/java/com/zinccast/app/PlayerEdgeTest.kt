@@ -203,6 +203,9 @@ class PlayerEdgeTest {
         scenario = ActivityScenario.launch(Intent(ctx, PlayerActivity::class.java)
             .putExtra("com.zinccast.app.player.URL", file.toURI().toString()).putExtra("com.zinccast.app.player.TITLE", "Test"))
         waitFor("the clip") { on { a -> playerView(a).player.let { it != null && it.playbackState == Player.STATE_READY && it.duration != C.TIME_UNSET && it.videoSize.width > 0 } } }
+        // Paused only once it really plays: a pause before the first picture, followed at once by a
+        // turn, left the screen black in 2 of 26 runs (DL-40), which says nothing about the edges.
+        waitFor("moving pictures") { on { a -> playerView(a).player!!.currentPosition >= 300 } }
         on { a -> playerView(a).player!!.playWhenReady = false }
     }
 

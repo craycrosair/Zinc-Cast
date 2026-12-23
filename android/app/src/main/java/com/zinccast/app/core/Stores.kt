@@ -26,13 +26,7 @@ class Stores(context: Context) {
     fun warmUp() {
         shortcuts = if (sp.contains(K_SHORTCUTS)) readShortcuts() else DEFAULT_SHORTCUTS
         history = readArray(K_HISTORY) { Visit(it.getString("t"), it.getString("u"), it.getLong("a")) }
-        casts = readArray(K_CASTS) {
-            CastRecord(
-                url = it.getString("u"), title = it.getString("t"), positionMs = it.optLong("p"),
-                durationMs = if (it.has("d")) it.getLong("d") else null, at = it.getLong("a"),
-                tvName = it.optString("tv").ifEmpty { null }, needsHeaders = it.optBoolean("h"),
-            )
-        }
+        casts = readArray(K_CASTS, ::castOf)
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -72,14 +66,24 @@ class Stores(context: Context) {
     // ------------------------------------------------------------------ cast history
     fun recordCast(r: CastRecord) {
         casts = (listOf(r) + casts.filterNot { it.url == r.url }).take(MAX_CASTS)
-        val a = JSONArray()
-        casts.forEach {
-            val o = JSONObject().put("u", it.url).put("t", it.title).put("p", it.positionMs).put("a", it.at)
-            it.durationMs?.let { d -> o.put("d", d) }; it.tvName?.let { tv -> o.put("tv", tv) }
-            if (it.needsHeaders) o.put("h", true)
-            a.put(o)
-        }
-        sp.edit().putString(K_CASTS, a.toString()).apply(); changed()
+        saveCasts()
+    }
+    private fun saveCasts() {
+        sp.edit().putString(K_CASTS, JSONArray(casts.map(::castJson)).toString()).apply(); changed()
+    }
+
+    // ------------------------------------------------------------------ backup
+    /**
+     * Adds shortcuts and casts from a [Backup]; the newer cast of a video stays. The shortcuts every
+     * new installation starts with give way. Returns how many shortcuts are new. Main thread.
+     */
+    fun addRestored(moreShortcuts: List<Shortcut>, moreCasts: List<CastRecord>): Int {
+        val mine = if (shortcuts == DEFAULT_SHORTCUTS && moreShortcuts.isNotEmpty()) emptyList() else shortcuts
+        val before = shortcuts.toSet()
+        shortcuts = (mine + moreShortcuts).distinctBy { it.url.lowercase() }
+        casts = (casts + moreCasts).sortedByDescending { it.at }.distinctBy { it.url }.take(MAX_CASTS)
+        saveShortcuts(); saveCasts()
+        return shortcuts.count { it !in before }
     }
 
     /** Most recent unfinished cast within 48 h (featured "Resume" slot, decision 6). */
@@ -162,6 +166,18 @@ class Stores(context: Context) {
         private const val K_CLEAR_PENDING = "clearPending"
         private const val MAX_HISTORY = 50
         private const val MAX_CASTS = 20
+
+        internal fun castOf(o: JSONObject) = CastRecord(
+            url = o.getString("u"), title = o.getString("t"), positionMs = o.optLong("p"),
+            durationMs = if (o.has("d")) o.getLong("d") else null, at = o.getLong("a"),
+            tvName = o.optString("tv").ifEmpty { null }, needsHeaders = o.optBoolean("h"),
+        )
+        internal fun castJson(c: CastRecord): JSONObject {
+            val o = JSONObject().put("u", c.url).put("t", c.title).put("p", c.positionMs).put("a", c.at)
+            c.durationMs?.let { o.put("d", it) }; c.tvName?.let { o.put("tv", it) }
+            if (c.needsHeaders) o.put("h", true)
+            return o
+        }
 
         /** First-launch website shortcuts drawn on the approved H1/H5/N1 frames. Editable. */
         val DEFAULT_SHORTCUTS = listOf(

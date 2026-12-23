@@ -1,0 +1,6 @@
+<resources>
+    <!-- Also when the app is opened from a notification or another app. -->
+    <style name="Theme.ZincCast.Launch" parent="Base.Theme.ZincCast.Launch">
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>

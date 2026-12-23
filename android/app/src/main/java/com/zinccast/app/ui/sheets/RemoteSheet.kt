@@ -28,6 +28,10 @@ data class RemoteModel(
     val stalled: Boolean,
     val lost: Boolean,
     val fromPhone: Boolean = false,
+    /** Title of the queue's next item, if a queue plays on the TV and goes on. */
+    val next: String? = null,
+    /** "23 min left", while a sleep timer runs. */
+    val sleep: String? = null,
 )
 
 /**
@@ -49,6 +53,11 @@ class RemoteSheet(
     private val onReconnect: () -> Unit,
     private val onPhone: (String, String?) -> Unit,
     private val onReplay: () -> Unit,
+    /** Casts the queue's next item now. */
+    private val onNext: () -> Unit = {},
+    private val onSleepTimer: () -> Unit = {},
+    /** The card with the picture at the place the time bar is dragged to. */
+    private val preview: com.zinccast.app.player.SeekPreview? = null,
 ) : ZincSheet(context, "Remote") {
 
     private val eyebrow = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent_text, "")
@@ -75,6 +84,10 @@ class RemoteSheet(
     }
     private val volume = SeekBar(context)
     private val volumeValue = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum"; gravity = android.view.Gravity.END }
+    private val next = Zui.ghostButton(context, "", R.drawable.ic_zinc_play) { onNext() }.apply {
+        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    private val sleep = Zui.ghostButton(context, "Sleep timer", R.drawable.ic_zinc_clock, R.color.zinc_text_secondary) { onSleepTimer() }
     private val actions = Zui.hbox(context)
     private var model: RemoteModel? = null
     private var dragging = false
@@ -92,15 +105,20 @@ class RemoteSheet(
         body.addView(meta.margins(top = 4))
         body.addView(notice.margins(top = 12))
 
+        preview?.let { card -> (window?.decorView as? FrameLayout)?.let(card::attachTo) }
         seek.max = 1000
         tint(seek)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                if (fromUser) model?.status?.durationMs?.let { tNow.text = Zui.formatTime((it.toLong() * p) / 1000) }
+                if (!fromUser) return
+                val ms = (model?.status?.durationMs?.toLong() ?: return) * p / 1000
+                tNow.text = Zui.formatTime(ms)
+                if (dragging) preview?.show(ms, s, p / 1000f)
             }
             override fun onStartTrackingTouch(s: SeekBar) { dragging = true }
             override fun onStopTrackingTouch(s: SeekBar) {
                 dragging = false
+                preview?.hide()
                 val d = model?.status?.durationMs?.toLong() ?: return
                 onSeek(d * s.progress / 1000)
             }
@@ -164,6 +182,8 @@ class RemoteSheet(
         body.addView(volumeRow.margins(top = 6))
         showMuteButton(null, "the TV")
 
+        body.addView(next, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 12) })
+        body.addView(sleep, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 4) })
         actions.addView(Zui.secondaryButton(context, "Switch TV", R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }, Zui.lp(0, Zui.dp(context, 48), 1f))
         actions.addView(Zui.secondaryButton(context, "Stop casting", R.drawable.ic_zinc_stop) { dismiss(); onStopCasting() }.apply {
             setTextColor(context.getColor(R.color.zinc_status_danger))
@@ -172,6 +192,8 @@ class RemoteSheet(
         }, Zui.lp(0, Zui.dp(context, 48), 1f).apply { marginStart = Zui.dp(context, 8) })
         body.addView(actions.margins(top = 16))
     }
+
+    override fun onDismissed() { preview?.release() }
 
     private fun tint(s: SeekBar) {
         val accent = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))
@@ -250,8 +272,8 @@ class RemoteSheet(
         val url = st.mediaUrl
         when {
             m.lost -> {
-                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. Is it switched on and on this Wi-Fi?", R.color.zinc_status_warning)
-                noticeActions("Reconnect" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
+                notice(R.drawable.ic_zinc_wifioff, "${m.tv} stopped responding. Zinc Cast keeps trying for ten minutes. Is the TV switched on and on this Wi-Fi?", R.color.zinc_status_warning)
+                noticeActions("Try now" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
             }
             m.stalled -> {
                 notice(R.drawable.ic_zinc_warn, "${m.tv} has been buffering for a while. It may not support this video.", R.color.zinc_status_warning)
@@ -267,17 +289,28 @@ class RemoteSheet(
         limited.visibility = if (!seekable && !finished && !m.lost && !buffering) View.VISIBLE else View.GONE
         back10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
         fwd10.visibility = if (seekable) View.VISIBLE else View.INVISIBLE
-        if (seekable && !dragging) {
-            seek.progress = ((st.positionMs.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
-            tNow.text = Zui.formatTime(st.positionMs.toLong())
-            tEnd.text = "−" + Zui.formatTime((dur - st.positionMs.toLong()).coerceAtLeast(0))
-            tEnd.contentDescription = "${Zui.formatTime(dur - st.positionMs.toLong())} remaining of ${Zui.formatTime(dur)}"
-        }
+        if (seekable) showPosition(st.positionMs.toLong())
+        next.visibility = if (m.next != null && !m.lost) View.VISIBLE else View.GONE
+        next.text = "Next: ${m.next}"
+        next.contentDescription = "Play next in the queue: ${m.next}"
+        sleep.visibility = if (finished || m.lost) View.GONE else View.VISIBLE
+        sleep.text = m.sleep?.let { "Sleep timer · $it" } ?: "Sleep timer"
         transport.visibility = if (finished || m.lost) View.GONE else View.VISIBLE
         this.buffering.visibility = if (buffering) View.VISIBLE else View.GONE
         play.setImageResource(if (st.state == PlaybackState.PLAYING) R.drawable.ic_zinc_pause else R.drawable.ic_zinc_play)
         play.imageAlpha = if (buffering) 0 else 255
         play.contentDescription = if (buffering) "Loading" else if (st.state == PlaybackState.PLAYING) "Pause" else "Play"
+    }
+
+    /** The place in the video, also between two answers of the TV. */
+    fun showPosition(ms: Long) {
+        val dur = model?.status?.durationMs?.toLong()?.takeIf { it > 0 } ?: return
+        if (dragging) return
+        seek.progress = ((ms.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
+        tNow.text = Zui.formatTime(ms)
+        val left = (dur - ms).coerceAtLeast(0)
+        tEnd.text = "−" + Zui.formatTime(left)
+        tEnd.contentDescription = "${Zui.formatTime(left)} remaining of ${Zui.formatTime(dur)}"
     }
 
     private fun notice(icon: Int, text: String, color: Int) {

@@ -64,6 +64,7 @@
   var isTop = window === window.top;
   var last = '';
   var MEDIA_LINK = /\.(mp4|m4v|webm|mkv|mov|m3u8|mpd)$/i;
+  var MAYBE_MEDIA = /\.(mp4|m4v|webm|mkv|mov|m3u8|mpd)/i;
 
   function abs(u) {
     if (!u) return null;
@@ -107,7 +108,14 @@
       if (/^(blob|data):/i.test(src)) src = '';
       var sources = [];
       m.querySelectorAll('source[src]').forEach(function (s) { var a = abs(s.getAttribute('src')); if (a) sources.push(a); });
-      media.push({ src: abs(src), sources: sources.slice(0, 8), w: g.w, h: g.h, visible: g.v,
+      var tracks = [];
+      m.querySelectorAll('track[src]').forEach(function (t) {
+        var kind = (t.getAttribute('kind') || 'subtitles').toLowerCase();
+        if (kind !== 'subtitles' && kind !== 'captions') return;
+        var a = abs(t.getAttribute('src'));
+        if (a) tracks.push({ src: a, label: (t.getAttribute('label') || '').slice(0, 80), lang: (t.getAttribute('srclang') || '').slice(0, 16) });
+      });
+      media.push({ src: abs(src), sources: sources.slice(0, 8), tracks: tracks.slice(0, 16), w: g.w, h: g.h, visible: g.v,
         playing: !m.paused && !m.ended && m.readyState > 2, drm: !!m.mediaKeys });
     });
     var frames = [];
@@ -123,7 +131,10 @@
 
     if (isTop) {
       var links = [];
+      var pageIsMedia = MEDIA_LINK.test(location.pathname); // then "#part" is a media link too
       document.querySelectorAll('a[href]').forEach(function (a) {
+        // Looked at as text first: resolving every address of a long page takes far longer.
+        if (!pageIsMedia && !MAYBE_MEDIA.test(a.getAttribute('href'))) return;
         var h = abs(a.getAttribute('href'));
         if (h && MEDIA_LINK.test(h.split(/[?#]/)[0])) links.push({ href: h, text: text(a, 80) || a.getAttribute('aria-label') || '' });
       });

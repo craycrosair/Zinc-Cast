@@ -208,6 +208,25 @@ class VideoDetectionTest {
         assertFalse(CastReadiness.canCast(check(CastVerdict.UNAVAILABLE, status = 404u)))
     }
 
+    @Test fun aChromecastIsJudgedByWhatItPlaysItself() {
+        fun known(v: CastVerdict, k: SourceKind, mime: String? = null, detail: String = "") =
+            Readiness.Known(MediaCheck(v, k, mime, null, null, false, detail))
+        val dash = known(CastVerdict.UNSUPPORTED, SourceKind.DASH)
+        assertTrue(CastReadiness.canCast(dash, chromecast = true))
+        assertTrue(CastReadiness.status(dash, "Site", chromecast = true).contains("may play it"))
+        assertTrue(CastReadiness.status(dash, "Site").startsWith("Only a Chromecast"))
+        val av1 = known(CastVerdict.UNSUPPORTED, SourceKind.HLS, detail = "this stream comes only in newer formats (AV1 or VP9), which the TV can't get")
+        assertTrue(CastReadiness.canCast(av1, chromecast = true))
+        assertFalse(CastReadiness.canCast(av1))
+        for (no in listOf("this stream is DRM-protected (encrypted), so it can't be cast", "the link answered with a web page, not an HLS playlist"))
+            assertFalse(no, CastReadiness.canCast(known(CastVerdict.UNSUPPORTED, SourceKind.HLS, detail = no), chromecast = true))
+        assertFalse(CastReadiness.canCast(known(CastVerdict.RESTRICTED, SourceKind.HLS), chromecast = true))
+        val mkv = known(CastVerdict.READY, SourceKind.PROGRESSIVE, "video/x-matroska")
+        assertTrue(CastReadiness.canCast(mkv, chromecast = true))
+        assertTrue(CastReadiness.status(mkv, "Site", chromecast = true).contains("may not play MKV"))
+        assertTrue(CastReadiness.status(mkv, "Site").startsWith("Ready to cast"))
+    }
+
     // ------------------------------------------------------------------ restricted & DRM detection
 
     @Test fun d1_youtubeEmbedBlocked() {
