@@ -1,0 +1,187 @@
+"""Measures installed versions of the app on one emulator, in turns so that a slow minute hits all alike.
+
+Usage: measure.py <adb> <folder with apks> <folder for pictures>
+The versions come from the environment variable VARIANTS (see perf.yml).
+"""
+import json
+import os
+import pathlib
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+ADB, APKS, PICTURES = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+PICTURES.mkdir(parents=True, exist_ok=True)
+VARIANTS = json.loads(os.environ["VARIANTS"])["include"]
+ACTIVITY = "com.zinccast.app.MainActivity"
+ROUNDS, STARTS, FILMS = 3, 5, 3
+WIDTH = 270  # films are looked at this small
+
+
+def adb(*args, timeout=120, binary=False):
+    r = subprocess.run([ADB, *args], capture_output=True, timeout=timeout)
+    return r.stdout if binary else (r.stdout + r.stderr).decode(errors="replace")
+
+
+def sh(*args, **kw):
+    return adb("shell", *args, **kw)
+
+
+def start(pkg):
+    return sh("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
+              "-n", f"{pkg}/{ACTIVITY}")
+
+
+def stop(pkg):
+    sh("am", "force-stop", pkg)
+    sh("input", "keyevent", "KEYCODE_HOME")
+    time.sleep(1.5)
+
+
+def fully_drawn():
+    """Milliseconds from launch until Home was on screen with its data (the app's own report)."""
+    for _ in range(40):
+        m = re.findall(r"Fully drawn \S+: \+(?:(\d+)s)?(\d+)ms", sh("logcat", "-d", "-s", "ActivityTaskManager:I"))
+        if m:
+            s, ms = m[-1]
+            return int(s or 0) * 1000 + int(ms)
+        time.sleep(0.25)
+    return None
+
+
+def ticks(pkg):
+    pid = sh("pidof", pkg).split()
+    if not pid:
+        return None
+    f = sh("cat", f"/proc/{pid[0]}/stat").rsplit(")", 1)[1].split()
+    return (int(f[11]) + int(f[12])) * 10  # clock ticks of 10 ms
+
+
+def film(v, n):
+    """Films one cold start. Returns (dark ms before the first light in the middle, ms until the mark)."""
+    pkg = v["pkg"]
+    stop(pkg)
+    rec = subprocess.Popen([ADB, "shell", "screenrecord", "--bit-rate", "12000000", "--time-limit", "7", "/sdcard/s.mp4"])
+    time.sleep(1.5)
+    start(pkg)
+    rec.wait(timeout=60)
+    local = PICTURES.parent / f"{v['label']}-{n}.mp4"
+    adb("pull", "/sdcard/s.mp4", str(local))
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time",
+                            "-of", "csv=p=0", str(local)], capture_output=True, text=True).stdout
+    pts = [float(x.strip(",")) for x in probe.split()]
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(local), "-vf", f"scale={WIDTH}:600,format=gray",
+                          "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True).stdout
+    size = WIDTH * 600
+    frames = [raw[i * size:(i + 1) * size] for i in range(len(raw) // size)]
+    ink = mark = None
+    for t, f in zip(pts, frames):
+        # The whole screen but the bars: dark on average means that our start window covers it.
+        body = f[WIDTH * 60:WIDTH * 540]
+        mean = sum(body) / len(body)
+        if ink is None:
+            if mean < 25:
+                ink = t
+            else:
+                continue
+        middle = b"".join(f[WIDTH * y + 60:WIDTH * y + 210] for y in range(225, 375))
+        lit = sum(1 for p in middle if p > 45)
+        if lit > 40:
+            mark = t
+            break
+    if n == 0:
+        # Every frame of the first second and a half after the launcher has gone.
+        since = ink or 1.5
+        chosen = [t for t in pts if since - 0.12 <= t <= since + 1.6]
+        step = max(1, len(chosen) // 20)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(local), "-vf",
+                        f"select='between(t,{since - 0.12:.3f},{since + 1.6:.3f})*not(mod(n,{step}))',scale=150:-2,tile=10x2",
+                        "-fps_mode", "passthrough", "-frames:v", "1", "-q:v", "4", str(PICTURES / f"{v['label']}-start.jpg")])
+    print(f"   film {v['label']} {n}: {len(frames)} frames, dark from {ink}, mark at {mark}")
+    return None if ink is None or mark is None else round((mark - ink) * 1000)
+
+
+def med(xs):
+    xs = [x for x in xs if x is not None]
+    return f"{statistics.median(xs):.0f}" if xs else "?"
+
+
+def median_and_range(xs):
+    xs = sorted(x for x in xs if x is not None)
+    return f"{statistics.median(xs):.0f} ({xs[0]:.0f}-{xs[-1]:.0f})" if xs else "?"
+
+
+results = {v["label"]: {"first": [], "full": [], "dark": [], "ready": []} for v in VARIANTS}
+sh("svc", "power", "stayon", "true")
+sh("settings", "put", "system", "screen_off_timeout", "1800000")
+
+for v in VARIANTS:
+    apk = APKS / f"{v['label']}.apk"
+    others = [w for w in VARIANTS if w["pkg"] == v["pkg"] and w is not v]
+    v["shared"] = bool(others)
+    results[v["label"]]["size"] = apk.stat().st_size
+
+
+def install(v):
+    if v["shared"]:
+        adb("uninstall", v["pkg"])
+    print(v["label"], adb("install", "-r", "-g", str(APKS / f"{v['label']}.apk"), timeout=300).strip().splitlines()[-1])
+    start(v["pkg"])  # first start: one-time work and the coachmark
+    time.sleep(10)
+    sh("input", "tap", "540", "900")
+    time.sleep(2)
+    if v.get("compile", v["task"] != "assembleDebug"):
+        # What the phone does by itself overnight with the app's own profile.
+        print("   ", sh("cmd", "package", "compile", "-m", "speed-profile", "-f", v["pkg"], timeout=300).strip())
+    print("   ", " ".join(re.findall(r"\[status=[^\]]*\]", sh("dumpsys", "package", v["pkg"]))[:1]))
+
+
+for r in range(ROUNDS):
+    for v in VARIANTS:
+        if r == 0 or v["shared"]:
+            install(v)
+        res = results[v["label"]]
+        for _ in range(STARTS):
+            stop(v["pkg"])
+            adb("logcat", "-c")
+            m = re.search(r"TotalTime: (\d+)", start(v["pkg"]))
+            res["first"].append(int(m[1]) if m else None)
+            res["full"].append(fully_drawn())
+        res["dark"].append(film(v, r))
+        print(v["label"], {k: x for k, x in res.items()})
+
+for v in VARIANTS:
+    if v["shared"]:
+        install(v)
+    pkg, res = v["pkg"], results[v["label"]]
+    stop(pkg)
+    start(pkg)
+    time.sleep(25)
+    mem = sh("dumpsys", "meminfo", pkg)
+    m = re.search(r"TOTAL PSS:\s+(\d+)", mem) or re.search(r"TOTAL\s+(\d+)", mem)
+    res["pss"] = int(m[1]) // 1024 if m else 0
+    print("\n".join(line for line in mem.splitlines()[:40]))
+    a = ticks(pkg)
+    time.sleep(40)
+    b = ticks(pkg)
+    sh("input", "keyevent", "KEYCODE_HOME")
+    time.sleep(10)
+    c = ticks(pkg)
+    time.sleep(40)
+    d = ticks(pkg)
+    res["idle"], res["back"] = (b - a if a and b else None), (d - c if c and d else None)
+    # Which threads work while nothing happens.
+    print(sh("ps", "-T", "-p", (sh("pidof", pkg).split() or ["1"])[0], "-o", "TIME+,CMD", "--sort=-TIME+")[:900])
+
+print()
+print("| measured on the emulator | " + " | ".join(v["label"] for v in VARIANTS) + " |")
+print("|---|" + "---|" * len(VARIANTS))
+for name, key in [("start to first picture, ms", "first"), ("start to Home ready, ms", "full"),
+                  ("dark screen before the mark, ms", "dark")]:
+    print(f"| {name} | " + " | ".join(median_and_range(results[v["label"]][key]) for v in VARIANTS) + " |")
+for name, key, f in [("memory on Home, MB", "pss", str), ("processor time in 40 s on an idle Home, ms", "idle", str),
+                     ("processor time in 40 s in the background, ms", "back", str),
+                     ("app file with one processor type, MB", "size", lambda x: f"{x / 1e6:.1f}")]:
+    print(f"| {name} | " + " | ".join(f(results[v["label"]][key]) for v in VARIANTS) + " |")

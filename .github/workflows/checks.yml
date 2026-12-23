@@ -5,6 +5,7 @@ name: checks
 on:
   push:
     branches: ["claude/**"]
+    paths-ignore: [".github/perf/**", ".github/workflows/perf.yml"]
   workflow_dispatch:
 
 permissions:
