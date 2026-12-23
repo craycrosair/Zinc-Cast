@@ -1,6 +1,6 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-22 · Claude Code (**master brief: Batches B2, 4, 5, 6 and the bug hunt done on the work branch**)
+**Updated:** 2026-12-23 · Claude Code (**master brief: Batches B2, 4, 5, 6 and the bug hunt done on the work branch**)
 **Work branch:** `claude/project-thread-x6fs4g`, from `main` @ `6f1c68e`. `main` is unchanged; no pull request, no merge.
 **Next owner action:** try the app on a real phone, a Chromecast and a DLNA TV; then DL-35, the release key and the merge.
 
@@ -15,6 +15,7 @@
 | Work | Status |
 |---|---|
 | Browser Back (P1) | Emulator-verified; device-pending |
+| Player edge to edge (black strip along the bottom) | Emulator-verified on Android 11 and 15 with screenshots; device-pending |
 | Double-tap seek interval, single buffering ring | Emulator-verified; device-pending |
 | Stage B2 player audit | five defects fixed; Host-tested, background sound Emulator-verified; device-pending |
 | Batch 4 Chromecast remote | Host-tested with fakes; TV-pending |
@@ -24,10 +25,11 @@
 | DL-01, 02, 25, 33, 34, 37, 38, 39, banner, flaky filter test | closed; evidence in the register |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Commit 5101830, run 51107022129 (later commits change only tests, this script's help text and docs):
+Commit 73f1942, run 51228753944 (only docs changed after it):
 - `cargo test --workspace --locked`: 271 passed, 0 failed, 7 ignored. `cargo fmt --check` and `cargo clippy -D warnings`: clean.
-- `testDebugUnitTest`: 749 tests, 0 failures, 2 skipped. `lintDebug`: 0 errors, 172 warnings (170 at the start).
-- Emulator, Android 15, gesture navigation: BrowserBackTest 19/19, PlayerUxTest 15/15, ScreensTest 2/2.
+- `testDebugUnitTest`: 773 tests, 0 failures, 2 skipped. `lintDebug`: 0 errors, 172 warnings (170 at the start).
+- Emulator, Android 15, gesture navigation: BrowserBackTest 21/21, PlayerUxTest 15/15, ScreensTest 5/5.
+- Emulator, Android 11 and 15, gesture and three-button navigation, with and without a cutout: PlayerEdgeTest 4/4 each.
 - `assembleRelease`, unsigned, R8, 4 ABIs: builds, not run.
 
 ## Still open

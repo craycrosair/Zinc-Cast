@@ -13,6 +13,12 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
 - Player: double-tap seek interval (5, 10, 15, 30 or 60 seconds, default 10) in Settings and in the player's menu; works
   with the controls shown or hidden. One orange ring while the video buffers, no text over the picture; the slow-server
   explanation moved to Media info. Fixes for background sound, recovery of a paused video, A-B repeat and subtitle folders.
+- Player: the picture reaches every edge. Fill, Stretch, 16:9, 4:3 and the zoom were cut off at the unscaled picture, which left
+  black along the bottom; the controls had a second dark band there; before Android 15 the window stopped at a camera cutout and
+  the bars were painted over the picture; Android's own strip behind three navigation buttons is off. The controls keep clear
+  of bars and cutouts.
+- Browser: Back right after asking for a page stays on the page on screen, without a loading sign that never ends. Back right
+  after a page has failed to load goes to the page before it, not to the start page.
 - Chromecast remote: the Chromecast's own volume and mute, standby, and commands that can't reach another session.
 - DLNA: the remote shows the TV's own volume and mute and follows them, also when they change on the TV; a TV without a mute
   control has no mute button. The engine listens to TV events and polls only as often as the state needs.
