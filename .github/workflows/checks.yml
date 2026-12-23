@@ -153,7 +153,7 @@ jobs:
       - name: assembleRelease, and the optimized version for the owner's phone
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          python3 -I scripts/store_licences.py
+          python3 -I scripts/store_licences.py -DANDROID_USER_HOME="$RUNNER_TEMP/android-user"
           .github/scripts/gradle_ci.sh assembleRelease assemblePersonal
           ls -l android/app/build/outputs/apk/release/ android/app/build/outputs/apk/personal/
       - name: The owner's version has everything, the store version what Play allows

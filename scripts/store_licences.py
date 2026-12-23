@@ -45,7 +45,7 @@ def crates():
     meta = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked", "--features", "zinc-ffi/store",
          "--filter-platform", "aarch64-linux-android"],
-        cwd=ROOT / "rust", check=True, capture_output=True, text=True).stdout)
+        cwd=ROOT / "rust", check=True, stdout=subprocess.PIPE, text=True).stdout)
     packages = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
     todo = [i for i, p in packages.items() if p["name"] == "zinc-ffi"]
@@ -69,7 +69,7 @@ def crate_texts(p):
 
 def libraries(options):
     tree = subprocess.run(["./gradlew", *options, "-q", ":app:dependencies", "--configuration", "releaseRuntimeClasspath"],
-                          cwd=ROOT / "android", check=True, capture_output=True, text=True).stdout
+                          cwd=ROOT / "android", check=True, stdout=subprocess.PIPE, text=True).stdout
     found = {}
     for line in tree.splitlines():
         m = re.search(r"--- ([\w.-]+):([\w.-]+)(?::([\w.+-]+))?(?: -> ([\w.+-]+))?", line)
