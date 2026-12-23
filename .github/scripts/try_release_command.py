@@ -132,8 +132,13 @@ if handover and not quick:
     secret.write_text(password)
     spec = HOME / "device.json"
     spec.write_text('{"supportedAbis": ["x86_64"], "supportedLocales": ["en-US"], "screenDensity": 420, "sdkVersion": 35}')
-    jars = [str(j) for j in (HOME / ".gradle/caches/modules-2").rglob("*.jar") if "sources" not in j.name]
-    jars.sort(key=lambda j: "bundletool" not in j)
+    newest = {}  # one version of each library, as Gradle would choose
+    for jar in (HOME / ".gradle/caches/modules-2/files-2.1").glob("*/*/*/*/*.jar"):
+        group, name, version = jar.parts[-5:-2]
+        rank = ("android" not in version, [int(n) for n in re.findall(r"\d+", version)])
+        if "sources" not in jar.name and rank > newest.get((group, name), (((False, []), None)))[0]:
+            newest[group, name] = (rank, str(jar))
+    jars = [jar for _, jar in newest.values()]
     java = subprocess.run(["scripts/build-app.sh", "--java-home"], cwd=project, capture_output=True, text=True, check=True).stdout.strip()
     sdk = pathlib.Path(os.environ.get("ANDROID_HOME", HOME / "Android/Sdk"))
     subprocess.run([f"{java}/bin/java", "-cp", ":".join(jars), "com.android.tools.build.bundletool.BundleToolMain", "build-apks",
