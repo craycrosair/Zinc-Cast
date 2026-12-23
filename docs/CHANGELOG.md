@@ -8,6 +8,13 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- Start: no empty dark screen before the loading animation. Android 12+ plays the animation's opening in its own start
+  window and the loader goes on from the same frame; Android 8 to 11 show the finished mark, which then starts to move.
+  In the Light appearance the start window was light before the dark loader; it has the loader's ground now.
+- Speed: `scripts/build-app.sh` makes an optimized version for the owner's phone (`assemblePersonal`: shrunk, not
+  debuggable, with a start-up profile, installs over a debug build). The engine and the animation load while the first
+  screen is built, and the engine is compiled as one piece. Video thumbnails stop loading when they scroll away, the TV's
+  clock runs only while something plays there, and long web pages are searched for videos with far less work.
 - TV: a video from a website shows its full length on a DLNA TV and can be skipped (10 seconds, the time bar, any place),
   paused for as long as you like and resumed. The phone gives the TV a new stream from the chosen place, so each skip takes
   a moment. The remote's time runs with the picture between the TV's answers, and a skip shows at once.

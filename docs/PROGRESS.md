@@ -7,7 +7,7 @@
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
 - Register: `docs/DEFECTS_AND_LIMITATIONS.md` · matrix: `docs/REQUIREMENTS_TRACEABILITY.md` · changes: `docs/CHANGELOG.md`.
-- Builds: `scripts/build-app.sh` (debug, from nothing, tried on a fresh Kali container). Release compiles unsigned in CI.
+- Builds: `scripts/build-app.sh` (optimized for the owner's phone, from nothing, tried on a fresh Kali container). Release compiles unsigned in CI.
 - The old debug signing key is gone with the old machine: a build from a new machine can't update an installed debug app;
   that one has to be uninstalled first, which deletes its data. Production signing is undecided (D-11).
 
