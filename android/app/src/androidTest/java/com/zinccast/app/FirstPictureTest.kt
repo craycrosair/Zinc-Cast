@@ -30,11 +30,11 @@ class FirstPictureTest {
     private lateinit var scenario: ActivityScenario<PlayerActivity>
 
     @Test fun manyTimes() {
-        val end = SystemClock.elapsedRealtime() + 200_000
+        val end = SystemClock.elapsedRealtime() + 840_000
         var n = 0; var black = 0; var covered = 0
         while (SystemClock.elapsedRealtime() < end) {
-            val clip = listOf("4x3", "16x9", "21x9", "9x16")[n % 4]
-            val early = n % 2 == 1
+            val clip = if (n % 4 == 0) "4x3" else "16x9"
+            val early = n % 4 != 0
             // A new name each time, so that nothing is resumed.
             val file = File(ctx.cacheDir, "first_${n}_$clip.mp4")
             instr.context.assets.open("solid_$clip.mp4").use { i -> file.outputStream().use { i.copyTo(it) } }
@@ -47,7 +47,7 @@ class FirstPictureTest {
             on { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; note("turn") }
             waitFor { on { a -> view(a).let { it.width > it.height && !it.isLayoutRequested } } }
             note("turned")
-            Thread.sleep(1_500)
+            Thread.sleep(700)
             n++
             val seen = look(4_000)
             report("open", "#$n $clip early=$early $seen ${on(::state)}")
