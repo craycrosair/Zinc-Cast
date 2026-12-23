@@ -360,8 +360,10 @@ class BrowserBackTest {
             waitFor("the next page to be asked for") { browser { b -> b.currentUrl?.contains("invalid") == true } }
             waitFor("Back at once") { main { a -> find<BrowserScreen>(a.window.decorView)!!.let { b -> !b.isLoading && pressToolbarBack(b) } } }
             // The title alone is the old page's until the error page has come and gone.
-            waitFor("the address of Page 1") { browser { b -> b.currentUrl == "https://one.example/1" } }
-            waitPage("Page 1")
+            // The address too, for as long as the error page isn't in the history yet (seen once: the
+            // next Back then fell together with the one still on its way). So both have to stay.
+            fun there() = browser { b -> b.currentUrl == "https://one.example/1" && b.currentTitle == "Page 1" && !b.isLoading }
+            waitFor("Page 1 to stay") { there() && (1..10).all { Thread.sleep(100); there() } }
         }
         back(Back.SYSTEM); waitStartPage()
     }

@@ -3,6 +3,7 @@
 #
 #   scripts/build-app.sh           check the tools, offer to install what is missing, build
 #   scripts/build-app.sh --check   only say what is missing
+#   scripts/build-app.sh --all     also for emulators on a PC; phones don't need the bigger file
 #
 # From nothing on a new PC, and again later to bring that folder up to date and build:
 #   [ -d ~/zinc-cast-build ] || git clone https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git fetch origin && git switch claude/project-thread-h5xdis && git pull --ff-only && scripts/build-app.sh
@@ -24,10 +25,12 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 cmdline_tools_url=https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
 
 check_only=false
+abis=(arm64-v8a armeabi-v7a) # every Android phone
 case "${1:-}" in
     "") ;;
     --check) check_only=true ;;
-    *) echo "Usage: scripts/build-app.sh [--check]" >&2; exit 2 ;;
+    --all) abis+=(x86_64 x86) ;;
+    *) echo "Usage: scripts/build-app.sh [--check|--all]" >&2; exit 2 ;;
 esac
 
 die() { echo; echo "Stopped: $*" >&2; exit 1; }
@@ -115,18 +118,18 @@ fi
 step "Rust toolchain (pinned in rust/rust-toolchain.toml)"
 (cd "$root/rust" && { rustup toolchain install || rustup show active-toolchain; } && rustc --version)
 
-step "Native libraries for four CPU types (the first build takes a while)"
-"$root/scripts/build-native.sh"
+step "Native libraries for ${#abis[@]} CPU types (the first build takes a while)"
+"$root/scripts/build-native.sh" "${abis[@]}"
 
 step "Android app"
 # gradle.properties names a folder on the old machine; use this user's normal Android folder, where
 # Gradle keeps (or creates) the debug signing key.
 mkdir -p "$HOME/.android"
-(cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" assemblePersonal)
+(cd "$root/android" && ./gradlew -DANDROID_USER_HOME="$HOME/.android" -PzincAbis="$(IFS=,; echo "${abis[*]}")" assemblePersonal)
 
 apk="$root/android/app/build/outputs/apk/personal/app-personal.apk"
 [ -f "$apk" ] || die "Gradle finished but $apk is missing."
 echo
-echo "Done: $apk"
+echo "Done: $apk ($(du -m "$apk" | cut -f1) MB)"
 echo "It installs over the Zinc Cast (debug) you already have and keeps its playlists and settings."
 echo "SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"

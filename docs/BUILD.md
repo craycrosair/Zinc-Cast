@@ -33,7 +33,8 @@ scripts/build-app.sh          # --check only lists what is missing
 ```
 
 Checks JDK 21, rustup, a C compiler and the Android SDK, asks before it installs anything, leaves Google's licences to you,
-then builds the native library for the 4 ABIs (`scripts/build-native.sh`) and `assemblePersonal` →
+then builds the native libraries for phones (`scripts/build-native.sh`; `--all` adds the two ABIs that only emulators use) and
+`assemblePersonal` →
 `android/app/build/outputs/apk/personal/app-personal.apk`: shrunk by R8 and not debuggable, like the release, but with the
 debug build's name (`com.zinccast.app.debug`) and this PC's debug key, so it installs over a debug build and keeps its data.
 It is not for a store. Tests and `assembleDebug` still use the debug build. It never touches the

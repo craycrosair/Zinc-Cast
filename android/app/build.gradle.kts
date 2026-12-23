@@ -184,7 +184,9 @@ android {
         versionName = zincVersionName
 
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))
+            // Fewer with -PzincAbis=…: scripts/build-app.sh leaves out the two that only emulators use.
+            val abis = providers.gradleProperty("zincAbis").orNull ?: "arm64-v8a,armeabi-v7a,x86_64,x86"
+            abiFilters.addAll(abis.split(','))
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
