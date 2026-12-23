@@ -121,14 +121,15 @@ class PlayerEdgeTest {
             }
         } else {
             // One even shade under the controls: a darker band would be a strip along the bottom.
-            fun shade(y: Int) = row(y.coerceIn(video.top, video.bottom - 1)).map(Color::green).sorted()[19]
-            val above = shade(h - (190 * dp).toInt()); val below = shade(h - (4 * dp).toInt())
-            if (video.bottom > h - 8 * dp && abs(above - below) > 10) found += "a band along the bottom: brightness $below, $above above it"
+            // Compared inside the picture: a wide one ends a little above the edge of the screen.
+            fun shade(y: Int) = row(y).map(Color::green).sorted()[19]
+            val above = shade(h - (190 * dp).toInt()); val below = shade(min(video.bottom, h) - (4 * dp).toInt())
+            if (video.bottom > h - 40 * dp && abs(above - below) > 10) found += "a band along the bottom: brightness $below, $above above it"
             for ((label, r) in m.controls) for ((bar, b) in m.bars) if (Rect.intersects(r, b)) found += "$label $r lies under the $bar $b"
         }
         val line = "$name: ${if (found.isEmpty()) "ok" else found.joinToString("; ")} | screen ${w}x$h $m"
         report("edge", line)
-        if (found.isEmpty() && controls && name.startsWith("16x9")) report("shot $name", picture(shot)) // to look at
+        if (found.isEmpty() && controls && (name.startsWith("16x9") || name.startsWith("21x9 landscape"))) report("shot $name", picture(shot)) // to look at
         if (found.isNotEmpty()) { problems += "$name: ${found.joinToString("; ")}"; if (problems.size <= 6) report("shot $name", picture(shot)) }
     }
 

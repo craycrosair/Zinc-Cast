@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -82,17 +83,20 @@ class PlayerUxTest {
      */
     @Test fun aDoubleTapThroughAndroidItself() {
         play(wav.toURI().toString(), 100_000, playing = false)
-        val gaps = ArrayList<Long>()
+        val gaps = ArrayList<Long>(); val held = ArrayList<Long>()
         repeat(40) {
             hideControls(); settle()
             val from = on { player(it).currentPosition }
             val (x, y) = on { place(it, RIGHT) }
             val first = touch(x, y) // Android's own waiting leaves more than enough time between the two
-            gaps += touch(x, y).downDone - first.upSent
-            if (gaps.last() < 300) { // the longest gap a double-tap may have
+            val second = touch(x, y)
+            gaps += second.downDone - first.upSent
+            held += listOf(first, second).maxOf { it.upSent - it.down }
+            // The longest gap a double-tap may have, and the longest a finger may rest and still tap.
+            if (gaps.last() < 300 && held.last() < ViewConfiguration.getLongPressTimeout()) {
                 // Kept in the log: how slow the emulator was before it was fast enough.
-                instr.addResults(android.os.Bundle().apply { putString("gaps between two touches, ms", gaps.toString()) })
-                waitFor("feedback +10s after ${gaps.last()} ms") { on { "+10s" in texts(it) } }
+                instr.addResults(android.os.Bundle().apply { putString("gaps between two touches, ms", "$gaps, held $held") })
+                waitFor("feedback +10s after ${gaps.last()} ms, held ${held.last()} ms") { on { "+10s" in texts(it) } }
                 assertEquals(from + 10_000, on { player(it).currentPosition })
                 assertFalse("controls stay hidden", on { controlsShown(it) })
                 assertFalse("still paused", on { player(it).playWhenReady })
@@ -100,7 +104,7 @@ class PlayerUxTest {
             }
             settle()
         }
-        throw AssertionError("the emulator never delivered two touches in time: $gaps ms")
+        throw AssertionError("the emulator never delivered two touches in time: $gaps ms, held $held ms")
     }
 
     @Test fun everyIntervalAppliesAtOnceInBothDirections() {
@@ -357,7 +361,7 @@ class PlayerUxTest {
         touch(at[0] + size.first / 2f, at[1] + size.second / 2f)
     }
 
-    private class Touch(val downDone: Long, val upSent: Long)
+    private class Touch(val down: Long, val downDone: Long, val upSent: Long)
 
     /** Sent by Android itself. */
     private fun touch(x: Float, y: Float): Touch {
@@ -366,7 +370,7 @@ class PlayerUxTest {
         val downDone = SystemClock.uptimeMillis()
         val up = maxOf(downDone, t + 40)
         send(MotionEvent.ACTION_UP, t, up, x, y)
-        return Touch(downDone, up)
+        return Touch(t, downDone, up)
     }
 
     private fun send(action: Int, down: Long, at: Long, x: Float, y: Float) {
