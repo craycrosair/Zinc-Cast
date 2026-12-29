@@ -242,6 +242,26 @@ android {
         }
     }
 
+    packaging {
+        resources {
+            // Read by nobody in a finished app: Kotlin's own descriptions for its reflection library
+            // (not used here), a debugger's helper, version stamps, and further copies of the Apache
+            // licence (META-INF/AL2.0 stays, and LGPL2.1 for JNA and FFmpeg).
+            excludes += listOf(
+                "**/*.kotlin_builtins",
+                "**/*.kotlin_module",
+                "DebugProbesKt.bin",
+                "META-INF/*.version",
+                "META-INF/**/LICENSE.txt",
+            )
+        }
+    }
+
+    dependenciesInfo {
+        // A list for the Play Console, encrypted for Google; it only takes up space in an app file.
+        includeInApk = false
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all {
@@ -308,6 +328,9 @@ dependencies {
 }
 
 androidComponents {
+    // The personal app is one downloaded file: its native libraries are packed, and Android unpacks
+    // them once at install. Running code is mapped from there just as it would be from the app file.
+    onVariants(selector().withBuildType("personal")) { it.packaging.jniLibs.useLegacyPackaging.set(true) }
     onVariants { variant ->
         val cap = variant.name.replaceFirstChar { it.uppercase() }
         val verify = tasks.register("verify${cap}MergedManifestPermissions", VerifyMergedManifestPermissions::class.java) {
