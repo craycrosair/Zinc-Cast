@@ -25,7 +25,7 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
 - Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,
   pictures from all over the film are fetched as soon as the controls or the TV remote are open.
 - Background sound: a phone that is too busy to let go of the picture within 2 seconds of Home no longer ends the sound (DL-41). Media3
-  stops the player then; it goes on at once from the same place.
+  stops the player then; it goes on at once from the same place, and on Android 15 asks for the sound until it may have it.
 - The music bar at the bottom shows only while music plays or loads (`MusicBarRule`). After a pause it stays 8 seconds, so that a
   short interruption doesn't make it come and go. A paused song, or the one from last time, waits at the top of the Music screen.
 - Player: a skip lands on a full picture up to 1.5 seconds away if there is one, because that shows at once; A-B repeat stays exact.

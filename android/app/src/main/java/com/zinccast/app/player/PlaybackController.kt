@@ -114,6 +114,8 @@ class PlaybackController(
     private var videoFailed = false
     /** Video switched off while only the sound plays (the screen is away). */
     private var videoSuspended = false
+    /** Paused because Android refused or took the sound, not by the person. */
+    private var refusedSound = false
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val netCallback = object : ConnectivityManager.NetworkCallback() {
@@ -127,7 +129,10 @@ class PlaybackController(
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) = onStateChanged()
             override fun onIsPlayingChanged(isPlaying: Boolean) = onStateChanged()
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = publish(_state.value)
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                refusedSound = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+                publish(_state.value)
+            }
             override fun onPlayerError(error: PlaybackException) = handleError(error)
             override fun onTracksChanged(tracks: Tracks) {
                 assessTracks(tracks)
@@ -400,8 +405,10 @@ class PlaybackController(
                 s?.recoveries = (s?.recoveries ?: 0) + 1
                 if (failure.category == PlaybackFailure.Category.PHONE_BUSY) {
                     // At once: a player that stands still is given up when the screen goes (DL-41).
+                    val wanted = player.playWhenReady
                     publish(_state.value.copy(phase = Phase.RECONNECTING, status = null, failure = null))
                     reprepare("the phone was busy")
+                    if (wanted) goOnOnceAllowed()
                     return
                 }
                 val text = if (failure.category == PlaybackFailure.Category.BEHIND_LIVE) "Rejoining live…"
@@ -419,6 +426,25 @@ class PlaybackController(
             RecoveryPolicy.Decision.WaitForNetwork ->
                 publish(_state.value.copy(phase = Phase.WAITING_FOR_NETWORK, status = "Offline. Waiting for a connection…", failure = null))
             RecoveryPolicy.Decision.GiveUp -> fail(failure)
+        }
+    }
+
+    /**
+     * Android 15 gives the sound only to an app in front or one with a service in the foreground. Right
+     * after Home there is neither for a moment, and the player that begins again is refused. What the
+     * person paused in the meantime stays paused.
+     */
+    private fun goOnOnceAllowed() {
+        val my = session
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            repeat(20) { n ->
+                delay(250)
+                if (my != session || released) return@launch
+                if (player.playWhenReady) { if (n >= 8) return@launch } // the refusal may come a moment later
+                else if (refusedSound) { Log.i(TAG, "asks for the sound again session=$session"); player.play() }
+                else return@launch
+            }
         }
     }
 
