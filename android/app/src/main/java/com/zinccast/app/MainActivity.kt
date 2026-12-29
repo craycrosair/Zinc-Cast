@@ -1095,7 +1095,7 @@ class MainActivity : AppCompatActivity() {
         // deferred wiring runs), so re-plan once now as well as on every later change (LDPlayer 411 dp:
         // the trigger sat on the mini player's buttons with no reserve until the next config change).
         val replanBottom = { stack.post { applyBottomPlan(); updateAnchor(); updateScreenInsets() } }
-        miniPlayer.onShownChanged = { replanBottom() }
+        miniPlayer.onShownChanged = { shown -> musicSlot.ifBuilt { it.setMusicBarShown(shown) }; replanBottom() }
         replanBottom()
 
         dock.onChipClick = { if (ready && (isCasting() || lost)) openRemote() else openDevices() }
@@ -1498,6 +1498,8 @@ class MainActivity : AppCompatActivity() {
             )
         }
         music.onShowMessage = { snack(it) }
+        music.onOpenNowPlaying = { openNowPlaying() }
+        music.setMusicBarShown(miniPlayer.isVisible)
         music.onBackStateChanged = { updateBackEnabled() }
         music.selectedTvName = { selectedName() }
         music.onCastTrack = { t, playHere -> castMedia(t.uri, t.title, isAudio = true, phoneAction = playHere) }

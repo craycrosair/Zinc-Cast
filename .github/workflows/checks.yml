@@ -90,7 +90,7 @@ jobs:
           - { name: ads, class: com.zinccast.app.BrowserAdsTest }
           - { name: formats, class: com.zinccast.app.FormatsTest }
           - { name: player, class: com.zinccast.app.PlayerUxTest }
-          - { name: screens, class: "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest" }
+          - { name: screens, class: "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest,com.zinccast.app.MusicBarTest" }
           - { name: resume, class: com.zinccast.app.ResumeTest }
           - { name: remote, class: com.zinccast.app.TvRemoteTest }
           - { name: remote-android11, class: com.zinccast.app.TvRemoteTest, image: "system-images;android-30;google_apis;x86_64" }

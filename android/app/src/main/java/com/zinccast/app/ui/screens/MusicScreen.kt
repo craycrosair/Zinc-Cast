@@ -43,6 +43,7 @@ import com.zinccast.app.core.MusicLibrary
 import com.zinccast.app.core.MusicMedia
 import com.zinccast.app.core.TrackSort
 import com.zinccast.app.media.MusicPlayback
+import com.zinccast.app.media.MusicUiState
 import com.zinccast.app.ui.kit.CompactHeader
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.ZincSheet
@@ -65,6 +66,7 @@ class MusicScreen(context: Context) : FrameLayout(context) {
     var onOpenAppSettings: (() -> Unit)? = null
     var onShowMessage: ((String) -> Unit)? = null
     var onBackStateChanged: (() -> Unit)? = null
+    var onOpenNowPlaying: (() -> Unit)? = null
     var selectedTvName: () -> String? = { null }
     /**
      * Called when the user chooses to cast [track]; [playHere] plays the track on this phone the
@@ -133,6 +135,31 @@ class MusicScreen(context: Context) : FrameLayout(context) {
     private val songThumbPx = Zui.dp(context, 48).coerceAtLeast(1)
     private val albumThumbPx = Zui.dp(context, 180).coerceAtLeast(1)
     private val detailArtPx = Zui.dp(context, 120).coerceAtLeast(1)
+
+    private val waitingTitle = Zui.text(context, ZType.BODY_STRONG, value = "", lines = 1)
+    private val waitingMeta = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "", lines = 1)
+    /** A paused song, or the one from last time, while the bar at the bottom is away. */
+    private val waiting = Zui.hbox(context).apply {
+        background = Zui.surface(context, R.color.zinc_surface_field, 22f, R.color.zinc_line_field)
+        minimumHeight = Zui.dp(context, 60)
+        setPadding(Zui.dp(context, 14), Zui.dp(context, 6), Zui.dp(context, 4), Zui.dp(context, 6))
+        addView(Zui.icon(context, R.drawable.ic_zinc_music, 20, R.color.zinc_text_icon).apply {
+            (layoutParams as MarginLayoutParams).marginEnd = Zui.dp(context, 12)
+        })
+        addView(Zui.vbox(context).apply {
+            addView(waitingTitle)
+            addView(waitingMeta)
+        }, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(Zui.iconButton(context, R.drawable.ic_zinc_play, "Resume music", R.color.zinc_text_primary) {
+            if (MusicPlayback.state.value.phase == MusicUiState.Phase.RESTORED) MusicPlayback.playQueue(context)
+            else MusicPlayback.togglePlayPause(context)
+        })
+        Zui.pressable(this, 22f, scale = false)
+        setOnClickListener { onOpenNowPlaying?.invoke() }
+        visibility = GONE
+    }
+    private var barShown = false
+    private var waitingJob: Job? = null
 
     init {
         setBackgroundColor(context.getColor(R.color.zinc_surface_0))
@@ -207,6 +234,7 @@ class MusicScreen(context: Context) : FrameLayout(context) {
             addView(sortButton)
             visibility = GONE
         }
+        headerBox.addView(waiting, Zui.lp().apply { topMargin = Zui.dp(context, 12) })
         headerBox.addView(searchRow, Zui.lp().apply { topMargin = Zui.dp(context, 12) })
 
         tabsScroll.apply {
@@ -262,6 +290,23 @@ class MusicScreen(context: Context) : FrameLayout(context) {
         applyBottomPadding()
     }
 
+    // ------------------------------------------------------------------ the song that waits
+
+    /** The bar at the bottom shows the song; otherwise this screen offers it. */
+    fun setMusicBarShown(shown: Boolean) { barShown = shown; showWaiting(MusicPlayback.state.value) }
+
+    private fun showWaiting(m: MusicUiState) {
+        val item = m.item.takeIf { !barShown && m.phase != MusicUiState.Phase.IDLE }
+        waiting.visibility = if (item != null) VISIBLE else GONE
+        if (item == null) return
+        waitingTitle.text = Zui.readableName(item.title)
+        waitingMeta.text = listOfNotNull(
+            if (m.phase == MusicUiState.Phase.ERROR) "This song couldn't be played" else "Tap play to resume",
+            m.positionMs.takeIf { it > 0 && m.phase != MusicUiState.Phase.ENDED }?.let { "at ${Zui.formatTime(it)}" },
+        ).joinToString(" ")
+        waiting.contentDescription = "${waitingTitle.text}. ${waitingMeta.text}. Open now playing"
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (currentTab == Tab.ALBUMS) {
@@ -274,6 +319,7 @@ class MusicScreen(context: Context) : FrameLayout(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ensureObserver()
+        waitingJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch { MusicPlayback.state.collect(::showWaiting) }
         if (pendingRefresh) {
             val force = pendingForce
             pendingRefresh = false
@@ -283,6 +329,8 @@ class MusicScreen(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        waitingJob?.cancel()
+        waitingJob = null
         autoRefreshJob?.cancel()
         autoRefreshJob = null
         filterJob?.cancel()

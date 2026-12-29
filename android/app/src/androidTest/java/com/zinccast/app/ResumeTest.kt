@@ -56,6 +56,7 @@ class ResumeTest {
 
     @After fun tearDown() {
         if (::scenario.isInitialized) runCatching { scenario.close() }
+        Thread.sleep(1_000) // the closed player writes its place down in its own time: not into the next test
         memory.clear()
     }
 
