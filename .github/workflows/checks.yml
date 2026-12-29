@@ -91,6 +91,9 @@ jobs:
           - { name: formats, class: com.zinccast.app.FormatsTest }
           - { name: player, class: com.zinccast.app.PlayerUxTest }
           - { name: screens, class: "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest" }
+          - { name: resume, class: com.zinccast.app.ResumeTest }
+          - { name: remote, class: com.zinccast.app.TvRemoteTest }
+          - { name: remote-android11, class: com.zinccast.app.TvRemoteTest, image: "system-images;android-30;google_apis;x86_64" }
           - { name: open, class: com.zinccast.app.OpenFromOtherAppTest }
           - { name: open-android11, class: com.zinccast.app.OpenFromOtherAppTest, image: "system-images;android-30;google_apis;x86_64" }
           - { name: edges-android15, class: com.zinccast.app.PlayerEdgeTest }

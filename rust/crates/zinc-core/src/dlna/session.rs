@@ -11,6 +11,7 @@ use crate::error::{CoreError, Result};
 use crate::net::http::{soap_timeout_for, MAX_SOAP_RESPONSE_BYTES};
 use crate::net::LanHttpClient;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::{mpsc, OnceCell};
@@ -26,8 +27,15 @@ pub struct DlnaSession {
     volume_range: OnceCell<actions::VolumeRange>,
     /// RenderingControl actions this renderer said it doesn't have; never asked for again.
     missing: Mutex<HashSet<&'static str>>,
+    /// The video has subtitles that still have to be switched on: 1 plus the status answers since
+    /// it was loaded, 0 if there is nothing to do.
+    subtitles_wait: AtomicU8,
     gena: GenaConfig,
 }
+
+/// A TV that says "transitioning" for as long as it plays a stream is asked after this many
+/// status answers.
+const SUBTITLES_LATEST: u8 = 5;
 
 impl DlnaSession {
     pub(crate) fn new(
@@ -43,6 +51,7 @@ impl DlnaSession {
             sinks: OnceCell::new(),
             volume_range: OnceCell::new(),
             missing: Mutex::new(HashSet::new()),
+            subtitles_wait: AtomicU8::new(0),
             gena,
         }
     }
@@ -128,7 +137,27 @@ impl DlnaSession {
         r
     }
 
+    /// Has an LG TV show the subtitles it was given, once the video plays; before that it has
+    /// none to switch. It may be set to show none, and whether this worked it doesn't say.
+    async fn show_subtitles(&self, raw_state: &str) {
+        let waited = self.subtitles_wait.load(Ordering::Relaxed);
+        if waited == 0 {
+            return;
+        }
+        if raw_state != "PLAYING" && waited < SUBTITLES_LATEST {
+            self.subtitles_wait.store(waited + 1, Ordering::Relaxed);
+            return;
+        }
+        self.subtitles_wait.store(0, Ordering::Relaxed);
+        if let Err(e) = self.rc("X_SetSubtitle", actions::SUBTITLES_ON_ARGS).await {
+            log::info!("[dlna] subtitles not switched on: {}", e.code());
+        }
+    }
+
     async fn load_impl(&self, media: &MediaRequest) -> Result<()> {
+        let lg = self.info.manufacturer.starts_with("LG");
+        self.subtitles_wait
+            .store(u8::from(lg && media.subtitle.is_some()), Ordering::Relaxed);
         let didl = if media.live {
             media.url.didl_lite_with(
                 media.title.as_deref(),
@@ -206,6 +235,8 @@ impl DlnaSession {
     async fn status_impl(&self) -> Result<RemoteStatus> {
         let t = self.avt("GetTransportInfo", actions::INSTANCE_ARGS).await?;
         let p = self.avt("GetPositionInfo", actions::INSTANCE_ARGS).await?;
+        let raw = t.get("CurrentTransportState").map_or("", String::as_str);
+        self.show_subtitles(raw).await;
         Ok(actions::remote_status(&t, &p))
     }
 

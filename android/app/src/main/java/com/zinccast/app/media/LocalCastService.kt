@@ -75,6 +75,7 @@ class LocalCastService : Service() {
         scope.launch {
             app.engine.events().collect { e ->
                 if (e is EngineEvent.PlaybackStateChanged && !chromecastMode) onState(e.status.state)
+                if (!chromecastMode && (e is EngineEvent.PositionUpdated || e is EngineEvent.PlaybackStateChanged)) app.tvPlaces.fromService(app.engine.playbackStatus())
                 if (e is EngineEvent.EngineShutDown) stopSelf()
             }
         }

@@ -36,6 +36,14 @@ data class RemoteModel(
     val stream: String? = null,
     /** "converted from DTS", for a film whose sound the TV can't play by itself. */
     val sound: String? = null,
+    /** "Japanese", "Chosen by the TV": the sound of a phone film on the TV; null where there's nothing to choose. */
+    val audio: String? = null,
+    /** "Off", "English": the subtitles of the video on the TV; null where it can't have any. */
+    val subtitles: String? = null,
+    /** "Changing the subtitles", while the TV loads the video again for it. */
+    val changing: String? = null,
+    /** What came of the last change, if it needs saying. */
+    val note: String? = null,
 )
 
 /**
@@ -62,6 +70,8 @@ class RemoteSheet(
     private val onSleepTimer: () -> Unit = {},
     private val onStream: () -> Unit = {},
     private val onSound: () -> Unit = {},
+    private val onSubtitles: () -> Unit = {},
+    private val onAudio: () -> Unit = {},
     /** The card with the picture at the place the time bar is dragged to. */
     private val preview: com.zinccast.app.player.SeekPreview? = null,
 ) : ZincSheet(context, "Remote") {
@@ -98,6 +108,9 @@ class RemoteSheet(
         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
     }
     private val sound = Zui.ghostButton(context, "", R.drawable.ic_zinc_music, R.color.zinc_text_secondary) { onSound() }
+    private val subtitles = Tile("Subtitles", R.drawable.ic_zinc_subtitles) { onSubtitles() }
+    private val audio = Tile("Audio", R.drawable.ic_zinc_music) { onAudio() }
+    private val tracks = Zui.hbox(context)
     private val actions = Zui.hbox(context)
     private var model: RemoteModel? = null
     private var dragging = false
@@ -192,6 +205,9 @@ class RemoteSheet(
         body.addView(volumeRow.margins(top = 6))
         showMuteButton(null, "the TV")
 
+        tracks.addView(subtitles.view, Zui.lp(0, -2, 1f))
+        tracks.addView(audio.view, Zui.lp(0, -2, 1f))
+        body.addView(tracks.margins(top = 8))
         body.addView(next, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 12) })
         for (b in listOf(stream, sound)) body.addView(b, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 4) })
         body.addView(sleep, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 4) })
@@ -210,6 +226,29 @@ class RemoteSheet(
         val accent = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_accent))
         s.progressTintList = accent; s.thumbTintList = accent
         s.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.zinc_track))
+    }
+
+    /** A button that says what it is for and what is set now, in the look of the volume capsule. */
+    private inner class Tile(private val label: String, icon: Int, onTap: () -> Unit) {
+        private val value = Zui.text(context, ZType.LABEL, lines = 1)
+        val view: LinearLayout = Zui.hbox(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_control, 26f, R.color.zinc_line_field)
+            minimumHeight = Zui.dp(context, 52)
+            setPadding(Zui.dp(context, 16), Zui.dp(context, 6), Zui.dp(context, 14), Zui.dp(context, 6))
+            addView(Zui.icon(context, icon, 20, R.color.zinc_text_secondary).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = Zui.dp(context, 12) })
+            addView(Zui.vbox(context).apply {
+                addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, label, 1))
+                addView(value)
+            }, Zui.lp(0, -2, 1f))
+            Zui.pressable(this, 26f)
+            setOnClickListener { onTap() }
+        }
+
+        fun show(now: String?) {
+            view.visibility = if (now == null) View.GONE else View.VISIBLE
+            value.text = now
+            view.contentDescription = "$label: $now. Change"
+        }
     }
 
     private fun skip(delta: Long) {
@@ -266,6 +305,21 @@ class RemoteSheet(
             "$source · ${com.zinccast.app.core.Input.mediaKind(it)}"
         } ?: ""
         notice.removeAllViews()
+        subtitles.show(m.subtitles.takeIf { !m.lost })
+        audio.show(m.audio.takeIf { !m.lost })
+        (audio.view.layoutParams as LinearLayout.LayoutParams).marginStart = if (m.subtitles != null) Zui.dp(context, 8) else 0
+        if (m.changing != null) {
+            // The TV starts the video anew: for a moment it reports nothing worth showing.
+            eyebrow.text = "${m.changing}…"
+            eyebrow.setTextColor(context.getColor(R.color.zinc_text_secondary))
+            eyebrowDot.background = Zui.rounded(context, eyebrow.currentTextColor, 4f)
+            limited.visibility = View.GONE
+            transport.visibility = View.VISIBLE
+            this.buffering.visibility = View.VISIBLE
+            play.imageAlpha = 0
+            play.contentDescription = "Loading"
+            return
+        }
         val buffering = st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
         val finished = !m.lost && (st.state == PlaybackState.STOPPED || st.state == PlaybackState.IDLE)
         eyebrow.setTextColor(context.getColor(R.color.zinc_accent_text))
@@ -292,6 +346,7 @@ class RemoteSheet(
             }
             finished && url != null -> noticeActions("Play again" to { onReplay() }, null)
         }
+        m.note?.let { notice(R.drawable.ic_zinc_info, it, R.color.zinc_text_secondary) }
         st.lastError?.let { if (!m.lost) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
 
         val dur = st.durationMs?.toLong() ?: 0L
@@ -320,7 +375,7 @@ class RemoteSheet(
     /** The place in the video, also between two answers of the TV. */
     fun showPosition(ms: Long) {
         val dur = model?.status?.durationMs?.toLong()?.takeIf { it > 0 } ?: return
-        if (dragging) return
+        if (dragging || model?.changing != null) return
         seek.progress = ((ms.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
         tNow.text = Zui.formatTime(ms)
         val left = (dur - ms).coerceAtLeast(0)

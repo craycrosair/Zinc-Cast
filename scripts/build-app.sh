@@ -6,7 +6,7 @@
 #   scripts/build-app.sh --all     also for emulators on a PC; phones don't need the bigger file
 #
 # From nothing on a new PC, and again later to bring that folder up to date and build:
-#   [ -d ~/zinc-cast-build ] || git clone https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git fetch origin && git switch claude/project-thread-w795rx && git pull --ff-only && scripts/build-app.sh
+#   [ -d ~/zinc-cast-build ] || git clone https://github.com/craycrosair/zinc-cast.git ~/zinc-cast-build; cd ~/zinc-cast-build && git fetch origin && git switch claude/remote-subtitles-audio-125ds8 && git pull --ff-only && scripts/build-app.sh
 #
 # The pull only moves forward: if it would overwrite an edit of yours, git stops and says so, and
 # nothing is changed or built. Once this branch is merged, leave out the "git switch" part.
