@@ -869,6 +869,217 @@ public func FfiConverterTypeAdFilter_lower(_ value: AdFilter) -> UInt64 {
 
 
 /**
+ * A film on this phone whose sound the app converts while the TV plays it. The app pulls:
+ * `next_request`, then `deliver` or `fail`, until `next_request` returns `null`/`nil`.
+ */
+public protocol ConvertedFilmProtocol: AnyObject, Sendable {
+    
+    /**
+     * Ends the film. Idempotent.
+     */
+    func close() 
+    
+    /**
+     * Answers a request. Samples are listed apart from their bytes, which saves the two sides
+     * a copy for each.
+     */
+    func deliver(request: PieceRequest, pictures: [FilmSample], pictureData: Data, frames: [FilmSample], frameData: Data) 
+    
+    /**
+     * Answers a request with a failure. `lasting`: the film can't be converted at all.
+     */
+    func fail(request: PieceRequest, detail: String, lasting: Bool) 
+    
+    /**
+     * The part the TV needs next; `null`/`nil` once it needs no more, for good.
+     */
+    func nextRequest() async  -> PieceRequest?
+    
+}
+/**
+ * A film on this phone whose sound the app converts while the TV plays it. The app pulls:
+ * `next_request`, then `deliver` or `fail`, until `next_request` returns `null`/`nil`.
+ */
+open class ConvertedFilm: ConvertedFilmProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zinc_ffi_fn_clone_convertedfilm(self.handle, $0) }
+    }
+    /**
+     * # Errors
+     * `UnsupportedMedia` for a sound format or length that can't be sent.
+     */
+public convenience init(format: FilmFormat, durationMs: UInt64)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeZincError_lift) {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_constructor_convertedfilm_new(
+        FfiConverterTypeFilmFormat_lower(format),
+        FfiConverterUInt64.lower(durationMs),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_zinc_ffi_fn_free_convertedfilm(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Ends the film. Idempotent.
+     */
+open func close()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_convertedfilm_close(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Answers a request. Samples are listed apart from their bytes, which saves the two sides
+     * a copy for each.
+     */
+open func deliver(request: PieceRequest, pictures: [FilmSample], pictureData: Data, frames: [FilmSample], frameData: Data)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_convertedfilm_deliver(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePieceRequest_lower(request),
+        FfiConverterSequenceTypeFilmSample.lower(pictures),
+        FfiConverterData.lower(pictureData),
+        FfiConverterSequenceTypeFilmSample.lower(frames),
+        FfiConverterData.lower(frameData),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Answers a request with a failure. `lasting`: the film can't be converted at all.
+     */
+open func fail(request: PieceRequest, detail: String, lasting: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zinc_ffi_fn_method_convertedfilm_fail(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePieceRequest_lower(request),
+        FfiConverterString.lower(detail),
+        FfiConverterBool.lower(lasting),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The part the TV needs next; `null`/`nil` once it needs no more, for good.
+     */
+open func nextRequest()async  -> PieceRequest?  {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_convertedfilm_next_request(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypePieceRequest.lift,
+            errorHandler: nil
+            
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConvertedFilm: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ConvertedFilm
+
+    public static func lift(_ handle: UInt64) throws -> ConvertedFilm {
+        return ConvertedFilm(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ConvertedFilm) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConvertedFilm {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ConvertedFilm, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConvertedFilm_lift(_ handle: UInt64) throws -> ConvertedFilm {
+    return try FfiConverterTypeConvertedFilm.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConvertedFilm_lower(_ value: ConvertedFilm) -> UInt64 {
+    return FfiConverterTypeConvertedFilm.lower(value)
+}
+
+
+
+
+
+
+/**
  * A pull-based event subscription.
  */
 public protocol EventStreamProtocol: AnyObject, Sendable {
@@ -1573,6 +1784,26 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func cast(url: String, title: String?) async throws 
     
     /**
+     * Casts `film`, whose sound the app converts. Start answering `ConvertedFilm::next_request`
+     * before calling this: a TV may not answer until it has something to show. The status
+     * reports `origin` as its media. Returns whether the TV was given the subtitles.
+     *
+     * # Errors
+     * `NoRendererSelected`, renderer errors, `UnsupportedMedia` for an unusable subtitle file.
+     */
+    func castConverted(film: ConvertedFilm, title: String?, origin: String, startMs: UInt64, subtitleFile: Data?, subtitleOffsetMs: Int64) async throws  -> Bool
+    
+    /**
+     * Casts with subtitles, headers and a choice of language and quality. Returns whether the
+     * TV was given the subtitles: not every source can carry them, and a TV may refuse them. One
+     * that accepts them may still not show them, and doesn't say so.
+     *
+     * # Errors
+     * The errors of `cast_with_headers`; `UnsupportedMedia` for an unusable subtitle file.
+     */
+    func castWith(url: String, title: String?, extras: CastExtras) async throws  -> Bool
+    
+    /**
      * Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
      * with them (public HLS through the relay, public https through the proxy). Empty headers
      * behave like `cast`.
@@ -1800,6 +2031,15 @@ public protocol ZincEngineProtocol: AnyObject, Sendable {
     func stopSharing() 
     
     /**
+     * The languages and picture qualities a web stream offers; both lists are empty for a video
+     * that comes in one version.
+     *
+     * # Errors
+     * Download errors, `UnsupportedMedia`.
+     */
+    func streamChoices(url: String, headers: StreamHeaders?) async throws  -> StreamChoices
+    
+    /**
      * Subscribes to events.
      */
     func subscribe()  -> EventStream
@@ -1966,6 +2206,54 @@ open func cast(url: String, title: String?)async throws   {
             completeFunc: ffi_zinc_ffi_rust_future_complete_void,
             freeFunc: ffi_zinc_ffi_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Casts `film`, whose sound the app converts. Start answering `ConvertedFilm::next_request`
+     * before calling this: a TV may not answer until it has something to show. The status
+     * reports `origin` as its media. Returns whether the TV was given the subtitles.
+     *
+     * # Errors
+     * `NoRendererSelected`, renderer errors, `UnsupportedMedia` for an unusable subtitle file.
+     */
+open func castConverted(film: ConvertedFilm, title: String?, origin: String, startMs: UInt64, subtitleFile: Data?, subtitleOffsetMs: Int64)async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_cast_converted(
+                        self.uniffiCloneHandle(),FfiConverterTypeConvertedFilm_lower(film),FfiConverterOptionString.lower(title),FfiConverterString.lower(origin),FfiConverterUInt64.lower(startMs),FfiConverterOptionData.lower(subtitleFile),FfiConverterInt64.lower(subtitleOffsetMs)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_i8,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_i8,
+            freeFunc: ffi_zinc_ffi_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
+     * Casts with subtitles, headers and a choice of language and quality. Returns whether the
+     * TV was given the subtitles: not every source can carry them, and a TV may refuse them. One
+     * that accepts them may still not show them, and doesn't say so.
+     *
+     * # Errors
+     * The errors of `cast_with_headers`; `UnsupportedMedia` for an unusable subtitle file.
+     */
+open func castWith(url: String, title: String?, extras: CastExtras)async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_cast_with(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url),FfiConverterOptionString.lower(title),FfiConverterTypeCastExtras_lower(extras)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_i8,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_i8,
+            freeFunc: ffi_zinc_ffi_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeZincError_lift
         )
 }
@@ -2549,6 +2837,29 @@ open func stopSharing()  {try! rustCall() {
 }
     
     /**
+     * The languages and picture qualities a web stream offers; both lists are empty for a video
+     * that comes in one version.
+     *
+     * # Errors
+     * Download errors, `UnsupportedMedia`.
+     */
+open func streamChoices(url: String, headers: StreamHeaders?)async throws  -> StreamChoices  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_zinc_ffi_fn_method_zincengine_stream_choices(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(url),FfiConverterOptionTypeStreamHeaders.lower(headers)
+                )
+            },
+            pollFunc: ffi_zinc_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_zinc_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_zinc_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeStreamChoices_lift,
+            errorHandler: FfiConverterTypeZincError_lift
+        )
+}
+    
+    /**
      * Subscribes to events.
      */
 open func subscribe() -> EventStream  {
@@ -2647,6 +2958,105 @@ public func FfiConverterTypeZincEngine_lower(_ value: ZincEngine) -> UInt64 {
 }
 
 
+
+
+/**
+ * How to cast something, beyond its address.
+ */
+public struct CastExtras: Equatable, Hashable {
+    /**
+     * Request headers the source needs.
+     */
+    public var headers: StreamHeaders?
+    /**
+     * A subtitle file (SRT, ASS/SSA or WebVTT, as raw bytes) for the TV to show.
+     */
+    public var subtitles: Data?
+    /**
+     * Moves the subtitles; positive = later.
+     */
+    public var subtitleOffsetMs: Int64
+    /**
+     * Language code or name of the sound (`StreamSound`), or the site's own choice.
+     */
+    public var sound: String?
+    /**
+     * Highest bandwidth (`StreamQuality`), or what a home network carries well.
+     */
+    public var maxBandwidth: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Request headers the source needs.
+         */headers: StreamHeaders?, 
+        /**
+         * A subtitle file (SRT, ASS/SSA or WebVTT, as raw bytes) for the TV to show.
+         */subtitles: Data?, 
+        /**
+         * Moves the subtitles; positive = later.
+         */subtitleOffsetMs: Int64, 
+        /**
+         * Language code or name of the sound (`StreamSound`), or the site's own choice.
+         */sound: String?, 
+        /**
+         * Highest bandwidth (`StreamQuality`), or what a home network carries well.
+         */maxBandwidth: UInt64?) {
+        self.headers = headers
+        self.subtitles = subtitles
+        self.subtitleOffsetMs = subtitleOffsetMs
+        self.sound = sound
+        self.maxBandwidth = maxBandwidth
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CastExtras: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCastExtras: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CastExtras {
+        return
+            try CastExtras(
+                headers: FfiConverterOptionTypeStreamHeaders.read(from: &buf), 
+                subtitles: FfiConverterOptionData.read(from: &buf), 
+                subtitleOffsetMs: FfiConverterInt64.read(from: &buf), 
+                sound: FfiConverterOptionString.read(from: &buf), 
+                maxBandwidth: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CastExtras, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeStreamHeaders.write(value.headers, into: &buf)
+        FfiConverterOptionData.write(value.subtitles, into: &buf)
+        FfiConverterInt64.write(value.subtitleOffsetMs, into: &buf)
+        FfiConverterOptionString.write(value.sound, into: &buf)
+        FfiConverterOptionUInt64.write(value.maxBandwidth, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCastExtras_lift(_ buf: RustBuffer) throws -> CastExtras {
+    return try FfiConverterTypeCastExtras.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCastExtras_lower(_ value: CastExtras) -> RustBuffer {
+    return FfiConverterTypeCastExtras.lower(value)
+}
 
 
 /**
@@ -2784,6 +3194,160 @@ public func FfiConverterTypeErrorInfo_lift(_ buf: RustBuffer) throws -> ErrorInf
 #endif
 public func FfiConverterTypeErrorInfo_lower(_ value: ErrorInfo) -> RustBuffer {
     return FfiConverterTypeErrorInfo.lower(value)
+}
+
+
+/**
+ * What a film consists of whose sound the app converts to AAC.
+ */
+public struct FilmFormat: Equatable, Hashable {
+    /**
+     * H.265 pictures; otherwise H.264.
+     */
+    public var hevc: Bool
+    /**
+     * The decoder's settings (SPS, PPS, VPS), each after a start code.
+     */
+    public var parameterSets: Data
+    /**
+     * Sampling rate and channels of the converted sound.
+     */
+    public var sampleRate: UInt32
+    public var channels: UInt8
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * H.265 pictures; otherwise H.264.
+         */hevc: Bool, 
+        /**
+         * The decoder's settings (SPS, PPS, VPS), each after a start code.
+         */parameterSets: Data, 
+        /**
+         * Sampling rate and channels of the converted sound.
+         */sampleRate: UInt32, channels: UInt8) {
+        self.hevc = hevc
+        self.parameterSets = parameterSets
+        self.sampleRate = sampleRate
+        self.channels = channels
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilmFormat: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilmFormat: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilmFormat {
+        return
+            try FilmFormat(
+                hevc: FfiConverterBool.read(from: &buf), 
+                parameterSets: FfiConverterData.read(from: &buf), 
+                sampleRate: FfiConverterUInt32.read(from: &buf), 
+                channels: FfiConverterUInt8.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilmFormat, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.hevc, into: &buf)
+        FfiConverterData.write(value.parameterSets, into: &buf)
+        FfiConverterUInt32.write(value.sampleRate, into: &buf)
+        FfiConverterUInt8.write(value.channels, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilmFormat_lift(_ buf: RustBuffer) throws -> FilmFormat {
+    return try FfiConverterTypeFilmFormat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilmFormat_lower(_ value: FilmFormat) -> RustBuffer {
+    return FfiConverterTypeFilmFormat.lower(value)
+}
+
+
+/**
+ * One picture (NAL units after start codes, in decoding order) or one plain AAC frame.
+ */
+public struct FilmSample: Equatable, Hashable {
+    public var ptsUs: Int64
+    public var dtsUs: Int64
+    public var key: Bool
+    /**
+     * Its bytes in the block of data; they follow those of the sample before it.
+     */
+    public var size: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ptsUs: Int64, dtsUs: Int64, key: Bool, 
+        /**
+         * Its bytes in the block of data; they follow those of the sample before it.
+         */size: UInt32) {
+        self.ptsUs = ptsUs
+        self.dtsUs = dtsUs
+        self.key = key
+        self.size = size
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilmSample: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilmSample: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilmSample {
+        return
+            try FilmSample(
+                ptsUs: FfiConverterInt64.read(from: &buf), 
+                dtsUs: FfiConverterInt64.read(from: &buf), 
+                key: FfiConverterBool.read(from: &buf), 
+                size: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilmSample, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.ptsUs, into: &buf)
+        FfiConverterInt64.write(value.dtsUs, into: &buf)
+        FfiConverterBool.write(value.key, into: &buf)
+        FfiConverterUInt32.write(value.size, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilmSample_lift(_ buf: RustBuffer) throws -> FilmSample {
+    return try FfiConverterTypeFilmSample.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilmSample_lower(_ value: FilmSample) -> RustBuffer {
+    return FfiConverterTypeFilmSample.lower(value)
 }
 
 
@@ -3171,6 +3735,83 @@ public func FfiConverterTypePageRules_lift(_ buf: RustBuffer) throws -> PageRule
 #endif
 public func FfiConverterTypePageRules_lower(_ value: PageRules) -> RustBuffer {
     return FfiConverterTypePageRules.lower(value)
+}
+
+
+/**
+ * The part of a film that is needed next.
+ */
+public struct PieceRequest: Equatable, Hashable {
+    public var piece: UInt64
+    /**
+     * The TV begins here: the piece has to reach back to the key frame at or before `from_us`.
+     */
+    public var first: Bool
+    /**
+     * What the piece holds, in microseconds of the film; `to_us` is not part of it.
+     */
+    public var fromUs: Int64
+    public var toUs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(piece: UInt64, 
+        /**
+         * The TV begins here: the piece has to reach back to the key frame at or before `from_us`.
+         */first: Bool, 
+        /**
+         * What the piece holds, in microseconds of the film; `to_us` is not part of it.
+         */fromUs: Int64, toUs: Int64) {
+        self.piece = piece
+        self.first = first
+        self.fromUs = fromUs
+        self.toUs = toUs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PieceRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePieceRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PieceRequest {
+        return
+            try PieceRequest(
+                piece: FfiConverterUInt64.read(from: &buf), 
+                first: FfiConverterBool.read(from: &buf), 
+                fromUs: FfiConverterInt64.read(from: &buf), 
+                toUs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PieceRequest, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.piece, into: &buf)
+        FfiConverterBool.write(value.first, into: &buf)
+        FfiConverterInt64.write(value.fromUs, into: &buf)
+        FfiConverterInt64.write(value.toUs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePieceRequest_lift(_ buf: RustBuffer) throws -> PieceRequest {
+    return try FfiConverterTypePieceRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePieceRequest_lower(_ value: PieceRequest) -> RustBuffer {
+    return FfiConverterTypePieceRequest.lower(value)
 }
 
 
@@ -3691,6 +4332,66 @@ public func FfiConverterTypeRendererVolume_lower(_ value: RendererVolume) -> Rus
 }
 
 
+public struct StreamChoices: Equatable, Hashable {
+    public var sounds: [StreamSound]
+    /**
+     * Best first.
+     */
+    public var qualities: [StreamQuality]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sounds: [StreamSound], 
+        /**
+         * Best first.
+         */qualities: [StreamQuality]) {
+        self.sounds = sounds
+        self.qualities = qualities
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamChoices: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamChoices: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamChoices {
+        return
+            try StreamChoices(
+                sounds: FfiConverterSequenceTypeStreamSound.read(from: &buf), 
+                qualities: FfiConverterSequenceTypeStreamQuality.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamChoices, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeStreamSound.write(value.sounds, into: &buf)
+        FfiConverterSequenceTypeStreamQuality.write(value.qualities, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamChoices_lift(_ buf: RustBuffer) throws -> StreamChoices {
+    return try FfiConverterTypeStreamChoices.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamChoices_lower(_ value: StreamChoices) -> RustBuffer {
+    return FfiConverterTypeStreamChoices.lower(value)
+}
+
+
 /**
  * Request headers a playlist stream needs (DL-06, ADR-0002). Only these three exist; values
  * are short visible ASCII, `referer` an http(s) URL, `origin` `scheme://host[:port]`.
@@ -3750,6 +4451,130 @@ public func FfiConverterTypeStreamHeaders_lift(_ buf: RustBuffer) throws -> Stre
 #endif
 public func FfiConverterTypeStreamHeaders_lower(_ value: StreamHeaders) -> RustBuffer {
     return FfiConverterTypeStreamHeaders.lower(value)
+}
+
+
+/**
+ * One picture quality of a web stream.
+ */
+public struct StreamQuality: Equatable, Hashable {
+    /**
+     * Lines of the picture (1080, 720), if the stream says.
+     */
+    public var height: UInt32?
+    public var bandwidth: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Lines of the picture (1080, 720), if the stream says.
+         */height: UInt32?, bandwidth: UInt64) {
+        self.height = height
+        self.bandwidth = bandwidth
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamQuality: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamQuality: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamQuality {
+        return
+            try StreamQuality(
+                height: FfiConverterOptionUInt32.read(from: &buf), 
+                bandwidth: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamQuality, into buf: inout [UInt8]) {
+        FfiConverterOptionUInt32.write(value.height, into: &buf)
+        FfiConverterUInt64.write(value.bandwidth, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamQuality_lift(_ buf: RustBuffer) throws -> StreamQuality {
+    return try FfiConverterTypeStreamQuality.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamQuality_lower(_ value: StreamQuality) -> RustBuffer {
+    return FfiConverterTypeStreamQuality.lower(value)
+}
+
+
+/**
+ * One language of a web stream's sound.
+ */
+public struct StreamSound: Equatable, Hashable {
+    public var language: String?
+    public var name: String
+    public var isDefault: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(language: String?, name: String, isDefault: Bool) {
+        self.language = language
+        self.name = name
+        self.isDefault = isDefault
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamSound: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamSound: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamSound {
+        return
+            try StreamSound(
+                language: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                isDefault: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamSound, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.language, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isDefault, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamSound_lift(_ buf: RustBuffer) throws -> StreamSound {
+    return try FfiConverterTypeStreamSound.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamSound_lower(_ value: StreamSound) -> RustBuffer {
+    return FfiConverterTypeStreamSound.lower(value)
 }
 
 
@@ -5182,6 +6007,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeErrorInfo: FfiConverterRustBuffer {
     typealias SwiftType = ErrorInfo?
 
@@ -5198,6 +6047,30 @@ fileprivate struct FfiConverterOptionTypeErrorInfo: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeErrorInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePieceRequest: FfiConverterRustBuffer {
+    typealias SwiftType = PieceRequest?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePieceRequest.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePieceRequest.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5401,6 +6274,31 @@ fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFilmSample: FfiConverterRustBuffer {
+    typealias SwiftType = [FilmSample]
+
+    public static func write(_ value: [FilmSample], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilmSample.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilmSample] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilmSample]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilmSample.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeGuideChannel: FfiConverterRustBuffer {
     typealias SwiftType = [GuideChannel]
 
@@ -5518,6 +6416,56 @@ fileprivate struct FfiConverterSequenceTypeRenderer: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRenderer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStreamQuality: FfiConverterRustBuffer {
+    typealias SwiftType = [StreamQuality]
+
+    public static func write(_ value: [StreamQuality], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStreamQuality.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StreamQuality] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StreamQuality]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStreamQuality.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStreamSound: FfiConverterRustBuffer {
+    typealias SwiftType = [StreamSound]
+
+    public static func write(_ value: [StreamSound], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStreamSound.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StreamSound] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StreamSound]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStreamSound.read(from: &buf))
         }
         return seq
     }
@@ -5655,6 +6603,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_adfilter_should_block() != 34266) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_convertedfilm_close() != 39283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_convertedfilm_deliver() != 19823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_convertedfilm_fail() != 30840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_convertedfilm_next_request() != 607) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_eventstream_is_closed() != 51236) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5692,6 +6652,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_cast() != 60564) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_cast_converted() != 48100) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_cast_with() != 45036) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers() != 60319) {
@@ -5787,6 +6753,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing() != 22471) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zinc_ffi_checksum_method_zincengine_stream_choices() != 63572) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zinc_ffi_checksum_method_zincengine_subscribe() != 57969) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5803,6 +6772,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved() != 3052) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zinc_ffi_checksum_constructor_convertedfilm_new() != 28466) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() != 37662) {
