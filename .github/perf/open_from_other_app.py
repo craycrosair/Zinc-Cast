@@ -55,8 +55,8 @@ sh("logcat", "-c")
 
 send("Holiday.mp4")
 time.sleep(3)
-picture("open-with")
 labels = [label for label, _ in screen()]
+picture("open-with")
 print("on the screen:", labels)
 # Android shows the list, or the last choice with "Use a different app"; with one candidate it asks nothing.
 if "PlayerActivity" not in front():
@@ -80,11 +80,15 @@ wait("after “Always” the next one opens at once", lambda: "PlayerActivity" i
 wait("a picture is drawn", lambda: first_frame() == 2)
 
 # A running app, Cast, and the main screen that starts for it.
-sh("input", "tap", "270", "300")
-time.sleep(1)
-if not any(x == "Cast to TV" for x, _ in screen()):
-    sh("input", "tap", "270", "300")
-tap("^Cast to TV$", 20)
+# The controls hide again before the slow screen reader has read them, so Cast is touched where it is:
+# third from the right in the top bar (picture "player": 1200 x 540, landscape).
+for _ in range(5):
+    if "PlayerActivity" not in front():
+        break
+    time.sleep(6)  # hidden by now
+    sh("input tap 600 250; sleep 0.7; input tap 1090 69")
+    time.sleep(3)
+wait("Cast starts the main screen", lambda: "MainActivity" in front())
 find("^Cast to a TV$", 90)
 picture("cast")
 check("Cast asks for a TV", True)

@@ -32,7 +32,7 @@ fetch_ffmpeg() {
     mkdir -p "$ffmpeg_work"
     if ! echo "$ffmpeg_sha256  $archive" | sha256sum --check --status 2>/dev/null; then
         echo "Downloading FFmpeg $ffmpeg_version"
-        curl -fL --proto '=https' --retry 3 -o "$archive.part" "https://ffmpeg.org/releases/ffmpeg-$ffmpeg_version.tar.xz"
+        curl -fL --proto '=https' --retry 3 --retry-all-errors -o "$archive.part" "https://ffmpeg.org/releases/ffmpeg-$ffmpeg_version.tar.xz"
         echo "$ffmpeg_sha256  $archive.part" | sha256sum --check --status ||
             { echo "The FFmpeg download doesn't match its checksum" >&2; exit 1; }
         mv "$archive.part" "$archive"

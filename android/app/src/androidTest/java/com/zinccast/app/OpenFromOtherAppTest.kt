@@ -1,10 +1,12 @@
 package com.zinccast.app
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +20,6 @@ import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.zinccast.app.media.VideoSessionService
 import com.zinccast.app.player.PlayerActivity
 import com.zinccast.app.player.PlayerSettings
 import org.junit.After
@@ -70,6 +71,7 @@ class OpenFromOtherAppTest {
         instr.runOnMainSync { alive.forEach { it.finishAndRemoveTask() } }
         waitFor("everything to close") { alive.isEmpty() }
         app.unregisterActivityLifecycleCallbacks(watcher)
+        shell("cmd statusbar collapse")
         shell("input keyevent KEYCODE_HOME")
     }
 
@@ -215,15 +217,19 @@ class OpenFromOtherAppTest {
 
     @Test fun theSoundNotificationBringsTheVideoBack() {
         settings.backgroundAudio = true
-        send("video/files/a.mp4", "video/mp4")
+        if (Build.VERSION.SDK_INT >= 33) shell("pm grant ${ctx.packageName} android.permission.POST_NOTIFICATIONS")
+        send("video/files/Sounding.mp4", "video/mp4")
         val a = playing()
+        waitFor("the file's name") { "Sounding.mp4" in texts(a) }
         shell("input keyevent KEYCODE_HOME")
         waitFor("only its sound") { front == null && on { player(a).isPlaying } }
-        // The notification's own intent (VideoSessionService.contentIntent).
-        instr.runOnMainSync {
-            app.startActivity(Intent(app, PlayerActivity::class.java).setAction(VideoSessionService.ACTION_RETURN)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        }
+        // A real touch on the real notification: Android lets no app come to the front by itself.
+        shell("cmd statusbar expand-notifications")
+        var at: Rect? = null
+        waitFor("the notification") { at = inOtherWindows("Sounding.mp4"); at != null }
+        Thread.sleep(1_500) // the shade stops moving
+        at = inOtherWindows("Sounding.mp4") ?: at
+        shell("input tap ${at!!.centerX()} ${at!!.centerY()}")
         waitFor("the same video again") { front === a }
         assertTrue("still playing", on { player(a).playWhenReady })
     }
@@ -285,6 +291,14 @@ class OpenFromOtherAppTest {
     }
 
     private var started = ""
+
+    /** Where [text] is on the screen, whichever app shows it. */
+    private fun inOtherWindows(text: String): Rect? {
+        val ui = instr.uiAutomation
+        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        return ui.windows.firstNotNullOfOrNull { w -> w.root?.findAccessibilityNodeInfosByText(text)?.firstOrNull { it.isVisibleToUser } }
+            ?.let { n -> Rect().also(n::getBoundsInScreen) }
+    }
 
     private fun back() { shell("input keyevent KEYCODE_BACK") }
 

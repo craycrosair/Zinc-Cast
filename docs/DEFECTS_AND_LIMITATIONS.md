@@ -78,6 +78,7 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-53 | Preview pictures need a second video decoder and a source the phone can open; otherwise the card says that there is no preview. They come from the nearest key frame | device |
 | LIM-54 | The sleep timer for a Chromecast that plays without the phone may fire late while the phone is in deep sleep | device |
 | LIM-55 | A web video with a page's subtitles on a Chromecast needs a site that allows other players to read the video (CORS); otherwise it is sent again without them | receiver rule, needs a Chromecast |
+| LIM-56 | "Open with" is the other app's choice: one that plays videos inside itself (Telegram on a plain tap) reaches Zinc Cast only through its own "Open in…". A bare link without a type reaches a player only up to Android 11; from Android 12 on it goes to the web browser. Old `file://` addresses are refused: they could point at Zinc Cast's own files | Android rule, design |
 ## Closed
 | ID | Closed by | Evidence |
 |---|---|---|

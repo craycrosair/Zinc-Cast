@@ -24,6 +24,7 @@ merged into it at `91b7164`. `main` is unchanged; no pull request, no merge.
 | Phone files told by what they are, under the TV's own name for the type | Host-tested; TV-pending |
 | Preview picture while dragging the time bar | Emulator-verified; device-pending |
 | Remembered TV, reconnecting, volume buttons, next item and sleep timer on the TV | Host-tested, remote's screen Emulator-verified; TV-pending |
+| "Open with" for videos of other apps (2026-12-29, branch `claude/open-videos-from-other-apps-79rqyr`) | Emulator-verified (Android 15 and 11, a separate test app); device- and TV-pending, Telegram itself not tried |
 | Share menu, Chromecast check, a page's subtitles | Host-tested, sheet Emulator-verified; device- and TV-pending |
 | Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 

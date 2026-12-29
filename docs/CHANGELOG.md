@@ -8,6 +8,9 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- "Open with": Android offers Zinc Cast when another app opens a video or a video stream (`OpenVideoActivity`). It plays at once
+  in the phone player, in the other app's task, so Back returns there; the player has Cast. Files with a vague type are taken by
+  their name. Opening never casts by itself (DL-20). A file that can't be read or isn't a video says so, without words about channels.
 - Start: no empty dark screen before the loading animation. Android 12+ plays the animation's opening in its own start
   window and the loader goes on from the same frame; Android 8 to 11 show the finished mark, which then starts to move.
   In the Light appearance the start window was light before the dark loader; it has the loader's ground now.
