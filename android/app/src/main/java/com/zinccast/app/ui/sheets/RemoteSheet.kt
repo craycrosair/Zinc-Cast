@@ -290,7 +290,7 @@ class RemoteSheet(
         val now = android.os.SystemClock.uptimeMillis()
         val asked = volumeAsked?.takeIf { now - it.second < 1_500 }
         val from = asked?.first ?: session?.volumePercent ?: return
-        val step = if (asked != null && now - asked.second < 200) 2 else 1
+        val step = if (dial.isHolding) 2 else 1
         val to = (from + sign * step).coerceIn(0, 100)
         volumeAsked = to to now
         level.show(to)

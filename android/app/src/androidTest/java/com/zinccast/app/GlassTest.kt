@@ -73,10 +73,16 @@ class GlassTest {
     @Test fun liquidGlassBendsWhatIsBehindItsRim() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val shot = draw(scenario, ZincGlass.Level.LIQUID, true, stripes)
+            // Wide enough to be there after the blur.
+            val bars = { c: Canvas, v: View ->
+                val w = 48 * v.resources.displayMetrics.density; val p = Paint().apply { color = Color.WHITE }
+                c.drawColor(Color.BLACK)
+                for (i in 0..(v.width / w).toInt() step 2) c.drawRect(i * w, 0f, i * w + w, v.height.toFloat(), p)
+            }
+            val shot = draw(scenario, ZincGlass.Level.LIQUID, true, bars)
             fun row(y: Int) = (shot.width / 4 until shot.width * 3 / 4).map { Color.green(shot.getPixel(it, y)) }
             val side = (1 until shot.width / 6).map { Color.green(shot.getPixel(it, shot.height / 2)) }
-            assertTrue("something shows through", row(shot.height / 2).let { it.max() - it.min() } > 4)
+            row(shot.height / 2).let { assertTrue("something shows through: ${it.min()} to ${it.max()}", it.max() - it.min() > 20) }
             assertTrue("the edge is lit or bent", side.max() - side.min() > 4)
         }
     }

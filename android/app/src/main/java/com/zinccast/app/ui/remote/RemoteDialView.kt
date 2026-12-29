@@ -55,6 +55,9 @@ class RemoteDialView(context: Context) : View(context) {
 
     /** A key was pressed; again and again while a repeating one is held. */
     var onKey: ((DialGeometry.Zone) -> Unit)? = null
+
+    /** This press of [onKey] comes from a key that is held, not from another tap. */
+    val isHolding: Boolean get() = repeated && held != null
     /** The rings are turned: it begins, moves by degrees, and ends ([Turn.end] false: given up). */
     var onTurn: Turn? = null
 
