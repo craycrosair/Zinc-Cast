@@ -134,6 +134,23 @@ object VideoSeries {
         return Library(all, videos.filterNot { it.uri in grouped })
     }
 
+    /**
+     * [items] for a grid of [columns], where [wide] ones take a whole row: such a row waits until the one
+     * before it is full, so that it leaves no hole. The order stays otherwise.
+     */
+    fun <T> withoutHoles(items: List<T>, columns: Int, wide: (T) -> Boolean): List<T> {
+        val out = ArrayList<T>(items.size)
+        val waiting = ArrayList<T>()
+        var filled = 0
+        for (item in items) {
+            if (wide(item)) { if (filled == 0) out += item else waiting += item; continue }
+            out += item
+            filled = (filled + 1) % columns
+            if (filled == 0) { out += waiting; waiting.clear() }
+        }
+        return out + waiting
+    }
+
     private class Entry(val name: Name, val episode: Episode) {
         fun folder(): String? =
             episode.video.folder.trim().takeIf { it.lowercase(Locale.ROOT) !in GENERAL_FOLDERS }

@@ -101,4 +101,14 @@ class VideoSeriesTest {
         val ms = (System.nanoTime() - start) / 1_000_000
         assertTrue("$ms ms", ms < 5_000)
     }
+
+    @Test fun aSeriesWaitsForTheRowBeforeItToBeFull() {
+        fun laid(of: String, columns: Int = 2) = VideoSeries.withoutHoles(of.toList(), columns) { it.isUpperCase() }.joinToString("")
+        assertEquals("abcdS", laid("abcSd"))
+        assertEquals("Sab", laid("Sab"))
+        assertEquals("abSTc", laid("aSTbc"))
+        assertEquals("aS", laid("aS")) // nothing comes that could fill it
+        assertEquals("abcSd", laid("aSbcd", columns = 3))
+        assertEquals("", laid(""))
+    }
 }

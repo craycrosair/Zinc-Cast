@@ -224,7 +224,8 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        (list.layoutManager as? GridLayoutManager)?.spanCount = spanFor((w / resources.displayMetrics.density).toInt())
+        val columns = spanFor((w / resources.displayMetrics.density).toInt())
+        (list.layoutManager as? GridLayoutManager)?.takeIf { it.spanCount != columns }?.let { it.spanCount = columns; list.post(adapter::arrangeAgain) }
         compactHeader.reset()
     }
 
@@ -621,8 +622,15 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
     }
 
     private inner class VideoAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private var given: List<Item> = emptyList()
         private var items: List<Item> = emptyList()
-        fun submit(list: List<Item>) { items = list; notifyDataSetChanged() }
+        fun submit(rows: List<Item>) {
+            given = rows
+            items = VideoSeries.withoutHoles(rows, (list.layoutManager as? GridLayoutManager)?.spanCount ?: 2) { it is Item.Episodes }
+            notifyDataSetChanged()
+        }
+        /** The grid has more or fewer columns. */
+        fun arrangeAgain() = submit(given)
         fun spanOf(position: Int, all: Int) = if (items.getOrNull(position) is Item.Episodes) all else 1
         override fun getItemCount() = items.size
         override fun getItemViewType(position: Int) = if (items[position] is Item.Episodes) 1 else 0
