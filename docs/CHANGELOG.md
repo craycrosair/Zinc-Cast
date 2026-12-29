@@ -8,6 +8,19 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- TV remote: Play, Pause and a skip show at once and are taken back if the TV refuses. A command never waits for a status question.
+  Several quick skips become one, and a skip a TV refuses because it is loading is asked again until it can. While the app is in
+  front the TV is asked once a second, so what its own remote does shows within about a second also without events.
+- TV: website videos and channels are loaded ahead of the TV (32 MB at most), and what was just played is kept for a skip back. A
+  proxied file goes on where the site hung up. A TV that is paused for up to 45 minutes keeps its connection to a film.
+- TV in the background: the phone's processor and Wi-Fi stay awake while a TV plays from it, and may sleep after 15 minutes of
+  pause. A TV that stops answering gets 15 minutes instead of one. After the app was swiped away, the buttons in the notification,
+  the next video of a queue (its sound converted if needed) and the sleep timer go on (`TvAlone`, DLNA TVs). With battery use set
+  to "Restricted", the app says once that Android will stop it, and opens the setting.
+- Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,
+  pictures from all over the film are fetched as soon as the controls or the TV remote are open.
+- Player: a skip lands on a full picture up to 1.5 seconds away if there is one, because that shows at once; A-B repeat stays exact.
+  A web video keeps the last 25 seconds, so a skip back loads nothing.
 - Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
   its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
   in the middle (30 seconds or more in) asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was

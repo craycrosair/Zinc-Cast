@@ -346,9 +346,24 @@ class RestrictedSitesTest {
         val execCastBody = body(src, "private fun executeCast(")
         assertTrue("engine.castWith( must occur inside executeCast", execCastBody.contains("engine.castWith("))
         // Films from this phone, converted on the way: only from there as well.
-        assertEquals(1, Regex("""engine\.castConverted\(""").findAll(src).count())
-        assertEquals("its declaration and one call", 2, Regex("""\bcastFilm\(""").findAll(src).count())
+        assertEquals(1, Regex("""\bcastFilm\(""").findAll(src).count())
         assertTrue(execCastBody.contains("castFilm("))
+        assertFalse(src.contains("engine.castConverted("))
+        val sender = readSrc("java/com/zinccast/app/cast/PhoneSender.kt")
+        assertEquals(1, Regex("""engine\.castConverted\(""").findAll(sender).count())
+        assertFalse("links are not cast there", sender.contains("engine.castWith("))
+    }
+
+    /** Without a main screen the queue goes on by itself: the same sites stay refused. */
+    @Test fun g3b_theQueueWithoutAScreenAsksFirstToo() {
+        val src = readSrc("java/com/zinccast/app/cast/TvAlone.kt")
+        val cast = body(src, "private suspend fun cast(")
+        val refused = cast.indexOf("RestrictedSites.isRestricted(")
+        assertTrue(refused >= 0)
+        for (call in listOf("engine.castWith(", "castFilm(", "sender.share(", "tvQueue.began(")) {
+            assertTrue(call, cast.indexOf(call) > refused)
+            assertEquals(call, 1, src.split(call).size - 1)
+        }
     }
 
     @Test fun g4_openLiveChannelFiltersRestricted() {

@@ -3,6 +3,7 @@ package com.zinccast.app.cast
 import android.os.SystemClock
 import android.util.Log
 import com.zinccast.app.ZincApplication
+import com.zinccast.app.core.RestrictedSites
 import com.zinccast.app.core.WatchProgress
 import com.zinccast.app.core.queue.QueueItem
 import com.zinccast.app.core.queue.QueueKind
@@ -115,6 +116,7 @@ class TvAlone(private val app: ZincApplication, private val scope: CoroutineScop
 
     private suspend fun cast(item: QueueItem, tv: Renderer, song: Boolean) {
         val url = item.uri
+        if (RestrictedSites.isRestricted(url)) return
         val shares = app.phoneShares
         app.tvQueue.began(item)
         try {
