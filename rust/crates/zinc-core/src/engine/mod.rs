@@ -957,10 +957,7 @@ impl Engine {
         let tracks = files
             .iter()
             .map(|f| crate::subtitles::to_webvtt(f, None, offset_ms))
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(|e| CoreError::UnsupportedMedia {
-                detail: e.to_string(),
-            })?;
+            .collect::<std::result::Result<Vec<_>, _>>()?;
         self.inner.media.attach_subtitles(&url, tracks)
     }
 

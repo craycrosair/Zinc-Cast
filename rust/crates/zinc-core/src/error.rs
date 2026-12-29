@@ -122,6 +122,14 @@ pub enum CoreError {
     },
 }
 
+impl From<crate::subtitles::SubtitleError> for CoreError {
+    fn from(e: crate::subtitles::SubtitleError) -> Self {
+        Self::UnsupportedMedia {
+            detail: e.to_string(),
+        }
+    }
+}
+
 impl CoreError {
     /// Stable category of this error.
     #[must_use]
