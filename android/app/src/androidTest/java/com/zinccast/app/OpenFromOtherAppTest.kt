@@ -73,6 +73,10 @@ class OpenFromOtherAppTest {
         app.unregisterActivityLifecycleCallbacks(watcher)
         shell("cmd statusbar collapse")
         shell("input keyevent KEYCODE_HOME")
+        // Home arrives a moment after the key. Late, it covers the next test's other app before that has
+        // opened its video, and Android lets no covered app open anything (seen once in 50 tests).
+        waitFor("the home screen") { shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "auncher" in it } }
+        Thread.sleep(500)
     }
 
     // ------------------------------------------------------------------ when Zinc Cast is offered
@@ -179,7 +183,7 @@ class OpenFromOtherAppTest {
 
     @Test fun aVideoThatStillSoundsInTheBackgroundIsReplaced() {
         settings.backgroundAudio = true
-        repeat(12) { n -> report("round", "$n"); replaced { front == null && on { player(it).isPlaying } } } // TEMPORARY
+        replaced { front == null && soundsOn(it) }
     }
 
     @Test fun aVideoInTheSmallWindowIsReplaced() {
@@ -222,7 +226,7 @@ class OpenFromOtherAppTest {
         val a = playing()
         waitFor("the file's name") { "Sounding.mp4" in texts(a) }
         shell("input keyevent KEYCODE_HOME")
-        waitFor("only its sound") { front == null && on { player(a).isPlaying } }
+        waitFor("only its sound") { front == null && soundsOn(a) }
         // A real touch on the real notification: Android lets no app come to the front by itself.
         var at: Rect? = null
         val seen = LinkedHashSet<String>()
@@ -320,6 +324,11 @@ class OpenFromOtherAppTest {
     private fun senderInFront() = shell("dumpsys activity activities").lines()
         .any { "ResumedActivity" in it && "SenderActivity" in it }
 
+    /** Fails at once, with the app's log behind it, if the player was given up (DL-41). */
+    private fun soundsOn(a: PlayerActivity) = on {
+        val p = playerView(a).player ?: throw AssertionError("the player was given up instead of playing on in the background")
+        p.isPlaying
+    }
     private fun player(a: PlayerActivity): Player = playerView(a).player!!
     private fun playerView(a: Activity) = all(a.window.decorView).first { it is PlayerView } as PlayerView
     private fun named(a: Activity, what: String) = all(a.window.decorView).first { it.contentDescription == what }
