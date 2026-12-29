@@ -1,10 +1,16 @@
 {
   "image": "35",
-  "rounds": 3,
-  "again": 2,
-  "tests": "phoneFile webFile webStream webStream webStream",
+  "rounds": 2,
+  "again": 3,
+  "tests": "phoneFile webStream phoneFile webStream",
   "versions": [
-    { "label": "before", "ref": "e28d75afa36a48d829da8cc11e6acc1bc6ae7e7a" },
-    { "label": "after", "ref": "HEAD" }
+    {
+      "label": "before",
+      "ref": "e28d75afa36a48d829da8cc11e6acc1bc6ae7e7a"
+    },
+    {
+      "label": "after",
+      "ref": "HEAD"
+    }
   ]
 }
