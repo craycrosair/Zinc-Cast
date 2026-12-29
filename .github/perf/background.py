@@ -2,7 +2,7 @@
 battery, battery saver, little memory, a short Wi-Fi drop, the app swiped away, the next episode. The TV is
 pretend_tv in the emulator's own shell; it plays in real time and writes down every moment without a picture.
 
-Usage: background.py <adb> <apk> <pretend_tv>
+Usage: background.py <adb> <apk> <pretend_tv> [website]    with "website" only the last part, a website's stream
 """
 import re
 import subprocess
@@ -13,6 +13,7 @@ import time
 from phone import ADB, adb, find, go_to, maybe_tap, screen, sh, small_screen, start, tap
 
 APK, TV = sys.argv[2:4]
+ONLY = sys.argv[4] if len(sys.argv) > 4 else ""
 PKG = "com.zinccast.app.debug"
 LENGTH = 690
 results = []
@@ -98,7 +99,7 @@ for attempt in range(4):
     seen = [x for x, _ in screen()]
     if any(x.startswith("Pretend TV") for x in seen):
         break
-    print("the TV isn't there yet:", seen[:14])
+    print("the TV isn't there yet:", seen[:40], "the TV:", sh("tail", "-3", "/data/local/tmp/tv.log"), sh("pidof", "pretend_tv"))
     sh("input", "keyevent", "BACK")
     time.sleep(1)
 sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
@@ -126,73 +127,78 @@ def press(what, action):
     return "result=0" in sh("am", "broadcast", "-a", f"com.zinccast.app.ACTION_{action}", "-p", PKG, "--ei", "com.zinccast.app.TARGET_EPOCH", "1000003")
 
 
+def whole_film():
+    phase("the app in front", 20)
+    sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
+    loads = [subprocess.Popen([ADB, "shell", "timeout 45 dd if=/dev/zero of=/dev/null"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(4)]
+    phase("a heavy app in front", 45)
+    sh("input", "keyevent", "KEYCODE_SLEEP")
+    phase("screen off", 45)
+    sh("dumpsys", "battery", "unplug")
+    sh("dumpsys", "deviceidle", "enable")
+    print(sh("dumpsys", "deviceidle", "force-idle", "deep").strip())
+    phase("on battery, phone fully asleep (Doze)", 90)
+    sh("settings", "put", "global", "low_power", "1")
+    phase("and battery saver", 45)
+    sh("am", "set-inactive", PKG, "true")
+    sh("am", "set-standby-bucket", PKG, "restricted" if sdk >= 31 else "rare")
+    phase("and the app marked as rarely used", 45)
+    sh("settings", "put", "global", "low_power", "0")
+    sh("dumpsys", "deviceidle", "unforce")
+    sh("dumpsys", "battery", "set", "ac", "1")
+    phase("charger in", 30)
+    sh("am", "send-trim-memory", PKG, "COMPLETE" if sdk < 34 else "BACKGROUND")
+    sh("am", "memory-factor", "set", "CRITICAL")
+    phase("little memory left", 30)
+    sh("am", "memory-factor", "reset")
+    sh("dumpsys", "battery", "unplug")
+    sh("input", "keyevent", "KEYCODE_WAKEUP")
+    sh("wm", "dismiss-keyguard")
+    tasks = sh("am", "stack", "list")
+    task = re.search(rf"taskId=(\d+): {re.escape(PKG)}/", tasks)
+    stack = re.findall(r"(?:Stack|RootTask) id=(\d+)[^\n]*(?:\n(?!(?:Stack|RootTask) id=)[^\n]*)*?" + re.escape(PKG), tasks)
+    print("task", task and task[1], "stack", stack, sh("am", "stack", "remove", (stack or [task[1] if task else "0"])[0]).strip())
+    time.sleep(2)
+    print("the app's screen is", "still there" if f"{PKG}/com.zinccast.app.MainActivity" in sh("dumpsys", "activity", "activities") else "gone")
+    sh("input", "keyevent", "KEYCODE_SLEEP")
+    sh("dumpsys", "deviceidle", "force-idle", "deep")
+    phase("the app swiped away, screen off, asleep", 45)
+    # As a person does: the buttons in the notification.
+    sh("input", "keyevent", "KEYCODE_WAKEUP")
+    sh("wm", "dismiss-keyguard")
+    sh("cmd", "statusbar", "expand-notifications")
+    time.sleep(3)
+    press("Pause", "PAUSE")
+    paused = wait_for("a pause from the lock screen", 6, lambda s: s["state"] == "PAUSED_PLAYBACK")
+    press("Play", "PLAY")
+    going = wait_for("play from the lock screen", 6, lambda s: s["state"] == "PLAYING")
+    sh("cmd", "statusbar", "collapse")
+    print("the notification's buttons without the app's screen:", "work" if paused and going else "don't work")
+    # An emulator that is forced asleep doesn't look for its Wi-Fi again.
+    sh("dumpsys", "deviceidle", "unforce")
+    sh("svc", "wifi", "disable")
+    time.sleep(6)
+    sh("svc", "wifi", "enable")
+    for back in range(60):
+        if "inet " in sh("ip", "-4", "addr", "show", "wlan0"):
+            break
+        time.sleep(1)
+    print(f"the Wi-Fi was back after {back} s more")
+    phase("after a Wi-Fi drop of 6 s and more", 45)
+    sh("input", "keyevent", "KEYCODE_SLEEP")
+    sh("dumpsys", "deviceidle", "force-idle", "deep")
+    phase("asleep again", 30)
+    left = LENGTH - float(status()["at"])
+    print(f"the end of the first episode comes in {left:.0f} s")
+    if wait_for("the next episode", int(left) + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING"):
+        print("the next episode began by itself")
+        phase("the next episode, its sound converted", 45)
+
+
 print("| what | for | stops | without a picture | broken connections | film moved | processor | TV |\n|---|---|---|---|---|---|---|---|")
 sh("logcat", "-c")
-phase("the app in front", 20)
-sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
-loads = [subprocess.Popen([ADB, "shell", "timeout 45 dd if=/dev/zero of=/dev/null"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(4)]
-phase("a heavy app in front", 45)
-sh("input", "keyevent", "KEYCODE_SLEEP")
-phase("screen off", 45)
-sh("dumpsys", "battery", "unplug")
-sh("dumpsys", "deviceidle", "enable")
-print(sh("dumpsys", "deviceidle", "force-idle", "deep").strip())
-phase("on battery, phone fully asleep (Doze)", 90)
-sh("settings", "put", "global", "low_power", "1")
-phase("and battery saver", 45)
-sh("am", "set-inactive", PKG, "true")
-sh("am", "set-standby-bucket", PKG, "restricted" if sdk >= 31 else "rare")
-phase("and the app marked as rarely used", 45)
-sh("settings", "put", "global", "low_power", "0")
-sh("dumpsys", "deviceidle", "unforce")
-sh("dumpsys", "battery", "set", "ac", "1")
-phase("charger in", 30)
-sh("am", "send-trim-memory", PKG, "COMPLETE" if sdk < 34 else "BACKGROUND")
-sh("am", "memory-factor", "set", "CRITICAL")
-phase("little memory left", 30)
-sh("am", "memory-factor", "reset")
-sh("dumpsys", "battery", "unplug")
-sh("input", "keyevent", "KEYCODE_WAKEUP")
-sh("wm", "dismiss-keyguard")
-tasks = sh("am", "stack", "list")
-task = re.search(rf"taskId=(\d+): {re.escape(PKG)}/", tasks)
-stack = re.findall(r"(?:Stack|RootTask) id=(\d+)[^\n]*(?:\n(?!(?:Stack|RootTask) id=)[^\n]*)*?" + re.escape(PKG), tasks)
-print("task", task and task[1], "stack", stack, sh("am", "stack", "remove", (stack or [task[1] if task else "0"])[0]).strip())
-time.sleep(2)
-print("the app's screen is", "still there" if f"{PKG}/com.zinccast.app.MainActivity" in sh("dumpsys", "activity", "activities") else "gone")
-sh("input", "keyevent", "KEYCODE_SLEEP")
-sh("dumpsys", "deviceidle", "force-idle", "deep")
-phase("the app swiped away, screen off, asleep", 45)
-# As a person does: the buttons in the notification.
-sh("input", "keyevent", "KEYCODE_WAKEUP")
-sh("wm", "dismiss-keyguard")
-sh("cmd", "statusbar", "expand-notifications")
-time.sleep(3)
-press("Pause", "PAUSE")
-paused = wait_for("a pause from the lock screen", 6, lambda s: s["state"] == "PAUSED_PLAYBACK")
-press("Play", "PLAY")
-going = wait_for("play from the lock screen", 6, lambda s: s["state"] == "PLAYING")
-sh("cmd", "statusbar", "collapse")
-print("the notification's buttons without the app's screen:", "work" if paused and going else "don't work")
-# An emulator that is forced asleep doesn't look for its Wi-Fi again.
-sh("dumpsys", "deviceidle", "unforce")
-sh("svc", "wifi", "disable")
-time.sleep(6)
-sh("svc", "wifi", "enable")
-for back in range(60):
-    if "inet " in sh("ip", "-4", "addr", "show", "wlan0"):
-        break
-    time.sleep(1)
-print(f"the Wi-Fi was back after {back} s more")
-phase("after a Wi-Fi drop of 6 s and more", 45)
-sh("input", "keyevent", "KEYCODE_SLEEP")
-sh("dumpsys", "deviceidle", "force-idle", "deep")
-phase("asleep again", 30)
-left = LENGTH - float(status()["at"])
-print(f"the end of the first episode comes in {left:.0f} s")
-if wait_for("the next episode", int(left) + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING"):
-    print("the next episode began by itself")
-    phase("the next episode, its sound converted", 45)
+if ONLY != "website":
+    whole_film()
 # A website's stream, which the phone passes on to the TV as it comes.
 try:
     sh("dumpsys", "deviceidle", "unforce")
@@ -203,13 +209,18 @@ try:
        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
     time.sleep(12)
     # The controls stay while the video is paused: a tap for the controls, one on the pause button.
-    for _ in range(8):
-        labels = [x for x, _ in screen()]
-        if "Cast to TV" in labels and maybe_tap("^Cast to TV$", 1):
+    # How soon they come after a tap depends on how busy the emulator is.
+    for gap in (0.7, 1.0, 1.4, 1.8, 0.5, 1.2, 1.6, 2.2):
+        items = dict(screen())
+        if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
             break
-        sh("input tap 270 600; sleep 0.7; input tap 270 600")
+        # A wide video turns the screen on its side: the middle is where the player says it is.
+        x, y = items.get("Show player controls", (270, 600))
+        print("on the screen:", list(items)[:12], "middle at", x, y)
+        sh(f"input tap {x} {y}; sleep {gap}; input tap {x} {y}")
         time.sleep(2)
     maybe_tap("^Start over$", 3)
+    maybe_tap("^Replace$", 1)
     if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
         phase("a website's stream, the app in front", 20)
         sh("am", "start", "-W", "-a", "android.settings.SETTINGS")

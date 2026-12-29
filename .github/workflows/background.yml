@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 75
     env:
       IMAGE: system-images;android-${{ matrix.image }};google_apis;x86_64
+      ONLY: ${{ fromJson(needs.plan.outputs.plan).only }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -78,7 +79,7 @@ jobs:
           timeout 60 "$adb" wait-for-device
           timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           sleep 20
-          python3 -u now/.github/perf/background.py "$adb" android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pretend_tv" | tee "$RUNNER_TEMP/film.log"
+          python3 -u now/.github/perf/background.py "$adb" android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pretend_tv" "$ONLY" | tee "$RUNNER_TEMP/film.log"
       - name: Summary
         if: ${{ !cancelled() }}
         run: grep '^|' "$RUNNER_TEMP/film.log" >> "$GITHUB_STEP_SUMMARY" || true

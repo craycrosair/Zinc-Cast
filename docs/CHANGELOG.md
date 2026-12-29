@@ -37,6 +37,7 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   socket with the connection; nothing reached the TV any more until the next cast, and one processor core ran at full load meanwhile.
 - Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,
   pictures from all over the film are fetched as soon as the controls or the TV remote are open.
+- Background sound and music: a stop that Android's own media controls send by themselves while something plays is ignored.
 - Background sound: a phone that is too busy to let go of the picture within 2 seconds of Home no longer ends the sound (DL-41). Media3
   stops the player then; it goes on at once from the same place, and on Android 15 asks for the sound until it may have it.
 - The music bar at the bottom shows only while music plays or loads (`MusicBarRule`). After a pause it stays 8 seconds, so that a
