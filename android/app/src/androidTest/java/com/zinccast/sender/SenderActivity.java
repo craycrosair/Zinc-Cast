@@ -21,7 +21,13 @@ public class SenderActivity extends Activity {
         v.setText("Sender chat");
         v.setPadding(80, 300, 80, 80);
         setContentView(v);
-        if (state == null) begin(getIntent());
+        // Turning the screen back after a landscape video builds this one again: what waits must survive that.
+        if (state == null) begin(getIntent()); else waiting = state.getParcelable("waiting");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putParcelable("waiting", waiting);
     }
 
     @Override protected void onNewIntent(Intent intent) {
