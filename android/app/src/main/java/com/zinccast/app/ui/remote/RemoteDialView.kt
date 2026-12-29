@@ -85,6 +85,7 @@ class RemoteDialView(context: Context) : View(context) {
     private val bodyOn = blend(sheet, accent, 0.14f)
     private val bodyPressed = blend(sheet, accent, 0.30f)
 
+    private val rimColor = context.getColor(R.color.zinc_glass_rim)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.85f * density; color = context.getColor(R.color.zinc_glass_rim) }
     private val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.35f * density; strokeCap = Paint.Cap.ROUND }
@@ -197,7 +198,7 @@ class RemoteDialView(context: Context) : View(context) {
         fill.color = blend(if (key.on) bodyOn else body, bodyPressed, press[i])
         fill.alpha = (255 * a).toInt()
         canvas.drawPath(paths[i], fill)
-        rim.color = if (key.on) accent else context.getColor(R.color.zinc_glass_rim)
+        rim.color = if (key.on) accent else rimColor
         rim.alpha = (Color.alpha(if (key.on) 0x52FFFFFF else rim.color) * a).toInt()
         canvas.drawPath(paths[i], rim)
         // The light on the outer edge.

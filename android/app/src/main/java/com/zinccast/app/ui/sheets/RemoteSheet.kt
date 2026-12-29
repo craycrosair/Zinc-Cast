@@ -95,7 +95,7 @@ class RemoteSheet(
     /** The dial was turned before: its hint isn't needed. */
     private var knowsTurning: Boolean = false,
     private val onTurned: () -> Unit = {},
-) : ZincSheet(context, "Remote", fullHeight = true) {
+) : ZincSheet(context, "Remote", " ", fullHeight = true) {
 
     private val density = context.resources.displayMetrics.density
     private val wide = context.resources.configuration.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 600 }
@@ -138,7 +138,6 @@ class RemoteSheet(
 
     init {
         subtitleView.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        setSubtitle(" ")
 
         art.background = ArtDrawable(context)
         art.addView(picture, FrameLayout.LayoutParams(-1, -1))
@@ -213,19 +212,27 @@ class RemoteSheet(
         body.addView(dial, Zui.lp().apply { topMargin = Zui.dp(context, 10); gravity = Gravity.CENTER_HORIZONTAL })
         val c = context.resources.configuration
         dialSize(minOf(c.screenWidthDp - 2 * 8 - 2 * Zui.S5, (c.screenHeightDp * 0.45f).toInt(), 376))
-        // Measured, not guessed: large text and long names change what is left.
-        val scroller = body.parent as ViewGroup
-        scroller.addOnLayoutChangeListener { _, _, t, _, b, _, _, _, _ ->
-            val rest = body.height - art.height
-            val room = (b - t) - rest
-            val h = room.coerceIn(Zui.dp(context, 84), (body.width * 9 / 16).coerceAtLeast(Zui.dp(context, 84)))
-            if (body.width > 0 && kotlin.math.abs(h - art.height) > 1) scroller.post { art.layoutParams = art.layoutParams.apply { height = h } }
+        // Measured, not guessed: large text and long names change what is left. The picture takes
+        // what it can use of it; the dial stays at the bottom, where the thumb is.
+        val scroller = body.parent as View
+        val sheet = scroller.parent as View
+        val least = Zui.dp(context, if (c.screenHeightDp < 640) 56 else 84)
+        sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (body.width == 0) return@addOnLayoutChangeListener
+            val at = dial.layoutParams as LinearLayout.LayoutParams
+            val rest = body.height - art.height - at.topMargin + Zui.dp(context, 10)
+            val room = sheet.height - sheet.paddingBottom - scroller.top - rest
+            val h = room.coerceIn(least, (body.width * 9 / 16).coerceAtLeast(least))
+            val gap = Zui.dp(context, 10) + (room - h).coerceAtLeast(0)
+            if (kotlin.math.abs(h - art.height) > 1 || kotlin.math.abs(gap - at.topMargin) > 1) scroller.post {
+                art.layoutParams = art.layoutParams.apply { height = h }
+                dial.layoutParams = at.apply { topMargin = gap }
+            }
         }
     }
 
     /** A phone on its side: the dial at the right, under the thumb, everything else beside it. */
     private fun layOutWide(words: View) {
-        behavior.maxWidth = Zui.dp(context, 900)
         (header.parent as ViewGroup).removeView(header)
         val left = Zui.vbox(context).apply {
             addView(header)
@@ -247,7 +254,11 @@ class RemoteSheet(
         dial.layoutParams = (dial.layoutParams as LinearLayout.LayoutParams).apply { width = px; height = px }
     }
 
-    override fun onStart() { super.onStart(); dial.appear() }
+    override fun onStart() {
+        super.onStart()
+        if (wide) behavior.maxWidth = Zui.dp(context, 900)
+        dial.appear()
+    }
 
     override fun onDismissed() { more?.dismiss(); preview?.release() }
 
