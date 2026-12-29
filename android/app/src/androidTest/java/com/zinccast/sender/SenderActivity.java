@@ -11,7 +11,7 @@ import android.widget.TextView;
  * file managers do. In Java: this package's own process has no Kotlin library.
  */
 public class SenderActivity extends Activity {
-    /** What to open once this screen can be touched: nobody taps a video before they see it, and Android 11 refuses it then. */
+    /** What to open in a new task once this screen can be seen: before that, Android 11 refuses it, and nobody can have tapped it. */
     private Intent waiting;
 
     @Override protected void onCreate(Bundle state) {
@@ -20,12 +20,16 @@ public class SenderActivity extends Activity {
         v.setText("Sender chat");
         v.setPadding(80, 300, 80, 80);
         setContentView(v);
-        if (state == null) waiting = getIntent();
+        if (state == null) begin(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (hasWindowFocus()) open(intent); else waiting = intent;
+        begin(intent);
+    }
+
+    private void begin(Intent i) {
+        if (!hasWindowFocus() && i.getBooleanExtra("newtask", false)) waiting = i; else open(i);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
