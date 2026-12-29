@@ -232,7 +232,27 @@ def many_tracks():
     adb("push", str(f), "/sdcard/Movies/The long road south.mkv", timeout=300)
 
 
+def home_film():
+    """With the rail at the side there is no round menu."""
+    tap("^Videos$")
+    tap("long road south", 20)
+    maybe_tap("^Start over", 3)
+    time.sleep(6)
+    Tv.at, Tv.since, Tv.state = 299, time.time(), "PLAYING"
+    time.sleep(3)
+
+
 REMOTE = "Now casting|Open cast controls|Open remote"
+
+
+def film():
+    """One tap sends the film to the TV; the remote opens from the bar."""
+    go("Videos")
+    tap("long road south", 20)
+    maybe_tap("^Start over", 3)
+    time.sleep(6)
+    Tv.at, Tv.since, Tv.state = 299, time.time(), "PLAYING"
+    time.sleep(3)
 
 size(720, 1600, 280)  # 411 x 914 dp, a usual phone
 sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
@@ -274,14 +294,12 @@ if step("07-add-tv", "Add it by address"):
         print(sh("logcat", "-d", "-s", "ZincMain:I", "ZincCore:I")[-1500:])
     except Exception as e:
         print("!! add tv", e)
-fresh()
-step("09-home-casting", wait=2)
+step("09-home-casting", lambda: go("Home"), wait=2)
 step("10-remote", REMOTE, wait=3)
 step("11-remote-more", "^More$")
 back(2)
 # One tap replaces what the TV plays.
-step("12-tap-plays", lambda: go("Videos"), "long road south", wait=2)
-time.sleep(4)
+step("12-tap-plays", film, wait=1)
 step("13-remote-film", REMOTE, wait=4)
 step("14-subtitles", "^Subtitles", wait=2)
 step("15-subtitles-search", "Find a language", lambda: text("mal"), wait=2)
@@ -315,6 +333,7 @@ try:
     shot("21-channel-on-tv")
 except Exception as e:
     print("!! live", str(e)[:500])
+back()
 step("22-remote-channel", REMOTE, wait=2)
 step("23-channel-list", "^Channels$")
 back(3)
@@ -332,7 +351,7 @@ step("29-settings", "^Settings$")
 step("30-settings-more", "^More settings")
 # The TV goes, so that a tap plays on the phone.
 fresh()
-step("31-remote-stop", REMOTE, "^Stop casting", wait=2)
+step("31-remote-stop", film, REMOTE, "^Stop casting", wait=2)
 step("32-phone-player", lambda: go("Videos"), lambda: hold("Street food"), "^Play on this phone", wait=5)
 def middle():
     """The controls appear and the button in the middle is pressed: paused, they stay."""
@@ -354,33 +373,33 @@ sh("settings", "put", "system", "accelerometer_rotation", "0")
 sh("settings", "put", "system", "user_rotation", "1")
 fresh()
 step("40-landscape-home")
-step("41-landscape-remote", REMOTE, wait=3)
+step("41-landscape-remote", home_film, REMOTE, wait=3)
 sh("settings", "put", "system", "user_rotation", "0")
 size(540, 960, 270)  # 320 x 569 dp
 fresh()
 step("42-small-home")
-step("43-small-remote", REMOTE, wait=3)
+step("43-small-remote", film, REMOTE, wait=3)
 back()
 step("44-small-videos", lambda: go("Videos"), wait=4)
 size(720, 1600, 280)
 sh("settings", "put", "system", "font_scale", "1.5")
 fresh()
 step("45-large-text-home")
-step("46-large-text-remote", REMOTE, wait=3)
+step("46-large-text-remote", film, REMOTE, wait=3)
 back()
 step("47-large-text-videos", "^Navigation: ", "^Videos", wait=4)
 sh("settings", "put", "system", "font_scale", "1.0")
 size(1600, 1200, 240)  # 1067 x 800 dp
 fresh()
 step("48-tablet-home")
-step("49-tablet-remote", REMOTE, wait=3)
+step("49-tablet-remote", home_film, REMOTE, wait=3)
 back()
 size(720, 1600, 280)
 fresh()
 step("50-light-settings", "^Settings$", "^Theme|^Appearance", "^Light", wait=4)
 fresh()
 step("51-light-home")
-step("52-light-remote", REMOTE, wait=3)
+step("52-light-remote", film, REMOTE, wait=3)
 back()
 step("53-light-menu", "^Navigation: ")
 print(sh("logcat", "-d", "-b", "crash")[-2500:])

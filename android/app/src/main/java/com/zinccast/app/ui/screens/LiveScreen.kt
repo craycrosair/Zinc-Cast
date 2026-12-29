@@ -703,6 +703,8 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     }
 
     private fun showPage(page: LivePage) {
+        // The keyboard of the page before would cover this one.
+        findFocus()?.let { context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0) }
         val view: View? = when (page) {
             LivePage.Root -> null
             LivePage.Add -> addPage.apply { setBottomInset(bottomInset) }

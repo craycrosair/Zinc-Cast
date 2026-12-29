@@ -1953,6 +1953,7 @@ class PlayerActivity : AppCompatActivity() {
         text = label
         contentDescription = desc
         com.zinccast.app.ui.kit.Zui.style(this, com.zinccast.app.ui.kit.ZType.META)
+        letterSpacing = 0f // closer letters would cost the last one its edge
         gravity = Gravity.CENTER
         maxLines = 1
         minHeight = dp(56)
