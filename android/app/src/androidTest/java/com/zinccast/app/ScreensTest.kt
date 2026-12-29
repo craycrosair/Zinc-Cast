@@ -52,6 +52,7 @@ import com.zinccast.app.core.queue.QueueLoad
 import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.debug.DesignGalleryActivity
 import com.zinccast.app.model.CastRecord
+import com.zinccast.app.model.LocalVideo
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.player.ItemMemory
 import com.zinccast.app.player.OpenSubtitles
@@ -64,6 +65,7 @@ import com.zinccast.app.ui.components.BootLoaderView
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.screens.ChannelsPage
 import com.zinccast.app.ui.screens.PhotosScreen
+import com.zinccast.app.ui.sheets.LocalVideoSheet
 import com.zinccast.app.ui.sheets.PageVideoSheet
 import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
@@ -292,6 +294,51 @@ class ScreensTest {
             on(s) { sheet.dismiss() }
             waitFor("no answer") { answers.size == 4 }
             assertEquals(null, answers.last())
+        }
+    }
+
+    /** Language, quality and sound of what the TV plays stand on the remote, each with a button of its own. */
+    @Test fun theRemoteShowsLanguageQualityAndConvertedSound() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String>()
+            lateinit var sheet: RemoteSheet
+            val status = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "https://films.example/f.m3u8", "Film", 65_000u, 3_600_000u, null)
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, onStream = { asked += "stream" }, onSound = { asked += "sound" })
+                sheet.show()
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, stream = "Hindi \u00B7 720p"))
+            }
+            waitFor("the language") { on(s) { shownText(sheet, "Language and quality \u00B7 Hindi \u00B7 720p") } }
+            on(s) {
+                assertTrue(!shownText(sheet, "Sound \u00B7"))
+                tapText(sheet, "Language and quality \u00B7 Hindi \u00B7 720p")
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, sound = "converted from DTS"))
+                assertTrue(!shownText(sheet, "Language and quality"))
+                tapText(sheet, "Sound \u00B7 converted from DTS")
+            }
+            assertEquals(listOf("stream", "sound"), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    @Test fun aFolderPlaysFromTheVideosOwnSheet() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<Boolean>()
+            lateinit var sheet: LocalVideoSheet
+            fun open(fromHere: Int) = s.onActivity { a ->
+                val video = LocalVideo(1, "content://media/external/video/media/1", "Episode 2", 60_000, 1_000_000, "video/mp4")
+                sheet = LocalVideoSheet(a, video, "TV", {}, {}, fromHere = fromHere, onPlayFolder = { asked += it }); sheet.show()
+            }
+            for (tv in listOf(true, false)) {
+                open(fromHere = 5)
+                waitFor("the folder") { on(s) { shownText(sheet, "Play the folder from here \u00B7 5 videos") } }
+                on(s) { shownButton(sheet, "Play 5 videos from here on " + if (tv) "the TV" else "this phone")!!.performClick() }
+            }
+            open(fromHere = 1)
+            waitFor("the sheet") { on(s) { shownText(sheet, "Play on this phone") } }
+            assertTrue("one video is no folder", on(s) { !shownText(sheet, "Play the folder") })
+            s.onActivity { sheet.dismiss() }
+            assertEquals(listOf(true, false), asked)
         }
     }
 

@@ -176,7 +176,7 @@ class FilmConverter private constructor(
     private fun seek(atUs: Long) {
         // An index may point a little too late: then further back.
         for (backUs in longArrayOf(0, 10_000_000, 30_000_000)) {
-            extractor.seekTo(maxOf(0, atUs - backUs), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            extractor.seekTo(maxOf(0, atUs - backUs), MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
             forget()
             while (keyUs == UNKNOWN && !ended) read()
             if (keyUs in 0..atUs || atUs - backUs <= 0) return
