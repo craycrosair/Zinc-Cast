@@ -1,16 +1,6 @@
 {
  "include": [
   {
-   "label": "small-35",
-   "small": true,
-   "api": "35"
-  },
-  {
-   "label": "small-30",
-   "small": true,
-   "api": "30"
-  },
-  {
    "label": "small-26",
    "small": true,
    "api": "26"
