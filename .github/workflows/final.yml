@@ -1,0 +1,148 @@
+# The smallest app itself, as it is signed for the phone but for the emulator's processor and with keys made
+# here: moving to it from an app with another key, every screen, casting for a whole film, every sound
+# format, and its speed beside the version before. Runs only when .github/perf/final.json changes.
+name: final
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/final.json"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: final-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      plan: ${{ steps.p.outputs.plan }}
+      tree: ${{ steps.p.outputs.tree }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - id: p
+        run: |
+          echo "plan=$(jq -c . .github/perf/final.json)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse HEAD:android HEAD:rust HEAD:scripts | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      matrix:
+        what: [small, old, before]
+    name: build-${{ matrix.what }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      REF: ${{ matrix.what == 'small' && github.sha || fromJson(needs.plan.outputs.plan)[matrix.what] }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      # One build of one state is the same app: tried again without building again.
+      - id: apk
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/apk
+          key: final-apk-1-${{ matrix.what }}-${{ matrix.what == 'small' && needs.plan.outputs.tree || env.REF }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-final-${{ hashFiles('android/**/*.gradle.kts', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Build
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          export JAVA_HOME="$JAVA_HOME_21_X64" ZINC_GRADLE=.github/scripts/gradle_ci.sh
+          case ${{ matrix.what }} in
+            small)
+              python3 -m pip install -q --break-system-packages zopfli
+              scripts/build-small.sh "$RUNNER_TEMP/u.apk" x86_64 > "$RUNNER_TEMP/b.log" 2>&1 || { tail -80 "$RUNNER_TEMP/b.log"; exit 1; } ;;
+            old)
+              scripts/build-native.sh x86_64
+              .github/scripts/gradle_ci.sh assembleDebug
+              cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/u.apk" ;;
+            before)
+              scripts/build-native.sh x86_64
+              .github/scripts/gradle_ci.sh assemblePersonal
+              cp android/app/build/outputs/apk/personal/app-personal.apk "$RUNNER_TEMP/u.apk" ;;
+          esac
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          mkdir -p "$RUNNER_TEMP/apk"
+          # Each with a key of its own, made here and gone with this machine.
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/k.jks" -storepass throwaway -keypass throwaway \
+            -alias k -dname "CN=${{ matrix.what }}" -keyalg EC -groupname secp256r1 -validity 30 2>/dev/null
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass pass:throwaway --v1-signing-enabled false --v3-signing-enabled false \
+            --out "$RUNNER_TEMP/apk/${{ matrix.what }}.apk" "$RUNNER_TEMP/u.apk"
+          rm -f "$RUNNER_TEMP/k.jks" "$RUNNER_TEMP"/apk/*.idsig
+          ls -l "$RUNNER_TEMP/apk"
+
+  use:
+    needs: [plan, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.plan).jobs }}
+    name: ${{ matrix.job }}-api-${{ matrix.api }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-1-small-${{ needs.plan.outputs.tree }}" }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: matrix.job == 'move'
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-1-old-${{ fromJson(needs.plan.outputs.plan).old }}" }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: matrix.job == 'measure'
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-1-before-${{ fromJson(needs.plan.outputs.plan).before }}" }
+      - name: Emulator
+        run: |
+          ls -l "$RUNNER_TEMP/apk"
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          rustup target add x86_64-unknown-linux-musl > /dev/null 2>&1
+          rustc -O --edition 2021 --target x86_64-unknown-linux-musl -o "$RUNNER_TEMP/pretend_tv" .github/perf/pretend_tv.rs
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 -partition-size 8192 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 40
+      - name: Use it
+        shell: bash
+        env:
+          VARIANTS: '{"include": [{"label": "before", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug"}, {"label": "small", "task": "small", "pkg": "com.zinccast.app.debug"}]}'
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"; a="$RUNNER_TEMP/apk"; p="$RUNNER_TEMP/pictures"; s=.github/perf
+          case ${{ matrix.job }} in
+            move) python3 -u $s/move.py "$adb" "$a/old.apk" "$a/small.apk" ;;
+            screens) python3 -u $s/shots.py "$adb" "$a/small.apk" "$p" | tee "$RUNNER_TEMP/out.log"
+              for f in "$p"/*; do echo "=== $(basename "$f")"; base64 -w 0 "$f"; echo; done
+              "$adb" logcat -d | grep -iE "zinc" | grep -E "ClassNotFound|NoSuchMethod|NoSuchField|NoClassDef|UnsatisfiedLink|Resources.NotFound" && exit 1
+              "$adb" logcat -d -b crash | grep zinccast && exit 1
+              ! grep '^!!' "$RUNNER_TEMP/out.log" ;;
+            film) python3 -u $s/background.py "$adb" "$a/small.apk" "$RUNNER_TEMP/pretend_tv" "" ;;
+            sounds) python3 -u $s/sounds.py "$adb" "$a/small.apk" android/app/src/androidTest/assets/formats ;;
+            measure) python3 -u $s/measure.py "$adb" "$a" "$p" ;;
+          esac

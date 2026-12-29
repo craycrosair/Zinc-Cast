@@ -5,7 +5,7 @@ name: checks
 on:
   push:
     branches: ["claude/**"]
-    paths-ignore: [".github/perf/**", ".github/workflows/perf.yml", ".github/workflows/bench.yml", ".github/workflows/size.yml", ".github/workflows/try.yml", ".github/workflows/speed.yml", ".github/workflows/background.yml"]
+    paths-ignore: [".github/perf/**", ".github/workflows/perf.yml", ".github/workflows/bench.yml", ".github/workflows/size.yml", ".github/workflows/try.yml", ".github/workflows/speed.yml", ".github/workflows/background.yml", ".github/workflows/final.yml"]
   workflow_dispatch:
     inputs:
       tests:
