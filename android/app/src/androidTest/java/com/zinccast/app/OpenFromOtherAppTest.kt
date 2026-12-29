@@ -179,7 +179,7 @@ class OpenFromOtherAppTest {
 
     @Test fun aVideoThatStillSoundsInTheBackgroundIsReplaced() {
         settings.backgroundAudio = true
-        replaced { front == null && on { player(it).isPlaying } }
+        repeat(12) { n -> report("round", "$n"); replaced { front == null && on { player(it).isPlaying } } } // TEMPORARY
     }
 
     @Test fun aVideoInTheSmallWindowIsReplaced() {
