@@ -7,8 +7,10 @@ import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.ResumeQuestion
 import com.zinccast.app.player.SubtitleChoice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -56,7 +58,11 @@ class BeginningTest {
         assertEquals(ItemMemory(754_000, hour, "ja", SubtitleChoice.Embedded("en", "English"), 500, 2, "3", "5"), again.get(key))
 
         again.place(key, hour - 10_000, hour, 3)
-        assertEquals("seen to the end: from the start, as chosen", ItemMemory(0, hour, "ja", SubtitleChoice.Embedded("en", "English"), 500, 3, "3", "5"), again.get(key))
+        assertEquals("seen to the end: from the start, as chosen", ItemMemory(0, hour, "ja", SubtitleChoice.Embedded("en", "English"), 500, 3, "3", "5", finished = true), again.get(key))
+        again.save()
+        assertTrue("also after the app was closed", PlaybackMemory(file).apply { load() }.get(key)!!.finished)
+        again.place(key, 5_000, hour, 4)
+        assertFalse("started again", again.get(key)!!.finished)
 
         again.notePreferredAudioLanguage("ja")
         again.clear()
