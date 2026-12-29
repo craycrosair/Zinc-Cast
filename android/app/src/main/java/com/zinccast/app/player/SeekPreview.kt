@@ -115,6 +115,7 @@ class SeekPreview(
     /** Places whose picture was looked up already (the finger's, to the second). */
     private val seen = HashSet<Long>()
     private var asking: Long? = null
+    private var askedNs = 0L
     private var failed = false
     private var surface: Surface? = null
     private var opening: Job? = null
@@ -260,29 +261,34 @@ class SeekPreview(
 
     private fun drawn(s: SurfaceTexture) {
         if (player == null) return
-        val at = placeOf(s.timestamp)
+        // First the picture: only that makes the texture take the new frame, whose time is asked for next.
+        val shot = copy()
+        val time = s.timestamp
+        val known = placeOf(time)
+        val at = known ?: player?.currentPosition ?: 0
         liveMs = at
-        keep(at)
+        if (shot != null && !strip.has(at, SAME_MS)) strip.put(at, shot)
+        // A late picture of the place before is no answer: the one asked for is still on its way.
+        if (known != null && time < askedNs) { choose(); return }
         asking?.let { if (seen.size > SEEN_MOST) seen.clear(); seen += it }
         asking = null
         choose()
         queue.shown()?.let(::lookUp) ?: fetchAhead()
     }
 
-    /** Where the frame that is drawn at [time] is from. */
-    private fun placeOf(time: Long): Long {
+    /** Where the frame that is drawn at [time] is from, if that is known. */
+    private fun placeOf(time: Long): Long? {
         synchronized(frames) {
             for (i in frames.indices step 2) if (frames[i] == time && time != 0L) return frames[i + 1] / 1_000
         }
-        return player?.currentPosition ?: 0
+        return null
     }
 
-    private fun keep(at: Long) {
-        if (strip.has(at, SAME_MS) || picture.width <= 0 || picture.height <= 0) return
+    private fun copy(): Bitmap? {
+        if (picture.width <= 0 || picture.height <= 0) return null
         val small = minOf(1f, MOST_WIDTH.toFloat() / maxOf(picture.width, picture.height))
         val b = Bitmap.createBitmap((picture.width * small).toInt().coerceAtLeast(1), (picture.height * small).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
-        picture.getBitmap(b)
-        strip.put(at, b)
+        return picture.getBitmap(b)
     }
 
     /** Shows the picture that is nearest to the finger. */
@@ -300,6 +306,7 @@ class SeekPreview(
 
     private fun lookUp(positionMs: Long) {
         asking = positionMs / PreviewQueue.STEP_MS
+        askedNs = System.nanoTime()
         player?.seekTo(positionMs)
     }
 
@@ -319,6 +326,7 @@ class SeekPreview(
         if (!queue.ahead(next)) return
         places.removeFirst()
         asking = null
+        askedNs = System.nanoTime()
         // The picture at the finger stays while [picture] turns to another place.
         strip.near(fingerMs)?.let { still.setImageBitmap(it.second); still.visibility = View.VISIBLE }
         p.seekTo(next)

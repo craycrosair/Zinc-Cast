@@ -382,6 +382,7 @@ class PlayerActivity : AppCompatActivity() {
         if (::gestureFrame.isInitialized) gestureFrame.cancelPending()
         saveQueuePositionToStore()
         saveMemory()
+        main.removeCallbacks(preparePreviews)
         seekPreview.release()
         // Background sound (opt-in): keep the player, drop the picture. Never from PiP: closing the
         // PiP window means "stop", and a screen turned off while in PiP pauses as before.
@@ -1514,7 +1515,7 @@ class PlayerActivity : AppCompatActivity() {
                 topBar.visibility = if (showTop) View.VISIBLE else View.GONE
                 if (!controlsVisible) { panelMode = null; panel.visibility = View.GONE }
                 main.removeCallbacks(preparePreviews)
-                if (controlsVisible && !locked) main.postDelayed(preparePreviews, 700)
+                if (controlsVisible && !locked) prepareSoon()
                 hideMedia3Buttons()
                 updateControlStripVisibility()
                 if (controlsVisible && !locked) root.post { updateControlStripPosition(root) }
@@ -1865,11 +1866,19 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /** The controls are looked at, so the time bar may be dragged next. */
-    private val preparePreviews = Runnable {
+    private val preparePreviews: Runnable = Runnable {
         val p = controller?.player ?: return@Runnable
-        if (!controlsVisible || request == null || p.playbackState != Player.STATE_READY) return@Runnable
+        if (!controlsVisible || request == null) return@Runnable
+        // The controls are there from the first moment, the video a little later.
+        if (p.playbackState == Player.STATE_BUFFERING) prepareSoon()
+        if (p.playbackState != Player.STATE_READY) return@Runnable
         // A second 4K decoder beside the one that plays is too much for many phones.
         if (!p.isPlaying || maxOf(p.videoSize.width, p.videoSize.height) <= 1_920) seekPreview.prepare()
+    }
+
+    private fun prepareSoon() {
+        main.removeCallbacks(preparePreviews)
+        main.postDelayed(preparePreviews, 700)
     }
 
     private fun previewAt(positionMs: Long) {
