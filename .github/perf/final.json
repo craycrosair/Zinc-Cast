@@ -3,19 +3,25 @@
  "before": "afb897df79936b71ef2a1ba2a1beda7e1f7bb59f",
  "jobs": [
   {
-   "job": "measure",
+   "job": "film",
    "api": "35",
-   "nth": "-4"
+   "apk": "small",
+   "only": "gone",
+   "nth": "-gone"
   },
   {
-   "job": "measure",
+   "job": "film",
    "api": "35",
-   "nth": "-5"
+   "apk": "small",
+   "only": "gone-wifi",
+   "nth": "-gone-wifi"
   },
   {
-   "job": "measure",
-   "api": "35",
-   "nth": "-6"
+   "job": "film",
+   "api": "30",
+   "apk": "small",
+   "only": "gone",
+   "nth": "-gone"
   }
  ]
 }

@@ -15,7 +15,8 @@ from phone import ADB, adb, find, go_to, maybe_tap, screen, sh, small_screen, st
 APK, TV = sys.argv[2:4]
 ONLY = sys.argv[4] if len(sys.argv) > 4 else ""
 PKG = "com.zinccast.app.debug"
-LENGTH = 690
+LENGTH = 60 if ONLY.startswith("gone") else 690
+SECOND = 40 if ONLY.startswith("gone") else 120
 results = []
 
 
@@ -73,12 +74,12 @@ print("Android", sh("getprop", "ro.build.version.release").strip())
 small_screen()
 sh("mkdir", "-p", "/sdcard/Movies/Series")
 film("Episode 1.mp4", LENGTH, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
-film("Episode 2.mkv", 120, "-c:a", "ac3", "-b:a", "384k", "-ac", "6")  # a sound that TVs like the owner's play as silence
+film("Episode 2.mkv", SECOND, "-c:a", "ac3", "-b:a", "384k", "-ac", "6")  # a sound that TVs like the owner's play as silence
 sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", timeout=300)
 adb("push", TV, "/data/local/tmp/pretend_tv")
 sh("chmod", "755", "/data/local/tmp/pretend_tv")
 ip = re.search(r"inet (10\.[\d.]+)", sh("ip", "-4", "addr", "show", "wlan0"))[1]
-subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 {LENGTH},120 420000 > /data/local/tmp/tv.log 2>&1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 {LENGTH},{SECOND} 420000 > /data/local/tmp/tv.log 2>&1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 print(adb("install", "-g", APK, timeout=300).strip().splitlines()[-1], "TV at", ip)
 
 start(PKG)
@@ -209,8 +210,26 @@ def whole_film():
 
 
 print("| what | for | stops | without a picture | broken connections | film moved | processor | TV |\n|---|---|---|---|---|---|---|---|")
+def gone():
+    """The app is swiped away, the queue plays to its end without it, and only then comes the website's video."""
+    tasks = sh("am", "stack", "list")
+    task = re.search(rf"taskId=(\d+): {re.escape(PKG)}/", tasks)
+    stack = re.findall(r"(?:Stack|RootTask) id=(\d+)[^\n]*(?:\n(?!(?:Stack|RootTask) id=)[^\n]*)*?" + re.escape(PKG), tasks)
+    sh("input", "keyevent", "HOME")
+    print("swiped away:", sh("am", "stack", "remove", (stack or [task[1] if task else "0"])[0]).strip())
+    if "wifi" in ONLY:
+        sh("svc", "wifi", "disable")
+        time.sleep(6)
+        sh("svc", "wifi", "enable")
+    wait_for("the next episode", LENGTH + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING")
+    wait_for("its end", SECOND + 45, lambda s: s["film"] == "2" and s["state"] == "STOPPED")
+    time.sleep(3)
+
+
 sh("logcat", "-c")
-if ONLY != "website":
+if ONLY.startswith("gone"):
+    gone()
+elif ONLY != "website":
     whole_film()
 else:
     # The app asks for a few seconds whether to replace what plays: the first film makes room before.
@@ -233,6 +252,11 @@ try:
         except SystemExit:  # a screen that moves all the time can't be read: the film is wide, so its middle is here
             items = {"Show player controls": (568, 270)}
         if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
+            if ONLY.startswith("gone"):
+                import base64
+                for n in range(6):
+                    print(f"picture after-{n}: " + base64.b64encode(adb("exec-out", "screencap", "-p", binary=True)).decode())
+                    time.sleep(0.5)
             for _ in range(3):
                 try:
                     print("after Cast:", [label for label, _ in screen()][:25])
@@ -274,6 +298,11 @@ except LookupError as e:
 print("--- the TV's own notes")
 notes = [x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.startswith("status")]
 print("\n".join(x for x, before in zip(notes, [""] + notes) if x != before))
+if ONLY.startswith("gone"):
+    time.sleep(60)
+    pid = sh("pidof", PKG).strip()
+    print("--- everything the app logged")
+    print(sh("logcat", "-d", "-v", "time", f"--pid={pid}")[-40000:])
 print("--- the app's log")
 print("\n".join(x for x in sh("logcat", "-d", "-v", "time").splitlines()
                 if re.search(r" [A-Z]/Zinc|TvAlone|LocalCastService: |zinc_core|ForegroundService|FATAL|Freez.*zinc|am_kill.*zinc", x) and "MediaSession" not in x)[-9000:])
