@@ -1,7 +1,7 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-29 · Claude Code (**six improvements after comparing XPlayer and Web Video Caster**)
-**Work branch:** `claude/project-thread-w795rx`, from `claude/open-videos-from-other-apps-79rqyr` @ `e0789b7`, which holds all earlier work.
+**Updated:** 2026-12-29 · Claude Code (**subtitles and audio from the TV remote; resume or start over**)
+**Work branch:** `claude/remote-subtitles-audio-125ds8`, from `claude/project-thread-w795rx` @ `e28d75a`, which holds all earlier work.
 `main` is unchanged; no pull request, no merge.
 **Next owner action:** try the joined build on a real phone and TV; then DL-35, the release key and the merge.
 
@@ -14,6 +14,8 @@
 ## Done on this branch
 | Work | Status |
 |---|---|
+| Subtitles and sound of a phone film changed from the TV remote (ADR-0006) | Host-tested, Emulator-verified with a scripted LG; TV-pending |
+| One memory of place, sound and subtitles for phone and TV; "Resume" or "Start over" | Host-tested, Emulator-verified; device- and TV-pending |
 | Subtitle files on a DLNA TV (2026-12-29) | Host-tested and Emulator-verified with scripted TVs; TV-pending |
 | Warning and conversion for DTS and TrueHD films on a DLNA TV (ADR-0005) | Emulator-verified (picture, pitch, subtitles of what the scripted TV got); device- and TV-pending |
 | Language and quality of a website video on a DLNA TV | Host-tested, sheet Emulator-verified; TV-pending |
