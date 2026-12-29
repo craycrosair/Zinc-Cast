@@ -311,6 +311,16 @@ fun confirmClearBrowsingData(context: Context, onConfirm: () -> Unit) {
         .show()
 }
 
+/** Asks before a folder takes the place of videos that were queued by hand. */
+fun confirmReplaceQueue(context: Context, queued: Int, coming: Int, onConfirm: () -> Unit) {
+    MaterialAlertDialogBuilder(context)
+        .setTitle("Replace your Videos queue?")
+        .setMessage("The $coming videos from this folder take the place of the ${if (queued == 1) "video" else "$queued videos"} in it.")
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Replace") { _, _ -> onConfirm() }
+        .show()
+}
+
 /**
  * Live › playlist channel: watch on the TV (existing cast flow) or on this phone. The stream
  * URL from the playlist is passed unchanged. A channel that needs request headers says so
@@ -385,9 +395,21 @@ class LocalVideoSheet(
     onPhone: () -> Unit,
     onAddToQueue: (() -> Unit)? = null,
     onPlayNext: (() -> Unit)? = null,
+    /** Videos in the folder from this one on; more than one can be played one after the other. */
+    fromHere: Int = 1,
+    onPlayFolder: (onTv: Boolean) -> Unit = {},
 ) : ZincSheet(context, Zui.readableName(v.title), listOfNotNull(Zui.formatTime(v.durationMs).takeIf { v.durationMs > 0 }, Zui.formatLabel(v.mime)).joinToString(" · ")) {
     init {
         tvPhoneActions(castLabel(tv), onCast, "Play on this phone", onPhone, tv)
+        if (fromHere > 1) {
+            body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Play the folder from here · $fromHere videos").margins(top = 20, bottom = 4))
+            body.addView(Zui.hbox(context).apply {
+                addView(Zui.ghostButton(context, "On the TV", R.drawable.ic_zinc_tv) { dismiss(); onPlayFolder(true) }
+                    .apply { contentDescription = "Play $fromHere videos from here on the TV" }, Zui.lp(-2, Zui.dp(context, 48)))
+                addView(Zui.ghostButton(context, "On this phone", R.drawable.ic_zinc_phone) { dismiss(); onPlayFolder(false) }
+                    .apply { contentDescription = "Play $fromHere videos from here on this phone" }, Zui.lp(-2, Zui.dp(context, 48)))
+            }, Zui.lp())
+        }
         onAddToQueue?.let { cb ->
             body.addView(
                 Zui.ghostButton(context, "Add to Videos queue", R.drawable.ic_zinc_list) { dismiss(); cb() },

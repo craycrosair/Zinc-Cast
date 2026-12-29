@@ -203,4 +203,13 @@ class PlayerGesturesTest {
         slow.resolve(Zone.RIGHT, 1_000L, seekAllowed = true, downMs = 900L)
         assertEquals(PlayerGestures.Tap.ToggleControls, slow.resolve(Zone.RIGHT, 1_360L, seekAllowed = true, downMs = 1_301L))
     }
+
+    @Test
+    fun holdingPlaysFasterOnlyWhereThatMakesSense() {
+        assertEquals(2f, PlayerGestures.holdSpeed(1f, live = false, playing = true))
+        assertEquals(2f, PlayerGestures.holdSpeed(1.5f, live = false, playing = true))
+        assertNull(PlayerGestures.holdSpeed(2f, live = false, playing = true))
+        assertNull(PlayerGestures.holdSpeed(1f, live = true, playing = true))
+        assertNull(PlayerGestures.holdSpeed(1f, live = false, playing = false))
+    }
 }

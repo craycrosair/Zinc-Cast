@@ -195,9 +195,21 @@ object Levels {
     fun fromSystemBrightness(v: Int) = clampBrightness(v.coerceIn(0, 255) / 255f)
     fun percent(v: Float) = (v * 100).toInt().coerceIn(0, 100)
 
-    /** Stream volume index after a drag of [fraction] of the view height. */
+    /**
+     * Volume level after a drag of [fraction] of the view height. Levels above [max] are louder
+     * than the phone goes by itself; only a drag that begins at full volume gets there, so that a
+     * long one doesn't by mistake.
+     */
     fun volumeAfterDrag(startIndex: Int, max: Int, fraction: Float) =
-        kotlin.math.round(startIndex + fraction * max).toInt().coerceIn(0, max)
+        kotlin.math.round(startIndex + fraction * max).toInt().coerceIn(0, if (startIndex >= max) loudest(max) else max)
 
-    fun volumePercent(index: Int, max: Int) = if (max <= 0) 0 else (index * 100 / max).coerceIn(0, 100)
+    /** The highest level: twice as loud as the phone's own full volume. */
+    fun loudest(max: Int) = 2 * max
+
+    /** What the effect has to add for a level above [max], in thousandths of a bel. */
+    fun gainMb(level: Int, max: Int): Int =
+        if (max <= 0 || level <= max) 0
+        else kotlin.math.round(2_000 * kotlin.math.log10(level.coerceAtMost(loudest(max)) / max.toFloat())).toInt()
+
+    fun volumePercent(index: Int, max: Int) = if (max <= 0) 0 else (index * 100 / max).coerceIn(0, 200)
 }

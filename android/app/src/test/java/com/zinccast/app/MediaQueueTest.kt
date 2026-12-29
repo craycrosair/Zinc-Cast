@@ -528,4 +528,17 @@ class MediaQueueTest {
             }
         }
     }
+
+    @Test fun aFolderTakesThePlaceOfTheQueue() {
+        fun ep(n: Int) = item(QueueKind.VIDEOS, "content://media/external/video/media/$n", "Episode $n", "video/mp4")
+        val old = (QueueOps.addAll(MediaQueue(QueueKind.VIDEOS), listOf(ep(7), ep(8))) as QueueResult.Ok).queue
+        val q = (QueueOps.replaceAll(old, listOf(ep(2), ep(3)), 5_000) as QueueResult.Ok).queue
+        assertTrue(q.isValid())
+        assertEquals(listOf("Episode 2", "Episode 3"), q.items.map { it.title })
+        assertEquals("Episode 2", q.current?.title)
+        assertEquals(5_000L, q.positionMs)
+        assertTrue("new entries, not the old ones", q.items.none { n -> old.items.any { it.entryId == n.entryId } })
+        assertTrue(q.revision > old.revision)
+        assertTrue(QueueOps.replaceAll(old, listOf(item()), 0) is QueueResult.Rejected)
+    }
 }

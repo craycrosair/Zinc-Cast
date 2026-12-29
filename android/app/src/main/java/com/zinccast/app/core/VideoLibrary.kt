@@ -73,7 +73,7 @@ object VideoLibrary {
         val comparator: Comparator<Pair<LocalVideo, String>> = when (sort) {
             VideoSort.RECENT -> compareByDescending<Pair<LocalVideo, String>> { it.first.dateModifiedSec }
                 .thenByDescending { it.first.id }
-            VideoSort.NAME -> compareBy<Pair<LocalVideo, String>> { it.second }
+            VideoSort.NAME -> compareBy<Pair<LocalVideo, String>, String>(NaturalOrder) { it.second }
                 .thenByDescending { it.first.id }
             VideoSort.SIZE -> compareByDescending<Pair<LocalVideo, String>> { it.first.sizeBytes }
                 .thenByDescending { it.first.id }
@@ -99,7 +99,7 @@ object VideoLibrary {
             .map { (key, count) -> VideoFolder(key, names.getValue(key), count) }
             .sortedWith(
                 compareBy<VideoFolder> { it.key == NO_FOLDER_KEY }
-                    .thenBy { normalize(it.name) }
+                    .thenBy(NaturalOrder) { normalize(it.name) }
                     .thenBy { it.name }
                     .thenBy { it.key }
             )
@@ -118,6 +118,16 @@ object VideoLibrary {
             matched.add(v to normTitle)
         }
         return sortWithNormTitles(matched, sort)
+    }
+
+    /**
+     * [v] and what follows it in its folder, by name, whatever order the list shows: the episodes
+     * of a series. Just [v] if nothing follows.
+     */
+    fun folderFrom(list: List<LocalVideo>, v: LocalVideo): List<LocalVideo> {
+        val folder = folderKeyOf(v)
+        val all = sort(list.filter { folderKeyOf(it) == folder }, VideoSort.NAME)
+        return all.dropWhile { it.id != v.id }.ifEmpty { listOf(v) }
     }
 
     fun countText(shown: Int, total: Int): String = when {

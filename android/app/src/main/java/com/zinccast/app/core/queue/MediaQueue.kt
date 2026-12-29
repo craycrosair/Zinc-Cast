@@ -117,6 +117,15 @@ object QueueOps {
         )
     }
 
+    /** Puts [items] in place of everything in the queue and begins with the first one at [startMs]. */
+    fun replaceAll(q: MediaQueue, items: List<QueueItem>, startMs: Long): QueueResult {
+        val empty = q.copy(items = emptyList(), currentIndex = -1, positionMs = 0L)
+        return when (val r = addAll(empty, items)) {
+            is QueueResult.Ok -> QueueResult.Ok(r.queue.copy(positionMs = startMs.coerceAtLeast(0L)))
+            is QueueResult.Rejected -> r
+        }
+    }
+
     fun playNext(q: MediaQueue, item: QueueItem): QueueResult {
         if (item.kind != q.kind) return QueueResult.Rejected(QueueResult.Reason.WRONG_QUEUE)
         val clean = sanitize(item) ?: return QueueResult.Rejected(QueueResult.Reason.BAD_URI)

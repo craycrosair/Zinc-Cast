@@ -34,6 +34,7 @@ import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -210,6 +211,8 @@ class PlayerActivity : AppCompatActivity() {
     private var lastTracksVersion = -1
     private var restoredSubOffsetMs: Long? = null
     private var playbackSpeed = 1f
+    /** Set while a finger rests on the video to watch faster; [playbackSpeed] comes back when it lifts. */
+    private var heldSpeed: Float? = null
     private var lastRenderedLive: Boolean? = null
     /** Start position requested by the open in progress (C.TIME_UNSET = default/resume). */
     private var openingStartMs = C.TIME_UNSET
@@ -246,6 +249,9 @@ class PlayerActivity : AppCompatActivity() {
     /** Window brightness override (0..1), or null = follow the system. */
     private var brightness: Float? = null
     private var muted = false
+    /** Volume steps above the phone's own full volume; back to none with every new screen. */
+    private var boost = 0
+    private val soundBoost = SoundBoost()
     private var fullscreen = true
     private var panelMode: PanelMode? = null
     private enum class PanelMode { BRIGHTNESS, VOLUME }
@@ -273,7 +279,10 @@ class PlayerActivity : AppCompatActivity() {
         if (::unlockPill.isInitialized) unlockPill.visibility = View.GONE
     }
     private val volumeObserver = object : ContentObserver(main) {
-        override fun onChange(selfChange: Boolean) { if (panelMode == PanelMode.VOLUME) refreshPanel() }
+        override fun onChange(selfChange: Boolean) {
+            if (boost > 0 && volumeIndex() < maxVolume()) { boost = 0; applyBoost() }
+            if (panelMode == PanelMode.VOLUME) refreshPanel()
+        }
     }
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -404,7 +413,7 @@ class PlayerActivity : AppCompatActivity() {
         outState.putBoolean(STATE_LOCKED, locked)
         orientationLock?.let { outState.putInt(STATE_ORIENTATION_LOCK, it) }
         videoPortrait?.let { outState.putBoolean(STATE_VIDEO_PORTRAIT, it) }
-        outState.putFloat(STATE_SPEED, controller?.player?.playbackParameters?.speed ?: playbackSpeed)
+        outState.putFloat(STATE_SPEED, controller?.player?.playbackParameters?.speed?.takeIf { heldSpeed == null } ?: playbackSpeed)
         outState.putLong(STATE_SUB_OFFSET, controller?.subtitleOffset?.ms ?: restoredSubOffsetMs ?: 0L)
         outState.putString(STATE_IMPORT_KEY, pendingImportKey)
         outState.putString(STATE_ASPECT, aspectMode.name)
@@ -474,6 +483,8 @@ class PlayerActivity : AppCompatActivity() {
         c.player.setPlaybackSpeed(playbackSpeed)
         updateSpeedPill(playbackSpeed)
         val listener = object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { applyBoost() }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) saveMemory()
                 updateAbTicker()
@@ -760,6 +771,7 @@ class PlayerActivity : AppCompatActivity() {
         stateJob?.cancel(); stateJob = null
         main.removeCallbacks(abTick)
         playerView.player = null
+        soundBoost.release()
         c.release()
         controller = null
     }
@@ -1093,7 +1105,7 @@ class PlayerActivity : AppCompatActivity() {
         ccPill.visibility = if (!live || hasText) View.VISIBLE else View.GONE
         // Live streams play at real time (Media3 also tunes live speed itself); the chosen speed returns for files.
         speedPill.visibility = if (live) View.GONE else View.VISIBLE
-        val wanted = if (live) 1f else playbackSpeed
+        val wanted = if (live) 1f else heldSpeed ?: playbackSpeed
         if (c != null && c.player.playbackParameters.speed != wanted) c.player.setPlaybackSpeed(wanted)
     }
 
@@ -1146,13 +1158,38 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun maxVolume() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     private fun volumeIndex() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    /** The volume with what is added to it. */
+    private fun volumeLevel() = volumeIndex() + boost
 
     /** Media stream volume, as the hardware keys set it; our own panel/HUD shows the level. */
-    private fun setVolumeIndex(i: Int) {
+    private fun setVolumeLevel(i: Int) {
         val target = i.coerceIn(0, maxVolume())
         runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
+        val more = (i - target).coerceIn(0, Levels.loudest(maxVolume()) - maxVolume())
+        if (more != boost) {
+            boost = more
+            if (!applyBoost()) boost = 0 // this phone can't
+        }
         if (target > 0 && muted) setMuted(false)
         if (panelMode == PanelMode.VOLUME) refreshPanel()
+    }
+
+    private fun applyBoost(): Boolean {
+        val session = controller?.player?.audioSessionId ?: return true
+        return soundBoost.apply(session, Levels.gainMb(maxVolume() + boost, maxVolume()))
+    }
+
+    /** The phone's own key first takes back what was added on top of full volume. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_VOLUME_DOWN || boost == 0) return super.onKeyDown(keyCode, event)
+        setVolumeLevel(volumeLevel() - 1)
+        showVolumeHud()
+        return true
+    }
+
+    private fun showVolumeHud() {
+        val pct = Levels.volumePercent(volumeLevel(), maxVolume())
+        showHud(if (muted) "Muted" else "Volume $pct%", pct.coerceAtMost(100))
     }
 
     private fun setMuted(m: Boolean) {
@@ -1192,9 +1229,9 @@ class PlayerActivity : AppCompatActivity() {
                 panelAux.isEnabled = brightness != null
             }
             PanelMode.VOLUME -> {
-                val max = maxVolume(); val i = volumeIndex()
+                val max = maxVolume(); val i = volumeLevel()
                 panelTitle.text = "Volume"
-                panelSlider.max = max
+                panelSlider.max = Levels.loudest(max)
                 panelSlider.progress = i
                 val pct = Levels.volumePercent(i, max)
                 panelValue.text = if (muted) "Muted" else "$pct%"
@@ -1550,7 +1587,7 @@ class PlayerActivity : AppCompatActivity() {
                     if (!fromUser) return
                     when (panelMode) {
                         PanelMode.BRIGHTNESS -> setBrightness(progress / 100f)
-                        PanelMode.VOLUME -> setVolumeIndex(progress)
+                        PanelMode.VOLUME -> setVolumeLevel(progress)
                         null -> {}
                     }
                 }
@@ -2060,7 +2097,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun stepPanel(up: Boolean) {
         when (panelMode) {
             PanelMode.BRIGHTNESS -> setBrightness(Levels.stepBrightness(currentBrightness(), up))
-            PanelMode.VOLUME -> setVolumeIndex(volumeIndex() + if (up) 1 else -1)
+            PanelMode.VOLUME -> setVolumeLevel(volumeLevel() + if (up) 1 else -1)
             null -> {}
         }
     }
@@ -2183,7 +2220,30 @@ class PlayerActivity : AppCompatActivity() {
             return p.currentMediaItem != null && p.isCurrentMediaItemSeekable && !p.isCurrentMediaItemLive
         }
 
+        /** A finger that rests on the picture: watch faster until it lifts. */
+        private val holdRunnable = Runnable {
+            if (locked || tapMoved || tapCancelled || active != PlayerGestures.Drag.NONE) return@Runnable
+            val p = controller?.player ?: return@Runnable
+            val fast = PlayerGestures.holdSpeed(p.playbackParameters.speed, !seekAllowed(), p.isPlaying) ?: return@Runnable
+            heldSpeed = fast
+            p.setPlaybackSpeed(fast)
+            main.removeCallbacks(toggleControlsRunnable)
+            parent?.requestDisallowInterceptTouchEvent(true)
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            showHud("2\u00D7 speed", -1)
+            main.removeCallbacks(hideHud) // as long as the finger rests
+        }
+
+        private fun endHold() {
+            main.removeCallbacks(holdRunnable)
+            if (heldSpeed == null) return
+            heldSpeed = null
+            controller?.player?.setPlaybackSpeed(playbackSpeed)
+            hideHud.run()
+        }
+
         fun cancelPending() {
+            endHold()
             main.removeCallbacks(toggleControlsRunnable)
             tapSeeker.reset()
             active = PlayerGestures.Drag.NONE
@@ -2200,6 +2260,8 @@ class PlayerActivity : AppCompatActivity() {
             active = PlayerGestures.Drag.NONE
             tapMoved = false
             tapCancelled = false
+            endHold()
+            if (ownsTouch && inArea) main.postDelayed(holdRunnable, tapTimeoutMs)
         }
 
         /** With the controls hidden the whole picture takes taps; with them shown, the part between the bars. */
@@ -2229,7 +2291,7 @@ class PlayerActivity : AppCompatActivity() {
             tapSeeker.reset()
             when (drag) {
                 PlayerGestures.Drag.BRIGHTNESS -> startBrightness = currentBrightness()
-                PlayerGestures.Drag.VOLUME -> startVolume = volumeIndex()
+                PlayerGestures.Drag.VOLUME -> startVolume = volumeLevel()
                 PlayerGestures.Drag.SEEK -> {
                     val p = controller?.player
                     seekStartPosMs = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
@@ -2250,9 +2312,8 @@ class PlayerActivity : AppCompatActivity() {
                 PlayerGestures.Drag.VOLUME -> {
                     val fraction = (downY - ev.y) / (height * 0.7f)
                     val max = maxVolume()
-                    setVolumeIndex(Levels.volumeAfterDrag(startVolume, max, fraction))
-                    val pct = Levels.volumePercent(volumeIndex(), max)
-                    showHud(if (muted) "Muted" else "Volume $pct%", pct)
+                    setVolumeLevel(Levels.volumeAfterDrag(startVolume, max, fraction))
+                    showVolumeHud()
                 }
                 PlayerGestures.Drag.SEEK -> {
                     val delta = PlayerGestures.seekDeltaMs(ev.x - downX, width, seekDurationMs)
@@ -2368,6 +2429,7 @@ class PlayerActivity : AppCompatActivity() {
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(ev: MotionEvent): Boolean {
             if (errorBox.visibility == View.VISIBLE) {
+                endHold()
                 active = PlayerGestures.Drag.NONE
                 return false
             }
@@ -2388,6 +2450,10 @@ class PlayerActivity : AppCompatActivity() {
             if (touchExplorationEnabled() || controller == null) {
                 active = PlayerGestures.Drag.NONE
                 return false
+            }
+            if (heldSpeed != null) { // nothing else until the finger lifts
+                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) endHold()
+                return true
             }
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> return ownsTouch
@@ -2420,6 +2486,7 @@ class PlayerActivity : AppCompatActivity() {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
+                    main.removeCallbacks(holdRunnable)
                     if (active != PlayerGestures.Drag.NONE) {
                         finishDrag(ev)
                     } else if (ownsTouch) {
@@ -2430,6 +2497,7 @@ class PlayerActivity : AppCompatActivity() {
                     active = PlayerGestures.Drag.NONE
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    main.removeCallbacks(holdRunnable)
                     if (active == PlayerGestures.Drag.SEEK) seekPreview.hide()
                     active = PlayerGestures.Drag.NONE
                 }

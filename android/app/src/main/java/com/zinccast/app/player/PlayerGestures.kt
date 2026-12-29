@@ -109,6 +109,12 @@ object PlayerGestures {
     fun seekFeedback(totalMs: Long): String =
         (if (totalMs < 0L) "\u2212" else "+") + abs(totalMs / 1000L) + "s"
 
+    /** The speed while a finger rests on the video, or null where that would not be faster. */
+    fun holdSpeed(current: Float, live: Boolean, playing: Boolean): Float? =
+        HOLD_SPEED.takeIf { playing && !live && current < it }
+
+    const val HOLD_SPEED = 2f
+
     private fun pad2(v: Long): String = if (v < 10L) "0$v" else v.toString()
 
     private const val MAX_SWIPE_SEEK_MS = 120_000L

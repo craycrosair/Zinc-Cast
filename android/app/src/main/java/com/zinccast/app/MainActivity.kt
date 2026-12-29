@@ -1202,6 +1202,7 @@ class MainActivity : AppCompatActivity() {
                 QueueResult.Reason.LOAD_FAILED -> "Couldn't load your Videos queue"
                 else -> "This video can't be queued"
             }
+            val folder = library.folderFrom(v)
             LocalVideoSheet(
                 this,
                 v,
@@ -1219,6 +1220,10 @@ class MainActivity : AppCompatActivity() {
                         val reason = store.updateAwait { QueueOps.playNext(it, item) }
                         snack(queueActionMessage(reason, "Plays next"))
                     }
+                },
+                fromHere = folder.size,
+                onPlayFolder = { onTv ->
+                    playFolder(folder, onTv) { reason -> snack(queueActionMessage(reason, "")) }
                 },
             ).show()
         }
@@ -1604,7 +1609,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onScreenChanged(s: Screen) {
         updateChrome()
-        if (s == Screen.VIDEOS) library.refresh()
+        if (s == Screen.VIDEOS) { library.refresh(); showWatched() }
         if (s == Screen.MUSIC) {
             val hasPerm = MusicMedia.hasPermission(this)
             lastMusicPermission = hasPerm
@@ -1733,9 +1738,46 @@ class MainActivity : AppCompatActivity() {
         listening.value = started || isCasting() || castJob?.isActive == true
     }
 
-    private fun castFromQueue(item: QueueItem) {
+    /** Tells Videos how far each video was watched, on the phone and on TVs. */
+    private fun showWatched() {
+        lifecycleScope.launch {
+            val memory = PlaybackMemory.shared(this@MainActivity)
+            withContext(Dispatchers.IO) { memory.load() }
+            library.setProgress(com.zinccast.app.core.WatchProgress(memory::get, app.stores.casts))
+        }
+    }
+
+    private fun castFromQueue(item: QueueItem, startAtMs: Long = 0) {
         queueAsk = item
-        castMedia(item.uri, item.title, isAudio = item.kind == QueueKind.MUSIC)
+        castMedia(item.uri, item.title, startAtMs, isAudio = item.kind == QueueKind.MUSIC)
+    }
+
+    /**
+     * Plays [videos] one after the other: they become the Videos queue, which goes on by itself on
+     * the phone and on the TV. The first one goes on where it was left.
+     */
+    private fun playFolder(videos: List<com.zinccast.app.model.LocalVideo>, onTv: Boolean, failed: (QueueResult.Reason) -> Unit) {
+        val store = app.queues.store(QueueKind.VIDEOS)
+        val items = videos.take(com.zinccast.app.core.queue.QueueLimits.MAX_ITEMS)
+            .map { QueueItem(0, QueueKind.VIDEOS, it.uri, it.title, it.mime, it.durationMs, it.id) }
+        fun play() {
+            lifecycleScope.launch {
+                val first = videos.first()
+                val memory = PlaybackMemory.shared(this@MainActivity)
+                withContext(Dispatchers.IO) { memory.load() }
+                val startMs = com.zinccast.app.core.WatchProgress(memory::get, app.stores.casts).of(first.uri, first.durationMs)?.positionMs ?: 0
+                store.updateAwait { QueueOps.replaceAll(it, items, startMs) }?.let { failed(it); return@launch }
+                if (onTv) (store.state.value as? QueueLoad.Ready)?.queue?.current?.let { castFromQueue(it, startMs) }
+                else PlayerActivity.startQueue(this@MainActivity, QueueKind.VIDEOS)
+            }
+        }
+        lifecycleScope.launch {
+            val queued = store.awaitLoaded().items
+            val inFolder = library.folderOf(videos.first()).mapTo(HashSet()) { it.uri }
+            // Only a queue made of this folder's videos is given up without a question.
+            if (queued.all { it.uri in inFolder }) play()
+            else com.zinccast.app.ui.sheets.confirmReplaceQueue(this@MainActivity, queued.size, items.size, ::play)
+        }
     }
 
     /** Called when a cast begins: from the queue it was asked from, or from none. */
@@ -3790,7 +3832,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         browserSlot.ifBuilt { it.onHostResume() }
-        if (::navigation.isInitialized && navigation.current == Screen.VIDEOS) library.refresh() // returning from app settings
+        if (::navigation.isInitialized && navigation.current == Screen.VIDEOS) { library.refresh(); showWatched() } // returning from app settings or the player
         if (::navigation.isInitialized && navigation.current == Screen.MUSIC) {
             val hasPerm = MusicMedia.hasPermission(this)
             val changed = lastMusicPermission != null && lastMusicPermission != hasPerm

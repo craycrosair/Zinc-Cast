@@ -1,9 +1,14 @@
 package com.zinccast.app
 
+import com.zinccast.app.core.NaturalOrder
 import com.zinccast.app.core.VideoFolder
 import com.zinccast.app.core.VideoLibrary
 import com.zinccast.app.core.VideoSort
+import com.zinccast.app.core.WatchProgress
+import com.zinccast.app.model.CastRecord
 import com.zinccast.app.model.LocalVideo
+import com.zinccast.app.player.ItemMemory
+import com.zinccast.app.player.PlaybackKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -233,5 +238,50 @@ class VideoLibraryTest {
             due = t + VideoLibrary.rescanDelay(t, burstStart, 500, max)
         }
         assertEquals(listOf(3_400L, 6_600L), fired)
+    }
+
+    @Test fun episodesAreInTheOrderOfTheirNumbers() {
+        val names = listOf("Show S01E10", "Show S01E2", "Show S01E1", "Show S02E1", "show s01e09", "Show")
+        val sorted = VideoLibrary.sort(names.mapIndexed { i, n -> video(i.toLong(), n) }, VideoSort.NAME).map { it.title }
+        assertEquals(listOf("Show", "Show S01E1", "Show S01E2", "show s01e09", "Show S01E10", "Show S02E1"), sorted)
+        val folders = VideoLibrary.folders(listOf("Season 10", "Season 9").mapIndexed { i, f -> video(i.toLong(), "x", folder = f) })
+        assertEquals(listOf("Season 9", "Season 10"), folders.map { it.name })
+    }
+
+    @Test fun naturalOrderIsAnOrder() {
+        val words = listOf("", "0", "00", "1", "01", "1a", "a", "a1", "a01", "a1b", "a10", "a9", "99999999999999999999999", "100000000000000000000000")
+        for (a in words) for (b in words) {
+            val ab = NaturalOrder.compare(a, b)
+            assertEquals("$a, $b", Integer.signum(ab), -Integer.signum(NaturalOrder.compare(b, a)))
+            assertEquals("$a, $b", a == b, ab == 0)
+            for (c in words) if (ab < 0 && NaturalOrder.compare(b, c) < 0) assertTrue("$a, $b, $c", NaturalOrder.compare(a, c) < 0)
+        }
+    }
+
+    @Test fun aFolderPlaysOnFromTheVideoTapped() {
+        val e1 = video(1, "Show 1", "Show", dateModifiedSec = 300)
+        val e2 = video(2, "Show 2", "Show", dateModifiedSec = 200)
+        val e10 = video(3, "Show 10", "Show", dateModifiedSec = 100)
+        val other = video(4, "Show 3", "Elsewhere")
+        val all = listOf(e10, other, e2, e1)
+        assertEquals(listOf(e2, e10), VideoLibrary.folderFrom(all, e2))
+        assertEquals(listOf(e10), VideoLibrary.folderFrom(all, e10))
+        assertEquals("a video that is gone from the list", listOf(e1), VideoLibrary.folderFrom(listOf(other), e1))
+    }
+
+    @Test fun theLineShowsTheLastPlaceWhereverItWas() {
+        val v = video(1, "Film", durationMs = 100_000)
+        val hour = 3_600_000L
+        fun phone(position: Long, at: Long) = ItemMemory(position, hour, null, null, 0, at)
+        fun tv(position: Long, at: Long, length: Long? = hour) = CastRecord(v.uri, "Film", position, length, at, "TV")
+        fun of(p: ItemMemory?, vararg t: CastRecord) =
+            WatchProgress({ key -> p.takeIf { key == PlaybackKeys.of(v.uri) } }, t.toList()).of(v.uri, v.durationMs)
+        assertNull(of(null))
+        assertEquals(WatchProgress.Place(hour / 4, 0.25f), of(phone(hour / 4, 5)))
+        assertEquals(WatchProgress.Place(hour / 2, 0.5f), of(phone(hour / 4, 5), tv(hour / 2, 9)))
+        assertEquals(WatchProgress.Place(hour / 4, 0.25f), of(phone(hour / 4, 9), tv(hour / 2, 5)))
+        assertEquals("the phone knows the length", 0.5f, of(null, tv(50_000, 9, length = null))!!.fraction)
+        assertNull("just begun", of(phone(2_000, 9)))
+        assertNull("seen to the end", of(null, tv(hour - 5_000, 9)))
     }
 }

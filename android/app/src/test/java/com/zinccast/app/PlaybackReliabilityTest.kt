@@ -398,6 +398,18 @@ class PlayerStateTest {
         assertEquals(53, Levels.volumePercent(8, 15))
     }
 
+    @Test fun volumeGoesAboveFullOnlyFromFull() {
+        assertEquals("a long drag stops at full", 15, Levels.volumeAfterDrag(14, 15, 1f))
+        assertEquals(23, Levels.volumeAfterDrag(15, 15, 0.5f))
+        assertEquals(30, Levels.volumeAfterDrag(23, 15, 1f))
+        assertEquals(12, Levels.volumeAfterDrag(18, 15, -0.4f))
+        assertEquals(153, Levels.volumePercent(23, 15))
+        assertEquals(0, Levels.gainMb(15, 15))
+        assertEquals("twice as loud is 6 dB", 602, Levels.gainMb(30, 15))
+        assertEquals(602, Levels.gainMb(99, 15))
+        assertTrue(Levels.gainMb(16, 15) in 50..60)
+    }
+
     @Test fun statsDetectASourceThatDeliversBarelyInRealTime() {
         // Potta-Divine TV as measured: throughput (3.1 Mbit/s) above the bitrate (1.7), but each
         // segment takes ~3.7 s to arrive for ~4 s of media because of latency.

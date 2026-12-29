@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
@@ -37,6 +38,7 @@ import com.zinccast.app.core.LocalMedia
 import com.zinccast.app.core.VideoFolder
 import com.zinccast.app.core.VideoLibrary
 import com.zinccast.app.core.VideoSort
+import com.zinccast.app.core.WatchProgress
 import com.zinccast.app.model.LocalVideo
 import com.zinccast.app.ui.kit.CompactHeader
 import com.zinccast.app.ui.kit.ZType
@@ -584,6 +586,20 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
     private var castingUri: String? = null
     private var castingTv: String? = null
 
+    /** [v] and the videos after it in its folder ([VideoLibrary.folderFrom]). */
+    fun folderFrom(v: LocalVideo): List<LocalVideo> = VideoLibrary.folderFrom(allVideos, v)
+
+    /** Every video in the folder of [v]. */
+    fun folderOf(v: LocalVideo): List<LocalVideo> = VideoLibrary.folderKeyOf(v).let { key -> allVideos.filter { VideoLibrary.folderKeyOf(it) == key } }
+
+    private var progress: WatchProgress? = null
+
+    /** How far the videos were watched; asked for again whenever the screen comes back. */
+    fun setProgress(p: WatchProgress) {
+        progress = p
+        adapter.notifyDataSetChanged()
+    }
+
     /** Marks the item being cast (L1: "/ On <TV>"). */
     fun setCasting(uri: String?, tv: String?) {
         if (uri == castingUri && tv == castingTv) return
@@ -596,7 +612,7 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
         fun submit(list: List<LocalVideo>) { items = list; notifyDataSetChanged() }
         override fun getItemCount() = items.size
 
-        inner class VH(val root: LinearLayout, val art: ImageView, val dur: TextView, val name: TextView, val meta: TextView) :
+        inner class VH(val root: LinearLayout, val art: ImageView, val dur: TextView, val watched: ProgressBar, val name: TextView, val meta: TextView) :
             RecyclerView.ViewHolder(root) { var job: Job? = null }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -606,12 +622,22 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
                 background = Zui.rounded(ctx, ctx.getColor(R.color.zinc_media_scrim), Zui.R_XS)
                 setPadding(Zui.dp(ctx, 6), Zui.dp(ctx, 2), Zui.dp(ctx, 6), Zui.dp(ctx, 2))
             }
+            val watched = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1_000
+                progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                    android.graphics.drawable.ColorDrawable(ctx.getColor(R.color.zinc_media_scrim)),
+                    android.graphics.drawable.ClipDrawable(android.graphics.drawable.ColorDrawable(ctx.getColor(R.color.zinc_accent)),
+                        Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL),
+                )).apply { setId(0, android.R.id.background); setId(1, android.R.id.progress) }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
             val frame = FrameLayout(ctx).apply {
                 background = Zui.surface(ctx, R.color.zinc_surface_tile, Zui.R_LG, R.color.zinc_line_field)
                 clipToOutline = true
                 addView(Zui.icon(ctx, R.drawable.ic_zinc_play, 22).apply { layoutParams = LayoutParams(Zui.dp(ctx, 22), Zui.dp(ctx, 22), Gravity.CENTER) })
                 addView(art, LayoutParams(-1, -1))
                 addView(dur, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, Zui.dp(ctx, 6), Zui.dp(ctx, 6)) })
+                addView(watched, LayoutParams(-1, Zui.dp(ctx, 3), Gravity.BOTTOM))
             }
             val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
             val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 1)
@@ -623,7 +649,7 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
                 layoutParams = RecyclerView.LayoutParams(-1, -2)
                 Zui.pressable(this, Zui.R_LG)
             }
-            return VH(root, art, dur, name, meta)
+            return VH(root, art, dur, watched, name, meta)
         }
 
         override fun onBindViewHolder(h: VH, position: Int) {
@@ -637,9 +663,13 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
             h.meta.setTextColor(context.getColor(if (onTv) R.color.zinc_accent_text else R.color.zinc_text_secondary))
             h.dur.text = Zui.formatTime(v.durationMs)
             h.dur.visibility = if (v.durationMs > 0) View.VISIBLE else View.GONE
+            val watched = progress?.of(v.uri, v.durationMs)?.fraction
+            h.watched.visibility = if (watched != null) View.VISIBLE else View.GONE
+            h.watched.progress = ((watched ?: 0f) * 1_000).toInt()
             h.root.contentDescription = listOfNotNull(
                 v.title,
                 if (v.durationMs > 0) Zui.formatTime(v.durationMs) else null,
+                watched?.let { "${(it * 100).toInt()} percent watched" },
                 badge,
                 if (onTv) "playing on ${castingTv ?: "TV"}" else null,
             ).joinToString(", ")
