@@ -42,6 +42,8 @@ for n in range(ROUNDS):
         must("shell", "run-as", APP, "sh", "-c", "'mkdir -p files && cp -r /data/local/tmp/speed files/speed'", limit=300)
         time.sleep(8)
         for test in TESTS:
+            # A film seen before begins with a question; each try begins as if it was new.
+            adb("shell", "run-as", APP, "rm", "-f", "files/playback_memory.json")
             out = adb("shell", "am", "instrument", "-w", "-r", "-e", "class", f"com.zinccast.app.SpeedTest#{test}",
                       APP + ".test/androidx.test.runner.AndroidJUnitRunner", limit=400).stdout
             got = re.findall(r"INSTRUMENTATION_STATUS: speed=(.*?)\|(.*?)\|(-?\d+)", out)
