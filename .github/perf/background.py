@@ -153,15 +153,33 @@ print("the app's screen is", "still there" if f"{PKG}/com.zinccast.app.MainActiv
 sh("input", "keyevent", "KEYCODE_SLEEP")
 sh("dumpsys", "deviceidle", "force-idle", "deep")
 phase("the app swiped away, screen off, asleep", 45)
-sh("cmd", "media_session", "dispatch", "pause")
+# As a person does: the buttons in the notification.
+sh("input", "keyevent", "KEYCODE_WAKEUP")
+sh("wm", "dismiss-keyguard")
+sh("cmd", "statusbar", "expand-notifications")
+time.sleep(3)
+pressed = maybe_tap("^Pause$", 5)
+if not pressed:
+    print("in the notifications:", [x for x, _ in screen()][:30])
 paused = wait_for("a pause from the lock screen", 6, lambda s: s["state"] == "PAUSED_PLAYBACK")
-sh("cmd", "media_session", "dispatch", "play")
+maybe_tap("^Play$", 5)
 going = wait_for("play from the lock screen", 6, lambda s: s["state"] == "PLAYING")
-print("lock screen buttons without the app's screen:", "work" if paused and going else "don't work")
+sh("cmd", "statusbar", "collapse")
+print("the notification's buttons without the app's screen:", "work" if paused and going else "don't work")
+# An emulator that is forced asleep doesn't look for its Wi-Fi again.
+sh("dumpsys", "deviceidle", "unforce")
 sh("svc", "wifi", "disable")
 time.sleep(6)
 sh("svc", "wifi", "enable")
-phase("Wi-Fi gone for 6 s", 45)
+for back in range(60):
+    if "inet " in sh("ip", "-4", "addr", "show", "wlan0"):
+        break
+    time.sleep(1)
+print(f"the Wi-Fi was back after {back} s more")
+phase("after a Wi-Fi drop of 6 s and more", 45)
+sh("input", "keyevent", "KEYCODE_SLEEP")
+sh("dumpsys", "deviceidle", "force-idle", "deep")
+phase("asleep again", 30)
 left = LENGTH - float(status()["at"])
 print(f"the end of the first episode comes in {left:.0f} s")
 if wait_for("the next episode", int(left) + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING"):
@@ -176,10 +194,11 @@ try:
     sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/x-mpegURL", "-d",
        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
     time.sleep(12)
-    # The controls stay while the video is paused.
-    sh("cmd", "media_session", "dispatch", "pause")
-    for _ in range(4):
-        if maybe_tap("^Cast to TV$", 1) or maybe_tap("^Show player controls$", 1) and maybe_tap("^Cast to TV$", 1):
+    # The controls stay while the video is paused: a tap for the controls, one on the pause button.
+    for _ in range(6):
+        sh("input tap 270 250; sleep 0.8; input tap 270 600")
+        time.sleep(2)
+        if maybe_tap("^Cast to TV$", 1):
             break
     maybe_tap("^Start over$", 3)
     if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
