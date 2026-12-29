@@ -8,8 +8,14 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
+  its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
+  in the middle asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was
+  left and says so. "Continue watching", going from phone to TV or back, and Undo go on without a question. A video seen to the end starts
+  again with the same sound and subtitles. Live channels have no place. "Clear browsing data" forgets all of it.
+- A file from another app is recognised by its name and size, a website's video by its link without the parts that expire.
 - TV remote: "Subtitles" and "Audio" for what plays on the TV (ADR-0006). Subtitles: off, the ones inside an MKV or MP4 from this
-  phone, added files, a file from the phone, the online search, and timing. Audio: the film's sounds by language and format. A change
+  phone, added files, a file from the phone, the online search, and timing. Audio: the film's sounds by language and format, shown when there are two or more. A change
   goes on from the same place; a TV that refuses it gets back what it played. An LG TV is told to show the subtitles it was given.
 - TV: a film goes out with the sound and subtitles last chosen for it on the phone, or in the language chosen last.
 - TV: the subtitle file chosen for a video goes along to a DLNA TV, as SRT and named in the ways LG and Samsung TVs look for, with

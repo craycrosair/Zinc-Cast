@@ -658,6 +658,7 @@ class MainActivity : AppCompatActivity() {
         nav.leftHanded = app.prefs.leftHanded
         nav.listMode = app.prefs.listNavigation
         app.stores.addListener(storesListener)
+        app.tvPlaces.screen = this
         bindData()
         if (PhotoSlideshow.state.value.target != SlideTarget.TV && !engine.isSharing() && castPhotoInFlight.get() == 0) {
             launchClearCastCopies()
@@ -3360,14 +3361,7 @@ class MainActivity : AppCompatActivity() {
         val video = tvVideo() ?: return
         // A TV that knows no length plays something live; and while it changes tracks its time means nothing.
         if (durationMs <= 0 || trackChange != null) return
-        val memory = PlaybackMemory.shared(this)
-        app.launchInApp { // also when this screen goes away right now
-            withContext(Dispatchers.IO) {
-                memory.load()
-                memory.place(PlaybackKeys.of(video), positionMs, durationMs, now)
-                memory.save()
-            }
-        }
+        app.tvPlaces.remember(video, positionMs, durationMs, now)
     }
 
     private fun saveProgress(force: Boolean) {
@@ -4403,6 +4397,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         if (duplicateInstance) return // finished in onCreate before anything was set up
         app.stores.removeListener(storesListener)
+        if (app.tvPlaces.screen === this) app.tvPlaces.screen = null
         // Both are process-wide and capture this activity: clearing them lets a finished activity
         // (and its views, WebViews and Dock) be collected instead of living until the next launch.
         // Only our own hooks are cleared, never ones a newer instance has already installed.

@@ -167,22 +167,25 @@ class TvRemoteTest {
         waitFor("the place on the disk", 15_000) { (onDisk()?.positionMs ?: 0) >= 300_000 }
         assertEquals(1_200_000L, onDisk()!!.durationMs)
         assertEquals("eng", onDisk()!!.audioLanguage)
-        runBlocking { app.engine.stop() }
+        // The app is swiped away; the TV plays on from this phone, and its place is still written down.
         scenario.close()
+        tv.jumpTo(420)
+        waitFor("the place without a screen", 20_000) { (onDisk()?.positionMs ?: 0) >= 420_000 }
+        runBlocking { app.engine.stop() }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("the app") { field("ready") == true && main { it.hasWindowFocus() } }
 
         // Closing the question casts nothing.
         castByHand()
-        waitFor("the question") { text("You stopped at 5:") && text(" of 20:00.") }
+        waitFor("the question") { text("You stopped at 7:") && text(" of 20:00.") }
         press("Close")
         Thread.sleep(1_500)
         assertEquals(2, tv.loads.size)
 
         castByHand()
-        pressStarting("Resume from 5:")
+        pressStarting("Resume from 7:")
         assertEquals(listOf("Dub"), tracks(nextLoad(3)).sounds.map { it.name })
-        waitFor("the same place") { (tv.seeks.lastOrNull() ?: 0) in 300..340 }
+        waitFor("the same place") { (tv.seeks.lastOrNull() ?: 0) in 420..479 }
 
         val seeks = tv.seeks.size
         castByHand()

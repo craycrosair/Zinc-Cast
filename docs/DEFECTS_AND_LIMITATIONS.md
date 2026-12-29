@@ -86,6 +86,8 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-61 | Sounds and subtitles inside a video can be chosen for MKV, WebM and MP4/MOV films on this phone. Other files (AVI, TS) and website videos offer subtitle files only; a website video's languages are LIM-60. Subtitles that are pictures (PGS, VobSub) can't be sent as a file: the TV has to show them itself, a Chromecast can't | design |
 | LIM-62 | A change of sound, subtitles or timing loads the video again: a few seconds each time. Nothing in DLNA does it without | design, needs a TV |
 | LIM-63 | Taking subtitles out of a film without an index reads through the whole film, 20 seconds at most; then the TV has to show its own | design, device |
+| LIM-64 | A website that gives one video a wholly new address each time (not only a new token) isn't recognised, so it asks nothing and starts at the beginning. A file from another app that says no size goes by its address | design |
+| LIM-65 | A TV that tells no length has no remembered place, a Chromecast's place is written down only while the app is open or in the background, not after it was swiped away, and a TV that can't jump starts at the beginning. "Clear history" in the Browser clears visited sites only; the places in videos go with "Clear browsing data" | design |
 | LIM-58 | Sound above full volume uses Android's loudness effect: a loud film can distort, and a phone may leave the effect out | device |
 ## Closed
 | ID | Closed by | Evidence |
