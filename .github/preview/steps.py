@@ -11,7 +11,7 @@ return [seen.length,seen,small,[...new Set(ink)]]"""
 
 def menu(p, k, w=.7): p.tap("#trig", .6); p.tap(f"[data-go={k}]", w)
 def flow():
-    p = Phone(412, 860); p.shot("01-home"); p.js("document.querySelector('#s-home').scrollTop=300"); time.sleep(.3); p.shot("02-home-down"); p.tap("#trig", .8); p.shot("03-menu"); p.tap("[data-go=videos]"); p.shot("04-videos")
+    p = Phone(412, 860); p.shot("01-home"); p.js("document.querySelector('#s-home').scrollTop=300"); time.sleep(.3); p.shot("02-home-down"); p.tap("#trig", .8); p.shot("03-menu"); p.tap("[data-go=videos]"); p.js("document.querySelector('#s-videos').scrollTop=170"); time.sleep(.4); p.shot("04-videos")
     p.tap("#s-videos [data-a='play:v5']", 1.9); p.shot("05-remote"); print("taps", p.js("return document.querySelector('#count').textContent"))
     x, y = p.at("#dial"); r = p.js("return document.querySelector('#dial').clientWidth") * .4
     p.move([(x + r * math.cos(a), y + r * math.sin(a)) for a in [-.8 + i * .1 for i in range(0, 20)]]); p.shot("06-turn"); p.lift(); time.sleep(.7)
