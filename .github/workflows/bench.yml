@@ -1,0 +1,27 @@
+# Speed of the native code on a 64-bit ARM machine (bench.sh). Runs only when a file of the benchmark changes.
+name: bench
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/bench.sh", ".github/perf/bench.rs", ".github/workflows/bench.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["rust e28d75afa36a48d829da8cc11e6acc1bc6ae7e7a", "sound"]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg clang > /dev/null
+      - run: .github/perf/bench.sh ${{ matrix.what }} | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

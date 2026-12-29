@@ -242,6 +242,12 @@ android {
         }
     }
 
+    androidResources {
+        // scripts/build-small.sh numbers the resources so that the ones that stay lie side by side.
+        providers.gradleProperty("zincEmitIds").orNull?.let { additionalParameters += listOf("--emit-ids", it) }
+        providers.gradleProperty("zincStableIds").orNull?.let { additionalParameters += listOf("--stable-ids", it) }
+    }
+
     packaging {
         resources {
             // Read by nobody in a finished app: Kotlin's own descriptions for its reflection library

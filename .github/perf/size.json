@@ -1,22 +1,18 @@
 {
  "include": [
   {
-   "label": "r5-native",
-   "inspect": "yes",
-   "keep": true,
-   "change": ""
+   "label": "r6-small",
+   "small": true
   },
   {
-   "label": "r5-repackage",
-   "change": "echo \"-repackageclasses ''\" >> android/app/proguard-rules.pro"
+   "label": "r6-ff-Os",
+   "native": true,
+   "change": "sed -i 's|--enable-pic$|--enable-pic --optflags=-Os|' scripts/build-native.sh"
   },
   {
-   "label": "r5-kotlin",
-   "change": "echo '-processkotlinnullchecks remove_message' >> android/app/proguard-rules.pro"
-  },
-  {
-   "label": "r5-logs",
-   "change": "echo '-maximumremovedandroidloglevel 3' >> android/app/proguard-rules.pro"
+   "label": "r6-map",
+   "native": true,
+   "inspect": "yes"
   }
  ]
 }

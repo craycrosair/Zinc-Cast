@@ -5,7 +5,7 @@ name: checks
 on:
   push:
     branches: ["claude/**"]
-    paths-ignore: [".github/perf/variants.json", ".github/workflows/perf.yml", ".github/perf/size.json", ".github/perf/size.py", ".github/workflows/size.yml", ".github/workflows/checks.yml"]
+    paths-ignore: [".github/workflows/perf.yml", ".github/perf/**", ".github/workflows/bench.yml", ".github/workflows/size.yml", ".github/workflows/checks.yml"]
   workflow_dispatch:
 
 permissions:

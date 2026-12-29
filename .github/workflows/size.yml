@@ -63,18 +63,27 @@ jobs:
             cp "$lib" "$RUNNER_TEMP/s.so"; "$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$RUNNER_TEMP/s.so"
             echo "BUILT $lib $(stat -c %s "$RUNNER_TEMP/s.so") compressed $(gzip -9 -c "$RUNNER_TEMP/s.so" | wc -c)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+      - name: The smallest app
+        if: matrix.small
+        run: |
+          python3 -m pip install -q --break-system-packages zopfli
+          export JAVA_HOME="$JAVA_HOME_21_X64" ZINC_GRADLE=.github/scripts/gradle_ci.sh
+          scripts/build-small.sh "$RUNNER_TEMP/small.apk" ${{ matrix.abis || 'arm64-v8a' }} > "$RUNNER_TEMP/small.log" 2>&1 || { tail -80 "$RUNNER_TEMP/small.log"; exit 1; }
+          grep -E "numbers|entries|WARN|warning" "$RUNNER_TEMP/small.log" | head -60
+          python3 -I now/.github/perf/size.py "$RUNNER_TEMP/small.apk"
+          sha256sum "$RUNNER_TEMP/small.apk"; echo "=== file"; base64 -w 30000 "$RUNNER_TEMP/small.apk"; echo "=== end"
       - name: The app
-        if: ${{ !matrix.native }}
+        if: ${{ !matrix.native && !matrix.small }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           abis="${{ matrix.abis || 'arm64-v8a' }}"
           .github/scripts/gradle_ci.sh assemblePersonal -PzincAbis="${abis// /,}" ${{ matrix.args }} > "$RUNNER_TEMP/gradle.log" 2>&1 ||
             { tail -60 "$RUNNER_TEMP/gradle.log"; exit 1; }
       - name: What fills it
-        if: ${{ !matrix.native }}
+        if: ${{ !matrix.native && !matrix.small }}
         run: python3 -I now/.github/perf/size.py android/app/build/outputs/apk/personal/app-personal.apk "$LLVM" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A closer look
-        if: matrix.inspect
+        if: matrix.inspect && !matrix.native
         run: |
           apk=android/app/build/outputs/apk/personal/app-personal.apk
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
@@ -115,9 +124,15 @@ jobs:
           "$LLVM/aarch64-linux-android26-clang" -O2 -fPIC -shared -fvisibility=hidden -I"$work/install/include" -o "$RUNNER_TEMP/a.so" \
             android/app/src/main/cpp/zinc_audio.c -L"$work/install/lib" -lavcodec -lswresample -lavutil -lm \
             -Wl,--exclude-libs,ALL -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-Map="$RUNNER_TEMP/map"
-          # size of each object file's parts
-          awk '/\.o:\(/ {s=strtonum("0x" $3); split($5, a, ":"); n=a[1]; sub(/.*\//, "", n); k=a[2]; sub(/^\(/, "", k); split(k, b, "."); t[n " " b[2]]+=s}
-            END {for (i in t) if (t[i] > 1500 && i !~ / bss/) print t[i], i}' "$RUNNER_TEMP/map" | sort -rn | head -90
+          python3 -I - "$RUNNER_TEMP/map" <<'P'
+          import collections, re, sys
+          t = collections.Counter()
+          for line in open(sys.argv[1]):
+              m = re.match(r"\s*[0-9a-f]+\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+\S*?([\w-]+\.o)\)?:\(\.(\w+)", line)
+              if m and m[3] != "bss":
+                  t[m[2], m[3]] += int(m[1], 16)
+          print("\n".join(f"OBJ {n} {o} {k}" for (o, k), n in t.most_common(100)))
+          P
       # The Rust library again, with its names, to see which parts are big.
       - name: Inside the Rust library
         if: matrix.inspect == 'rust'
