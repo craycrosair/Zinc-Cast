@@ -1,9 +1,9 @@
 {
-  "shots": "glass and menu",
+  "shots": "the new look with the remote",
   "include": [
     {
       "label": "new",
-      "ref": "70aff32e11ca9ce360bb6ecf82892ee3e1e51833",
+      "ref": "a2ec2222b0f95e91c4576cb2afa110a398177eeb",
       "task": "assemblePersonal",
       "pkg": "com.zinccast.app.debug"
     }
