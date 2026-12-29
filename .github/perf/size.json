@@ -1,18 +1,13 @@
 {
  "include": [
   {
-   "label": "r6-small",
+   "label": "r7-small",
    "small": true
   },
   {
-   "label": "r6-ff-Os",
+   "label": "r7-ff-lto",
    "native": true,
-   "change": "sed -i 's|--enable-pic$|--enable-pic --optflags=-Os|' scripts/build-native.sh"
-  },
-  {
-   "label": "r6-map",
-   "native": true,
-   "inspect": "yes"
+   "change": "sed -i 's|--optflags=-Os|--enable-lto --optflags=-Os|' scripts/build-native.sh"
   }
  ]
 }

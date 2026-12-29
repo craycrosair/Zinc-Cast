@@ -2,6 +2,7 @@
 """New numbers for the app's resources, the ones that stay after shrinking first.
 
   scripts/number-resources.py <ids from aapt2 --emit-ids> <shrunk app file> <ids for aapt2 --stable-ids>
+  scripts/number-resources.py --check <app file built with those ids>
 
 The table in the app file has a place for every number up to the highest one, in each of 85 languages
 and all screen sizes. After shrinking, two thirds of the numbers are empty, and Android doesn't allow
@@ -75,4 +76,13 @@ def main(ids, apk, out):
     pathlib.Path(out).write_text("\n".join(lines) + "\n")
 
 
-main(*sys.argv[1:])
+def check(apk):
+    """Fails if numbers are still missing in between."""
+    for kind, versions in kept(apk).items():
+        if kind not in KEEP_AS_THEY_ARE and max(versions) + 1 > len(versions) * 1.1 + 5:
+            sys.exit(f"{kind}: {len(versions)} resources, but numbers up to {max(versions)}")
+    print("The resources lie side by side")
+
+
+if __name__ == "__main__":
+    check(sys.argv[2]) if sys.argv[1] == "--check" else main(*sys.argv[1:])

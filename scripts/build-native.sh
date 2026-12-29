@@ -55,7 +55,9 @@ build_audio() {
         --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-debug
         --disable-avdevice --disable-avfilter --disable-avformat --disable-swscale --disable-network
         --enable-swresample --enable-decoder="$ffmpeg_decoders" --enable-static --disable-shared --enable-pic
-        --extra-cflags="-ffunction-sections -fdata-sections" "$@" # so that the linker can leave out each unused part
+        # Small code: ten minutes of any sound took the same time on an ARM machine (.github/perf/bench.sh sound).
+        # Separate sections let the linker leave out each unused part.
+        --optflags=-Os --extra-cflags="-ffunction-sections -fdata-sections" "$@"
     )
     local out="$root/android/app/src/main/jniLibs/$abi" stamp
     stamp="$ffmpeg_version ${options[*]}"

@@ -22,9 +22,20 @@ python3 -c "import zopfli" || { echo "Needs: python3 -m pip install zopfli" >&2;
 "$root/scripts/build-native.sh" "${abis[@]}"
 app=(assemblePersonal "-PzincAbis=$(IFS=,; echo "${abis[*]}")")
 $gradle "${app[@]}" "-PzincEmitIds=$work/ids.txt"
+# The Android plugin can ask aapt2 for the same list itself, and then only its own copy is written.
+if [ ! -s "$work/ids.txt" ]; then
+    find "$root/android/app/build/intermediates" -path '*table_resource_ids*' -path '*ersonal*' -type f -size +0 -exec cp {} "$work/ids.txt" \;
+fi
+if [ ! -s "$work/ids.txt" ]; then
+    # From the table before shrinking.
+    linked="$(find "$root/android/app/build/intermediates" -path '*linked_resources*' -path '*ersonal*' -name '*.ap_' | head -1)"
+    echo "Resource numbers from ${linked#"$root/"}"
+    "$aapt2" dump resources "$linked" | awk '$1 == "Package" { sub(/^name=/, "", $2); p = $2 } $1 == "resource" { print p ":" $3 " = " $2 }' >"$work/ids.txt"
+fi
 python3 "$root/scripts/number-resources.py" "$work/ids.txt" "$built" "$work/stable-ids.txt"
 rm "$built" # so that a build that does nothing can't pass for the second one
-$gradle "${app[@]}" "-PzincStableIds=$work/stable-ids.txt"
+$gradle cleanProcessPersonalResources "${app[@]}" "-PzincStableIds=$work/stable-ids.txt"
+python3 "$root/scripts/number-resources.py" --check "$built"
 # Resource names are for developers: nothing in the app looks a resource of its own up by name.
 "$aapt2" optimize --collapse-resource-names --deduplicate-entry-values -o "$work/named.apk" "$built"
 python3 "$root/scripts/pack-apk.py" "$work/named.apk" "$out"

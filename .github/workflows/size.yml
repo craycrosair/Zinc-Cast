@@ -68,8 +68,9 @@ jobs:
         run: |
           python3 -m pip install -q --break-system-packages zopfli
           export JAVA_HOME="$JAVA_HOME_21_X64" ZINC_GRADLE=.github/scripts/gradle_ci.sh
-          scripts/build-small.sh "$RUNNER_TEMP/small.apk" ${{ matrix.abis || 'arm64-v8a' }} > "$RUNNER_TEMP/small.log" 2>&1 || { tail -80 "$RUNNER_TEMP/small.log"; exit 1; }
-          grep -E "numbers|entries|WARN|warning" "$RUNNER_TEMP/small.log" | head -60
+          scripts/build-small.sh "$RUNNER_TEMP/small.apk" ${{ matrix.abis || 'arm64-v8a' }} > "$RUNNER_TEMP/small.log" 2>&1 || { tail -80 "$RUNNER_TEMP/small.log"; find android/app/build/intermediates -iname "*stable*" -o -name "*.ap_" | head; exit 1; }
+          find android/app/build/intermediates -iname '*stable*' | head
+          grep -E "numbers|side by side|entries|WARN|warning" "$RUNNER_TEMP/small.log" | head -60
           python3 -I now/.github/perf/size.py "$RUNNER_TEMP/small.apk"
           sha256sum "$RUNNER_TEMP/small.apk"; echo "=== file"; base64 -w 30000 "$RUNNER_TEMP/small.apk"; echo "=== end"
       - name: The app
