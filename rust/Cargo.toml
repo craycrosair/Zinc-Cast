@@ -15,7 +15,8 @@ publish = false
 tokio = { version = "1.54", default-features = false }
 tokio-util = { version = "0.7.20", default-features = false }
 thiserror = "2.0"
-log = "0.4"
+# The app's log starts at "info" (zinc-ffi), so more talkative messages never got anywhere; left out of release builds.
+log = { version = "0.4", features = ["release_max_level_info"] }
 
 [profile.release]
 # Unwinding is required: UniFFI converts Rust panics into foreign exceptions via catch_unwind.
@@ -24,3 +25,49 @@ panic = "unwind"
 lto = "fat"
 codegen-units = 1
 strip = "debuginfo"
+# Small code for everything that waits for the network anyway. What works through a lot of data stays
+# at full speed below: our own code (streams, decryption, playlists, guides, subtitles) and the ad
+# blocker with its helpers. Measured with .github/perf/bench.rs.
+opt-level = "s"
+
+[profile.release.package.zinc-core]
+opt-level = 3
+
+[profile.release.package.adblock]
+opt-level = 3
+
+[profile.release.package.regex-automata]
+opt-level = 3
+
+[profile.release.package.aho-corasick]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.flatbuffers]
+opt-level = 3
+
+[profile.release.package.quick-xml]
+opt-level = 3
+
+[profile.release.package.seahash]
+opt-level = 3
+
+[profile.release.package.rustc-hash]
+opt-level = 3
+
+[profile.release.package.url]
+opt-level = 3
+
+[profile.release.package.percent-encoding]
+opt-level = 3
+
+[profile.release.package.form_urlencoded]
+opt-level = 3
+
+[profile.release.package.idna]
+opt-level = 3

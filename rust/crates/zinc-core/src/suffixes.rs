@@ -2,18 +2,19 @@
 //!
 //! The ad-block library can bring its own copy of the public suffix list, but as 860 KB of machine
 //! code. This is the same list as text (150 KB, 45 KB in the app file), searched where it lies:
-//! nothing is unpacked or read at start. The rules around it (`addr`) are the ones the library uses.
+//! nothing is unpacked. The rules around it (`addr`) are the ones the library uses.
 //!
 //! `suffixes.txt` holds one rule per line, from Mozilla's Public Suffix List (MPL-2.0) as the `psl`
-//! crate has it, with the parts turned round and sorted part by part: `*.ck` is `ck.*`, `!www.ck` is
-//! `ck.!www`. A test compares every rule with that crate; on a new version of it, run
+//! crate has it, with the parts turned round and a space for each dot, sorted: `*.ck` is `ck *`, `!www.ck` is
+//! `ck !www`. A test compares every rule with that crate; on a new version of it, run
 //! `PSL_RULES=<its data/rules.txt> cargo test -p zinc-core suffixes -- --ignored` to write the file again.
 
 use adblock::url_parser::{set_domain_resolver, ResolvesDomain};
 use addr::parser::DomainName;
 use psl_types::{Info, List, Type};
-use std::cmp::Ordering;
-use std::sync::Once;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::{Once, OnceLock};
 
 const RULES: &[u8] = include_bytes!("suffixes.txt");
 
@@ -47,57 +48,107 @@ impl ResolvesDomain for Suffixes {
 }
 
 impl List for Suffixes {
-    fn find<'a, T>(&self, labels: T) -> Info
+    fn find<'a, T>(&self, mut labels: T) -> Info
     where
         T: Iterator<Item = &'a [u8]>,
     {
-        let mut info = Info { len: 0, typ: None };
-        // The rule parts matched so far with a dot behind each, and the lines that start with them.
-        let mut path: Vec<u8> = Vec::with_capacity(64);
-        let mut lines = RULES;
-        let mut len = 0;
+        let index = index();
+        let Some(top) = labels.next() else {
+            return Info { len: 0, typ: None };
+        };
+        let mut len = top.len();
+        let Some(found) = index.tops.get(top) else {
+            return unknown(len); // a last part that isn't on the list counts by itself
+        };
+        let mut info = if found.itself {
+            known(len)
+        } else {
+            unknown(len)
+        };
+        // The rules below the name read so far, and where in them its next part stands.
+        let mut lines = &index.lines[found.below.clone()];
+        let mut start = top.len() + 1;
         for label in labels {
-            let start = path.len();
-            len += label.len() + usize::from(start > 0);
-            if start == 0 {
-                info.len = len; // a last part that isn't on the list counts by itself
+            if lines.is_empty() {
+                break;
             }
+            len += 1 + label.len();
             // Exceptions and "any name" sort before every other name.
             let mut any = false;
-            for line in lines.split(|b| *b == b'\n') {
-                match line.get(start) {
-                    Some(b'!') if &line[start + 1..] == label => {
-                        return known(len - label.len() - 1);
-                    }
-                    Some(b'!') => {}
+            for line in lines {
+                match line[start] {
+                    b'!' if &line[start + 1..] == label => return known(len - label.len() - 1),
+                    b'!' => {}
                     first => {
-                        any = first == Some(&b'*');
+                        any = first == b'*';
                         break;
                     }
                 }
             }
-            path.extend_from_slice(label);
-            lines = &lines[position(lines, &path, None)..];
-            let here = lines.split(|b| *b == b'\n').next().unwrap_or_default();
-            if here == path && !here.is_empty() && !label.starts_with(b"!") {
+            let end = start + label.len();
+            let first = lines.partition_point(|l| l[start..] < *label);
+            let below =
+                |line: &&[u8]| line.get(start..end) == Some(label) && line.get(end) == Some(&b' ');
+            let itself =
+                lines.get(first).is_some_and(|l| &l[start..] == label) && !label.starts_with(b"!");
+            lines = &lines[first + usize::from(itself)..];
+            if itself {
                 info = known(len);
-                any = false;
-                lines = &lines[(here.len() + 1).min(lines.len())..];
             }
-            // What sorts after "path.anything": the path followed by the lowest byte above a dot.
-            lines = &lines[..position(lines, &path, Some(1))];
-            if lines.is_empty() {
-                if any {
+            if !lines.first().is_some_and(below) {
+                if any && !itself {
                     info = known(len);
                 }
                 break;
             }
             // As in the crate, a name with rules of its own isn't "any name": *.run.app doesn't
             // cover mtls.run.app, because there is a *.mtls.run.app.
-            path.push(b'.');
+            lines = &lines[..lines.partition_point(|l| below(l))];
+            start = end + 1;
         }
         info
     }
+}
+
+struct Index {
+    lines: Vec<&'static [u8]>,
+    tops: HashMap<&'static [u8], Top>,
+}
+
+/// The rules of one top-level name.
+struct Top {
+    /// Whether it is a rule by itself.
+    itself: bool,
+    /// The lines of all longer rules.
+    below: Range<usize>,
+}
+
+/// Where each rule stands, found once in a tenth of a millisecond.
+fn index() -> &'static Index {
+    static INDEX: OnceLock<Index> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let mut lines: Vec<&[u8]> = Vec::with_capacity(11_000);
+        let mut tops: HashMap<&[u8], Top> = HashMap::with_capacity(2048);
+        for line in RULES.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+            let name = line.split(|b| *b == b' ').next().unwrap_or_default();
+            let at = lines.len();
+            let itself = line.len() == name.len();
+            let next = at + usize::from(itself);
+            let top = tops.entry(name).or_insert(Top {
+                itself,
+                below: next..next,
+            });
+            if !itself {
+                top.below.end = at + 1;
+            }
+            lines.push(line);
+        }
+        Index { lines, tops }
+    })
+}
+
+const fn unknown(len: usize) -> Info {
+    Info { len, typ: None }
 }
 
 const fn known(len: usize) -> Info {
@@ -106,34 +157,6 @@ const fn known(len: usize) -> Info {
         len,
         typ: Some(Type::Icann),
     }
-}
-
-/// Where in `lines` (whole, sorted lines) the first one stands that isn't below `key` and `last`.
-fn position(lines: &[u8], key: &[u8], last: Option<u8>) -> usize {
-    let (mut low, mut high) = (0, lines.len());
-    while low < high {
-        let middle = low + (high - low) / 2;
-        let start = lines[low..middle]
-            .iter()
-            .rposition(|b| *b == b'\n')
-            .map_or(low, |i| low + i + 1);
-        let end = lines[start..high]
-            .iter()
-            .position(|b| *b == b'\n')
-            .map_or(high, |i| start + i);
-        if order(&lines[start..end], key, last) == Ordering::Less {
-            low = (end + 1).min(high);
-        } else {
-            high = start;
-        }
-    }
-    low
-}
-
-/// Compares part by part: a dot sorts below every other byte.
-fn order(line: &[u8], key: &[u8], last: Option<u8>) -> Ordering {
-    let rank = |b: &u8| if *b == b'.' { 0 } else { *b };
-    line.iter().map(rank).cmp(key.iter().map(rank).chain(last))
 }
 
 #[cfg(test)]
@@ -165,7 +188,7 @@ mod tests {
 
     fn rules() -> impl Iterator<Item = String> {
         std::str::from_utf8(RULES).unwrap().lines().map(|line| {
-            let parts: Vec<&str> = line.split('.').rev().collect();
+            let parts: Vec<&str> = line.split(' ').rev().collect();
             parts.join(".")
         })
     }
@@ -296,7 +319,7 @@ mod tests {
             .collect();
         rules.sort_unstable();
         rules.dedup();
-        let text: String = rules.iter().map(|p| p.join(".") + "\n").collect();
+        let text: String = rules.iter().map(|p| p.join(" ") + "\n").collect();
         std::fs::write(
             concat!(env!("CARGO_MANIFEST_DIR"), "/src/suffixes.txt"),
             text,

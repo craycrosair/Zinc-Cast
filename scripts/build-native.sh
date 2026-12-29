@@ -13,6 +13,10 @@ sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
 bin="$sdk/ndk/$ndk_version/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -x "$bin/clang" ] || { echo "NDK $ndk_version not found in $sdk/ndk" >&2; exit 1; }
 
+# Equal functions once, the list of addresses to fill in at load in Android's packed form (Android 6
+# and newer), no build number. None of this changes the code that runs.
+smaller=(-Wl,--icf=all -Wl,--pack-dyn-relocs=android -Wl,--build-id=none)
+
 abis=("$@")
 [ ${#abis[@]} -gt 0 ] || abis=(arm64-v8a armeabi-v7a x86_64 x86)
 
@@ -50,7 +54,8 @@ build_audio() {
         --cc="$cc" --ar="$bin/llvm-ar" --nm="$bin/llvm-nm" --ranlib="$bin/llvm-ranlib" --strip="$bin/llvm-strip"
         --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-debug
         --disable-avdevice --disable-avfilter --disable-avformat --disable-swscale --disable-network
-        --enable-swresample --enable-decoder="$ffmpeg_decoders" --enable-static --disable-shared --enable-pic "$@"
+        --enable-swresample --enable-decoder="$ffmpeg_decoders" --enable-static --disable-shared --enable-pic
+        --extra-cflags="-ffunction-sections -fdata-sections" "$@" # so that the linker can leave out each unused part
     )
     local out="$root/android/app/src/main/jniLibs/$abi" stamp
     stamp="$ffmpeg_version ${options[*]}"
@@ -71,7 +76,7 @@ build_audio() {
         -I"$ffmpeg_work/$abi/install/include" -o "$out/libzinc_audio.so" \
         "$root/android/app/src/main/cpp/zinc_audio.c" -L"$ffmpeg_work/$abi/install/lib" \
         -lavcodec -lswresample -lavutil -lm -Wl,--exclude-libs,ALL -Wl,-Bsymbolic -Wl,--gc-sections \
-        -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-z,relro,-z,now -Wl,-s
+        -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-z,relro,-z,now "${smaller[@]}" -Wl,-s
 }
 
 # Google Play and 16 KB-page phones need 16 KB aligned LOAD segments on 64-bit ABIs.
@@ -98,6 +103,7 @@ for abi in "${abis[@]}"; do
     echo "Building libzinc_ffi.so for $abi"
     env "CC_$key=$bin/$clang$api-clang" "AR_$key=$bin/llvm-ar" \
         "CARGO_TARGET_${key^^}_LINKER=$bin/$clang$api-clang" \
+        "CARGO_TARGET_${key^^}_RUSTFLAGS=${smaller[*]/#/-C link-arg=}" \
         cargo build --release --locked -p zinc-ffi --lib --target "$target"
     out="$root/android/app/src/main/jniLibs/$abi"
     lib="$root/rust/target/$target/release/libzinc_ffi.so"
