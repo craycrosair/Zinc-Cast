@@ -4297,7 +4297,7 @@ class MainActivity : AppCompatActivity() {
                 fun isChannel(url: String) = channels.isNotEmpty() && FavoriteHash.of(url) in channels
                 val found = ContinueWatching.of(shelf?.videos, shelf?.library ?: VideoSeries.Library(emptyList(), emptyList()), { uri ->
                     memory.get(PlaybackKeys.of(uri))?.let { m ->
-                        ContinueWatching.Watched(if (m.finished) m.durationMs else m.positionMs, m.durationMs, m.updatedAt)
+                        ContinueWatching.Watched(m.positionMs, m.durationMs, m.updatedAt, m.finished)
                     }
                 }, casts, ::isChannel)
                 // A film from a playlist that needs its headers: only the app itself can go on with it.
