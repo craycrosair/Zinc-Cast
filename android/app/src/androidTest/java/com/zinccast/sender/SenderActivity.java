@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.widget.TextView;
 
 /**
@@ -29,11 +30,13 @@ public class SenderActivity extends Activity {
     }
 
     private void begin(Intent i) {
+        Log.i("SenderActivity", "asked for " + i.getAction() + ", in front: " + hasWindowFocus());
         if (!hasWindowFocus() && i.getBooleanExtra("newtask", false)) waiting = i; else open(i);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        Log.i("SenderActivity", "in front: " + hasFocus + ", waiting: " + (waiting != null));
         if (!hasFocus || waiting == null) return;
         Intent i = waiting;
         waiting = null;

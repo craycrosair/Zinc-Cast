@@ -396,8 +396,11 @@ class OpenFromOtherAppTest {
     private fun waitFor(what: String, ms: Long = 30_000, cond: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + ms
         while (SystemClock.elapsedRealtime() < end) { if (cond()) return; Thread.sleep(100) }
+        val system = shell("dumpsys activity activities").lines().filter { "ResumedActivity" in it } +
+            shell("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it } +
+            shell("logcat -d -v time -s SenderActivity:I").lines().takeLast(12)
         throw AssertionError("timed out waiting for $what on Android ${Build.VERSION.RELEASE}; in front: $front, alive: $alive, " +
-            "the other app: ${started.trim()}, " +
+            "the other app: ${started.trim()}, the system: ${system.map { it.trim() }}, " +
             "on the screen: ${(front ?: alive.lastOrNull())?.let { runCatching { texts(it) }.getOrNull() }}")
     }
 
