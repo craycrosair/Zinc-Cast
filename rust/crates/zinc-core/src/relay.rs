@@ -1078,13 +1078,16 @@ pub fn choose_variant(variants: &[Variant], choice: &Choice) -> Result<Variant> 
 
 /// What there is to choose from among `variants`.
 fn choices_of(variants: &[Variant]) -> Choices {
-    let mut out = Choices::default();
+    let mut sounds: Vec<Sound> = Vec::new();
+    let mut qualities: Vec<Quality> = Vec::new();
     for v in variants.iter().filter(|v| v.playable() && !v.sound_only()) {
         for s in &v.sounds {
-            let known = |k: &&mut Sound| k.name == s.name && k.language == s.language;
-            match out.sounds.iter_mut().find(known) {
-                Some(k) => k.default |= s.default,
-                None if out.sounds.len() < MAX_SOUNDS => out.sounds.push(s.clone()),
+            let known = sounds
+                .iter()
+                .position(|k| k.name == s.name && k.language == s.language);
+            match known {
+                Some(i) => sounds[i].default |= s.default,
+                None if sounds.len() < MAX_SOUNDS => sounds.push(s.clone()),
                 None => {}
             }
         }
@@ -1093,19 +1096,16 @@ fn choices_of(variants: &[Variant]) -> Choices {
             bandwidth: v.bandwidth,
         };
         // Several renditions with the same picture (other sound, other frame rate): the best one.
-        match out
-            .qualities
-            .iter_mut()
-            .find(|k| k.height.is_some() && k.height == q.height)
-        {
-            Some(k) => k.bandwidth = k.bandwidth.max(q.bandwidth),
-            None if !out.qualities.contains(&q) => out.qualities.push(q),
-            None => {}
+        let same = qualities
+            .iter()
+            .position(|k| *k == q || (k.height.is_some() && k.height == q.height));
+        match same {
+            Some(i) => qualities[i].bandwidth = qualities[i].bandwidth.max(q.bandwidth),
+            None => qualities.push(q),
         }
     }
-    out.qualities
-        .sort_by_key(|q| std::cmp::Reverse((q.height, q.bandwidth)));
-    out
+    qualities.sort_by_key(|q| std::cmp::Reverse((q.height, q.bandwidth)));
+    Choices { sounds, qualities }
 }
 
 /// Which languages and picture qualities `source` offers.
