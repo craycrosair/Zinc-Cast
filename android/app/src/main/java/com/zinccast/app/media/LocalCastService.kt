@@ -57,7 +57,10 @@ class LocalCastService : Service() {
             starts.stop()
         }
     }
-    private val starts = LatestStart(stopAlways = { stopSelf() }, stopIfLatest = { stopSelfResult(it) })
+    private val starts = LatestStart(
+        stopAlways = { leave(); stopSelf() },
+        stopIfLatest = { id -> stopSelfResult(id).also { if (it) leave() } },
+    )
     /** True while the served file plays on a Chromecast (the service polls the Cast session). */
     private var chromecastMode = false
     private var castWatch: Job? = null
@@ -69,6 +72,8 @@ class LocalCastService : Service() {
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
         ServiceCompat.startForeground(this, MediaNotificationManager.NOTIFICATION_ID, placeholder(), type)
         running = this
+        coming = false
+        if (unwanted) { unwanted = false; leave(); stopSelf(); return }
         awake.onState(PlaybackState.LOADING)
         val app = zinc
         if (!app.isEngineReady) { stopSelf(); return }
@@ -113,6 +118,8 @@ class LocalCastService : Service() {
         idle.onState(state)
     }
 
+    private fun leave() { if (running === this) running = null }
+
     private fun placeholder(): Notification {
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -128,7 +135,7 @@ class LocalCastService : Service() {
     }
 
     override fun onDestroy() {
-        if (running === this) running = null
+        leave()
         if (zinc.isEngineReady) alone.letGo()
         scope.cancel()
         awake.release()
@@ -148,6 +155,9 @@ class LocalCastService : Service() {
         private const val EXTRA_GENERATION = "com.zinccast.app.extra.GENERATION"
         private var generations = 0L
         private var running: LocalCastService? = null
+        /** Asked for, but not there yet; [unwanted]: and given up again since. */
+        private var coming = false
+        private var unwanted = false
 
         /**
          * Starts the service for a new cast (each call is a new generation). [servedUrl] is the
@@ -164,10 +174,16 @@ class LocalCastService : Service() {
             if (playingUrl != null) intent.putExtra(EXTRA_PLAYING_URL, playingUrl)
             // Android refuses a new foreground service from the background, but not a word to the one
             // that is there already.
-            if (running != null) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
+            if (running != null) context.startService(intent)
+            else { ContextCompat.startForegroundService(context, intent); coming = true }
+            unwanted = false
         }
 
         fun stop(context: Context) {
+            // Android ends the whole app if a foreground service is stopped before it has begun (a cast
+            // that a TV refuses at once): then it stops itself as soon as it is there.
+            if (coming) { unwanted = true; return }
+            running = null
             context.stopService(Intent(context, LocalCastService::class.java))
         }
     }

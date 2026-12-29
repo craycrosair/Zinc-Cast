@@ -729,7 +729,8 @@ class PlayerActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 audioId = if (sound != null) sound.id else old?.audioId,
                 textId = if (opened) text?.id else old?.textId,
-                finished = finished,
+                // Opened again but not begun: still one that was watched to the end.
+                finished = finished || pos == 0L && old?.finished == true,
             ),
         )
         persistMemory()

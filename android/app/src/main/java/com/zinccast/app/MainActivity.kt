@@ -2033,7 +2033,7 @@ class MainActivity : AppCompatActivity() {
         photosSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         remoteSheet?.takeIf { it.isShowing }?.bind(remoteModel(st))
-        notifications?.updatePlayback(sel?.name, st, castTargets.of(castTargetKey()), changing = changingTracks != null || connectingTv != null)
+        notifications?.updatePlayback(sel?.name, st, castTargets.of(castTargetKey()))
         updateListening()
         if (lost && dlnaIsTarget() && sel != null) reconnector.start() else reconnector.stop()
         followTvVolume()

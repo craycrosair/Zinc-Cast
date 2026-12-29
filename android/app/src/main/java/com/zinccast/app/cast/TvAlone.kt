@@ -75,7 +75,7 @@ class TvAlone(private val app: ZincApplication, private val scope: CoroutineScop
             acceptsEpoch = { it == EPOCH },
         ).also { controls = it }
         // Between two items the buttons stay.
-        c.updatePlayback(tv?.name, st, EPOCH, changing = isBusy)
+        if (!isBusy) c.updatePlayback(tv?.name, st, EPOCH)
     }
 
     private fun skip(by: Long) {

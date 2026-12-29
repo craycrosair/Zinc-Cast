@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
@@ -120,6 +121,9 @@ class SeekPreview(
     private var surface: Surface? = null
     private var opening: Job? = null
     private var giveUp: Job? = null
+    private var watch: Job? = null
+    /** How often this video's player had to begin anew. */
+    private var anew = 0
 
     /** Where the finger is, or was last. */
     private var fingerMs = 0L
@@ -199,6 +203,7 @@ class SeekPreview(
     /** The finger was lifted. */
     fun hide() {
         visibility = View.GONE
+        watch?.cancel()
         queue.reset()
         giveUpLater()
     }
@@ -234,7 +239,7 @@ class SeekPreview(
     }
 
     private fun closePlayer() {
-        opening?.cancel(); giveUp?.cancel()
+        opening?.cancel(); giveUp?.cancel(); watch?.cancel()
         player?.release(); player = null
         liveMs = null
         asking = null
@@ -270,6 +275,7 @@ class SeekPreview(
         if (shot != null && !strip.has(at, SAME_MS)) strip.put(at, shot)
         // A late picture of the place before is no answer: the one asked for is still on its way.
         if (known != null && time < askedNs) { choose(); return }
+        watch?.cancel()
         asking?.let { if (seen.size > SEEN_MOST) seen.clear(); seen += it }
         asking = null
         choose()
@@ -308,6 +314,31 @@ class SeekPreview(
         asking = positionMs / PreviewQueue.STEP_MS
         askedNs = System.nanoTime()
         player?.seekTo(positionMs)
+        if (watch?.isActive != true) watch = scope.launch { helpIfNoneComes() }
+    }
+
+    /** Some decoders swallow a picture now and then: asks once more, and at last begins anew. */
+    private suspend fun helpIfNoneComes() {
+        val since = SystemClock.elapsedRealtime()
+        fun waited() = SystemClock.elapsedRealtime() - since
+        val p = player ?: return
+        delay(1_500)
+        while (p === player && p.playbackState != Player.STATE_READY && waited() < STUCK_MS) delay(250)
+        if (p !== player) return
+        Log.i(TAG, "no picture after ${waited()} ms, state ${p.playbackState}")
+        // While scrubbing, a place is only looked up once the one before it was shown.
+        p.setScrubbingModeEnabled(false)
+        p.seekTo(fingerMs)
+        p.setScrubbingModeEnabled(true)
+        delay(3_000)
+        while (p === player && p.playbackState != Player.STATE_READY && waited() < 2 * STUCK_MS) delay(250)
+        if (p !== player || anew >= 2) return
+        anew++
+        Log.i(TAG, "no picture after ${waited()} ms: a new player")
+        val request = opened
+        closePlayer()
+        open(request)
+        queue.want(fingerMs)?.let(::lookUp)
     }
 
     /** With nothing else to do: the next place of a phone film that has no picture yet. */
@@ -340,6 +371,7 @@ class SeekPreview(
             strip = last?.get()?.takeIf { it.first == request?.url }?.second ?: PictureStrip(KEPT)
             seen.clear()
             ahead = null
+            anew = 0
         }
         opened = request
         failed = request == null
@@ -421,7 +453,9 @@ class SeekPreview(
     }
 
     private companion object {
+        const val TAG = "ZincPreview"
         const val WIDTH = 168
+        const val STUCK_MS = 9_000L
         /** How long the second player waits for another drag: opening a site's video again takes longer. */
         const val KEEP_MS = 10_000L
         const val KEEP_SITE_MS = 45_000L

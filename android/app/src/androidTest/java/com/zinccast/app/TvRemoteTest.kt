@@ -149,7 +149,7 @@ class TvRemoteTest {
             assertArrayEquals("$how", original, tv.loads.last().bytes)
             waitFor("the reason") { text("couldn't play that") }
             waitFor("the same place") { (tv.seeks.lastOrNull() ?: 0) in 89..130 }
-            // Android's own media controls sent a "stop" for the film before, five to nine seconds after this.
+            // Android's own media controls sent a "stop" up to nine seconds after this.
             Thread.sleep(14_000)
             assertEquals("the film goes on; ${stops()}", com.zinccast.core.PlaybackState.PLAYING, app.engine.playbackStatus().state)
         }
@@ -284,13 +284,16 @@ class TvRemoteTest {
         while (SystemClock.elapsedRealtime() < end) { if (runCatching(cond).getOrDefault(false)) return; Thread.sleep(100) }
         val seen = ArrayList<String>()
         node { n -> (n.contentDescription ?: n.text)?.let { seen += it.toString() }; false }
-        val log = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v time --pid=${android.os.Process.myPid()} ActivityThread:I ZincMain:V ZincCore:I ZincCast:V LocalCastService:V *:S")).use { String(it.readBytes()) }.lines().filter { "ZincPlayback" !in it }.takeLast(60)
+        val all = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v threadtime *:I")).use { String(it.readBytes()) }.lines()
+            .filterNot { l -> listOf("ZincPlayback", "HWUI", "Choreographer", "audit", "GraphicsEnvironment", "OpenGLRenderer", "TestRunner").any { it in l } }
+        val stop = all.indexOfLast { "casting stopped from the" in it }
+        val log = (if (stop < 0) all.takeLast(60) else all.subList(maxOf(0, stop - 130), minOf(all.size, stop + 8))).map { it.take(260) }
         throw AssertionError("timed out waiting for $what; log=$log; loads=${tv.loads.size} seeks=${tv.seeks} actions=${tv.actions.takeLast(12)} on screen=$seen")
     }
 
-    /** What the app's log says about casts that were stopped, or late stops that were ignored. */
+    /** What the app's log says about casts that were stopped, or stops that were ignored. */
     private fun stops() = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d --pid=${android.os.Process.myPid()} -s ZincMain:I"))
-        .use { String(it.readBytes()) }.lines().filter { "stopped from the" in it || "a late stop" in it }
+        .use { String(it.readBytes()) }.lines().filter { "stopped from the" in it || "was ignored" in it }
 
     /** An LG as far as this app sees one: fetches what it is given, plays, reports its time. */
     private class LanTv : java.io.Closeable {

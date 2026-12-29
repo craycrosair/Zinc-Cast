@@ -224,17 +224,16 @@ class PlaybackMemoryTest {
         assertEquals(0, here.merge("not json"))
     }
 
-    /** A video watched to its end begins anew, and says that the next episode is what comes. */
-    @Test fun theEndOfAVideoIsRemembered() {
-        val memory = PlaybackMemory(java.io.File.createTempFile("memory", ".json").apply { delete() })
-        memory.place("a", 1_190_000, 1_200_000, 5)
-        memory.place("b", 600_000, 1_200_000, 5)
-        assertTrue(memory.get("a")!!.let { it.finished && it.positionMs == 0L })
-        val again = PlaybackMemory(java.io.File.createTempFile("memory", ".json").apply { delete() })
-        assertEquals(2, again.merge(memory.snapshot()))
-        assertTrue(again.get("a")!!.finished)
-        assertFalse(again.get("b")!!.finished)
-        again.place("a", 60_000, 1_200_000, 6) // seen once more
-        assertFalse(again.get("a")!!.finished)
+    /** What an earlier version of the app wrote down: nothing is lost, and nothing is said to be finished. */
+    @Test fun whatWasRememberedBeforeFinishedWasWrittenDownStays() {
+        val file = File(tempFolder.newFolder(), "m.json")
+        file.writeText("""{"v":1,"audio":["ta"],"text":"en","items":{"a":{"p":0,"d":6000000,"a":"ta","s":"off","o":250,"t":7,"ai":"2"},"b":{"p":90000,"d":600000,"a":null,"s":null,"o":0,"t":8}}}""")
+        val memory = PlaybackMemory(file).apply { load() }
+        assertEquals(ItemMemory(0, 6_000_000, "ta", SubtitleChoice.Off, 250, 7, audioId = "2", finished = false), memory.get("a"))
+        assertEquals(ItemMemory(90_000, 600_000, null, null, 0, 8, finished = false), memory.get("b"))
+        memory.place("b", 599_000, 600_000, 9)
+        val backup = PlaybackMemory(File(tempFolder.newFolder(), "n.json")).apply { load(); merge(memory.snapshot()) }
+        assertTrue("a backup keeps it too", backup.get("b")!!.finished)
+        assertFalse(backup.get("a")!!.finished)
     }
 }

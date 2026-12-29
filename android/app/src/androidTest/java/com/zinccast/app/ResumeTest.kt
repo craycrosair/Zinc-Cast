@@ -135,8 +135,10 @@ class ResumeTest {
         waitFor("it to play") { on { player(it).isPlaying } }
         on { player(it).seekTo(LENGTH_S * 1_000L - 1_500) }
         waitFor("the end") { on { player(it).playbackState == Player.STATE_ENDED } }
-        waitFor("the end on the disk") { onDisk(one.url)?.let { it.positionMs == 0L && it.updatedAt > 1 } == true }
+        waitFor("the end on the disk") { onDisk(one.url)?.let { it.positionMs == 0L && it.finished } == true }
         assertEquals(SubtitleChoice.Off, onDisk(one.url)!!.subtitle)
+        on { player(it).seekTo(60_000); player(it).play() }
+        waitFor("started again: no longer one that is finished") { onDisk(one.url)?.let { it.positionMs >= 60_000 && !it.finished } == true }
     }
 
     @Test fun theNextInAQueueGoesOnWithoutAQuestion() {

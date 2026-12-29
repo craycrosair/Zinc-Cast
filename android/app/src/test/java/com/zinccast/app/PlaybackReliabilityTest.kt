@@ -212,6 +212,14 @@ class PlaybackFailureTest {
     private fun http(code: Int) = HttpDataSource.InvalidResponseCodeException(code, "x", null, emptyMap(), spec, ByteArray(0))
     private fun cls(code: Int, cause: Throwable?, mime: String? = null, offline: Boolean = false) = PlaybackFailure.classify(code, cause, mime, offline)
 
+    @Test fun aBusyPhoneIsNoFaultOfTheVideoAndIsTriedAgain() {
+        val f = cls(PlaybackException.ERROR_CODE_TIMEOUT, RuntimeException("Detaching surface timed out."))
+        assertEquals(Category.PHONE_BUSY, f.category)
+        val p = RecoveryPolicy()
+        repeat(3) { assertTrue(p.decide(f, hasPlayed = true) is RecoveryPolicy.Decision.RetryIn) }
+        assertTrue("not for ever", p.decide(f, hasPlayed = true) is RecoveryPolicy.Decision.GiveUp)
+    }
+
     @Test fun tlsIsNotReportedAsConnectivity() {
         val f = cls(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, IOException(SSLPeerUnverifiedException("Hostname x not verified")))
         assertEquals(Category.TLS, f.category)

@@ -116,7 +116,10 @@ data class ItemMemory(
     val audioId: String? = null,
     /** The same for a subtitle track inside the file. */
     val textId: String? = null,
-    /** Watched to its end: the next episode is what comes. */
+    /**
+     * Watched to the end, on the phone or a TV, and not started since. [positionMs] is 0 then, as it is
+     * for a video that was only just opened. False for what was remembered before this was written down.
+     */
     val finished: Boolean = false,
 ) {
     companion object {
