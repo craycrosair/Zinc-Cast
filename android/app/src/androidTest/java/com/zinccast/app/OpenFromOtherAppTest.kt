@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -273,7 +274,7 @@ class OpenFromOtherAppTest {
         var timeout: PlaybackException? = null
         val free = CountDownLatch(1)
         on {
-            val p = player(a) as ExoPlayer
+            val p = (player(a) as ForwardingPlayer).wrappedPlayer as ExoPlayer
             p.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) { if (timeout == null) timeout = error; free.countDown() }
             })
