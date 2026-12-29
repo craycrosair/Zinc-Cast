@@ -69,6 +69,7 @@ import com.zinccast.app.core.RunningFetch
 import com.zinccast.app.core.StoredValidators
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UrlRedaction
+import com.zinccast.app.player.Beginning
 import com.zinccast.app.player.ChannelQueue
 import com.zinccast.app.player.PageSubtitles
 import com.zinccast.app.player.PlaybackKeys
@@ -1140,7 +1141,12 @@ class MainActivity : AppCompatActivity() {
         home.featured.onReconnect = { reconnect() }
         home.featured.onStop = { stopWithUndo() }
         home.featured.onResumeOnTv = ::resumeOnTv
-        home.featured.onPlayOnPhone = { r -> withChannelHeaders(r) { playOnPhone(r.url, r.title, headers = it) } }
+        home.featured.onPlayOnPhone = { r -> withChannelHeaders(r) { h ->
+            lifecycleScope.launch {
+                val at = if (h != null) null else watched(r.url).of(r.url, r.durationMs ?: 0)?.positionMs ?: r.positionMs
+                playOnPhone(r.url, r.title, headers = h, startAtMs = at)
+            }
+        } }
     }
 
     /** The Browser's callbacks; runs when it is built (browserSlot). */
@@ -1603,7 +1609,11 @@ class MainActivity : AppCompatActivity() {
                 } == true
                 if (booted) {
                     app.stores.clearBrowsingData()
-                    committed = withContext(Dispatchers.IO) { app.stores.commitClearedBrowsingData() }
+                    committed = withContext(Dispatchers.IO) {
+                        // Where videos were left is what was watched, so it goes too.
+                        PlaybackMemory.shared(this@MainActivity).apply { load(); clear(); save() }
+                        app.stores.commitClearedBrowsingData()
+                    }
                 } else {
                     Log.w(TAG, "browsing-data clear: startup not ready; history clears next start")
                 }
@@ -1757,21 +1767,36 @@ class MainActivity : AppCompatActivity() {
 
     /** Tells Videos how far each video was watched, on the phone and on TVs. */
     private fun showWatched() {
+        lifecycleScope.launch { library.setProgress(watched()) }
+    }
+
+    /** Where every video was left, on this phone and on TVs. */
+    private suspend fun watched(url: String? = null): com.zinccast.app.core.WatchProgress {
+        val memory = PlaybackMemory.shared(this)
+        withContext(Dispatchers.IO) { memory.load(); url?.let { com.zinccast.app.player.PhoneFileNames.learn(applicationContext, it) } }
+        return com.zinccast.app.core.WatchProgress(memory::get, app.stores.casts)
+    }
+
+    /** "Continue watching" on Home goes on where the video was left last, also if that was on this phone. */
+    private fun freshenResume() {
+        val r = app.stores.resumeCandidate()?.takeIf { !it.needsHeaders } ?: return
         lifecycleScope.launch {
-            val memory = PlaybackMemory.shared(this@MainActivity)
-            withContext(Dispatchers.IO) { memory.load() }
-            library.setProgress(com.zinccast.app.core.WatchProgress(memory::get, app.stores.casts))
+            watched(r.url)
+            val m = PlaybackMemory.shared(this@MainActivity).get(PlaybackKeys.of(r.url)) ?: return@launch
+            if (m.updatedAt > r.at && m.durationMs > 0 && !isCasting()) {
+                app.stores.recordCast(r.copy(positionMs = m.positionMs, durationMs = m.durationMs, at = m.updatedAt))
+            }
         }
     }
 
-    private fun castFromQueue(item: QueueItem, startAtMs: Long = 0) {
+    private fun castFromQueue(item: QueueItem, startAtMs: Long? = null) {
         queueAsk = item
         castMedia(item.uri, item.title, startAtMs, isAudio = item.kind == QueueKind.MUSIC)
     }
 
     /**
      * Plays [videos] one after the other: they become the Videos queue, which goes on by itself on
-     * the phone and on the TV. The first one goes on where it was left.
+     * the phone and on the TV. The first one asks whether to resume, if it was left in the middle.
      */
     private fun playFolder(videos: List<com.zinccast.app.model.LocalVideo>, onTv: Boolean, failed: (QueueResult.Reason) -> Unit) {
         val store = app.queues.store(QueueKind.VIDEOS)
@@ -1780,11 +1805,9 @@ class MainActivity : AppCompatActivity() {
         fun play() {
             lifecycleScope.launch {
                 val first = videos.first()
-                val memory = PlaybackMemory.shared(this@MainActivity)
-                withContext(Dispatchers.IO) { memory.load() }
-                val startMs = com.zinccast.app.core.WatchProgress(memory::get, app.stores.casts).of(first.uri, first.durationMs)?.positionMs ?: 0
+                val startMs = watched().of(first.uri, first.durationMs)?.positionMs ?: 0
                 store.updateAwait { QueueOps.replaceAll(it, items, startMs) }?.let { failed(it); return@launch }
-                if (onTv) (store.state.value as? QueueLoad.Ready)?.queue?.current?.let { castFromQueue(it, startMs) }
+                if (onTv) (store.state.value as? QueueLoad.Ready)?.queue?.current?.let { castFromQueue(it) }
                 else PlayerActivity.startQueue(this@MainActivity, QueueKind.VIDEOS)
             }
         }
@@ -1814,9 +1837,15 @@ class MainActivity : AppCompatActivity() {
             var next: QueueItem? = null
             app.queues.store(kind).updateAwait(tvQueue.advance { next = it })
             val item = next ?: return@launch
+            // Nobody may be there to answer, so one that was left in the middle just goes on, and says so.
+            val at = if (kind == QueueKind.MUSIC) null
+                else watched(item.uri).of(item.uri, item.durationMs)?.let { Beginning.of(it.positionMs, it.durationMs, byHand = false) as? Beginning.GoOn }
             if (activeTarget()?.id != tv.id) return@launch
             queueAsk = item
-            executeCast(item.uri, item.title, tv, 0, isAudio = kind == QueueKind.MUSIC, mayAsk = false)
+            executeCast(item.uri, item.title, tv, at?.positionMs ?: 0, isAudio = kind == QueueKind.MUSIC, mayAsk = false)
+            if (at != null) Snackbar.make(root, "“${Zui.readableName(item.title)}” goes on from ${Zui.formatTime(at.positionMs)}.", 8_000)
+                .setAction("Start over") { queueAsk = item; castMedia(item.uri, item.title, 0) }
+                .setAnchorView(anchorForSnack()).show()
         }
     }
 
@@ -2327,10 +2356,11 @@ class MainActivity : AppCompatActivity() {
         if (!OfficialApp.open(this, url)) snack("The $provider app isn't installed. You can keep watching here in the Browser.")
     }
 
+    /** Without [startAtMs], a video that was left in the middle asks whether to resume. */
     private fun castMedia(
         url: String,
         title: String,
-        startAtMs: Long = 0,
+        startAtMs: Long? = null,
         isAudio: Boolean = false,
         isPhoto: Boolean = false,
         photoItem: QueueItem? = null,
@@ -2374,15 +2404,15 @@ class MainActivity : AppCompatActivity() {
             castResult?.complete(false)
             return
         }
+        val beginAt = if (isPhoto || audio || url == liveChannelUrl) startAtMs ?: 0 else startAtMs
+        fun cast() = askWhereToBegin(url, title, sel, beginAt) { at -> executeCast(url, title, sel, at, audio, isPhoto, photoItem, castResult) }
         val st = castStatus()
         val skipReplacePrompt = fromSlideshow || (isPhoto && lastCastPhoto != null && isLocal(st.mediaUrl))
         if (!skipReplacePrompt && isCasting() && st.mediaUrl != null && stableUrl(st.mediaUrl) != url) {
             // ZC-UX-003: a second cast replaces the first only after an explicit confirmation.
             val current = st.mediaTitle ?: Input.mediaTitle(st.mediaUrl!!)
             Snackbar.make(root, "Replace “$current” on ${sel.name}?", 6000)
-                .setAction("Cast") {
-                    executeCast(url, title, sel, startAtMs, audio, isPhoto, photoItem, castResult)
-                }
+                .setAction("Cast") { cast() }
                 .addCallback(object : Snackbar.Callback() {
                     override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
                         if (event != DISMISS_EVENT_ACTION) {
@@ -2393,7 +2423,36 @@ class MainActivity : AppCompatActivity() {
                 .setAnchorView(anchorForSnack()).show()
             return
         }
-        executeCast(url, title, sel, startAtMs, audio, isPhoto, photoItem, castResult)
+        cast()
+    }
+
+    private var resumeQuestion: com.zinccast.app.ui.sheets.ResumeSheet? = null
+
+    /** Calls [cast] with the place to begin at: [known], or what the person answers. Not at all if they close the question. */
+    private fun askWhereToBegin(url: String, title: String, tv: CastTarget, known: Long?, cast: (Long) -> Unit) {
+        resumeQuestion?.withdraw()
+        resumeQuestion = null
+        if (known != null) { cast(known); return }
+        val asked = queueAsk
+        lifecycleScope.launch {
+            val place = watched(url).of(url, 0)
+            if (isFinishing || isDestroyed) return@launch
+            if (activeTarget()?.id != tv.id) return@launch // disconnected or changed meanwhile; the app says so itself
+            when (val begin = place?.let { Beginning.of(it.positionMs, it.durationMs, byHand = true) }) {
+                is Beginning.Ask -> {
+                    val sheet = com.zinccast.app.ui.sheets.ResumeSheet(this@MainActivity, begin.question, Zui.readableName(title)) { resume ->
+                        resumeQuestion = null
+                        if (resume == null || activeTarget()?.id != tv.id) return@ResumeSheet
+                        queueAsk = asked
+                        cast(if (resume) begin.question.positionMs else 0)
+                    }
+                    resumeQuestion = sheet
+                    sheet.show()
+                }
+                is Beginning.GoOn -> cast(begin.positionMs)
+                else -> cast(0)
+            }
+        }
     }
 
     /** Engine-reported cast failure: the Dock shows it with Try again; elsewhere a snackbar. */
@@ -2906,7 +2965,8 @@ class MainActivity : AppCompatActivity() {
                 is SubtitleLibrary.ImportOutcome.Added ->
                     if (tvVideo() == url) changeOnTv(url, "Adding the subtitles") { phoneFilms.chooseFile(url, outcome.sub.id) }
                 is SubtitleLibrary.ImportOutcome.Rejected -> {
-                    val why = UrlRedaction.scrub(outcome.reason.message)
+                    val refused = outcome.reason
+                    val why = UrlRedaction.scrub(refused.message)
                     if (remoteSheet?.isShowing == true) { trackNote = why; render() } else snack(why)
                 }
             }
@@ -2941,7 +3001,7 @@ class MainActivity : AppCompatActivity() {
         wishes.get(url)?.let { return it }
         val memory = PlaybackMemory.shared(this)
         withContext(Dispatchers.IO) { memory.load() }
-        return com.zinccast.app.cast.StreamWish(sound = memory.preferredAudioLanguages().firstOrNull())
+        return com.zinccast.app.cast.StreamWish(sound = memory.get(PlaybackKeys.of(url))?.audioLanguage ?: memory.preferredAudioLanguages().firstOrNull())
     }
 
     private suspend fun choicesOf(url: String, headers: StreamRequestHeaders?): com.zinccast.core.StreamChoices? {
@@ -2974,10 +3034,12 @@ class MainActivity : AppCompatActivity() {
                 wishes.put(url, wish)
                 val language = choices.sounds.firstOrNull { com.zinccast.app.cast.StreamWish.matches(it, wish.sound) }?.language
                 if (changed && language != null) lifecycleScope.launch(Dispatchers.IO) {
-                    val memory = PlaybackMemory.shared(this@MainActivity)
+                    val memory = PlaybackMemory.shared(this@MainActivity).also { it.load() }
                     memory.notePreferredAudioLanguage(language)
-                    val (json, generation) = memory.snapshotWithGeneration()
-                    memory.write(json, generation)
+                    val now = System.currentTimeMillis()
+                    val item = memory.get(PlaybackKeys.of(url)) ?: com.zinccast.app.player.ItemMemory(0, 0, null, null, 0, now)
+                    memory.put(PlaybackKeys.of(url), item.copy(audioLanguage = language, audioId = null, updatedAt = now))
+                    memory.save()
                 }
                 then()
             }.show()
@@ -3291,15 +3353,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var lastPlaceAt = 0L
+
+    /** The place on the TV goes into the same memory as the phone player's, so either one can go on there. */
+    private fun rememberPlace(positionMs: Long, durationMs: Long, now: Long) {
+        val video = tvVideo() ?: return
+        // A TV that knows no length plays something live; and while it changes tracks its time means nothing.
+        if (durationMs <= 0 || trackChange != null) return
+        val memory = PlaybackMemory.shared(this)
+        app.launchInApp { // also when this screen goes away right now
+            withContext(Dispatchers.IO) {
+                memory.load()
+                memory.place(PlaybackKeys.of(video), positionMs, durationMs, now)
+                memory.save()
+            }
+        }
+    }
+
     private fun saveProgress(force: Boolean) {
         val now = System.currentTimeMillis()
         if (resumePending) return // don't overwrite the resume point before the seek lands
-        if (!force && now - lastSavedAt < 15_000) return
+        if (!force && now - lastPlaceAt < 5_000) return
         val st = castStatus()
         if (lastCastPhoto != null && isLocal(st.mediaUrl)) return
         val url = stableUrl(st.mediaUrl) ?: return
         if (url.startsWith("file:")) return
         if (st.positionMs.toLong() <= 0) return
+        lastPlaceAt = now
+        rememberPlace(st.positionMs.toLong(), st.durationMs?.toLong() ?: 0, now)
+        if (!force && now - lastSavedAt < 15_000) return
         lastSavedAt = now
         app.stores.recordCast(CastRecord(url, st.mediaTitle ?: Input.mediaTitle(url), st.positionMs.toLong(),
             st.durationMs?.toLong(), now, selectedName(),
@@ -3394,6 +3476,9 @@ class MainActivity : AppCompatActivity() {
             onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
             onPhone = { u, t ->
                 val photoItem = lastCastPhoto?.takeIf { isLocal(u) }
+                // From the TV to the phone it goes on without a question.
+                val at = tvVideo()?.let(::placeOnTv)?.takeIf { (castStatus().durationMs?.toLong() ?: 0) > 0 }
+                saveProgress(force = true)
                 control { tvStop() }
                 endPhotoCastSession()
                 if (photoItem != null) {
@@ -3403,7 +3488,7 @@ class MainActivity : AppCompatActivity() {
                     updateChrome()
                     updateBackEnabled()
                 } else {
-                    playOnPhone(stableUrl(u) ?: u, t)
+                    playOnPhone(stableUrl(u) ?: u, t, startAtMs = at)
                 }
             },
             onReplay = {
@@ -3612,9 +3697,10 @@ class MainActivity : AppCompatActivity() {
         mime: String? = null,
         queue: ChannelQueue? = null,
         headers: StreamRequestHeaders? = null,
+        startAtMs: Long? = null,
     ) {
         if (refuseRestricted(url)) return
-        if (PlayerActivity.canPlay(url)) { PlayerActivity.start(this, url, title, mime, queue, headers); return }
+        if (PlayerActivity.canPlay(url)) { PlayerActivity.start(this, url, title, mime, queue, headers, startAtMs); return }
         if (!PhonePlayback.play(this, url, title, mime)) snack("No video player on this phone can open this kind of link.")
     }
 
@@ -4074,7 +4160,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun resumeOnTv(r: CastRecord) = withChannelHeaders(r) { castMedia(r.url, r.title, r.positionMs) }
+    private fun resumeOnTv(r: CastRecord) = withChannelHeaders(r) {
+        // The button says "Resume", so nothing is asked; the place may be a newer one, from this phone.
+        lifecycleScope.launch { castMedia(r.url, r.title, watched(r.url).of(r.url, r.durationMs ?: 0)?.positionMs ?: r.positionMs) }
+    }
 
     /**
      * Runs [then] with the request headers of a Live TV channel from the cast history in place. Only
@@ -4273,6 +4362,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         browserSlot.ifBuilt { it.onHostResume() }
+        if (ready) freshenResume()
         if (::navigation.isInitialized && navigation.current == Screen.VIDEOS) { library.refresh(); showWatched() } // returning from app settings or the player
         if (::navigation.isInitialized && navigation.current == Screen.MUSIC) {
             val hasPerm = MusicMedia.hasPermission(this)

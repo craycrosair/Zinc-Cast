@@ -82,6 +82,7 @@ import com.zinccast.app.core.queue.QueueLoad
 import com.zinccast.app.core.queue.QueueOps
 import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.core.queue.QueueStore
+import com.zinccast.app.ui.sheets.ResumeSheet
 import com.zinccast.app.ui.sheets.SubtitleSearchSheet
 import com.zinccast.app.zinc
 import kotlinx.coroutines.CancellationException
@@ -241,6 +242,12 @@ class PlayerActivity : AppCompatActivity() {
     /** Queue entry that [resumeAtMs] belongs to (queue mode); a position is never applied to another entry. */
     private var resumeEntryId: Long? = null
     private var playWhenReady = true
+    /** Where to begin, if whoever opened this screen says so; then nothing is asked. */
+    private var startExtraMs = C.TIME_UNSET
+    /** "Resume or start over?" is on the screen; the video waits paused at that place. */
+    private var question: ResumeQuestion? = null
+    private var pendingAudioId: String? = null
+    private var pendingTextId: String? = null
     private var controlsVisible = true
     private var locked = false
     private var videoPortrait: Boolean? = null
@@ -300,7 +307,7 @@ class PlayerActivity : AppCompatActivity() {
         resumeAtMs = C.TIME_UNSET
         playWhenReady = true
         if (controller != null) {
-            openRequest(newReq, C.TIME_UNSET)
+            openRequest(newReq, C.TIME_UNSET, byHand = true)
         }
     }
 
@@ -312,6 +319,7 @@ class PlayerActivity : AppCompatActivity() {
         if (!readIntent(intent)) { finish(); return }
         screens += this
         if (fromOtherApp) endOtherPlayers()
+        resumeAtMs = startExtraMs
         savedInstanceState?.let {
             resumeAtMs = it.getLong(STATE_POSITION, C.TIME_UNSET)
             resumeEntryId = it.getLong(STATE_RESUME_ENTRY, -1L).takeIf { id -> id > 0 }
@@ -351,7 +359,7 @@ class PlayerActivity : AppCompatActivity() {
         if (intent.action == VideoSessionService.ACTION_RETURN) return
         saveMemory()
         if (!readIntent(intent)) return
-        resumeAtMs = C.TIME_UNSET; playWhenReady = true
+        resumeAtMs = startExtraMs; playWhenReady = true
         openCurrent()
     }
 
@@ -449,6 +457,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun readIntent(i: Intent): Boolean {
         fromOtherApp = i.getBooleanExtra(EXTRA_FROM_OTHER_APP, false)
+        startExtraMs = i.getLongExtra(EXTRA_START_MS, C.TIME_UNSET)
         val kindName = i.getStringExtra(EXTRA_QUEUE_KIND)
         if (kindName != null) {
             val kind = QueueKind.entries.firstOrNull { it.name == kindName }
@@ -488,6 +497,7 @@ class PlayerActivity : AppCompatActivity() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) saveMemory()
+                else if (question != null) withdrawQuestion() // "Play" on a headset or in the notification
                 updateAbTicker()
                 updatePipParams()
             }
@@ -519,7 +529,7 @@ class PlayerActivity : AppCompatActivity() {
         stateJob = lifecycleScope.launch { c.state.collect { render(it) } }
         memorySaveJob = lifecycleScope.launch {
             while (isActive) {
-                delay(10_000)
+                delay(SAVE_EVERY_MS)
                 if (controller?.player?.isPlaying == true) {
                     saveMemory()
                 }
@@ -536,7 +546,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun queueStore(): QueueStore? = queueKind?.let { zinc.queues.store(it) }
 
-    private fun openCurrent() {
+    /** [byHand]: someone chose this video; false when it came by going through a list. */
+    private fun openCurrent(byHand: Boolean = true) {
         val c = controller ?: return
         queueStartJob?.cancel()
         queueStartJob = null
@@ -558,8 +569,8 @@ class PlayerActivity : AppCompatActivity() {
                     QueuePlayback.Step.Stop, QueuePlayback.Step.Nothing ->
                         showQueueError(QueueError.EMPTY, "Your ${kind.label} queue is empty.")
                     is QueuePlayback.Step.Open -> {
-                        val startMs = if (resumeAtMs != C.TIME_UNSET && resumeEntryId == step.item.entryId) resumeAtMs else step.startMs
-                        openQueueItem(step.item, startMs)
+                        val here = resumeAtMs.takeIf { it != C.TIME_UNSET && resumeEntryId == step.item.entryId }
+                        openQueueItem(step.item, here ?: C.TIME_UNSET, byHand, step.startMs)
                     }
                 }
             }
@@ -567,24 +578,31 @@ class PlayerActivity : AppCompatActivity() {
         }
         val r = queue?.current ?: request ?: return
         queueError = QueueError.NONE
-        openRequest(r, resumeAtMs)
+        openRequest(r, resumeAtMs, byHand)
     }
 
-    private fun openQueueItem(item: QueueItem, startAtMs: Long) {
+    /** [queueMs]: the place the queue has for it, for a video that is not remembered by itself. */
+    private fun openQueueItem(item: QueueItem, startAtMs: Long, byHand: Boolean, queueMs: Long) {
         queueError = QueueError.NONE
         playingEntryId = item.entryId
-        openRequest(QueuePlayback.toRequest(item), startAtMs)
+        openRequest(QueuePlayback.toRequest(item), startAtMs, byHand, queueMs, item.durationMs)
     }
 
-    private fun openRequest(r: PlaybackRequest, startAtMs: Long) {
+    /**
+     * Begins [r] at [startAtMs]. Without one it goes by what is remembered: a video that was left in
+     * the middle asks whether to resume, or just goes on there if it wasn't opened [byHand].
+     */
+    private fun openRequest(r: PlaybackRequest, startAtMs: Long, byHand: Boolean, queueMs: Long = 0, queueLengthMs: Long = 0) {
         val c = controller ?: return
         openJob?.cancel()
+        withdrawQuestion()
         hideResumeChip()
         videoPortrait = null
         pendingSubtitle = null
         pendingAudioLanguage = null
-        val key = PlaybackKeys.of(r.url)
-        currentKey = key
+        pendingAudioId = null
+        pendingTextId = null
+        currentKey = PlaybackKeys.of(r.url)
         request = r
         if (abLoop.active || abLoop.a != null) { abLoop.clear(); updateAbPill(); updateAbTicker() }
         titleView.text = r.title.orEmpty()
@@ -596,21 +614,28 @@ class PlayerActivity : AppCompatActivity() {
         resumeAtMs = C.TIME_UNSET
         updateQueueButtons()
         openJob = lifecycleScope.launch {
-            withContext(Dispatchers.IO) { memory.load() }
+            withContext(Dispatchers.IO) { memory.load(); PhoneFileNames.learn(this@PlayerActivity, r.url) }
+            if (!isActive || controller !== c) return@launch
+            val key = PlaybackKeys.of(r.url) // a file from another app goes by its name from here on
+            currentKey = key
             val subs = withContext(Dispatchers.IO) { loadSideSubtitles(key) }
             if (!isActive || controller !== c || currentKey != key) return@launch
             c.applyLanguagePreferences(memory.preferredAudioLanguages(), memory.preferredTextLanguage)
             val mem = memory.get(key)
-            val resumeFromMemory = explicitStart == C.TIME_UNSET &&
-                queueKind == null &&
-                mem != null &&
-                ResumePolicy.shouldResume(mem.positionMs, mem.durationMs)
-            val start = when {
-                explicitStart != C.TIME_UNSET -> explicitStart
-                resumeFromMemory -> mem!!.positionMs
-                else -> C.TIME_UNSET
+            val beginning = when {
+                explicitStart != C.TIME_UNSET -> null
+                mem != null -> Beginning.of(mem.positionMs, mem.durationMs, byHand)
+                else -> Beginning.of(queueMs, queueLengthMs, byHand)
             }
-            c.open(r.copy(subtitles = subs), start, playWhenReady)
+            val start = when (beginning) {
+                null -> explicitStart
+                Beginning.Start -> C.TIME_UNSET
+                is Beginning.GoOn -> beginning.positionMs
+                is Beginning.Ask -> beginning.question.positionMs
+            }
+            openingStartMs = start
+            // Behind the question the picture of that place is already loading, so the answer plays at once.
+            c.open(r.copy(subtitles = subs), start, playWhenReady && beginning !is Beginning.Ask)
             lastTracksSession = c.state.value.session
             lastTracksVersion = c.state.value.tracksVersion
             c.subtitleOffset.ms = restoredSubOffsetMs?.also { restoredSubOffsetMs = null }
@@ -618,8 +643,43 @@ class PlayerActivity : AppCompatActivity() {
                 ?: 0L
             pendingSubtitle = mem?.subtitle
             pendingAudioLanguage = mem?.audioLanguage
-            if (resumeFromMemory) showResumeChip(mem!!.positionMs)
+            pendingAudioId = mem?.audioId
+            pendingTextId = mem?.textId
+            when (beginning) {
+                is Beginning.GoOn -> showResumeChip(beginning.positionMs)
+                is Beginning.Ask -> ask(beginning.question)
+                else -> Unit
+            }
         }
+    }
+
+    private fun ask(q: ResumeQuestion) {
+        if (isFinishing || isDestroyed) return
+        question = q
+        val sheet = ResumeSheet(this, q, titleView.text?.toString()) { resume ->
+            question = null
+            val c = controller
+            val r = request
+            if (resume == null || c == null || r == null) { finish(); return@ResumeSheet } // closed: not now
+            playWhenReady = true
+            if (itemInTransition(c)) {
+                // Answered before the file was open: it opens anew, at the right place.
+                openRequest(r, if (resume) q.positionMs else 0L, byHand = true)
+            } else {
+                if (!resume) c.player.seekTo(0L)
+                c.player.play()
+            }
+        }
+        dismissSheet()
+        openSheet = sheet
+        sheet.afterDismiss = { if (openSheet === sheet) openSheet = null }
+        sheet.show()
+    }
+
+    /** Takes the question away without an answer. */
+    private fun withdrawQuestion() {
+        question = null
+        (openSheet as? ResumeSheet)?.let { openSheet = null; it.withdraw() }
     }
 
     /** Asks the file's app for its name, beside the opening: a slow answer must not hold up the picture. */
@@ -652,29 +712,31 @@ class PlayerActivity : AppCompatActivity() {
         if (p.currentMediaItem == null || p.isCurrentMediaItemLive || itemInTransition(c)) return
         val pos = p.currentPosition.coerceAtLeast(0L)
         val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: -1L
-        if (c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)) {
-            memory.forget(key)
-        } else {
-            memory.put(
-                key,
-                ItemMemory(
-                    positionMs = pos,
-                    durationMs = dur,
-                    audioLanguage = p.audioFormat?.language,
-                    subtitle = currentSubtitleChoice(),
-                    subtitleOffsetMs = c.subtitleOffset.ms,
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-        }
+        val old = memory.get(key)
+        // Nothing has been read of it yet: what was chosen before still holds.
+        val opened = !p.currentTracks.isEmpty && pendingAudioLanguage == null && pendingAudioId == null && pendingSubtitle == null
+        val sound = if (opened) TrackOptions.audio(p.currentTracks).firstOrNull { it.selected } else null
+        val text = if (opened) TrackOptions.text(p.currentTracks).firstOrNull { it.selected } else null
+        memory.put(
+            key,
+            ItemMemory(
+                positionMs = if (c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)) 0 else pos,
+                durationMs = dur,
+                audioLanguage = if (sound != null) sound.language else old?.audioLanguage,
+                subtitle = if (opened) currentSubtitleChoice() else old?.subtitle,
+                subtitleOffsetMs = c.subtitleOffset.ms,
+                updatedAt = System.currentTimeMillis(),
+                audioId = if (sound != null) sound.id else old?.audioId,
+                textId = if (opened) text?.id else old?.textId,
+            ),
+        )
         persistMemory()
     }
 
     private fun persistMemory() {
-        val (json, gen) = memory.snapshotWithGeneration()
         io.launch {
             try {
-                memory.write(json, gen)
+                memory.save()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -729,6 +791,13 @@ class PlayerActivity : AppCompatActivity() {
     private fun savePosition(c: PlaybackController) {
         if (queueKind != null && shouldSkipQueuePositionSave()) return
         val p = c.player
+        if (question != null) {
+            // Not answered yet: it is asked again when this screen comes back.
+            resumeAtMs = C.TIME_UNSET
+            resumeEntryId = null
+            playWhenReady = true
+            return
+        }
         if (itemInTransition(c)) {
             // Still opening: keep the start the open asked for, not the previous item's position.
             resumeAtMs = openingStartMs
@@ -769,6 +838,7 @@ class PlayerActivity : AppCompatActivity() {
         playingEntryId = null
         pendingSubtitle = null
         pendingAudioLanguage = null
+        withdrawQuestion()
         stateJob?.cancel(); stateJob = null
         main.removeCallbacks(abTick)
         playerView.player = null
@@ -823,7 +893,7 @@ class PlayerActivity : AppCompatActivity() {
         when (val s = step) {
             is QueuePlayback.Step.Open -> {
                 playWhenReady = true
-                openQueueItem(s.item, s.startMs)
+                openQueueItem(s.item, C.TIME_UNSET, byHand = false, queueMs = s.startMs)
             }
             QueuePlayback.Step.Stop -> {
                 resumeAtMs = C.TIME_UNSET
@@ -858,7 +928,7 @@ class PlayerActivity : AppCompatActivity() {
         when (val s = step) {
             is QueuePlayback.Step.Open -> {
                 playWhenReady = true
-                openQueueItem(s.item, s.startMs)
+                openQueueItem(s.item, C.TIME_UNSET, byHand = false, queueMs = s.startMs)
                 val name = s.item.title
                 showHud(name, -1)
                 playerView.announceForAccessibility("Video: $name")
@@ -878,7 +948,7 @@ class PlayerActivity : AppCompatActivity() {
         (if (next) q.next() else q.previous()) ?: return
         saveMemory()
         resumeAtMs = C.TIME_UNSET; playWhenReady = true
-        openCurrent()
+        openCurrent(byHand = false)
         val name = q.current?.title.orEmpty()
         showHud(name, -1)
         playerView.announceForAccessibility("Channel: $name")
@@ -974,6 +1044,10 @@ class PlayerActivity : AppCompatActivity() {
         noticeView.text = s.notice.orEmpty()
         noticeView.visibility = if (s.notice != null && s.phase != PlaybackController.Phase.FAILED) View.VISIBLE else View.GONE
         chaptersButton.visibility = if (s.chapters.isNotEmpty()) View.VISIBLE else View.GONE
+        if (question != null && (s.phase == PlaybackController.Phase.FAILED || s.isLive)) {
+            withdrawQuestion() // there is no place to resume
+            if (s.isLive) controller?.player?.play()
+        }
         if (s.phase == PlaybackController.Phase.FAILED && s.failure != null) {
             if (locked) setLocked(false, showControls = false)
             hideResumeChip()
@@ -1028,10 +1102,7 @@ class PlayerActivity : AppCompatActivity() {
             controller?.let { itemInTransition(it) } == false
         ) {
             handledMemoryEndedSession = s.session
-            currentKey?.let { key ->
-                memory.forget(key)
-                persistMemory()
-            }
+            saveMemory()
         }
         if (s.phase == PlaybackController.Phase.ENDED && !s.isLive && handledEndedSession != s.session) {
             handledEndedSession = s.session
@@ -1050,16 +1121,12 @@ class PlayerActivity : AppCompatActivity() {
         val tracks = c.player.currentTracks
         if (tracks.groups.isEmpty()) return
 
-        pendingAudioLanguage?.let { lang ->
-            val audioOpts = TrackOptions.audio(tracks)
-            val alreadySelected = audioOpts.any { it.selected && it.language.equals(lang, ignoreCase = true) }
-            if (!alreadySelected) {
-                val match = audioOpts.firstOrNull { it.supported && it.language.equals(lang, ignoreCase = true) }
-                if (match != null) {
-                    c.selectTrack(C.TRACK_TYPE_AUDIO, match.groupIndex, match.trackIndex)
-                }
-            }
+        if (pendingAudioLanguage != null || pendingAudioId != null) {
+            // One that is gone from the file changes nothing: the player's own pick stays.
+            val again = TrackOptions.again(TrackOptions.audio(tracks), pendingAudioId, pendingAudioLanguage)
+            if (again != null && !again.selected) c.selectTrack(C.TRACK_TYPE_AUDIO, again.groupIndex, again.trackIndex)
             pendingAudioLanguage = null
+            pendingAudioId = null
         }
 
         pendingSubtitle?.let { choice ->
@@ -1075,13 +1142,16 @@ class PlayerActivity : AppCompatActivity() {
                 is SubtitleChoice.Embedded -> {
                     val textOpts = TrackOptions.text(tracks)
                     val exact = textOpts.firstOrNull {
+                        it.supported && it.id != null && it.id == pendingTextId &&
+                            (choice.language == null || TrackOptions.sameLanguage(it.language, choice.language))
+                    } ?: textOpts.firstOrNull {
                         it.supported && it.importedId == null &&
                             it.title == choice.label && it.language == choice.language
                     }
                     val byLang = if (exact == null && choice.language != null) {
                         textOpts.firstOrNull {
                             it.supported && it.importedId == null &&
-                                it.language.equals(choice.language, ignoreCase = true)
+                                TrackOptions.sameLanguage(it.language, choice.language)
                         }
                     } else null
                     val match = exact ?: byLang
@@ -1091,6 +1161,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
             pendingSubtitle = null
+            pendingTextId = null
         }
     }
 
@@ -1876,6 +1947,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun dismissSheet() {
+        (openSheet as? ResumeSheet)?.let { openSheet = null; it.withdraw(); return }
         openSheet?.let { if (it.isShowing) it.dismiss() }
         openSheet = null
     }
@@ -3111,6 +3183,9 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_CAST_URL = "com.zinccast.app.cast.URL"
         const val EXTRA_CAST_TITLE = "com.zinccast.app.cast.TITLE"
         const val EXTRA_CAST_POSITION = "com.zinccast.app.cast.POSITION"
+        private const val EXTRA_START_MS = "start_ms"
+        /** So much is lost at most when the app is killed. */
+        private const val SAVE_EVERY_MS = 5_000L
         private const val STATE_POSITION = "position"
         private const val STATE_RESUME_ENTRY = "resume_entry"
         private const val STATE_PLAY = "play"
@@ -3152,6 +3227,8 @@ class PlayerActivity : AppCompatActivity() {
             mime: String?,
             queue: ChannelQueue? = null,
             headers: StreamRequestHeaders? = null,
+            /** Goes on right there, without a question; null = as it is remembered. */
+            startAtMs: Long? = null,
         ) {
             ChannelQueue.pending = queue
             context.startActivity(Intent(context, PlayerActivity::class.java)
@@ -3160,6 +3237,7 @@ class PlayerActivity : AppCompatActivity() {
                 .putExtra(EXTRA_MIME, mime)
                 .putExtra(EXTRA_QUEUE, queue != null)
                 .putHeaders(headers)
+                .apply { startAtMs?.let { putExtra(EXTRA_START_MS, it) } }
                 .apply { if (url.startsWith("content://")) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
         }
 

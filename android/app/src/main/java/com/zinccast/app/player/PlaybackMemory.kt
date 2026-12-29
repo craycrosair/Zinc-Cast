@@ -7,11 +7,27 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * What a video is remembered by. A file on this phone: its address. One from another app, whose
+ * address can change from one opening to the next: its name and size ([know]). A website's: its link
+ * without the parts that only let you in for a while ([lasting]).
+ */
 object PlaybackKeys {
-    /** Returns the first 32 lower-case hex chars of the UTF-8 SHA-256 of [url]. */
+    private val files = ConcurrentHashMap<String, String>()
+
+    /** The file at [url] is called [name] and has [size] bytes: from now on it goes by those. */
+    fun know(url: String, name: String, size: Long) {
+        if (files.size >= 500) files.clear() // learned again when it is opened again
+        files[url] = "file:$size:$name"
+    }
+
+    fun knows(url: String): Boolean = files.containsKey(url)
+
+    /** The first 32 lower-case hex digits of the SHA-256 of what [url] is remembered by. */
     fun of(url: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+        val digest = MessageDigest.getInstance("SHA-256").digest((files[url] ?: lasting(url)).toByteArray(Charsets.UTF_8))
         val sb = StringBuilder(32)
         for (i in 0 until 16) {
             val b = digest[i].toInt() and 0xFF
@@ -21,6 +37,30 @@ object PlaybackKeys {
         return sb.toString()
     }
 
+    /** [url] without a pass that expires (a token, a signature, a time) and without a "#t=12". */
+    fun lasting(url: String): String {
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return url
+        val whole = url.substringBefore('#')
+        val query = whole.substringAfter('?', "").ifEmpty { return whole }
+        val parts = query.split('&')
+        val names = parts.map { it.substringBefore('=').lowercase(Locale.ROOT) }
+        // Short names mean something else on other sites; beside their partner they are a signed link's.
+        val azure = "sig" in names && "se" in names
+        val nginx = "st" in names && "e" in names
+        val kept = parts.filterIndexed { i, _ ->
+            val n = names[i]
+            !(n in PASSES || n.startsWith("x-amz-") || n.startsWith("x-goog-") || azure && n in AZURE || nginx && (n == "st" || n == "e"))
+        }
+        val address = whole.substringBefore('?')
+        return if (kept.isEmpty()) address else address + "?" + kept.joinToString("&")
+    }
+
+    private val PASSES = setOf(
+        "token", "access_token", "auth", "auth_key", "auth_token", "authorization", "jwt", "sig", "sign", "signature",
+        "expires", "expire", "expiry", "exp", "expiration", "hdnts", "hdnea", "hdntl", "__token__", "policy",
+        "key-pair-id", "googleaccessid", "awsaccesskeyid", "validfrom", "validto", "nonce", "session", "sessionid", "session_id",
+    )
+    private val AZURE = setOf("st", "se", "sp", "sv", "sr", "spr", "skoid", "sktid", "skt", "ske", "sks", "skv")
     private const val HEX_CHARS = "0123456789abcdef"
 }
 
@@ -72,7 +112,16 @@ data class ItemMemory(
     val subtitle: SubtitleChoice?,
     val subtitleOffsetMs: Long,
     val updatedAt: Long,
-)
+    /** The file's own name for the sound ([TrackOption.id]): a film can have two in one language. */
+    val audioId: String? = null,
+    /** The same for a subtitle track inside the file. */
+    val textId: String? = null,
+) {
+    companion object {
+        /** [audioId] of a video whose sound the TV was asked to pick by itself. */
+        const val BY_TV = "tv"
+    }
+}
 
 object ResumePolicy {
     const val MIN_MS = 5_000L
@@ -94,7 +143,7 @@ object ResumePolicy {
  */
 class PlaybackMemory(
     private val file: File,
-    private val maxEntries: Int = 300,
+    private val maxEntries: Int = 1_000,
 ) {
     private val lock = Any()
     private val items = LinkedHashMap<String, ItemMemory>(16, 0.75f, true)
@@ -175,6 +224,26 @@ class PlaybackMemory(
         }
     }
 
+    /**
+     * Where a video was left, on this phone or on a TV. What was chosen for it stays. One that was
+     * watched to the end begins at the start next time.
+     */
+    fun place(key: String, positionMs: Long, durationMs: Long, now: Long) {
+        synchronized(lock) {
+            val at = if (ResumePolicy.isFinished(positionMs, durationMs)) 0 else positionMs
+            put(key, items[key]?.copy(positionMs = at, durationMs = durationMs, updatedAt = now)
+                ?: ItemMemory(at, durationMs, null, null, 0, now))
+        }
+    }
+
+    /** Forgets every video. The languages chosen last are a setting and stay. */
+    fun clear() {
+        synchronized(lock) {
+            items.clear()
+            generation++
+        }
+    }
+
     fun preferredAudioLanguages(): List<String> = synchronized(lock) { audioLanguages.toList() }
 
     fun notePreferredAudioLanguage(lang: String) {
@@ -185,6 +254,16 @@ class PlaybackMemory(
             while (audioLanguages.size > MAX_AUDIO_PREFS) {
                 audioLanguages.removeAt(audioLanguages.lastIndex)
             }
+            generation++
+        }
+    }
+
+    /** Puts back the languages from before a choice that came to nothing. */
+    fun restoreLanguages(audio: List<String>, text: String?) {
+        synchronized(lock) {
+            audioLanguages.clear()
+            audioLanguages.addAll(audio.take(MAX_AUDIO_PREFS))
+            textLanguage = text
             generation++
         }
     }
@@ -213,6 +292,12 @@ class PlaybackMemory(
             generation++
             taken
         }
+    }
+
+    /** Worker thread only: everything as it is now, onto the disk. */
+    fun save() {
+        val (json, generation) = snapshotWithGeneration()
+        write(json, generation)
     }
 
     fun snapshot(): String = snapshotWithGeneration().first
@@ -287,6 +372,8 @@ class PlaybackMemory(
             if (subEncoded == null) sb.append("null") else appendJsonString(sb, subEncoded)
             sb.append(",\"o\":").append(mem.subtitleOffsetMs)
             sb.append(",\"t\":").append(mem.updatedAt)
+            mem.audioId?.let { sb.append(",\"ai\":"); appendJsonString(sb, it) }
+            mem.textId?.let { sb.append(",\"si\":"); appendJsonString(sb, it) }
             sb.append('}')
         }
         sb.append("}}")
@@ -347,6 +434,8 @@ class PlaybackMemory(
                     subtitle = s,
                     subtitleOffsetMs = o,
                     updatedAt = t,
+                    audioId = (obj["ai"] as? String)?.takeIf { it.isNotBlank() },
+                    textId = (obj["si"] as? String)?.takeIf { it.isNotBlank() },
                 )
             }
         }

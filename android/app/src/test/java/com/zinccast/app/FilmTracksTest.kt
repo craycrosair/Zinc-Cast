@@ -127,35 +127,38 @@ class FilmTracksTest {
     // ------------------------------------------------------------------ which ones go to the TV
 
     private val film = read(file(films[0]))!!
-    private fun item(audio: String? = null, subtitle: SubtitleChoice? = null, at: Long = 10) = ItemMemory(0, 0, audio, subtitle, 0, at)
+    private fun item(audio: String? = null, subtitle: SubtitleChoice? = null, audioId: String? = null, textId: String? = null) =
+        ItemMemory(0, 0, audio, subtitle, 0, 10, audioId, textId)
 
     @Test fun theSoundIsTheOneChosenHereOrOnThePhoneOrLastAnywhere() {
-        fun sound(p: TvTracks.Picked?, i: ItemMemory?, vararg preferred: String) = TvTracks.sound(film, p, i, preferred.toList())?.language
-        assertNull("nobody chose", sound(null, null))
-        assertNull("not in this film", sound(null, item("fra"), "de"))
-        assertEquals("eng", sound(null, null, "de", "en"))
-        assertEquals("jpn", sound(null, item("ja"), "en"))
-        assertEquals("eng", sound(TvTracks.Picked(10, sound = film.sounds[1].number), item("eng"), "ja"))
-        assertNull("given back to the TV", sound(TvTracks.Picked(10, soundByTv = true), item(null), "ja"))
-        assertEquals("watched on the phone since", "jpn", sound(TvTracks.Picked(10, sound = film.sounds[1].number), item("jpn", at = 11)))
+        fun sound(i: ItemMemory?, vararg preferred: String) = TvTracks.sound(film, i, preferred.toList())?.language
+        assertNull("nobody chose", sound(null))
+        assertNull("not in this film", sound(item("fra"), "de"))
+        assertEquals("eng", sound(null, "de", "en"))
+        assertEquals("jpn", sound(item("ja"), "en"))
+        assertEquals("eng", sound(item("eng", audioId = "${film.sounds[1].number}"), "ja"))
+        assertEquals("a track that is gone: its language", "eng", sound(item("eng", audioId = "99"), "ja"))
+        assertEquals("the number is another language's now", "jpn", sound(item("jpn", audioId = "${film.sounds[1].number}")))
+        assertNull("given back to the TV", sound(item(audioId = ItemMemory.BY_TV), "ja"))
     }
 
     @Test fun oneOfTwoSoundsInTheSameLanguageCanBeChosen() {
         val dts = read(file("tracks_dts_700_1300.mkv"))!!
         val second = dts.sounds[1]
-        assertEquals(second, TvTracks.sound(dts, TvTracks.Picked(10, sound = second.number), item("jpn"), emptyList()))
-        assertEquals(dts.sounds[0], TvTracks.sound(dts, null, item("jpn"), emptyList()))
+        assertEquals(second, TvTracks.sound(dts, item("jpn", audioId = "${second.number}"), emptyList()))
+        assertEquals(dts.sounds[0], TvTracks.sound(dts, item("jpn"), emptyList()))
     }
 
     @Test fun theSubtitlesAreTheOnesChosenUnlessTheyAreOffOrAFile() {
-        fun subtitle(i: ItemMemory?, preferred: String? = null, p: TvTracks.Picked? = null) = TvTracks.subtitle(film, p, i, preferred)?.language
+        fun subtitle(i: ItemMemory?, preferred: String? = null) = TvTracks.subtitle(film, i, preferred)?.language
         assertNull(subtitle(null))
         assertEquals("spa", subtitle(null, "es"))
         assertNull(subtitle(item(subtitle = SubtitleChoice.Off), "es"))
         assertNull(subtitle(item(subtitle = SubtitleChoice.Imported("a")), "es"))
         assertEquals("eng", subtitle(item(subtitle = SubtitleChoice.Embedded("en", "English")), "es"))
         assertEquals("the player's name for it may differ", "spa", subtitle(item(subtitle = SubtitleChoice.Embedded("es", "Forced"))))
-        assertEquals("spa", subtitle(item(subtitle = SubtitleChoice.Embedded("en", "English")), p = TvTracks.Picked(10, subtitle = film.subtitles[1].number)))
+        assertEquals("spa", subtitle(item(subtitle = SubtitleChoice.Embedded(null, null), textId = "${film.subtitles[1].number}")))
+        assertNull("gone from the file", subtitle(item(subtitle = SubtitleChoice.Embedded("fr", "French"), textId = "99"), "es"))
         assertNotNull(TvTracks.name(film.sounds[0]))
     }
 }

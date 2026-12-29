@@ -16,6 +16,8 @@ data class TrackOption(
     val supported: Boolean,
     val selected: Boolean,
     val importedId: String?,
+    /** The file's or stream's own name for the track, the same every time it is opened. */
+    val id: String? = null,
 )
 
 @OptIn(UnstableApi::class)
@@ -54,6 +56,7 @@ object TrackOptions {
                         supported = supported,
                         selected = selected,
                         importedId = null,
+                        id = idOf(format),
                     )
                 )
             }
@@ -85,12 +88,22 @@ object TrackOptions {
                         supported = supported,
                         selected = selected,
                         importedId = importedId,
+                        id = idOf(format).takeIf { importedId == null },
                     )
                 )
             }
         }
         return out
     }
+
+    /** Without the numbers that Media3 puts in front ("1:2") when subtitle files play along. */
+    fun idOf(format: Format): String? = format.id?.let { PLACES.replaceFirst(it, "") }?.ifEmpty { null }
+    private val PLACES = Regex("^(\\d+:)+")
+
+    /** The one of [all] that was in use before: by its [id] if the language is still that, or else by [language]. */
+    fun again(all: List<TrackOption>, id: String?, language: String?): TrackOption? =
+        all.firstOrNull { it.supported && it.id != null && it.id == id && (language == null || sameLanguage(it.language, language)) }
+            ?: all.firstOrNull { it.supported && sameLanguage(it.language, language) }
 
     fun importedIdOf(format: Format): String? {
         val id = format.id ?: return null

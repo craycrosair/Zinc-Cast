@@ -9,6 +9,7 @@ import com.zinccast.app.cast.FilmTracks.Film
 import com.zinccast.app.cast.FilmTracks.Track
 import com.zinccast.app.player.ItemMemory
 import com.zinccast.app.player.MatroskaIndex
+import com.zinccast.app.player.PhoneFileNames
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.SubtitleChoice
@@ -30,9 +31,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class PhoneFilms(private val context: Context, private val memory: PlaybackMemory, private val library: SubtitleLibrary) {
     /** Everything that was chosen for a video, to go back to. */
-    class Choice internal constructor(internal val item: ItemMemory?, internal val picked: TvTracks.Picked?)
+    class Choice internal constructor(internal val item: ItemMemory?, internal val audio: List<String>, internal val text: String?)
 
-    /** What the remote says in a word or two; null [sound] where there is nothing to say. */
+    /** What the remote says in a word or two; null [sound] where there are no two to choose from. */
     data class Shown(val sound: String?, val subtitles: String)
 
     /** [data] of the film's own subtitles, or [note] on why there is none. */
@@ -42,12 +43,12 @@ class PhoneFilms(private val context: Context, private val memory: PlaybackMemor
 
     private val films = LruCache<String, Read>(24)
     private val words = LruCache<String, ByteArray>(4)
-    private val picks = ConcurrentHashMap<String, TvTracks.Picked>()
     private val current = ConcurrentHashMap<String, Shown>()
 
     /** The tracks of a film on this phone; null for anything else, or a kind of file without choices. */
     suspend fun of(url: String): Film? = withContext(Dispatchers.IO) {
         memory.load()
+        PhoneFileNames.learn(context, url)
         if (!url.startsWith("content://", ignoreCase = true)) return@withContext null
         films.get(url)?.let { return@withContext it.film }
         val film = reading(url) { FilmTracks.read(it) }
@@ -59,9 +60,9 @@ class PhoneFilms(private val context: Context, private val memory: PlaybackMemor
     private fun item(url: String): ItemMemory? = memory.get(PlaybackKeys.of(url))
 
     /** Null: the TV picks one by itself. */
-    fun sound(url: String): Track? = known(url)?.let { TvTracks.sound(it, picks[url], item(url), memory.preferredAudioLanguages()) }
+    fun sound(url: String): Track? = known(url)?.let { TvTracks.sound(it, item(url), memory.preferredAudioLanguages()) }
 
-    fun subtitle(url: String): Track? = known(url)?.let { TvTracks.subtitle(it, picks[url], item(url), memory.preferredTextLanguage) }
+    fun subtitle(url: String): Track? = known(url)?.let { TvTracks.subtitle(it, item(url), memory.preferredTextLanguage) }
 
     /** The id of the subtitle file in use, if one is. */
     fun file(url: String): String? = (item(url)?.subtitle as? SubtitleChoice.Imported)?.id
@@ -113,58 +114,46 @@ class PhoneFilms(private val context: Context, private val memory: PlaybackMemor
 
     // ------------------------------------------------------------------ choosing
 
-    fun choice(url: String) = Choice(item(url), picks[url])
+    fun choice(url: String) = Choice(item(url), memory.preferredAudioLanguages(), memory.preferredTextLanguage)
 
+    /** What was chosen goes back; the place in the video is not a choice and stays. */
     suspend fun restore(url: String, before: Choice) {
-        before.picked?.let { picks[url] = it } ?: picks.remove(url)
-        val key = PlaybackKeys.of(url)
-        before.item?.let { memory.put(key, it) } ?: memory.forget(key)
-        save(url)
+        // The language chosen last also decides for a video without a choice of its own.
+        memory.restoreLanguages(before.audio, before.text)
+        val b = before.item
+        change(url) { it.copy(audioLanguage = b?.audioLanguage, audioId = b?.audioId, subtitle = b?.subtitle, textId = b?.textId, subtitleOffsetMs = b?.subtitleOffsetMs ?: 0) }
     }
 
     /** Null [track]: the TV may pick again. */
     suspend fun chooseSound(url: String, track: Track?) {
-        val now = System.currentTimeMillis()
-        change(url, now) { it.copy(audioLanguage = track?.language) }
-        picks[url] = (picks[url] ?: TvTracks.Picked(now)).copy(at = now, sound = track?.number, soundByTv = track == null)
         track?.language?.let { memory.notePreferredAudioLanguage(it) }
-        save(url)
+        change(url) { it.copy(audioLanguage = track?.language, audioId = track?.number?.toString() ?: ItemMemory.BY_TV) }
     }
 
     suspend fun chooseSubtitle(url: String, track: Track) {
-        val now = System.currentTimeMillis()
-        change(url, now) { it.copy(subtitle = SubtitleChoice.Embedded(track.language, track.title), subtitleOffsetMs = 0) }
-        picks[url] = (picks[url] ?: TvTracks.Picked(now)).copy(at = now, subtitle = track.number)
         track.language?.let { memory.preferredTextLanguage = it }
-        save(url)
+        change(url) { it.with(track).copy(subtitleOffsetMs = 0) }
     }
 
-    suspend fun chooseFile(url: String, id: String) = simply(url) { it.copy(subtitle = SubtitleChoice.Imported(id), subtitleOffsetMs = 0) }
+    private fun ItemMemory.with(t: Track) = copy(subtitle = SubtitleChoice.Embedded(t.language, t.title), textId = "${t.number}")
+
+    suspend fun chooseFile(url: String, id: String) = change(url) { it.copy(subtitle = SubtitleChoice.Imported(id), subtitleOffsetMs = 0) }
 
     suspend fun subtitlesOff(url: String) {
         memory.preferredTextLanguage = null
-        simply(url) { it.copy(subtitle = SubtitleChoice.Off, subtitleOffsetMs = 0) }
+        change(url) { it.copy(subtitle = SubtitleChoice.Off, subtitleOffsetMs = 0) }
     }
 
     /** Also turns subtitles that were only preferred into chosen ones, because the time belongs to them. */
     suspend fun setOffset(url: String, ms: Long) {
         val track = subtitle(url)
-        simply(url) { i -> i.copy(subtitleOffsetMs = ms, subtitle = i.subtitle ?: track?.let { SubtitleChoice.Embedded(it.language, it.title) }) }
+        change(url) { i -> (if (i.subtitle == null && track != null) i.with(track) else i).copy(subtitleOffsetMs = ms) }
     }
 
-    private suspend fun simply(url: String, to: (ItemMemory) -> ItemMemory) {
+    private suspend fun change(url: String, to: (ItemMemory) -> ItemMemory) {
         val now = System.currentTimeMillis()
-        change(url, now, to)
-        picks.computeIfPresent(url) { _, p -> p.copy(at = now) }
-        save(url)
-    }
-
-    private fun change(url: String, now: Long, to: (ItemMemory) -> ItemMemory) =
         memory.put(PlaybackKeys.of(url), to(item(url) ?: ItemMemory(0, 0, null, null, 0, now)).copy(updatedAt = now))
-
-    private suspend fun save(url: String) = withContext(Dispatchers.IO) {
-        val (json, generation) = memory.snapshotWithGeneration()
-        memory.write(json, generation)
+        withContext(Dispatchers.IO) { memory.save() }
         refresh(url)
     }
 
@@ -183,9 +172,7 @@ class PhoneFilms(private val context: Context, private val memory: PlaybackMemor
         current.keys.retainAll { it == url }
         current[url] = Shown(
             sound = when {
-                film == null -> null
-                sounds.isEmpty() -> "None"
-                sounds.size == 1 -> TvTracks.name(sounds.single())
+                sounds.size < 2 -> null
                 else -> sound(url)?.let(TvTracks::name) ?: BY_TV
             },
             subtitles = files.firstOrNull { it.id == file(url) }?.label

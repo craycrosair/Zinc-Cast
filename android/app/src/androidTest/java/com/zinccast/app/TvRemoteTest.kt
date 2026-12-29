@@ -14,6 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.zinccast.app.cast.FilmTracks
 import com.zinccast.app.core.CastIntents
+import com.zinccast.app.core.queue.QueueItem
+import com.zinccast.app.core.queue.QueueKind
 import com.zinccast.app.player.MatroskaIndex
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
@@ -48,6 +50,7 @@ class TvRemoteTest {
     private val ui get() = instr.uiAutomation
     private val ctx = instr.targetContext
     private val app = ctx.applicationContext as ZincApplication
+    private val memory = PlaybackMemory.shared(ctx)
     private val tv = LanTv()
     private lateinit var scenario: ActivityScenario<MainActivity>
     private lateinit var film: Uri
@@ -64,7 +67,7 @@ class TvRemoteTest {
             put(MediaStore.Video.Media.RELATIVE_PATH, "Movies")
         })!!
         ctx.contentResolver.openOutputStream(film)!!.use { it.write(original) }
-        PlaybackMemory.shared(ctx).apply { load(); forget(PlaybackKeys.of(film.toString())); preferredTextLanguage = null }
+        memory.apply { load(); clear(); restoreLanguages(emptyList(), null) }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("the app") { app.isEngineReady && field("ready") == true && main { it.hasWindowFocus() } }
         runBlocking { app.engine.selectRenderer(app.engine.addRenderer(tv.url).id) }
@@ -148,7 +151,60 @@ class TvRemoteTest {
         }
     }
 
+    /** What was chosen and where it stopped outlive the cast and the app; the next cast asks where to begin. */
+    @Test fun theNextCastAsksWhereToBeginAndKeepsWhatWasChosen() {
+        cast()
+        openRemote()
+        waitFor("what plays now") { button("Audio: Chosen by the TV. Change") }
+        press("Audio: Chosen by the TV. Change")
+        press("Audio: English \u00B7 Dub")
+        nextLoad(2)
+        waitFor("the change to be over") { button("Audio: English \u00B7 Dub. Change") && !text("Changing the audio") }
+        tv.jumpTo(300)
+        // As another start of the app would read it, without this one saying goodbye.
+        val key = PlaybackKeys.of(film.toString())
+        fun onDisk() = PlaybackMemory(File(ctx.filesDir, "playback_memory.json")).apply { load() }.get(key)
+        waitFor("the place on the disk", 15_000) { (onDisk()?.positionMs ?: 0) >= 300_000 }
+        assertEquals(1_200_000L, onDisk()!!.durationMs)
+        assertEquals("eng", onDisk()!!.audioLanguage)
+        runBlocking { app.engine.stop() }
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor("the app") { field("ready") == true && main { it.hasWindowFocus() } }
+
+        // Closing the question casts nothing.
+        castByHand()
+        waitFor("the question") { text("You stopped at 5:") && text(" of 20:00.") }
+        press("Close")
+        Thread.sleep(1_500)
+        assertEquals(2, tv.loads.size)
+
+        castByHand()
+        pressStarting("Resume from 5:")
+        assertEquals(listOf("Dub"), tracks(nextLoad(3)).sounds.map { it.name })
+        waitFor("the same place") { (tv.seeks.lastOrNull() ?: 0) in 300..340 }
+
+        val seeks = tv.seeks.size
+        castByHand()
+        press("Start over")
+        assertEquals("the sound stays chosen", listOf("Dub"), tracks(nextLoad(4)).sounds.map { it.name })
+        waitFor("it to play") { app.engine.playbackStatus().state == com.zinccast.core.PlaybackState.PLAYING }
+        Thread.sleep(3_000)
+        assertEquals("from the beginning", seeks, tv.seeks.size)
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** "Cast" on a video in a list. */
+    private fun castByHand() = main { a ->
+        MainActivity::class.java.declaredMethods.first { it.name == "castFromQueue" && it.parameterCount == 2 }.apply { isAccessible = true }
+            .invoke(a, QueueItem(0, QueueKind.VIDEOS, film.toString(), "Film", "video/x-matroska", 0, 0), null)
+        Unit
+    }
+
+    private fun pressStarting(name: String) = waitFor("'$name\u2026'") {
+        node { it.isClickable && (it.contentDescription ?: it.text)?.startsWith(name) == true }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
 
     private fun cast() {
         main {
@@ -223,6 +279,8 @@ class TvRemoteTest {
             .flatMap { it.inetAddresses.toList() }.first { it is Inet4Address && it.isSiteLocalAddress }
         private val socket = ServerSocket(0, 50, host)
         val url = "http://${host.hostAddress}:${socket.localPort}/desc.xml"
+        /** A TV of its own for each test: the engine refuses one that it knows at another address. */
+        private val id = java.util.UUID.randomUUID().toString()
         val loads = CopyOnWriteArrayList<Load>()
         val seeks = CopyOnWriteArrayList<Int>()
         val actions = CopyOnWriteArrayList<String>()
@@ -297,7 +355,7 @@ class TvRemoteTest {
             val known = action != null || lines.firstOrNull()?.contains("/desc.xml") == true
             val xml = when {
                 fault != 0 -> """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>$fault</errorCode><errorDescription>no</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>"""
-                action == null -> DESCRIPTION
+                action == null -> DESCRIPTION.replace("THIS_ONE", id)
                 else -> """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action}Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">$inner</u:${action}Response></s:Body></s:Envelope>"""
             }
             val status = if (!known) "404 Not Found" else if (fault != 0) "500 Internal Server Error" else "200 OK"
@@ -307,7 +365,7 @@ class TvRemoteTest {
         override fun close() = socket.close()
 
         private companion object {
-            const val DESCRIPTION = """<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Test TV</friendlyName><manufacturer>LG Electronics.</manufacturer><modelName>LG TV</modelName><UDN>uuid:5a17ca57-0000-4000-8000-00000000c0f1</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/avt</controlURL><eventSubURL>/evt</eventSubURL></service><service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/rc</controlURL><eventSubURL>/rcevt</eventSubURL></service><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/cm</controlURL><eventSubURL>/cmevt</eventSubURL></service></serviceList></device></root>"""
+            const val DESCRIPTION = """<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Test TV</friendlyName><manufacturer>LG Electronics.</manufacturer><modelName>LG TV</modelName><UDN>uuid:THIS_ONE</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/avt</controlURL><eventSubURL>/evt</eventSubURL></service><service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/rc</controlURL><eventSubURL>/rcevt</eventSubURL></service><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/cm</controlURL><eventSubURL>/cmevt</eventSubURL></service></serviceList></device></root>"""
         }
     }
 }
