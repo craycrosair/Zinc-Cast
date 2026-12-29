@@ -207,6 +207,30 @@ class PlayerUxTest {
         waitFor("playing") { on { player(it).playWhenReady } }
     }
 
+    /** Upright they stand over the time bar, on a phone on its side in the row of the time; nothing overlaps. */
+    @Test fun theNamedButtonsHaveRoomBothWaysRound() {
+        play(wav.toURI().toString(), 100_000)
+        for (landscape in listOf(true, false)) {
+            on { it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            waitFor("the turn") { on { a -> playerView(a).let { (it.width > it.height) == landscape && !it.isLayoutRequested } } }
+            showControls()
+            Thread.sleep(500)
+            on { a ->
+                playerView(a).showController()
+                fun box(v: View) = IntArray(2).let { at -> v.getLocationInWindow(at); android.graphics.Rect(at[0], at[1], at[0] + v.width, at[1] + v.height) }
+                val named = listOf("Subtitles", "More options").associateWith { box(byLabel(a.window.decorView, it)) }
+                val media = mapOf("time" to androidx.media3.ui.R.id.exo_time, "full screen" to androidx.media3.ui.R.id.exo_fullscreen, "play" to androidx.media3.ui.R.id.exo_play_pause)
+                    .mapValues { box(playerView(a).findViewById(it.value)) }
+                val bar = box(playerView(a).findViewById(androidx.media3.ui.R.id.exo_progress))
+                for ((n, b) in named) {
+                    assertTrue("$n is big enough: $b", b.height() >= 47 * a.resources.displayMetrics.density && b.width() >= 47 * a.resources.displayMetrics.density)
+                    for ((m, o) in media) assertFalse("$n $b over $m $o, landscape=$landscape", android.graphics.Rect.intersects(b, o))
+                    assertEquals("$n $b and the time bar $bar, landscape=$landscape", landscape, b.centerY() > bar.centerY())
+                }
+            }
+        }
+    }
+
     @Test fun choosingAnIntervalInThePlayerAppliesWithoutRestarting() {
         play(wav.toURI().toString(), 100_000)
         val before = on { player(it) to player(it).currentPosition }
