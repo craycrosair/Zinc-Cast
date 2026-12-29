@@ -309,7 +309,8 @@ class TvRemoteTest {
 
         private fun fetch(address: String): ByteArray {
             val u = URI(address)
-            val answer = Socket(u.host, u.port).use { s ->
+            // From the TV's own address: the phone hands the file to nobody else, and it may have two.
+            val answer = Socket(InetAddress.getByName(u.host), u.port, host, 0).use { s ->
                 s.soTimeout = 20_000
                 s.getOutputStream().write("GET ${u.rawPath} HTTP/1.0\r\nHost: ${u.host}:${u.port}\r\n\r\n".toByteArray())
                 s.getInputStream().readBytes()
@@ -332,7 +333,7 @@ class TvRemoteTest {
             val inner = when (action) {
                 "SetAVTransportURI" -> {
                     val load = Load(field("CurrentURI")!!, field("CurrentURIMetaData")!!)
-                    load.bytes = fetch(load.media)
+                    load.bytes = try { fetch(load.media) } catch (e: Exception) { actions += "couldn't fetch ${load.media} from ${host.hostAddress}: $e"; throw e }
                     load.subtitles = Regex("http://[^<\"&]*\\.srt").find(load.metadata)?.let { String(fetch(it.value)) }
                     loads += load
                     state = "STOPPED"; placeMs = 0

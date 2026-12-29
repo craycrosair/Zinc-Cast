@@ -62,6 +62,8 @@ class OpenFromOtherAppTest {
     @Before fun setUp() {
         settings.backgroundAudio = false
         settings.pipOnHome = false
+        // The same few videos are opened again and again: none of them was watched before.
+        com.zinccast.app.player.PlaybackMemory.shared(ctx).apply { load(); clear() }
         app.registerActivityLifecycleCallbacks(watcher)
     }
 
@@ -73,8 +75,14 @@ class OpenFromOtherAppTest {
         app.unregisterActivityLifecycleCallbacks(watcher)
         shell("cmd statusbar collapse")
         shell("input keyevent KEYCODE_HOME")
-        // Home arrives a moment after the key. Late, it covers the next test's other app before that has
-        // opened its video, and Android lets no covered app open anything (seen once in 50 tests).
+        homeIsThere()
+    }
+
+    /**
+     * Home arrives a moment after the key. Late, it covers the other app before that has opened its
+     * video, and Android lets no covered app open anything.
+     */
+    private fun homeIsThere() {
         waitFor("the home screen") { shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "auncher" in it } }
         Thread.sleep(500)
     }
@@ -211,6 +219,7 @@ class OpenFromOtherAppTest {
         val first = playing()
         shell("input keyevent KEYCODE_HOME")
         waitFor("home") { front == null }
+        homeIsThere()
         send("video/files/second.mp4", "video/mp4", "--ez newtask true")
         waitFor("the second") { front is PlayerActivity && front !== first }
         playing()
