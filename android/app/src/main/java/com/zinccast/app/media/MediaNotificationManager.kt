@@ -81,6 +81,8 @@ class MediaNotificationManager(
             override fun onPlay() { onPlayAction() }
             override fun onPause() { onPauseAction() }
             override fun onStop() {
+                val from = runCatching { mediaSession.currentControllerInfo.run { "$packageName pid $pid uid $uid" } }.getOrNull()
+                Log.i("ZincMain", "a media controller asks to stop: $from")
                 if (SystemClock.elapsedRealtime() < lateStopsUntil) Log.i("ZincMain", "a late stop for the video before was ignored")
                 else onStopAction()
             }
