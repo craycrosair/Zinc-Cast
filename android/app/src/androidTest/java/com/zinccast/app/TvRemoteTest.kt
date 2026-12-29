@@ -148,7 +148,11 @@ class TvRemoteTest {
             assertArrayEquals("$how", original, tv.loads.last().bytes)
             waitFor("the reason") { text("couldn't play that") }
             waitFor("the same place") { (tv.seeks.lastOrNull() ?: 0) in 89..130 }
+            // Android's own media controls sent a "stop" for the film before, five to nine seconds after this.
+            Thread.sleep(14_000)
+            assertEquals("the film goes on; ${stops()}", com.zinccast.core.PlaybackState.PLAYING, app.engine.playbackStatus().state)
         }
+        instr.sendStatus(1, android.os.Bundle().apply { putString("late_stops", stops().size.toString()) })
     }
 
     /** What was chosen and where it stopped outlive the cast and the app; the next cast asks where to begin. */
@@ -270,9 +274,13 @@ class TvRemoteTest {
         while (SystemClock.elapsedRealtime() < end) { if (runCatching(cond).getOrDefault(false)) return; Thread.sleep(100) }
         val seen = ArrayList<String>()
         node { n -> (n.contentDescription ?: n.text)?.let { seen += it.toString() }; false }
-        val log = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v time --pid=${android.os.Process.myPid()} *:I")).use { String(it.readBytes()) }.lines().filter { "ZincPlayback" !in it }.takeLast(60)
+        val log = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v time --pid=${android.os.Process.myPid()} ActivityThread:I ZincMain:V ZincCore:I ZincCast:V LocalCastService:V *:S")).use { String(it.readBytes()) }.lines().filter { "ZincPlayback" !in it }.takeLast(60)
         throw AssertionError("timed out waiting for $what; log=$log; loads=${tv.loads.size} seeks=${tv.seeks} actions=${tv.actions.takeLast(12)} on screen=$seen")
     }
+
+    /** What the app's log says about casts that were stopped, or late stops that were ignored. */
+    private fun stops() = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d --pid=${android.os.Process.myPid()} -s ZincMain:I"))
+        .use { String(it.readBytes()) }.lines().filter { "stopped from the" in it || "a late stop" in it }
 
     /** An LG as far as this app sees one: fetches what it is given, plays, reports its time. */
     private class LanTv : java.io.Closeable {
@@ -282,8 +290,11 @@ class TvRemoteTest {
         }
         enum class Trouble { REFUSES, STOPS }
 
-        private val host: InetAddress = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }.first { it is Inet4Address && it.isSiteLocalAddress }
+        /** A fresh emulator joins its Wi-Fi a moment after it says it is ready. */
+        private val host: InetAddress = generateSequence {
+            NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+                .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }.let { listOf(it) }
+        }.take(60).onEach { if (it.single() == null) Thread.sleep(500) }.firstNotNullOf { it.single() }
         private val socket = ServerSocket(0, 50, host)
         val url = "http://${host.hostAddress}:${socket.localPort}/desc.xml"
         /** A TV of its own for each test: the engine refuses one that it knows at another address. */
