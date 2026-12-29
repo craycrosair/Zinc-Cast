@@ -302,7 +302,7 @@ class MusicScreen(context: Context) : FrameLayout(context) {
         waitingTitle.text = Zui.readableName(item.title)
         waitingMeta.text = listOfNotNull(
             if (m.phase == MusicUiState.Phase.ERROR) "This song couldn't be played" else "Tap play to resume",
-            m.positionMs.takeIf { it > 0 && m.phase != MusicUiState.Phase.ENDED }?.let { "at ${Zui.formatTime(it)}" },
+            m.positionMs.takeIf { it > 0 && m.phase != MusicUiState.Phase.ENDED && m.phase != MusicUiState.Phase.ERROR }?.let { "at ${Zui.formatTime(it)}" },
         ).joinToString(" ")
         waiting.contentDescription = "${waitingTitle.text}. ${waitingMeta.text}. Open now playing"
     }
