@@ -205,6 +205,7 @@ for v in (VARIANTS * 3 if IDLE else []):
         g = sh("dumpsys", "gfxinfo", pkg)
         print("\n".join(x for x in g.splitlines() if re.search(r"frames|percentile", x))[:900])
         res.setdefault("p50", []).append(int(re.search(r"50th percentile: (\d+)ms", g)[1]))
+        res.setdefault("p90", []).append(int(re.search(r"90th percentile: (\d+)ms", g)[1]))
         png = adb("exec-out", "screencap", "-p", binary=True)
         (PICTURES / f"{v['label']}-videos.png").write_bytes(png)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(PICTURES / f"{v['label']}-videos.png"), "-vf", "scale=300:-2",
@@ -220,6 +221,7 @@ for name, key in [("start to first picture, ms", "first"), ("start to Home ready
                   ("dark screen before the mark, ms", "dark"),
                   ("scrolling 150 videos: processor time, ms", "scroll"),
                   ("scrolling: half of the frames ready within, ms", "p50"),
+                  ("scrolling: nine in ten frames ready within, ms", "p90"),
                   ("quick look through new videos: processor time, ms", "fresh"),
                   ("the same, Android's own picture maker, ms", "media")]:
     print(f"| {name} | " + " | ".join(median_and_range(results[v["label"]].get(key, [])) for v in VARIANTS) + " |")

@@ -8,6 +8,19 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- New look, built on the existing one (round corner menu, near-black, ember orange, cards). The floating parts are glass: menu, TV bar,
+  search, sheets. Three levels (`ZincGlass.Level`): a lens on Android 13+, frosted on Android 12, a plain surface on older phones, with
+  "Reduce transparency", high contrast or little memory, and by itself after slow frames (`GlassBudget`). Nothing blurs a web page.
+- Tap to play: a tap on a video plays it on the connected TV, else on the phone. Replacing what the TV plays offers Undo. A long press
+  shows every option; Settings > "A tap plays at once" brings the sheet back.
+- TV remote in a round shape: play in the middle, skips at the sides, volume or channels above and below. Turning the ring goes through a film. "More"
+  holds the volume slider, mute, continue on the phone, other TV, sleep timer, language, quality and sound.
+- Channels: previous, next, the last one and the list, from the remote (`TvChannels`). Quick presses are sent to the TV once, for the last one.
+- Home: one search over the web, videos, songs and channels, "Continue watching" with pictures for phone and TV. The examples (Vimeo, Internet Archive,
+  Dailymotion) are gone; the person's own shortcuts stay.
+- Videos: the episodes of a series in one row. Live TV opens on favourites and channels watched lately, over all playlists.
+- Subtitles and audio: up to 7 as a plain list; more of them as "Yours", then all, with a search for a language.
+- Player: four named buttons (subtitles, audio, turn, more); speed, A-B and mute show while they are on. Brightness, volume, lock and picture size are behind "More".
 - TV remote: Play, Pause and a skip show at once and are taken back if the TV refuses. A command never waits for a status question.
   Several quick skips become one, and a skip a TV refuses because it is loading is asked again until it can. While the app is in
   front the TV is asked once a second, so what its own remote does shows within about a second also without events.

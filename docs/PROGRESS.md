@@ -1,8 +1,8 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-29 · Claude Code (**speed, TV in step, casting in the background, music bar; joined with the TV remote's work**)
-**Work branch:** `claude/fast-playback-and-sync-1f4ndx`, from `claude/project-thread-w795rx` @ `e28d75a`, with
-`claude/remote-subtitles-audio-125ds8` joined. `main` is unchanged; no pull request, no merge.
+**Updated:** 2026-12-29 · Claude Code (**new look on every screen, on top of the speed, remote and items 1 to 4 work**)
+**Work branch:** `claude/flagship-redesign-ahfdo3`, from `claude/project-thread-w795rx` @ `e28d75a`, with
+`claude/fast-playback-and-sync-1f4ndx`, `claude/remote-subtitles-audio-125ds8` and `claude/project-thread-k8vk46` joined. `main` is unchanged; no pull request, no merge.
 **Next owner action:** try it on a real phone and TV; then DL-35, the release key and the merge.
 
 ## Current state
@@ -14,6 +14,7 @@
 ## Done on this branch
 | Work | Status |
 |---|---|
+| New look: glass with a plain fallback, round menu and remote, tap to play with Undo, one search, series, Live TV on favourites | LOOKSTATE |
 | TV remote answers at once; the TV's own changes show within about a second; quick skips add up | Host-tested, measured with a scripted LG; TV-pending |
 | Website videos load ahead of the TV, short pauses of the site don't stop it, a paused TV keeps its place | Host-tested, measured; TV-pending |
 | Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | BACKGROUND |
