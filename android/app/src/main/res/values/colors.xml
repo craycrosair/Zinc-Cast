@@ -46,12 +46,16 @@
          Translucent tints are drawn over a live backdrop blur where available; the *_solid
          tokens are the Reduce Transparency / no-blur fallbacks. -->
     <color name="zinc_glass_chrome">#C714151B</color>        <!-- #14151B @ 78 % -->
-    <color name="zinc_glass_sheet">#DB14151B</color>         <!-- #14151B @ 86 % -->
+    <color name="zinc_glass_sheet">#CC16171E</color>         <!-- #16171E @ 80 %: 5:1 for secondary text over a white frame under the sheet's dim -->
     <color name="zinc_glass_field">#CC14151B</color>         <!-- #14151B @ 80 % (70 % gave 3.9:1 for the hint over a white worst case) -->
     <color name="zinc_glass_clear">#8008080C</color>         <!-- #08080C @ 50 % (42 % measured 2.9:1 for white icons over a white frame), over artwork only -->
     <color name="zinc_glass_chrome_solid">#1A1B22</color>
     <color name="zinc_glass_sheet_solid">#1C1D25</color>
     <color name="zinc_glass_highlight">#1FFFFFFF</color>     <!-- 1 dp top highlight -->
+    <color name="zinc_glass_liquid">#80181920</color>        <!-- 50 %; GlassLens limits how bright the backdrop gets -->
+    <color name="zinc_glass_light">#5CFFFFFF</color>         <!-- light on the rim, top left -->
+    <color name="zinc_glass_light_low">#24FFFFFF</color>     <!-- and bottom right -->
+    <color name="zinc_glass_glow">#38FFFFFF</color>          <!-- under the finger -->
     <color name="zinc_glass_rim">#1CF5F1F3</color>           <!-- 0.5–1 dp rim -->
     <color name="zinc_text_secondary_glass">#C9C3D0</color>
     <!-- Text/icons drawn on media artwork or video (always light, both themes). -->

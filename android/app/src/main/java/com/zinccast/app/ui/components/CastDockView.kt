@@ -109,7 +109,7 @@ class CastDockView(context: Context) : FrameLayout(context) {
         chip.addView(chipRow, LayoutParams(-2, -1))
         chip.elevation = elev
         chip.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, Zui.dp(context, 48), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
-        Zui.pressable(chip, 24f)
+        Zui.glassPressable(chip, 24f)
         chip.setOnClickListener { onChipClick?.invoke() }
         addView(chip)
 
@@ -194,7 +194,7 @@ class CastDockView(context: Context) : FrameLayout(context) {
         mini.elevation = elev
         mini.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, Zui.dp(context, 68), Gravity.BOTTOM)
         mini.visibility = GONE
-        Zui.pressable(mini, 22f, scale = false)
+        Zui.glassPressable(mini, 22f, swell = 1.012f)
         mini.setOnClickListener { onOpenRemote?.invoke() }
         addView(mini)
         render(DockState.NoTv)

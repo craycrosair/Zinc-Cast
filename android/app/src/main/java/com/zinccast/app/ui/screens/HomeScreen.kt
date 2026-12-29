@@ -41,6 +41,7 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
     val featured = FeaturedCardView(context)
     private val shortcuts = ShortcutsView(context, columns = 4)
     private val shortcutsSection = Zui.vbox(context)
+    private val shortcutsHeader = Zui.sectionHeader(context, "Shortcuts", "Edit") { onEditShortcuts?.invoke() }
     private val historySection = Zui.vbox(context)
     private val historyRail = Zui.hbox(context)
     private val column = Zui.vbox(context)
@@ -88,7 +89,7 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
         }, Zui.lp())
         historySection.visibility = GONE
 
-        shortcutsSection.addView(Zui.sectionHeader(context, "Shortcuts", "Edit") { onEditShortcuts?.invoke() })
+        shortcutsSection.addView(shortcutsHeader)
         shortcuts.onOpen = { onOpenUrl?.invoke(it) }
         shortcuts.onAdd = { onAddShortcut?.invoke() }
         shortcutsSection.addView(shortcuts, Zui.lp())
@@ -129,7 +130,11 @@ class HomeScreen(context: Context) : NestedScrollView(context) {
         column.setPadding(column.paddingLeft, column.paddingTop, column.paddingRight, px + Zui.dp(context, Zui.S6))
     }
 
-    fun bindShortcuts(items: List<Shortcut>) = shortcuts.bind(items)
+    fun bindShortcuts(items: List<Shortcut>) {
+        // Nothing to edit while there are none; "Add" stays.
+        if (shortcutsHeader.childCount > 1) shortcutsHeader.getChildAt(1).visibility = if (items.isEmpty()) INVISIBLE else VISIBLE
+        shortcuts.bind(items)
+    }
 
     /** Other unfinished casts (the featured one is excluded so nothing appears twice). */
     fun bindHistory(records: List<CastRecord>, featuredUrl: String?) {

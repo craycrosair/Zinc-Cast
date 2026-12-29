@@ -234,17 +234,6 @@ class RestrictedSitesTest {
         }
     }
 
-    @Test fun s1_defaultShortcutsContainNoRestrictedUrls() {
-        for (s in Stores.DEFAULT_SHORTCUTS) {
-            assertFalse("${s.url} must not be restricted", RestrictedSites.isRestricted(s.url))
-        }
-        val titles = Stores.DEFAULT_SHORTCUTS.map { it.title }
-        assertTrue("Must contain Vimeo", titles.contains("Vimeo"))
-        assertTrue("Must contain Internet Archive", titles.contains("Internet Archive"))
-        assertTrue("Must contain Dailymotion", titles.contains("Dailymotion"))
-        assertFalse("Must not contain YouTube", titles.contains("YouTube"))
-    }
-
     @Test fun s3_shortcutsSaveLocationIsOnlyInSaveFunction() {
         val file = listOf(
             File("src/main/java/com/zinccast/app/core/Stores.kt"),

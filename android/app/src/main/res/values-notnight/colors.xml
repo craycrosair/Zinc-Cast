@@ -42,11 +42,15 @@
 
     <!-- Glass -->
     <color name="zinc_glass_chrome">#DBF7F5F8</color>        <!-- 86 %: ember icons keep 3:1 over dark artwork -->
-    <color name="zinc_glass_sheet">#E0FBFAFC</color>
+    <color name="zinc_glass_sheet">#D1FAF8FB</color>
     <color name="zinc_glass_field">#CCFFFFFF</color>
     <color name="zinc_glass_chrome_solid">#FFFFFF</color>
     <color name="zinc_glass_sheet_solid">#FBFAFC</color>
     <color name="zinc_glass_highlight">#B3FFFFFF</color>
+    <color name="zinc_glass_liquid">#80FFFFFF</color>
+    <color name="zinc_glass_light">#FFFFFFFF</color>
+    <color name="zinc_glass_light_low">#99FFFFFF</color>
+    <color name="zinc_glass_glow">#CCFFFFFF</color>
     <color name="zinc_glass_rim">#2418171D</color>
     <color name="zinc_text_secondary_glass">#4D4855</color>
 </resources>

@@ -10,8 +10,7 @@ import org.json.JSONObject
 /**
  * The user's own data: shortcuts, recently visited pages and cast history. Live playlists live in
  * `LiveStorage` (UserPlaylists.kt).
- * Nothing here is bundled content except the four first-launch website shortcuts approved for
- * Home/New Tab (decision 1). Loaded once off the main thread during boot ([warmUp]); mutated on
+ * Nothing here is bundled content. Loaded once off the main thread during boot ([warmUp]); mutated on
  * the main thread afterwards.
  */
 class Stores(context: Context) {
@@ -24,7 +23,7 @@ class Stores(context: Context) {
     @Volatile var casts: List<CastRecord> = emptyList(); private set
 
     fun warmUp() {
-        shortcuts = if (sp.contains(K_SHORTCUTS)) readShortcuts() else DEFAULT_SHORTCUTS
+        shortcuts = readShortcuts().let { if (sp.getBoolean(K_OWN_SHORTCUTS, false)) it else it - EXAMPLES }
         history = readArray(K_HISTORY) { Visit(it.getString("t"), it.getString("u"), it.getLong("a")) }
         casts = readArray(K_CASTS, ::castOf)
     }
@@ -47,7 +46,7 @@ class Stores(context: Context) {
     fun removeShortcut(s: Shortcut) { shortcuts = shortcuts - s; saveShortcuts() }
     private fun saveShortcuts() {
         val a = JSONArray(); shortcuts.forEach { a.put(JSONObject().put("t", it.title).put("u", it.url)) }
-        sp.edit().putString(K_SHORTCUTS, a.toString()).apply(); changed()
+        sp.edit().putString(K_SHORTCUTS, a.toString()).putBoolean(K_OWN_SHORTCUTS, true).apply(); changed()
     }
     private fun readShortcuts() = readArray(K_SHORTCUTS) { Shortcut(it.getString("t"), it.getString("u")) }
 
@@ -74,13 +73,12 @@ class Stores(context: Context) {
 
     // ------------------------------------------------------------------ backup
     /**
-     * Adds shortcuts and casts from a [Backup]; the newer cast of a video stays. The shortcuts every
-     * new installation starts with give way. Returns how many shortcuts are new. Main thread.
+     * Adds shortcuts and casts from a [Backup]; the newer cast of a video stays. Returns how many
+     * shortcuts are new. Main thread.
      */
     fun addRestored(moreShortcuts: List<Shortcut>, moreCasts: List<CastRecord>): Int {
-        val mine = if (shortcuts == DEFAULT_SHORTCUTS && moreShortcuts.isNotEmpty()) emptyList() else shortcuts
         val before = shortcuts.toSet()
-        shortcuts = (mine + moreShortcuts).distinctBy { it.url.lowercase() }
+        shortcuts = (shortcuts + moreShortcuts).distinctBy { it.url.lowercase() }
         casts = (casts + moreCasts).sortedByDescending { it.at }.distinctBy { it.url }.take(MAX_CASTS)
         saveShortcuts(); saveCasts()
         return shortcuts.count { it !in before }
@@ -161,6 +159,8 @@ class Stores(context: Context) {
 
     companion object {
         private const val K_SHORTCUTS = "shortcuts"
+        /** Set once shortcuts were saved without the [EXAMPLES]. */
+        private const val K_OWN_SHORTCUTS = "ownShortcuts"
         private const val K_HISTORY = "history"
         private const val K_CASTS = "casts"
         private const val K_CLEAR_PENDING = "clearPending"
@@ -179,8 +179,11 @@ class Stores(context: Context) {
             return o
         }
 
-        /** First-launch website shortcuts drawn on the approved H1/H5/N1 frames. Editable. */
-        val DEFAULT_SHORTCUTS = listOf(
+        /**
+         * What every installation started with until the owner took them out (2026-12-29). They are
+         * dropped from what an older version saved or backed up; added again by hand, they stay.
+         */
+        val EXAMPLES = listOf(
             Shortcut("Vimeo", "https://vimeo.com"),
             Shortcut("Internet Archive", "https://archive.org/details/movies"),
             Shortcut("Dailymotion", "https://www.dailymotion.com"),

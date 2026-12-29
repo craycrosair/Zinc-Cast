@@ -486,6 +486,28 @@ class ScreensTest {
     }
 
     /** Save, lose everything as after an uninstall, restore: it is all there again. */
+    /** Older versions came with three examples: they are gone, the person's own shortcuts stay. */
+    @Test fun exampleShortcutsAreGone_ownOnesStay() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = ctx.getSharedPreferences("zinc_stores", android.content.Context.MODE_PRIVATE)
+        val before = file.all.toMap()
+        fun json(items: List<Shortcut>) = org.json.JSONArray(items.map { org.json.JSONObject().put("t", it.title).put("u", it.url) }).toString()
+        val own = Shortcut("Site", "https://site.example/")
+        try {
+            file.edit().clear().commit()
+            assertEquals(emptyList<Shortcut>(), Stores(ctx).apply { warmUp() }.shortcuts)
+            file.edit().putString("shortcuts", json(Stores.EXAMPLES + own)).commit()
+            assertEquals(listOf(own), Stores(ctx).apply { warmUp() }.shortcuts)
+            // One of them, added again by hand.
+            file.edit().putString("shortcuts", json(Stores.EXAMPLES.take(1) + own)).putBoolean("ownShortcuts", true).commit()
+            assertEquals(Stores.EXAMPLES.take(1) + own, Stores(ctx).apply { warmUp() }.shortcuts)
+        } finally {
+            file.edit().clear().apply {
+                before.forEach { (k, v) -> when (v) { is String -> putString(k, v); is Boolean -> putBoolean(k, v) } }
+            }.commit()
+        }
+    }
+
     @Test fun aBackupBringsEverythingBack() {
         val app = ctx.applicationContext as ZincApplication
         runBlocking { app.boot().await(); app.liveReady.await() }

@@ -52,6 +52,8 @@ object Zui {
     // radius tokens (dp)
     const val R_XS = 6f; const val R_SM = 11f; const val R_MD = 14f; const val R_LG = 16f
     const val R_XL = 18f; const val R_2XL = 22f; const val R_3XL = 28f
+    /** Sheets: round enough to follow a phone's own corners at 8 dp from the edge. */
+    const val R_SHEET = 34f
 
     private val faces = HashMap<Int, Typeface>()
 
@@ -125,6 +127,26 @@ object Zui {
             addState(intArrayOf(), to(0.45f, 1f, 0))
         }
         v.foreground = focusRing(ctx, radiusDp)
+    }
+
+    /**
+     * Pressed glass: it swells a little and springs back; its light comes from [GlassFrame]. A wide
+     * bar swells less, so that its ends move as far as a pill's.
+     */
+    fun glassPressable(v: View, radiusDp: Float, swell: Float = 1.035f) {
+        v.isClickable = true
+        v.isFocusable = true
+        val motion = !com.zinccast.app.core.ZincMotion.reduced(v.context)
+        fun to(s: Float, ms: Long, spring: Boolean) = android.animation.AnimatorSet().apply {
+            playTogether(ObjectAnimator.ofFloat(v, View.SCALE_X, s), ObjectAnimator.ofFloat(v, View.SCALE_Y, s))
+            duration = ms
+            if (spring) interpolator = android.view.animation.OvershootInterpolator(3f)
+        }
+        v.stateListAnimator = if (!motion) null else StateListAnimator().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), to(swell, 110, false))
+            addState(intArrayOf(), to(1f, 320, true))
+        }
+        v.foreground = focusRing(v.context, radiusDp)
     }
 
     fun focusRing(ctx: Context, radiusDp: Float): Drawable = StateListDrawable().apply {
