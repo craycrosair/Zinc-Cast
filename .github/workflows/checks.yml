@@ -7,12 +7,17 @@ on:
     branches: ["claude/**"]
     paths-ignore: [".github/perf/variants.json", ".github/workflows/perf.yml"]
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Only these device tests, four times side by side (a class, or class#method)
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   rust:
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -40,6 +45,7 @@ jobs:
         run: python3 -I .github/scripts/summarize_checks.py rust "$RUNNER_TEMP/rust.log" | tee -a "$GITHUB_STEP_SUMMARY"
 
   android:
+    if: ${{ !inputs.tests }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,19 +86,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: browser, class: com.zinccast.app.BrowserBackTest }
-          - { name: ads, class: com.zinccast.app.BrowserAdsTest }
-          - { name: formats, class: com.zinccast.app.FormatsTest }
-          - { name: player, class: com.zinccast.app.PlayerUxTest }
-          - { name: screens, class: "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest" }
-          - { name: resume, class: com.zinccast.app.ResumeTest }
-          - { name: remote, class: com.zinccast.app.TvRemoteTest }
-          - { name: remote-android11, class: com.zinccast.app.TvRemoteTest, image: "system-images;android-30;google_apis;x86_64" }
-          - { name: open, class: com.zinccast.app.OpenFromOtherAppTest }
-          - { name: open-android11, class: com.zinccast.app.OpenFromOtherAppTest, image: "system-images;android-30;google_apis;x86_64" }
-          - { name: edges-android15, class: com.zinccast.app.PlayerEdgeTest }
-          - { name: edges-android11, class: com.zinccast.app.PlayerEdgeTest, image: "system-images;android-30;google_apis;x86_64" }
+        include: >-
+          ${{ fromJSON(inputs.tests
+          && format('[{{"name":"chosen-1","class":"{0}"}},{{"name":"chosen-2","class":"{0}"}},{{"name":"chosen-3","class":"{0}"}},{{"name":"chosen-4","class":"{0}"}}]', inputs.tests)
+          || '[
+          {"name": "browser", "class": "com.zinccast.app.BrowserBackTest"},
+          {"name": "ads", "class": "com.zinccast.app.BrowserAdsTest"},
+          {"name": "formats", "class": "com.zinccast.app.FormatsTest"},
+          {"name": "player", "class": "com.zinccast.app.PlayerUxTest"},
+          {"name": "screens", "class": "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest"},
+          {"name": "resume", "class": "com.zinccast.app.ResumeTest"},
+          {"name": "remote", "class": "com.zinccast.app.TvRemoteTest"},
+          {"name": "remote-android11", "class": "com.zinccast.app.TvRemoteTest", "image": "system-images;android-30;google_apis;x86_64"},
+          {"name": "open", "class": "com.zinccast.app.OpenFromOtherAppTest"},
+          {"name": "open-android11", "class": "com.zinccast.app.OpenFromOtherAppTest", "image": "system-images;android-30;google_apis;x86_64"},
+          {"name": "edges-android15", "class": "com.zinccast.app.PlayerEdgeTest"},
+          {"name": "edges-android11", "class": "com.zinccast.app.PlayerEdgeTest", "image": "system-images;android-30;google_apis;x86_64"}
+          ]') }}
     name: device-${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -132,6 +142,7 @@ jobs:
 
   # The shrunk release build, unsigned: signing keys never come here.
   release:
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -159,6 +170,7 @@ jobs:
 
   # The optimized version for the owner's phone, installed over a debug build with the same key.
   own-phone:
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

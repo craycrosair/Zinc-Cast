@@ -648,7 +648,7 @@ class MainActivity : AppCompatActivity() {
             this,
             onPlayAction = { control { tvPlay() } },
             onPauseAction = { control { tvPause() } },
-            onStopAction = { stopWithUndo() },
+            onStopAction = { stopWithUndo("notification") },
             onSeekAction = { pos -> seekTv(pos) },
             onSkipAction = { delta -> skipBy(delta) },
             onVolumeAction = ::setTvVolume,
@@ -1125,7 +1125,7 @@ class MainActivity : AppCompatActivity() {
         }
         dock.onDismissError = { castFailure = null; render() }
         dock.onTogglePlay = { togglePlay() }
-        dock.onStop = { stopWithUndo() }
+        dock.onStop = { stopWithUndo("bar") }
     }
 
     /** Home's callbacks; runs when Home is built (homeSlot). */
@@ -1140,7 +1140,7 @@ class MainActivity : AppCompatActivity() {
         home.featured.onOpenRemote = { openRemote() }
         home.featured.onTogglePlay = { togglePlay() }
         home.featured.onReconnect = { reconnect() }
-        home.featured.onStop = { stopWithUndo() }
+        home.featured.onStop = { stopWithUndo("home") }
         home.featured.onResumeOnTv = ::resumeOnTv
         home.featured.onPlayOnPhone = { r -> withChannelHeaders(r) { h ->
             lifecycleScope.launch {
@@ -1867,7 +1867,7 @@ class MainActivity : AppCompatActivity() {
         tvSleepJob?.cancel()
         tvSleepJob = if (tvSleep.remainingMs(now()) == null) null else lifecycleScope.launch {
             while (!tvSleep.expired(now())) delay(tvSleep.remainingMs(now())?.coerceIn(1, 30_000) ?: return@launch)
-            if (isCasting()) stopWithUndo() else tvSleep.cancel()
+            if (isCasting()) stopWithUndo("sleep timer") else tvSleep.cancel()
         }
         render()
     }
@@ -3401,7 +3401,8 @@ class MainActivity : AppCompatActivity() {
         control { tvSeek(ms.toULong()) }
     }
 
-    private fun stopWithUndo() {
+    private fun stopWithUndo(from: String) {
+        Log.i(TAG, "casting stopped from the $from")
         endTrackChange()
         tvQueue.clear()
         endTvSleep()
@@ -3467,7 +3468,7 @@ class MainActivity : AppCompatActivity() {
             onSkip = { delta -> skipBy(delta) },
             onVolume = ::setTvVolume,
             onMute = { on -> if (chromecast.isActive) chromecast.setMuted(on) else dlnaRemote?.setMuted(on) },
-            onStopCasting = { stopWithUndo() }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
+            onStopCasting = { stopWithUndo("remote") }, onSwitchTv = { openDevices() }, onReconnect = { reconnect() },
             onPhone = { u, t ->
                 val photoItem = lastCastPhoto?.takeIf { isLocal(u) }
                 // From the TV to the phone it goes on without a question.
