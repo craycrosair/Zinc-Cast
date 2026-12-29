@@ -44,11 +44,13 @@ def settings(pattern):
     """Opens Settings and brings a row into view, also when it is one level down."""
     tap("^Settings$")
     time.sleep(2)
+    opened = False
     for _ in range(14):
         if any(re.search(pattern, x) for x in labels()):
             return
-        if maybe_tap("^More settings", 0):
-            time.sleep(1)
+        if not opened and maybe_tap("^More settings", 0):
+            opened = True
+            time.sleep(2)
             continue
         swipe(ms=300)
         time.sleep(1)
@@ -71,13 +73,20 @@ tap("Add playlist link")
 x, y = find("^https://", 10)
 sh("input", "tap", str(x), str(y))
 sh("input", "text", LIST)
-sh("input", "keyevent", "ENTER")
-time.sleep(3)
-maybe_tap("^Add playlist$|^Add$", 5)
+time.sleep(2)
+if "PLAYLIST LINK (M3U)" in labels():
+    # The title and the button have the same words: the button is the last one.
+    buttons = [at for label, at in screen() if label == "Add playlist"]
+    sh("input", "tap", *map(str, max(buttons, key=lambda at: at[1])))
 time.sleep(25)
+sh("am", "force-stop", PKG)
+begin()
+go_to("Live TV")
+time.sleep(4)
 seen = labels()
-print("the playlist in the old app:", seen[:30])
-sh("input", "keyevent", "BACK")
+check(f"the old app has the playlist: {seen[:12]}", any("channels" in x for x in seen))
+sh("am", "force-stop", PKG)
+begin()
 go_to("Videos")
 tap("^Holiday")
 maybe_tap("on this phone$", 5)
@@ -130,6 +139,7 @@ go_to("Live TV")
 time.sleep(8)
 seen = labels()
 print("Live TV after it:", seen[:40])
+check("the playlist is back", any("channels" in x or "iptv-org" in x for x in seen))
 go_to("Videos")
 tap("^Holiday")
 check("a tap on the video asks where to go on", bool(find("^Resume", 15)))

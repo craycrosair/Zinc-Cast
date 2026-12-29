@@ -89,7 +89,7 @@ for attempt in range(4):
     tap("^Cast. |^Choose a TV")
     if not maybe_tap("^Pretend TV", 2):
         tap("TV not listed")
-        tap("^http://192")
+        tap("^(http://)?192")
         sh("input", "text", f"http://{ip}:7000/desc.xml")
         time.sleep(1)
         maybe_tap("^Add$", 5) or maybe_tap("^ADD$", 1)
@@ -105,13 +105,26 @@ for attempt in range(4):
 sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
 go_to("Videos")
 maybe_tap("^Allow access$", 4)
+def play_series():
+    """The episodes stand in one row for the series, whose main button plays them one after the other."""
+    if maybe_tap("^Series ", 3) and maybe_tap("^(Play|Resume) ", 6):
+        return True
+    try:
+        x, y = find("^Episode 1", 3)
+    except LookupError:
+        print("on the screen:", [label for label, _ in screen()][:30])
+        return False
+    # Without such a row: a long press shows every option.
+    sh("input", "swipe", str(x), str(y), str(x), str(y), "900")
+    return maybe_tap("videos from here on the TV$", 10)
+
+
 for _ in range(6):
-    if maybe_tap("^Episode 1", 5):
+    if play_series():
         break
     sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", timeout=300)
     time.sleep(5)
     maybe_tap("^Search again$", 1)
-tap("videos from here on the TV$", 10)
 time.sleep(3)
 for word in ("^Start over$", "^Replace$"):
     maybe_tap(word, 1)
