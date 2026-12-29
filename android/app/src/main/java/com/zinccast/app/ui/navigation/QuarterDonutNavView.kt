@@ -12,8 +12,6 @@ import android.graphics.RadialGradient
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -43,7 +41,11 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.customview.widget.ExploreByTouchHelper
 import com.zinccast.app.R
 import com.zinccast.app.core.ZincMotion
+import com.zinccast.app.ui.kit.GlassBackdrop
+import com.zinccast.app.ui.kit.GlassLens
 import com.zinccast.app.ui.kit.GlassMaterial
+import com.zinccast.app.ui.kit.GlassTouch
+import com.zinccast.app.ui.kit.Wedge
 import com.zinccast.app.ui.kit.ZincGlass
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.ZType
@@ -87,6 +89,8 @@ class QuarterDonutNavView @JvmOverloads constructor(
     var leftHanded = false
         set(v) { field = v; cancelGesture(); positionTrigger(animate = false); invalidate() }
     var listMode = false
+    /** The controls beside the trigger: they fade while the ring is open, so that no wedge lies on them. */
+    var beside: View? = null
     val isOpen: Boolean get() = open
 
     // ------------------------------------------------------------------ geometry
@@ -120,19 +124,19 @@ class QuarterDonutNavView @JvmOverloads constructor(
     /** Whether the last frame drew the blur; a switch back to blur must re-record the backdrop. */
     private var lastDrawBlurred = false
 
-    private var node: Any? = null       // RenderNode (API 31+), typed loosely for older devices
-    private var blurEffect: Any? = null // RenderEffect, created once
+    private var behind: Any? = null       // GlassBackdrop (API 31+), typed loosely for older devices
     /**
      * The blurred backdrop is recorded once when the ring opens and again only when the content
      * behind it actually changes. Re-recording it on every animation frame made opening janky.
      */
     private var blurStale = true
     private val backdropWatcher = ViewTreeObserver.OnPreDrawListener {
-        if (openT > 0f && backdrop?.isDirty == true && blurAllowed()) { blurStale = true; ring.invalidate() }
+        if (backdrop?.isDirty == true && blurAllowed()) {
+            if (openT > 0f) { blurStale = true; ring.invalidate() }
+            trigger.backdropChanged()
+        }
         true
     }
-    private val locSelf = IntArray(2)
-    private val locSrc = IntArray(2)
     private val ringClipPath = Path()
 
     private var open = false
@@ -158,7 +162,6 @@ class QuarterDonutNavView @JvmOverloads constructor(
     private val cTextPrimary = context.getColor(R.color.zinc_text_primary)
     private val cTextSecondary = context.getColor(R.color.zinc_text_secondary_glass)
     private val cScrim = context.getColor(R.color.zinc_scrim)
-    private val cFillGlass = ZincGlass.fill(context, GlassMaterial.CHROME, true)
     private val cFillSolid = ZincGlass.fill(context, GlassMaterial.CHROME, false)
 
     // ------------------------------------------------------------------ paints
@@ -221,6 +224,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
     private val baseHotLineA = pHotLine.alpha
     private fun scaled(base: Int, a: Int) = base * a / 255
     private val sectorPath = Path()
+    private val wedge = Wedge()
     private val tmpPath = Path()
     private val rectIn = RectF()
     private val rectOut = RectF()
@@ -237,6 +241,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
     // Snapshotted when the ring opens: these read Settings/SharedPreferences, never per frame.
     private var reducedSnap = false
     private var blurSnap = false
+    private var levelSnap = ZincGlass.Level.SOLID
 
     private val easeOpen = PathInterpolator(0.22f, 0.9f, 0.24f, 1f)
     private val easeClose = PathInterpolator(0.4f, 0f, 1f, 1f)
@@ -330,6 +335,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
         if (ringScale != fittedScale || resources.displayMetrics.scaledDensity != fittedScaledDensity) fitLabels()
         trigger.translationX = cx - triggerR
         trigger.translationY = cy - triggerR
+        trigger.backdropChanged()
         coach?.let { placeCoach(it) }
         invalidate()
         helper.invalidateRoot()
@@ -433,7 +439,8 @@ class QuarterDonutNavView @JvmOverloads constructor(
         reducedSnap = ZincMotion.reduced(context)
         // Latched: a ring opened over a web page stays solid until it closes, even after the
         // destination changes (the page keeps fading out, still visible, while the ring closes).
-        blurSnap = !reducedSnap && ZincGlass.liveBlur(context) && blurAllowed()
+        levelSnap = if (reducedSnap) ZincGlass.Level.SOLID else ZincGlass.level(context)
+        blurSnap = levelSnap != ZincGlass.Level.SOLID && blurAllowed()
         blurStale = true
         if (openT <= 0.001f) {
             hotT.fill(0f)
@@ -498,6 +505,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
                 openElapsedMs = elapsedFrom + raw * dur
                 openT = if (expand) from + (1f - from) * (if (reduced) raw else easeOpen.getInterpolation(raw))
                 else from * (1f - if (reduced) raw else easeClose.getInterpolation(raw))
+                beside?.alpha = 1f - openT
                 invalidate()
                 trigger.invalidate() // the trigger morphs between its icon and a close glyph
             }
@@ -602,7 +610,9 @@ class QuarterDonutNavView @JvmOverloads constructor(
         val unsettled = stepEmphasis(reduced)
 
         // Scrim, plus a soft vignette pooled in the trigger's corner.
-        val scrimBottom = if (anchorTop.isNaN()) height.toFloat() else anchorTop
+        // Down to the screen's edge, also behind the system's own bar, unless controls stand below the band.
+        val toEdge = anchorTop.isNaN() || !anchorCenter.isNaN() || height - anchorTop < 48f * density
+        val scrimBottom = if (toEdge) height.toFloat() else anchorTop
         pScrim.alpha = (0x6A * openT).toInt()
         canvas.drawRect(0f, 0f, ring.width.toFloat(), scrimBottom, pScrim)
         if (!reduced) {
@@ -667,7 +677,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
         }
 
         // Pass 3: the glass wedges.
-        val fill = if (blurOn) cFillGlass else cFillSolid
+        val fill = if (blurOn) ZincGlass.fill(context, GlassMaterial.CHROME, levelSnap) else cFillSolid
         for (k in 0 until RadialGeometry.COUNT) {
             val a = wedgeAlpha[k]; if (a <= 0f) continue
             canvas.save()
@@ -723,36 +733,26 @@ class QuarterDonutNavView @JvmOverloads constructor(
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun drawBlur(canvas: Canvas, src: View, clipPath: Path) {
-        val f = BLUR_DOWNSAMPLE
-        val w = (ring.width / f).toInt().coerceAtLeast(1)
-        val h = (ring.height / f).toInt().coerceAtLeast(1)
-        var n = node as? RenderNode
-        if (n == null || blurStale || n.width != w || n.height != h) {
-            if (n == null) n = RenderNode("ZincNavGlass").also { node = it }
-            val effect = (blurEffect as? RenderEffect) ?: run {
-                val radius = (GlassMaterial.CHROME.blurDp * density / f).coerceAtLeast(1f)
-                RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).also { blurEffect = it }
-            }
-            n.setRenderEffect(effect)
-            n.setPosition(0, 0, w, h)
-            ring.getLocationInWindow(locSelf); src.getLocationInWindow(locSrc)
-            val rc = n.beginRecording(w, h)
-            try {
-                rc.scale(1f / f, 1f / f)
-                rc.translate((locSrc[0] - locSelf[0]).toFloat(), (locSrc[1] - locSelf[1]).toFloat())
-                rc.drawColor(context.getColor(R.color.zinc_surface_0))
-                src.draw(rc)
-            } finally {
-                n.endRecording()
+        val b = (behind as? GlassBackdrop) ?: GlassBackdrop(ring, GlassMaterial.CHROME).also { behind = it }
+        if (blurStale || !b.isRecorded) {
+            b.record(src, ring.width, ring.height, levelSnap, listOf(cx, cy, unit, leftHanded)) { scale ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) GlassLens.wedges(context, lens(), scale, density) else null
             }
             blurStale = false
         }
-        n.setAlpha(openT)
-        canvas.save()
-        canvas.clipPath(clipPath)
-        canvas.scale(f, f)
-        canvas.drawRenderNode(n)
-        canvas.restore()
+        b.draw(canvas, clipPath, openT)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun lens(): GlassLens.Wedges {
+        val i = INSET_DP * density
+        return GlassLens.Wedges(
+            cx, cy,
+            RadialGeometry.INNER_R1_DP * unit + i, RadialGeometry.INNER_R2_DP * unit - i,
+            RadialGeometry.OUTER_R1_DP * unit + i, RadialGeometry.OUTER_R2_DP * unit - i,
+            RadialGeometry.INNER_SPAN_DEG.toFloat(), RadialGeometry.OUTER_SPAN_DEG.toFloat(),
+            0f, 0f, GAP_DEG, GAP_DEG,
+        )
     }
 
     private fun buildSector(k: Int, inset: Boolean = false) {
@@ -775,27 +775,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
         }
 
         // Floating wedge with rounded corners on all four vertices.
-        val cOut = FILLET_OUT_DP * density
-        val cIn = FILLET_IN_DP * density
-        val dtOutDeg = Math.toDegrees((cOut / outR).toDouble()).toFloat()
-        val dtInDeg = Math.toDegrees((cIn / inR).toDouble()).toFloat()
-        val endDeg = startDeg + sweepDeg
-        val t1 = Math.toRadians(startDeg.toDouble())
-        val t2 = Math.toRadians(endDeg.toDouble())
-        fun px(r: Float, t: Double) = (cx + r * cos(t)).toFloat()
-        fun py(r: Float, t: Double) = (cy + r * sin(t)).toFloat()
-
-        sectorPath.arcTo(rectOut, startDeg + dtOutDeg, sweepDeg - 2f * dtOutDeg, true)
-        sectorPath.quadTo(px(outR, t2), py(outR, t2), px(outR - cOut, t2), py(outR - cOut, t2))
-        sectorPath.lineTo(px(inR + cIn, t2), py(inR + cIn, t2))
-        val tIn2 = Math.toRadians((endDeg - dtInDeg).toDouble())
-        sectorPath.quadTo(px(inR, t2), py(inR, t2), px(inR, tIn2), py(inR, tIn2))
-        sectorPath.arcTo(rectIn, endDeg - dtInDeg, -(sweepDeg - 2f * dtInDeg), false)
-        sectorPath.quadTo(px(inR, t1), py(inR, t1), px(inR + cIn, t1), py(inR + cIn, t1))
-        sectorPath.lineTo(px(outR - cOut, t1), py(outR - cOut, t1))
-        val tOut1 = Math.toRadians((startDeg + dtOutDeg).toDouble())
-        sectorPath.quadTo(px(outR, t1), py(outR, t1), px(outR, tOut1), py(outR, tOut1))
-        sectorPath.close()
+        sectorPath.set(wedge.build(cx, cy, inR, outR, startDeg, sweepDeg, FILLET_IN_DP * density, FILLET_OUT_DP * density))
     }
 
     private fun blend(from: Int, to: Int, t: Float): Int {
@@ -869,7 +849,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
 
         pLabel.typeface = Zui.typeface(context, if (isCurrent || h > 0.5f) 700 else 600)
         pLabel.textSize = labelSp[k] * resources.displayMetrics.scaledDensity * ringScale
-        pLabel.color = blend(if (isCurrent) cTextPrimary else cTextSecondary, cTextPrimary, h)
+        pLabel.color = cTextPrimary
         pLabel.alpha = a
 
         val lensDia = LENS_RADIUS_DP * 2f * unit
@@ -990,6 +970,10 @@ class QuarterDonutNavView @JvmOverloads constructor(
             style = Paint.Style.STROKE; strokeWidth = 2f * density; color = ctx.getColor(R.color.zinc_accent)
         }
         private val rimRect = RectF()
+        private val disc = Path()
+        private var behind: Any? = null // GlassBackdrop (Android 12+)
+        private var stale = true
+        private val touch = GlassTouch(this)
         private val hRect = RectF()
         // Separate instances: the ring fades its own icons, which must never dim the trigger.
         private val triggerIcons = Destination.entries.map { ContextCompat.getDrawable(ctx, it.icon)!!.mutate() }
@@ -1041,13 +1025,47 @@ class QuarterDonutNavView @JvmOverloads constructor(
             setMeasuredDimension(size, size)
         }
 
+        /** What is behind changed, or the trigger moved over it. */
+        fun backdropChanged() { stale = true; if (isShown) invalidate() }
+
+        /** The live glass; false where the solid disc has to be drawn. */
+        private fun drawGlass(canvas: Canvas, r: Float, c: Float): Boolean {
+            val src = backdrop ?: return false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canvas.isHardwareAccelerated || !blurAllowed()) return false
+            val level = ZincGlass.level(context)
+            if (level == ZincGlass.Level.SOLID) return false
+            val b = (behind as? GlassBackdrop) ?: GlassBackdrop(this, GlassMaterial.CHROME).also { behind = it }
+            if (stale || !b.isRecorded) {
+                b.record(src, width, height, level, r) { scale ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        GlassLens.roundRect(context, width * scale, height * scale, width * scale / 2f, density * scale)
+                    } else null
+                }
+                stale = false
+            }
+            disc.reset(); disc.addCircle(c, c, r, Path.Direction.CW)
+            b.draw(canvas, disc)
+            pFill.color = ZincGlass.fill(context, GlassMaterial.CHROME, level)
+            canvas.drawCircle(c, c, r, pFill)
+            return true
+        }
+
+        override fun drawableHotspotChanged(x: Float, y: Float) { super.drawableHotspotChanged(x, y); touch.at(x, y) }
+
         fun hit(x: Float, y: Float): Boolean = visibility == VISIBLE && hypot(x - cx, y - cy) <= triggerR + 4 * density
 
         override fun onDraw(canvas: Canvas) {
             val r = triggerR
             val c = width / 2f
-            pFill.color = ZincGlass.fill(ctx(), GlassMaterial.CHROME, false)
-            canvas.drawCircle(c, c, r - 3 * density, pFill)
+            if (!drawGlass(canvas, r - 3 * density, c)) {
+                pFill.color = ZincGlass.fill(ctx(), GlassMaterial.CHROME, false)
+                canvas.drawCircle(c, c, r - 3 * density, pFill)
+            }
+            canvas.save()
+            disc.reset(); disc.addCircle(c, c, r - 3 * density, Path.Direction.CW)
+            canvas.clipPath(disc)
+            touch.draw(canvas)
+            canvas.restore()
             canvas.drawCircle(c, c, r - 3 * density, pEdge)
             // Inner concentric glass ring
             canvas.drawCircle(c, c, r - 6.5f * density, pInnerEdge)
@@ -1096,7 +1114,10 @@ class QuarterDonutNavView @JvmOverloads constructor(
         override fun setPressed(p: Boolean) {
             val was = isPressed
             super.setPressed(p)
-            if (was == p || ZincMotion.reduced(context)) return
+            if (was == p) return
+            touch.at(width / 2f, height / 2f)
+            touch.press(p)
+            if (ZincMotion.reduced(context)) return
             animate().cancel()
             animate().scaleX(if (p) 0.9f else 1f).scaleY(if (p) 0.9f else 1f)
                 .setDuration(if (p) 90L else 260L)
@@ -1223,7 +1244,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
         viewTreeObserver.removeOnPreDrawListener(backdropWatcher)
         super.onDetachedFromWindow()
         openAnimator?.cancel(); moveAnimator?.cancel()
-        node = null
+        behind = null
         blurStale = true
     }
 
@@ -1241,11 +1262,9 @@ class QuarterDonutNavView @JvmOverloads constructor(
         const val LENS_HOVER_DP = 1f
         const val ICON_DP = 18f
         const val LABEL_GAP_DP = 2f
-        const val BASE_LABEL_SP = 11f
+        const val BASE_LABEL_SP = 12f
         const val MIN_LABEL_SP = 9f
-        const val LABEL_STEP_SP = 0.5f
-        /** The ring's backdrop is recorded once per open, so it can afford ¹⁄₆ resolution. */
-        const val BLUR_DOWNSAMPLE = 6f
+        const val LABEL_STEP_SP = 0.25f
     }
 
 }

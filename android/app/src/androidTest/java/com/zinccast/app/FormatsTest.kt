@@ -91,6 +91,34 @@ class FormatsTest {
     @Test fun aTvGetsTheSoundOfADtsFilm() = assertConverted("dts_700.mkv", 700, "DTS")
     @Test fun aTvGetsTheSoundOfATrueHdFilm() = assertConverted("truehd_800.mkv", 800, "Dolby TrueHD")
 
+    /** Two DTS sounds in one language: the second one is asked for by its number. */
+    @Test fun aTvGetsTheChosenOneOfTwoDtsSounds() = assertConverted("tracks_dts_700_1300.mkv", 1300, "DTS", nth = 1)
+
+    /** Without converting: a few bytes of the file are changed while it is read, wherever a reader jumps to. */
+    @Test fun aFileIsHandedOnWithOneOfItsSounds() = runBlocking {
+        for (name in listOf("tracks_700_1200.mkv", "tracks_700_1200.mp4")) {
+            val file = java.io.File(ctx.cacheDir, name).apply { writeBytes(asset(name)!!) }
+            val film = com.zinccast.app.player.MatroskaIndex.FileSource(file).use { com.zinccast.app.cast.FilmTracks.read(it)!! }
+            for ((n, hz) in listOf(700, 1200).withIndex()) {
+                val patches = com.zinccast.app.cast.FilmTracks.patches(film, film.sounds[n], subtitles = true, keep = null)
+                val want = file.readBytes().also { com.zinccast.app.cast.FilmTracks.apply(patches, 0, it, it.size) }
+                val engine = ZincEngine.withOptions(defaultEngineOptions().copy(allowLoopback = true))
+                try {
+                    val open = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                    val fd = com.zinccast.app.cast.PatchedFile.open(ctx, open, patches).detachFd()
+                    val served = engine.shareFileTo(com.zinccast.core.OwnedFile.adopt(fd), "video/x-matroska", name, "127.0.0.1")
+                    org.junit.Assert.assertArrayEquals(name, want, fetch(served))
+                    val from = want.size / 2 + 1
+                    org.junit.Assert.assertArrayEquals(name, want.copyOfRange(from, want.size), fetch(served, from))
+                } finally {
+                    engine.shutdown(); engine.close()
+                }
+                val got = java.io.File(ctx.cacheDir, "one_sound_$name").apply { writeBytes(want) }
+                assertTone(got.name, hz, uri = got.toURI().toString())
+            }
+        }
+    }
+
     @Test fun onlyFilmsThatATvPlaysSilentlyAreAskedAbout() = runBlocking {
         for (file in listOf("ac3_500.mkv", "eac3_600.mp4", "mp2_900.ts")) assertNull(file, FilmConverter.look(ctx, copy(file))!!.silent)
         assertNull("no film at all", FilmConverter.look(ctx, java.io.File(ctx.cacheDir, "missing.mkv").toURI().toString()))
@@ -102,7 +130,7 @@ class FormatsTest {
      * subtitles beside it. What arrived is played: it has its picture, and the tone comes from an ordinary
      * sound that Android and TVs decode by themselves.
      */
-    private fun assertConverted(file: String, hz: Int, name: String) = runBlocking {
+    private fun assertConverted(file: String, hz: Int, name: String, nth: Int? = null) = runBlocking {
         val uri = copy(file)
         val look = FilmConverter.look(ctx, uri)!!
         assertEquals(name, look.silent)
@@ -112,7 +140,7 @@ class FormatsTest {
         val got = java.io.File(ctx.cacheDir, "converted_$hz.ts")
         try {
             engine.selectRenderer(engine.addRenderer(tv.url).id)
-            val converter = FilmConverter.open(ctx, uri, emptyList(), 0)!!
+            val converter = FilmConverter.open(ctx, uri, emptyList(), 0, nth)!!
             val film = converter.film()
             val serving = scope.launch(Dispatchers.Default) { try { converter.serve(film) } finally { film.destroy() } }
             val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n".toByteArray()
@@ -134,15 +162,15 @@ class FormatsTest {
     }
 
     /** As a TV asks for it, in the plainest way there is. */
-    private fun fetch(address: String): ByteArray {
+    private fun fetch(address: String, from: Int = 0): ByteArray {
         val u = java.net.URI(address)
         val answer = Socket(u.host, u.port).use { s ->
             s.soTimeout = 30_000
-            s.getOutputStream().write("GET ${u.rawPath} HTTP/1.0\r\nHost: ${u.host}:${u.port}\r\n\r\n".toByteArray())
+            s.getOutputStream().write("GET ${u.rawPath} HTTP/1.0\r\nHost: ${u.host}:${u.port}\r\n${if (from > 0) "Range: bytes=$from-\r\n" else ""}\r\n".toByteArray())
             s.getInputStream().readBytes()
         }
         val head = String(answer, 0, minOf(answer.size, 4_096), Charsets.ISO_8859_1)
-        assertTrue(head.take(300), head.startsWith("HTTP/1.") && head.substringAfter(' ').startsWith("200") && "chunked" !in head.substringBefore("\r\n\r\n"))
+        assertTrue(head.take(300), head.startsWith("HTTP/1.") && head.substringAfter(' ').startsWith(if (from > 0) "206" else "200") && "chunked" !in head.substringBefore("\r\n\r\n"))
         return answer.copyOfRange(head.indexOf("\r\n\r\n") + 4, answer.size)
     }
 

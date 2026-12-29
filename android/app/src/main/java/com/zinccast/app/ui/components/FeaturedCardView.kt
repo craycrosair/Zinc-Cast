@@ -13,12 +13,16 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.zinccast.app.R
+import com.zinccast.app.core.ContinueWatching
 import com.zinccast.app.core.MediaTitles
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.say
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
 
@@ -27,14 +31,39 @@ sealed class Featured {
     data class Casting(
         val title: String, val tv: String, val positionMs: Long, val durationMs: Long?,
         val playing: Boolean, val buffering: Boolean,
+        /** What is played, for its picture. */
+        val uri: String? = null,
     ) : Featured()
     data class Lost(val title: String, val tv: String) : Featured()
-    data class Resume(val record: CastRecord) : Featured()
+    data class Resume(val item: ContinueWatching.Item) : Featured() {
+        constructor(record: CastRecord) : this(itemOf(record))
+        val record: CastRecord? get() = item.cast
+    }
     data object Welcome : Featured()
+
+    companion object {
+        /** A cast on its own, where the videos on this phone aren't known. */
+        fun itemOf(r: CastRecord) = ContinueWatching.Item(
+            r.url, r.title, r.positionMs,
+            r.durationMs?.takeIf { it > 0 }?.let { (r.positionMs.toFloat() / it).coerceIn(0f, 1f) },
+            r.at, null, cast = r,
+        )
+
+        /** "Next episode", "12 min left", or where it was left if its length isn't known. */
+        fun stateOf(item: ContinueWatching.Item): String {
+            val length = item.cast?.durationMs ?: item.video?.durationMs ?: 0
+            return when {
+                item.isNext -> "Next episode"
+                length > 0 -> "${((length - item.positionMs) / 60_000).coerceAtLeast(1)} min left"
+                else -> "Paused at ${Zui.formatTime(item.positionMs)}"
+            }
+        }
+    }
 }
 
 /**
- * Featured card (reference "Home"): solid brand artwork on top (the Z-cut seam), then an info
+ * Featured card (reference "Home"): the video's own picture under the Z-cut seam on top (brand
+ * artwork where Android has no picture), then an info
  * panel — eyebrow with real context, title (title-l, 2 lines, full width), progress with time
  * left, and one primary (TV) plus one alternative (phone). Welcome is a compact message with no
  * artwork and no buttons (H5). Large text (≥ 1.3) stacks the buttons full width.
@@ -47,8 +76,18 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
     var onStop: (() -> Unit)? = null
     var onResumeOnTv: ((CastRecord) -> Unit)? = null
     var onPlayOnPhone: ((CastRecord) -> Unit)? = null
+    /** Go on with it on the TV or on this phone. */
+    var onResume: ((ContinueWatching.Item, onTv: Boolean) -> Unit)? = null
+    /** The picture was tapped: go on or start over? */
+    var onAsk: ((ContinueWatching.Item) -> Unit)? = null
 
-    private val art = View(context)
+    /** How tall the picture is when there is one. */
+    var pictureHeight = Zui.dp(context, 120)
+        set(v) { if (v != field) { field = v; sizeArt() } }
+
+    private val art = FrameLayout(context)
+    private val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private var hasPicture = false
     private val panel = Zui.vbox(context)
     private val eyebrowRow = Zui.hbox(context)
     private val seam = Zui.text(context, ZType.EYEBROW, R.color.zinc_accent, "/")
@@ -65,15 +104,40 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
         private set
     private var rendered = false
 
-    private fun resumeEyebrow(r: CastRecord) = listOf("Paused ${Zui.relativeTime(r.at)}", Zui.sourceLabel(r.url)).joinToString(" · ")
+    private fun resumeEyebrow(i: ContinueWatching.Item) = listOfNotNull(
+        if (i.isNext) "Next episode" else "Paused ${Zui.relativeTime(i.at)}", i.episode, Zui.sourceLabel(i.uri),
+    ).joinToString(" · ")
+
+    /** The file on this phone whose picture is shown; null for the brand artwork. */
+    private fun showPicture(uri: String?) {
+        hasPicture = uri != null && android.os.Build.VERSION.SDK_INT >= 29
+        art.getChildAt(1).visibility = if (hasPicture) VISIBLE else GONE
+        VideoThumbs.into(picture, uri)
+        sizeArt()
+    }
+
+    private fun sizeArt() {
+        // Decoration alone stays a narrow band: it keeps the card short (R-03).
+        val h = if (hasPicture) pictureHeight else Zui.dp(context, BAND_DP)
+        val lp = art.layoutParams ?: return
+        if (lp.height != h) { lp.height = h; art.requestLayout() }
+    }
 
     init {
         orientation = VERTICAL
         background = Zui.surface(context, R.color.zinc_surface_card, 24f, R.color.zinc_line_subtle)
         clipToOutline = true
         art.background = ArtDrawable(context)
-        art.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(art, Zui.lp(h = Zui.dp(context, 56))) // decorative band only: keeps the card short (R-03)
+        art.addView(picture, FrameLayout.LayoutParams(-1, -1))
+        art.addView(View(context).apply { background = ArtDrawable(context, overPicture = true) }, FrameLayout.LayoutParams(-1, -1))
+        art.setOnClickListener {
+            when (val s = state) {
+                is Featured.Casting -> onOpenRemote?.invoke()
+                is Featured.Resume -> onAsk?.invoke(s.item)
+                else -> Unit
+            }
+        }
+        addView(art, Zui.lp(h = Zui.dp(context, BAND_DP)))
         panel.setPadding(Zui.dp(context, 20), Zui.dp(context, 16), Zui.dp(context, 20), Zui.dp(context, 20))
         eyebrowRow.addView(seam.apply { setPadding(0, 0, Zui.dp(context, 6), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
         eyebrowRow.addView(eyebrow, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -100,13 +164,23 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
         // Rendered on every engine event. Everything below is a pure function of the state except
         // the Resume eyebrow's relative time, so an identical state keeps the existing views (and
         // TalkBack focus on the buttons) unless that text would change.
-        if (rendered && s == state && (s !is Featured.Resume || eyebrow.text.toString() == resumeEyebrow(s.record))) return
+        if (rendered && s == state && (s !is Featured.Resume || eyebrow.text.toString() == resumeEyebrow(s.item))) return
         rendered = true
         state = s
         actions.removeAllViews()
         val ctx = context
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
         show(art, s !is Featured.Welcome)
+        showPicture(when (s) {
+            is Featured.Resume -> s.item.uri
+            is Featured.Casting -> s.uri
+            else -> null
+        }?.takeIf { it.startsWith("content://media/") })
+        val asks = s is Featured.Casting || (s is Featured.Resume && onAsk != null)
+        art.isClickable = asks
+        art.isFocusable = asks
+        art.contentDescription = if (s is Featured.Casting) "Open remote" else "Resume or start over"
+        art.importantForAccessibility = if (asks) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         show(eyebrowRow, s !is Featured.Welcome)
         show(actions, s !is Featured.Welcome)
         seam.setTextColor(ctx.getColor(R.color.zinc_accent))
@@ -134,13 +208,18 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
                 addAlt("Stop", R.drawable.ic_zinc_stop) { onStop?.invoke() }
             }
             is Featured.Resume -> {
-                val r = s.record
-                eyebrow.text = resumeEyebrow(r)
-                title.text = MediaTitles.display(r.title)
+                val i = s.item
+                eyebrow.text = resumeEyebrow(i)
+                title.text = MediaTitles.display(i.title)
                 show(meta, false)
-                setProgress(r.positionMs, r.durationMs, remainingOnly = true)
-                addPrimary("Resume on TV", R.drawable.ic_zinc_tv) { onResumeOnTv?.invoke(r) }
-                addAlt("On phone", R.drawable.ic_zinc_phone) { onPlayOnPhone?.invoke(r) }
+                setProgress(i.positionMs, i.cast?.durationMs ?: i.video?.durationMs, remainingOnly = true)
+                if (i.isNext) show(progressRow, false)
+                addPrimary(if (i.isNext) "Play on TV" else "Resume on TV", R.drawable.ic_zinc_tv) {
+                    onResume?.invoke(i, true) ?: i.cast?.let { onResumeOnTv?.invoke(it) }
+                }
+                addAlt("On phone", R.drawable.ic_zinc_phone) {
+                    onResume?.invoke(i, false) ?: i.cast?.let { onPlayOnPhone?.invoke(it) }
+                }
             }
             Featured.Welcome -> {
                 // H5: one message, no buttons, no artwork. No slogan (content fundamentals).
@@ -154,13 +233,15 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
         panel.contentDescription = null
     }
 
+    private companion object { const val BAND_DP = 56 }
+
     private fun setProgress(pos: Long, dur: Long?, remainingOnly: Boolean = false) {
         val known = dur != null && dur > 0
         progressRow.visibility = if (known) VISIBLE else GONE
         if (!known) return
         progress.progress = ((pos.toDouble() / dur!!) * 1000).toInt().coerceIn(0, 1000)
         val left = (dur - pos).coerceAtLeast(0)
-        timeLeft.text = if (remainingOnly) "${(left / 60_000).coerceAtLeast(1)} min left" else "${Zui.formatTime(pos)} / ${Zui.formatTime(dur)}"
+        timeLeft.say(if (remainingOnly) "${(left / 60_000).coerceAtLeast(1)} min left" else "${Zui.formatTime(pos)} / ${Zui.formatTime(dur)}")
         progressRow.contentDescription = "${Zui.formatTime(pos)} of ${Zui.formatTime(dur)}"
     }
 
@@ -206,11 +287,15 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
 }
 
 /**
- * Featured artwork (no real thumbnails exist for cast links, so nothing is faked): ink base, one
+ * Featured artwork (cast links have no picture, so nothing is faked): ink base, one
  * ember glow and the Z-cut seam — the logo's rising diagonal — fading from accent to clear.
  * Same in both themes (it is artwork, not a surface).
  */
-class ArtDrawable(ctx: Context) : Drawable() {
+class ArtDrawable(
+    ctx: Context,
+    /** Only the seam and its panel, to lie on a picture. */
+    private val overPicture: Boolean = false,
+) : Drawable() {
     private val d = ctx.resources.displayMetrics.density
     private val base = Paint().apply { color = ctx.getColor(R.color.zinc_boot_bg) }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -221,12 +306,7 @@ class ArtDrawable(ctx: Context) : Drawable() {
 
     override fun draw(c: Canvas) {
         val b = RectF(bounds)
-        c.drawRect(b, base)
-        glow.shader = RadialGradient(b.left + b.width() * 0.62f, b.top + b.height() * 0.35f, b.width() * 0.5f,
-            0x66CE3F1E, 0x00CE3F1E, Shader.TileMode.CLAMP)
-        c.drawRect(b, glow)
-        plum.shader = RadialGradient(b.left + b.width() * 0.12f, b.top, b.width() * 0.6f, 0x44963259, 0x00963259, Shader.TileMode.CLAMP)
-        c.drawRect(b, plum)
+        if (!overPicture) drawBase(c, b)
         val x0 = b.left + b.width() * 0.70f; val x1 = b.left + b.width() * 0.84f
         path.reset()
         path.moveTo(x1, b.top); path.lineTo(b.right, b.top); path.lineTo(b.right, b.bottom); path.lineTo(x0, b.bottom); path.close()
@@ -236,8 +316,17 @@ class ArtDrawable(ctx: Context) : Drawable() {
         c.drawLine(x1, b.top, x0, b.bottom, seam)
     }
 
+    private fun drawBase(c: Canvas, b: RectF) {
+        c.drawRect(b, base)
+        glow.shader = RadialGradient(b.left + b.width() * 0.62f, b.top + b.height() * 0.35f, b.width() * 0.5f,
+            0x66CE3F1E, 0x00CE3F1E, Shader.TileMode.CLAMP)
+        c.drawRect(b, glow)
+        plum.shader = RadialGradient(b.left + b.width() * 0.12f, b.top, b.width() * 0.6f, 0x44963259, 0x00963259, Shader.TileMode.CLAMP)
+        c.drawRect(b, plum)
+    }
+
     override fun setAlpha(alpha: Int) = Unit
     override fun setColorFilter(colorFilter: ColorFilter?) = Unit
     @Deprecated("Deprecated in Java")
-    override fun getOpacity() = PixelFormat.OPAQUE
+    override fun getOpacity() = if (overPicture) PixelFormat.TRANSLUCENT else PixelFormat.OPAQUE
 }

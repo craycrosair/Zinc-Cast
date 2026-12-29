@@ -43,6 +43,10 @@ class DeviceSheet(
 ) : ZincSheet(context, "Cast to a TV", if (media == null) "TVs and media players on this Wi-Fi (DLNA / UPnP and Chromecast)" else null) {
 
     private val status = Zui.hbox(context)
+    private val addressNote = Zui.text(context, ZType.META, R.color.zinc_status_danger, "").apply {
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
     private val statusText = Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "")
     private val rows = Zui.vbox(context)
     private val extra = Zui.vbox(context)
@@ -89,6 +93,7 @@ class DeviceSheet(
         }
         body.addView(Zui.ghostButton(context, "TV not listed? Add it by address", R.drawable.ic_zinc_plus, R.color.zinc_text_secondary) { askAddress() }
             .apply { layoutParams = Zui.lp(-2, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 4) } })
+        body.addView(addressNote.margins(top = 4))
     }
 
     /**
@@ -111,6 +116,12 @@ class DeviceSheet(
     }
 
     fun setConnecting(id: String?) { connectingId = id; if (id != null) failures.remove(id); render() }
+    /** The TV typed in by its address didn't answer. Said here: a message on the page would be behind this sheet. */
+    fun setAddressFailed(message: String) {
+        addressNote.text = message; addressNote.visibility = View.VISIBLE
+        addressNote.post { addressNote.requestRectangleOnScreen(android.graphics.Rect(0, 0, addressNote.width, addressNote.height)) }
+    }
+
     fun setFailed(id: String, message: String) { connectingId = null; failures[id] = message; render() }
 
     private fun render() {
@@ -235,7 +246,7 @@ class DeviceSheet(
         val ctx = ctx
         val input = EditText(ctx).apply {
             Zui.style(this, ZType.BODY)
-            hint = "http://192.168.1.20:1234/description.xml"
+            hint = "192.168.1.20"
             setHintTextColor(ctx.getColor(R.color.zinc_text_tertiary))
             setTextColor(ctx.getColor(R.color.zinc_text_primary))
             inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI
@@ -244,10 +255,10 @@ class DeviceSheet(
         val box = FrameLayout(ctx).apply { setPadding(Zui.dp(ctx, 24), Zui.dp(ctx, 8), Zui.dp(ctx, 24), 0); addView(input) }
         MaterialAlertDialogBuilder(ctx)
             .setTitle("Add a TV by address")
-            .setMessage("For networks that block discovery. Enter the TV's device description link (LAN address only).")
+            .setMessage("For networks that block discovery. The TV shows its address in its network settings. The link of its device description works too.")
             .setView(box)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Add") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onAddByAddress) }
+            .setPositiveButton("Add") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { addressNote.visibility = View.GONE; onAddByAddress(it) } }
             .show()
     }
 }

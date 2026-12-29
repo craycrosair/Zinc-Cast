@@ -2,7 +2,9 @@ package com.zinccast.app
 
 import com.zinccast.app.player.PreviewQueue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewQueueTest {
@@ -31,5 +33,16 @@ class PreviewQueueTest {
     @Test fun aNewDragBeginsAnew() {
         q.want(10_000); q.reset()
         assertEquals(10_000L, q.want(10_000))
+    }
+
+    @Test fun nobodyWaitsForAPictureThatIsFetchedAhead() {
+        assertTrue(q.ahead(50_000))
+        assertFalse("one at a time", q.ahead(60_000))
+        assertEquals("the finger goes first", 10_000L, q.want(10_000))
+        assertFalse(q.ahead(60_000))
+        assertNull(q.shown())
+        assertTrue(q.ahead(60_000))
+        assertNull(q.shown())
+        assertEquals("a place fetched ahead can be asked for", 60_000L, q.want(60_000))
     }
 }

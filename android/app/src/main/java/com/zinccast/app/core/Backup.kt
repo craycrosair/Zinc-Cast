@@ -67,6 +67,7 @@ class Backup(private val app: ZincApplication) {
             }
             val root = JSONObject().put("zincCastBackup", VERSION).put("at", System.currentTimeMillis()).put("playlists", lists)
                 .put("shortcuts", JSONArray(app.stores.shortcuts.map { JSONObject().put("t", it.title).put("u", it.url) }))
+                .put("ownShortcuts", true)
                 .put("casts", JSONArray(app.stores.casts.map(Stores::castJson)))
                 .put("settings", settings(app.prefs.file, ZincPrefs.BACKED_UP))
                 .put("player", settings(PlayerSettings(app).file, PlayerSettings.BACKED_UP))
@@ -104,7 +105,7 @@ class Backup(private val app: ZincApplication) {
             val shortcuts = root.objects("shortcuts").take(500).mapNotNull { o ->
                 val url = o.optString("u")
                 if (Input.isValidHttpUrl(url)) Shortcut(o.optString("t").take(200).ifBlank { url }, url) else null
-            }
+            }.let { if (root.optBoolean("ownShortcuts")) it else it - Stores.EXAMPLES }
             val casts = root.objects("casts").take(100).mapNotNull { o ->
                 runCatching { Stores.castOf(o) }.getOrNull()?.takeIf { Input.isValidHttpUrl(it.url) || it.url.startsWith("content://media/") }
             }

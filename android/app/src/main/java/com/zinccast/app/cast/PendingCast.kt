@@ -6,7 +6,7 @@ import com.zinccast.app.core.queue.QueueItem
 sealed interface PendingCast {
     /** [onPhone] opens it on the phone instead, where that needs more than the address. */
     data class Media(
-        val url: String, val title: String, val startAtMs: Long, val audio: Boolean,
+        val url: String, val title: String, val startAtMs: Long?, val audio: Boolean,
         val onPhone: (() -> Unit)? = null,
     ) : PendingCast
     data class Photo(val item: QueueItem) : PendingCast

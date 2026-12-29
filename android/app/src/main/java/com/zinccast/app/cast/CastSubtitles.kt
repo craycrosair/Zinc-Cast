@@ -60,6 +60,8 @@ object CastSubtitles {
 class CastSubtitleSource(
     private val memory: PlaybackMemory,
     private val files: Files,
+    /** The film's own subtitles, if some of those are chosen; they go the same way as a file. */
+    private val inside: suspend (url: String) -> PhoneFilms.Inside? = { null },
     /**
      * Serves the file, moved by the offset (positive = later), and returns its URLs: beside the
      * media at that URL, or alone (null) when the phone serves no media.
@@ -91,23 +93,34 @@ class CastSubtitleSource(
     /** [servedUrl]: where the phone serves the video [url], null when the TV loads it from the web. */
     suspend fun prepare(url: String, chromecast: Boolean, servedUrl: String?): Result {
         val key = PlaybackKeys.of(url)
-        val chosen = memory.get(key) ?: return Result()
-        if (chosen.subtitle !is SubtitleChoice.Imported) return Result() // no need to list files
+        val chosen = memory.get(key)
+        val offsetMs = chosen?.subtitleOffsetMs ?: 0
+        if (chosen?.subtitle !is SubtitleChoice.Imported) { // no need to list files
+            val own = inside(url) ?: return Result()
+            val data = own.data ?: return Result(note = own.note)
+            return send(chromecast, servedUrl, offsetMs, { data }) {
+                ChromecastMedia.SubtitleTrack(it, ChromecastMedia.cleanTitle(own.label), own.language ?: CastSubtitles.UNKNOWN_LANGUAGE)
+            }
+        }
         return when (val d = CastSubtitles.decide(chosen.subtitle, files.list(key))) {
             CastSubtitles.Decision.Nothing -> Result()
             is CastSubtitles.Decision.Tell -> Result(note = d.userMessage)
-            is CastSubtitles.Decision.Send -> try {
-                if (!chromecast) return Result(file = ForTv(files.read(key, d.file), chosen.subtitleOffsetMs))
-                val served = attach(servedUrl, files.read(key, d.file), chosen.subtitleOffsetMs)
-                Result(tracks = served.map { CastSubtitles.track(d.file, it) })
-            } catch (e: IOException) {
-                log(e.javaClass.simpleName)
-                Result(note = CastSubtitles.UNREADABLE)
-            } catch (e: ZincException) {
-                log(errorCode(e))
-                Result(note = if (e is ZincException.UnsupportedMedia) CastSubtitles.UNREADABLE else CastSubtitles.NOT_SENT)
-            }
+            is CastSubtitles.Decision.Send -> send(chromecast, servedUrl, offsetMs, { files.read(key, d.file) }) { CastSubtitles.track(d.file, it) }
         }
+    }
+
+    private suspend fun send(
+        chromecast: Boolean, servedUrl: String?, offsetMs: Long,
+        read: () -> ByteArray, track: (String) -> ChromecastMedia.SubtitleTrack,
+    ): Result = try {
+        if (chromecast) Result(tracks = attach(servedUrl, read(), offsetMs).map(track))
+        else Result(file = ForTv(read(), offsetMs))
+    } catch (e: IOException) {
+        log(e.javaClass.simpleName)
+        Result(note = CastSubtitles.UNREADABLE)
+    } catch (e: ZincException) {
+        log(errorCode(e))
+        Result(note = if (e is ZincException.UnsupportedMedia) CastSubtitles.UNREADABLE else CastSubtitles.NOT_SENT)
     }
 
     private fun log(what: String) { runCatching { Log.w("ZincCast", "subtitles for cast: $what") } }

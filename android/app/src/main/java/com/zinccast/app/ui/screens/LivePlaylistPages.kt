@@ -164,6 +164,8 @@ internal class ChannelsPage(
     onBack: () -> Unit,
     /** The tapped channel and the list it was tapped in (for channel up/down in the player). */
     private val onChannel: (LiveChannel, List<LiveChannel>) -> Unit,
+    /** It was held: everything that can be done with it. */
+    private val onChannelMore: (LiveChannel, List<LiveChannel>) -> Unit,
     private val onRefresh: () -> Unit,
     private val onCancelLoad: () -> Unit,
     private val onImportAgain: () -> Unit,
@@ -942,6 +944,8 @@ internal class ChannelsPage(
                         val boundChannel = h.channel ?: return@setOnClickListener
                         onChannel(boundChannel, displayedChannels)
                     }
+                    h.root.setOnLongClickListener { h.channel?.let { onChannelMore(it, displayedChannels) }; true }
+                    ViewCompat.replaceAccessibilityAction(h.root, AccessibilityActionCompat.ACTION_LONG_CLICK, "More options", null)
                 }
                 is DisplayItem.MissingNote -> {
                     val h = holder as SimpleVH

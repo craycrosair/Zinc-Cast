@@ -234,17 +234,6 @@ class RestrictedSitesTest {
         }
     }
 
-    @Test fun s1_defaultShortcutsContainNoRestrictedUrls() {
-        for (s in Stores.DEFAULT_SHORTCUTS) {
-            assertFalse("${s.url} must not be restricted", RestrictedSites.isRestricted(s.url))
-        }
-        val titles = Stores.DEFAULT_SHORTCUTS.map { it.title }
-        assertTrue("Must contain Vimeo", titles.contains("Vimeo"))
-        assertTrue("Must contain Internet Archive", titles.contains("Internet Archive"))
-        assertTrue("Must contain Dailymotion", titles.contains("Dailymotion"))
-        assertFalse("Must not contain YouTube", titles.contains("YouTube"))
-    }
-
     @Test fun s3_shortcutsSaveLocationIsOnlyInSaveFunction() {
         val file = listOf(
             File("src/main/java/com/zinccast/app/core/Stores.kt"),
@@ -346,16 +335,34 @@ class RestrictedSitesTest {
         val execCastBody = body(src, "private fun executeCast(")
         assertTrue("engine.castWith( must occur inside executeCast", execCastBody.contains("engine.castWith("))
         // Films from this phone, converted on the way: only from there as well.
-        assertEquals(1, Regex("""engine\.castConverted\(""").findAll(src).count())
-        assertEquals("its declaration and one call", 2, Regex("""\bcastFilm\(""").findAll(src).count())
+        assertEquals(1, Regex("""\bcastFilm\(""").findAll(src).count())
         assertTrue(execCastBody.contains("castFilm("))
+        assertFalse(src.contains("engine.castConverted("))
+        val sender = readSrc("java/com/zinccast/app/cast/PhoneSender.kt")
+        assertEquals(1, Regex("""engine\.castConverted\(""").findAll(sender).count())
+        assertFalse("links are not cast there", sender.contains("engine.castWith("))
+    }
+
+    /** Without a main screen the queue goes on by itself: the same sites stay refused. */
+    @Test fun g3b_theQueueWithoutAScreenAsksFirstToo() {
+        val src = readSrc("java/com/zinccast/app/cast/TvAlone.kt")
+        val cast = body(src, "private suspend fun cast(")
+        val refused = cast.indexOf("RestrictedSites.isRestricted(")
+        assertTrue(refused >= 0)
+        for (call in listOf("engine.castWith(", "castFilm(", "sender.share(", "tvQueue.began(")) {
+            assertTrue(call, cast.indexOf(call) > refused)
+            assertEquals(call, 1, src.split(call).size - 1)
+        }
     }
 
     @Test fun g4_openLiveChannelFiltersRestricted() {
         val src = readSrc("java/com/zinccast/app/MainActivity.kt")
-        val openLiveBody = body(src, "private fun openLiveChannel(")
-        assertTrue("openLiveChannel body must contain filterNot", openLiveBody.contains("filterNot"))
-        assertTrue("openLiveChannel body must contain RestrictedSites.isRestricted", openLiveBody.contains("RestrictedSites.isRestricted"))
+        // Every way to the phone's player goes through here; the TV's list is filtered in TvChannels.
+        val toPhone = body(src, "private fun channelToPhone(")
+        assertTrue("channelToPhone must contain filterNot", toPhone.contains("filterNot"))
+        assertTrue("channelToPhone must contain RestrictedSites.isRestricted", toPhone.contains("RestrictedSites.isRestricted"))
+        assertEquals("one place gives the player a list of channels", 1, src.split("PlayerActivity.queueOf(").size - 1)
+        assertTrue(body(readSrc("java/com/zinccast/app/cast/TvChannels.kt"), "fun picked(").contains("RestrictedSites.isRestricted"))
     }
 
     @Test fun a1_pauseAllMediaOnHostPauseAndVisibilityChanged() {

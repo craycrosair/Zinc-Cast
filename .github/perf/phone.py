@@ -39,9 +39,9 @@ def stop(pkg):
 
 def screen():
     """[(text or description, (x, y))] of everything on the screen."""
-    for _ in range(6):
+    for _ in range(15):
         sh("rm", "-f", "/sdcard/ui.xml")
-        sh("uiautomator", "dump", "/sdcard/ui.xml")
+        said = sh("uiautomator", "dump", "/sdcard/ui.xml")
         xml = sh("cat", "/sdcard/ui.xml")
         if "<hierarchy" in xml:
             out = []
@@ -50,7 +50,7 @@ def screen():
                 out += [(s, ((x1 + x2) // 2, (y1 + y2) // 2)) for s in (n.get("text"), n.get("content-desc")) if s]
             return out
         time.sleep(2)
-    raise SystemExit("the screen could not be read")
+    raise LookupError("the screen could not be read: " + said)
 
 
 def find(pattern, wait=40):

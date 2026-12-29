@@ -233,13 +233,13 @@ class PlayerEdgeTest {
 
     private fun pictureSize(label: String) {
         controls(true)
-        on { a -> all(a.window.decorView).first { it.contentDescription?.startsWith("Picture size,") == true }.performClick() }
-        waitFor("'$label' in the sheet") {
+        on { a -> all(a.window.decorView).first { it.contentDescription == "More options" }.performClick() }
+        for (name in listOf("Picture size", label)) waitFor("'$name' in the sheet") {
             var done = false
             instr.runOnMainSync {
                 val v = android.view.inspector.WindowInspector.getGlobalWindowViews().reversed()
-                    .firstOrNull { w -> all(w).none { it is PlayerView } && all(w).any { it is TextView && it.isShown && it.text.toString() == label } }
-                    ?.let { w -> all(w).first { it is TextView && it.isShown && it.text.toString() == label } }
+                    .firstOrNull { w -> all(w).none { it is PlayerView } && all(w).any { it is TextView && it.isShown && it.text.toString() == name } }
+                    ?.let { w -> all(w).first { it is TextView && it.isShown && it.text.toString() == name } }
                 if (v != null) done = generateSequence(v) { it.parent as? View }.first { it.isClickable }.performClick()
             }
             done

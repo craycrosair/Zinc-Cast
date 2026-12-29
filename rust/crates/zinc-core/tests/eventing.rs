@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use zinc_core::dlna::gena::GenaConfig;
+use zinc_core::engine::CastOptions;
+use zinc_core::subtitles::Subtitles;
 use zinc_core::{CoreError, Engine, EngineEvent, EventSubscription, PlaybackState};
 
 struct Tv {
@@ -26,6 +28,10 @@ struct Tv {
 
 impl Tv {
     async fn start() -> Self {
+        Self::made_by("Zinc Test").await
+    }
+
+    async fn made_by(maker: &'static str) -> Self {
         let state = Arc::new(Mutex::new("STOPPED".to_string()));
         let subscribe_status = Arc::new(AtomicU32::new(200));
         let forget = Arc::new(AtomicBool::new(false));
@@ -40,7 +46,9 @@ impl Tv {
         );
         let http = HttpServer::start("127.0.0.1", move |req| {
             match req.method.as_str() {
-                "GET" if req.path == "/desc.xml" => return ok_xml(description(UDN, "/avt")),
+                "GET" if req.path == "/desc.xml" => {
+                    return ok_xml(description(UDN, "/avt").replace("Zinc Test", maker))
+                }
                 "SUBSCRIBE" => {
                     let status = u16::try_from(sub.load(Ordering::SeqCst)).unwrap();
                     let renewal = req.headers.contains_key("sid");
@@ -93,7 +101,7 @@ impl Tv {
                 "SetVolume" => String::new(),
                 "GetMute" | "SetMute" if mute != 0 => return soap_fault(mute, "Invalid Action"),
                 "GetMute" => "<CurrentMute>0</CurrentMute>".into(),
-                "SetMute" => String::new(),
+                "SetMute" | "X_SetSubtitle" => String::new(),
                 "GetProtocolInfo" => "<Source></Source><Sink>http-get:*:video/mp4:*</Sink>".into(),
                 _ => return Resp::Full(404, vec![], vec![]),
             };
@@ -161,6 +169,7 @@ fn config() -> zinc_core::EngineConfig {
     let mut c = test_config(None);
     c.status_poll_interval = Duration::from_secs(20);
     c.paused_poll_interval = Duration::from_secs(20);
+    c.attentive_poll_interval = Duration::from_secs(20);
     c.stall_threshold = Duration::from_secs(20);
     c
 }
@@ -313,6 +322,7 @@ async fn a_tv_without_events_is_polled_at_the_pace_of_its_state() {
     let mut cfg = config();
     cfg.status_poll_interval = Duration::from_millis(100);
     cfg.paused_poll_interval = Duration::from_millis(400);
+    cfg.attentive_poll_interval = Duration::from_millis(400);
     let (engine, _events) = casting(&tv, cfg).await;
     let polls_in = |ms: u64| {
         let tv = &tv;
@@ -385,4 +395,44 @@ async fn a_missing_mute_action_is_asked_for_once() {
     assert_eq!(tv.count("GetMute"), 2);
     assert_eq!(engine.volume().await.unwrap(), 37);
     engine.shutdown();
+}
+
+/// LG TVs can be set to show no subtitles at all, and then ignore the file that comes with a video.
+#[tokio::test]
+async fn an_lg_tv_is_told_once_to_show_the_subtitles_it_got() {
+    let path = std::env::temp_dir().join(format!("zinc-lg-{}.mp4", std::process::id()));
+    std::fs::write(&path, b"film").unwrap();
+    let srt = b"1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+    for (maker, with, asked) in [
+        ("LG Electronics.", true, 1),
+        ("LG Electronics.", false, 0),
+        ("Zinc Test", true, 0),
+    ] {
+        let tv = Tv::made_by(maker).await;
+        let mut cfg = config();
+        cfg.status_poll_interval = Duration::from_millis(50);
+        let engine = Engine::new(cfg).unwrap();
+        let info = engine.add_renderer(tv.http.url("/desc.xml")).await.unwrap();
+        let _listening = engine.subscribe();
+        engine.select_renderer(info.id).await.unwrap();
+        let film = std::fs::File::open(&path).unwrap();
+        let url = engine
+            .share_file(film, Some("video/mp4".into()), "film.mp4".into())
+            .await
+            .unwrap();
+        let subtitles = with.then(|| Subtitles::parse(srt, 0).unwrap());
+        let options = CastOptions {
+            subtitles,
+            ..CastOptions::default()
+        };
+        assert_eq!(engine.cast_with(url, None, options).await.unwrap(), with);
+        let polls = tv.count("GetTransportInfo");
+        until("a few answers of the TV", || {
+            tv.count("GetTransportInfo") > polls + 4
+        })
+        .await;
+        assert_eq!(tv.count("X_SetSubtitle"), asked, "{maker}, {with}");
+        engine.shutdown();
+    }
+    let _ = std::fs::remove_file(&path);
 }

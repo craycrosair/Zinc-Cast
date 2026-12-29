@@ -58,6 +58,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.children
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -82,6 +83,7 @@ import com.zinccast.app.core.queue.QueueLoad
 import com.zinccast.app.core.queue.QueueOps
 import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.core.queue.QueueStore
+import com.zinccast.app.ui.sheets.ResumeSheet
 import com.zinccast.app.ui.sheets.SubtitleSearchSheet
 import com.zinccast.app.zinc
 import kotlinx.coroutines.CancellationException
@@ -154,10 +156,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var ccPill: TextView
     private lateinit var audioPill: TextView
     private lateinit var speedPill: TextView
-    private lateinit var muteButton: ImageButton
-    private lateinit var rotateButton: ImageButton
-    private lateinit var lockButton: ImageButton
-    private lateinit var aspectPill: TextView
+    private lateinit var muteButton: TextView
+    private lateinit var rotateButton: TextView
     private lateinit var abPill: TextView
     private lateinit var unlockPill: TextView
     private lateinit var gestureFrame: GestureFrame
@@ -192,7 +192,7 @@ class PlayerActivity : AppCompatActivity() {
     private val abTick = object : Runnable {
         override fun run() {
             val p = controller?.player ?: return
-            abLoop.check(p.currentPosition)?.let { p.seekTo(it) }
+            abLoop.check(p.currentPosition)?.let { p.seekExactly(it) }
             if (abLoop.active && p.isPlaying) main.postDelayed(this, AbLoop.tickMs(p.playbackParameters.speed))
         }
     }
@@ -241,6 +241,12 @@ class PlayerActivity : AppCompatActivity() {
     /** Queue entry that [resumeAtMs] belongs to (queue mode); a position is never applied to another entry. */
     private var resumeEntryId: Long? = null
     private var playWhenReady = true
+    /** Where to begin, if whoever opened this screen says so; then nothing is asked. */
+    private var startExtraMs = C.TIME_UNSET
+    /** "Resume or start over?" is on the screen; the video waits paused at that place. */
+    private var question: ResumeQuestion? = null
+    private var pendingAudioId: String? = null
+    private var pendingTextId: String? = null
     private var controlsVisible = true
     private var locked = false
     private var videoPortrait: Boolean? = null
@@ -300,7 +306,7 @@ class PlayerActivity : AppCompatActivity() {
         resumeAtMs = C.TIME_UNSET
         playWhenReady = true
         if (controller != null) {
-            openRequest(newReq, C.TIME_UNSET)
+            openRequest(newReq, C.TIME_UNSET, byHand = true)
         }
     }
 
@@ -312,6 +318,7 @@ class PlayerActivity : AppCompatActivity() {
         if (!readIntent(intent)) { finish(); return }
         screens += this
         if (fromOtherApp) endOtherPlayers()
+        resumeAtMs = startExtraMs
         savedInstanceState?.let {
             resumeAtMs = it.getLong(STATE_POSITION, C.TIME_UNSET)
             resumeEntryId = it.getLong(STATE_RESUME_ENTRY, -1L).takeIf { id -> id > 0 }
@@ -351,7 +358,7 @@ class PlayerActivity : AppCompatActivity() {
         if (intent.action == VideoSessionService.ACTION_RETURN) return
         saveMemory()
         if (!readIntent(intent)) return
-        resumeAtMs = C.TIME_UNSET; playWhenReady = true
+        resumeAtMs = startExtraMs; playWhenReady = true
         openCurrent()
     }
 
@@ -374,6 +381,7 @@ class PlayerActivity : AppCompatActivity() {
         if (::gestureFrame.isInitialized) gestureFrame.cancelPending()
         saveQueuePositionToStore()
         saveMemory()
+        main.removeCallbacks(preparePreviews)
         seekPreview.release()
         // Background sound (opt-in): keep the player, drop the picture. Never from PiP: closing the
         // PiP window means "stop", and a screen turned off while in PiP pauses as before.
@@ -449,6 +457,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun readIntent(i: Intent): Boolean {
         fromOtherApp = i.getBooleanExtra(EXTRA_FROM_OTHER_APP, false)
+        startExtraMs = i.getLongExtra(EXTRA_START_MS, C.TIME_UNSET)
         val kindName = i.getStringExtra(EXTRA_QUEUE_KIND)
         if (kindName != null) {
             val kind = QueueKind.entries.firstOrNull { it.name == kindName }
@@ -478,7 +487,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun initController() {
         if (controller != null) return
-        val c = PlaybackController(this, lifecycleScope)
+        val c = PlaybackController(this, lifecycleScope, ZincPlayers.Options.forPlaying(request?.url))
         controller = c
         c.player.volume = if (muted) 0f else 1f
         c.player.setPlaybackSpeed(playbackSpeed)
@@ -488,6 +497,7 @@ class PlayerActivity : AppCompatActivity() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) saveMemory()
+                else if (question != null) withdrawQuestion() // "Play" on a headset or in the notification
                 updateAbTicker()
                 updatePipParams()
             }
@@ -519,7 +529,7 @@ class PlayerActivity : AppCompatActivity() {
         stateJob = lifecycleScope.launch { c.state.collect { render(it) } }
         memorySaveJob = lifecycleScope.launch {
             while (isActive) {
-                delay(10_000)
+                delay(SAVE_EVERY_MS)
                 if (controller?.player?.isPlaying == true) {
                     saveMemory()
                 }
@@ -536,7 +546,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun queueStore(): QueueStore? = queueKind?.let { zinc.queues.store(it) }
 
-    private fun openCurrent() {
+    /** [byHand]: someone chose this video; false when it came by going through a list. */
+    private fun openCurrent(byHand: Boolean = true) {
         val c = controller ?: return
         queueStartJob?.cancel()
         queueStartJob = null
@@ -558,8 +569,8 @@ class PlayerActivity : AppCompatActivity() {
                     QueuePlayback.Step.Stop, QueuePlayback.Step.Nothing ->
                         showQueueError(QueueError.EMPTY, "Your ${kind.label} queue is empty.")
                     is QueuePlayback.Step.Open -> {
-                        val startMs = if (resumeAtMs != C.TIME_UNSET && resumeEntryId == step.item.entryId) resumeAtMs else step.startMs
-                        openQueueItem(step.item, startMs)
+                        val here = resumeAtMs.takeIf { it != C.TIME_UNSET && resumeEntryId == step.item.entryId }
+                        openQueueItem(step.item, here ?: C.TIME_UNSET, byHand, step.startMs)
                     }
                 }
             }
@@ -567,50 +578,64 @@ class PlayerActivity : AppCompatActivity() {
         }
         val r = queue?.current ?: request ?: return
         queueError = QueueError.NONE
-        openRequest(r, resumeAtMs)
+        openRequest(r, resumeAtMs, byHand)
     }
 
-    private fun openQueueItem(item: QueueItem, startAtMs: Long) {
+    /** [queueMs]: the place the queue has for it, for a video that is not remembered by itself. */
+    private fun openQueueItem(item: QueueItem, startAtMs: Long, byHand: Boolean, queueMs: Long) {
         queueError = QueueError.NONE
         playingEntryId = item.entryId
-        openRequest(QueuePlayback.toRequest(item), startAtMs)
+        openRequest(QueuePlayback.toRequest(item), startAtMs, byHand, queueMs, item.durationMs)
     }
 
-    private fun openRequest(r: PlaybackRequest, startAtMs: Long) {
+    /**
+     * Begins [r] at [startAtMs]. Without one it goes by what is remembered: a video that was left in
+     * the middle asks whether to resume, or just goes on there if it wasn't opened [byHand].
+     */
+    private fun openRequest(r: PlaybackRequest, startAtMs: Long, byHand: Boolean, queueMs: Long = 0, queueLengthMs: Long = 0) {
         val c = controller ?: return
         openJob?.cancel()
+        withdrawQuestion()
         hideResumeChip()
         videoPortrait = null
         pendingSubtitle = null
         pendingAudioLanguage = null
-        val key = PlaybackKeys.of(r.url)
-        currentKey = key
+        pendingAudioId = null
+        pendingTextId = null
+        currentKey = PlaybackKeys.of(r.url)
         request = r
         if (abLoop.active || abLoop.a != null) { abLoop.clear(); updateAbPill(); updateAbTicker() }
         titleView.text = r.title.orEmpty()
         if (r.title == null && PlayerLinks.isPhoneFile(r.url)) findName(r)
-        castButton.visibility = if (PlayerLinks.canCast(r.url) || fromOtherApp) View.VISIBLE else View.GONE
+        castButton.visibility = if (PlayerLinks.canCast(r.url) || PlayerLinks.isPhoneFile(r.url) || fromOtherApp) View.VISIBLE else View.GONE
         if (::audioPill.isInitialized) audioPill.visibility = View.GONE
         val explicitStart = startAtMs
         openingStartMs = startAtMs
         resumeAtMs = C.TIME_UNSET
         updateQueueButtons()
         openJob = lifecycleScope.launch {
-            withContext(Dispatchers.IO) { memory.load() }
+            withContext(Dispatchers.IO) { memory.load(); PhoneFileNames.learn(this@PlayerActivity, r.url) }
+            if (!isActive || controller !== c) return@launch
+            val key = PlaybackKeys.of(r.url) // a file from another app goes by its name from here on
+            currentKey = key
             val subs = withContext(Dispatchers.IO) { loadSideSubtitles(key) }
             if (!isActive || controller !== c || currentKey != key) return@launch
             c.applyLanguagePreferences(memory.preferredAudioLanguages(), memory.preferredTextLanguage)
             val mem = memory.get(key)
-            val resumeFromMemory = explicitStart == C.TIME_UNSET &&
-                queueKind == null &&
-                mem != null &&
-                ResumePolicy.shouldResume(mem.positionMs, mem.durationMs)
-            val start = when {
-                explicitStart != C.TIME_UNSET -> explicitStart
-                resumeFromMemory -> mem!!.positionMs
-                else -> C.TIME_UNSET
+            val beginning = when {
+                explicitStart != C.TIME_UNSET -> null
+                mem != null -> Beginning.of(mem.positionMs, mem.durationMs, byHand)
+                else -> Beginning.of(queueMs, queueLengthMs, byHand)
             }
-            c.open(r.copy(subtitles = subs), start, playWhenReady)
+            val start = when (beginning) {
+                null -> explicitStart
+                Beginning.Start -> C.TIME_UNSET
+                is Beginning.GoOn -> beginning.positionMs
+                is Beginning.Ask -> beginning.question.positionMs
+            }
+            openingStartMs = start
+            // Behind the question the picture of that place is already loading, so the answer plays at once.
+            c.open(r.copy(subtitles = subs), start, playWhenReady && beginning !is Beginning.Ask)
             lastTracksSession = c.state.value.session
             lastTracksVersion = c.state.value.tracksVersion
             c.subtitleOffset.ms = restoredSubOffsetMs?.also { restoredSubOffsetMs = null }
@@ -618,8 +643,43 @@ class PlayerActivity : AppCompatActivity() {
                 ?: 0L
             pendingSubtitle = mem?.subtitle
             pendingAudioLanguage = mem?.audioLanguage
-            if (resumeFromMemory) showResumeChip(mem!!.positionMs)
+            pendingAudioId = mem?.audioId
+            pendingTextId = mem?.textId
+            when (beginning) {
+                is Beginning.GoOn -> showResumeChip(beginning.positionMs)
+                is Beginning.Ask -> ask(beginning.question)
+                else -> Unit
+            }
         }
+    }
+
+    private fun ask(q: ResumeQuestion) {
+        if (isFinishing || isDestroyed) return
+        question = q
+        val sheet = ResumeSheet(this, q, titleView.text?.toString(), request?.url) { resume ->
+            question = null
+            val c = controller
+            val r = request
+            if (resume == null || c == null || r == null) { finish(); return@ResumeSheet } // closed: not now
+            playWhenReady = true
+            if (itemInTransition(c)) {
+                // Answered before the file was open: it opens anew, at the right place.
+                openRequest(r, if (resume) q.positionMs else 0L, byHand = true)
+            } else {
+                if (!resume) c.player.seekTo(0L)
+                c.player.play()
+            }
+        }
+        dismissSheet()
+        openSheet = sheet
+        sheet.afterDismiss = { if (openSheet === sheet) openSheet = null }
+        sheet.show()
+    }
+
+    /** Takes the question away without an answer. */
+    private fun withdrawQuestion() {
+        question = null
+        (openSheet as? ResumeSheet)?.let { openSheet = null; it.withdraw() }
     }
 
     /** Asks the file's app for its name, beside the opening: a slow answer must not hold up the picture. */
@@ -652,29 +712,34 @@ class PlayerActivity : AppCompatActivity() {
         if (p.currentMediaItem == null || p.isCurrentMediaItemLive || itemInTransition(c)) return
         val pos = p.currentPosition.coerceAtLeast(0L)
         val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: -1L
-        if (c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)) {
-            memory.forget(key)
-        } else {
-            memory.put(
-                key,
-                ItemMemory(
-                    positionMs = pos,
-                    durationMs = dur,
-                    audioLanguage = p.audioFormat?.language,
-                    subtitle = currentSubtitleChoice(),
-                    subtitleOffsetMs = c.subtitleOffset.ms,
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-        }
+        val old = memory.get(key)
+        // Nothing has been read of it yet: what was chosen before still holds.
+        val opened = !p.currentTracks.isEmpty && pendingAudioLanguage == null && pendingAudioId == null && pendingSubtitle == null
+        val sound = if (opened) TrackOptions.audio(p.currentTracks).firstOrNull { it.selected } else null
+        val text = if (opened) TrackOptions.text(p.currentTracks).firstOrNull { it.selected } else null
+        val finished = c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)
+        memory.put(
+            key,
+            ItemMemory(
+                positionMs = if (finished) 0 else pos,
+                durationMs = dur,
+                audioLanguage = if (sound != null) sound.language else old?.audioLanguage,
+                subtitle = if (opened) currentSubtitleChoice() else old?.subtitle,
+                subtitleOffsetMs = c.subtitleOffset.ms,
+                updatedAt = System.currentTimeMillis(),
+                audioId = if (sound != null) sound.id else old?.audioId,
+                textId = if (opened) text?.id else old?.textId,
+                // Opened again but not begun: still one that was watched to the end.
+                finished = finished || pos == 0L && old?.finished == true,
+            ),
+        )
         persistMemory()
     }
 
     private fun persistMemory() {
-        val (json, gen) = memory.snapshotWithGeneration()
         io.launch {
             try {
-                memory.write(json, gen)
+                memory.save()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -729,6 +794,13 @@ class PlayerActivity : AppCompatActivity() {
     private fun savePosition(c: PlaybackController) {
         if (queueKind != null && shouldSkipQueuePositionSave()) return
         val p = c.player
+        if (question != null) {
+            // Not answered yet: it is asked again when this screen comes back.
+            resumeAtMs = C.TIME_UNSET
+            resumeEntryId = null
+            playWhenReady = true
+            return
+        }
         if (itemInTransition(c)) {
             // Still opening: keep the start the open asked for, not the previous item's position.
             resumeAtMs = openingStartMs
@@ -769,6 +841,7 @@ class PlayerActivity : AppCompatActivity() {
         playingEntryId = null
         pendingSubtitle = null
         pendingAudioLanguage = null
+        withdrawQuestion()
         stateJob?.cancel(); stateJob = null
         main.removeCallbacks(abTick)
         playerView.player = null
@@ -823,7 +896,7 @@ class PlayerActivity : AppCompatActivity() {
         when (val s = step) {
             is QueuePlayback.Step.Open -> {
                 playWhenReady = true
-                openQueueItem(s.item, s.startMs)
+                openQueueItem(s.item, C.TIME_UNSET, byHand = false, queueMs = s.startMs)
             }
             QueuePlayback.Step.Stop -> {
                 resumeAtMs = C.TIME_UNSET
@@ -858,7 +931,7 @@ class PlayerActivity : AppCompatActivity() {
         when (val s = step) {
             is QueuePlayback.Step.Open -> {
                 playWhenReady = true
-                openQueueItem(s.item, s.startMs)
+                openQueueItem(s.item, C.TIME_UNSET, byHand = false, queueMs = s.startMs)
                 val name = s.item.title
                 showHud(name, -1)
                 playerView.announceForAccessibility("Video: $name")
@@ -878,7 +951,7 @@ class PlayerActivity : AppCompatActivity() {
         (if (next) q.next() else q.previous()) ?: return
         saveMemory()
         resumeAtMs = C.TIME_UNSET; playWhenReady = true
-        openCurrent()
+        openCurrent(byHand = false)
         val name = q.current?.title.orEmpty()
         showHud(name, -1)
         playerView.announceForAccessibility("Channel: $name")
@@ -974,6 +1047,10 @@ class PlayerActivity : AppCompatActivity() {
         noticeView.text = s.notice.orEmpty()
         noticeView.visibility = if (s.notice != null && s.phase != PlaybackController.Phase.FAILED) View.VISIBLE else View.GONE
         chaptersButton.visibility = if (s.chapters.isNotEmpty()) View.VISIBLE else View.GONE
+        if (question != null && (s.phase == PlaybackController.Phase.FAILED || s.isLive)) {
+            withdrawQuestion() // there is no place to resume
+            if (s.isLive) controller?.player?.play()
+        }
         if (s.phase == PlaybackController.Phase.FAILED && s.failure != null) {
             if (locked) setLocked(false, showControls = false)
             hideResumeChip()
@@ -1022,16 +1099,13 @@ class PlayerActivity : AppCompatActivity() {
             controller?.let { itemInTransition(it) } == false
         ) {
             // A-B repeat with B at the very end: the item ended before the tick saw B.
-            abLoop.restartAtEnd()?.let { controller?.player?.seekTo(it); return }
+            abLoop.restartAtEnd()?.let { controller?.player?.seekExactly(it); return }
         }
         if (s.phase == PlaybackController.Phase.ENDED && !s.isLive && handledMemoryEndedSession != s.session &&
             controller?.let { itemInTransition(it) } == false
         ) {
             handledMemoryEndedSession = s.session
-            currentKey?.let { key ->
-                memory.forget(key)
-                persistMemory()
-            }
+            saveMemory()
         }
         if (s.phase == PlaybackController.Phase.ENDED && !s.isLive && handledEndedSession != s.session) {
             handledEndedSession = s.session
@@ -1050,16 +1124,12 @@ class PlayerActivity : AppCompatActivity() {
         val tracks = c.player.currentTracks
         if (tracks.groups.isEmpty()) return
 
-        pendingAudioLanguage?.let { lang ->
-            val audioOpts = TrackOptions.audio(tracks)
-            val alreadySelected = audioOpts.any { it.selected && it.language.equals(lang, ignoreCase = true) }
-            if (!alreadySelected) {
-                val match = audioOpts.firstOrNull { it.supported && it.language.equals(lang, ignoreCase = true) }
-                if (match != null) {
-                    c.selectTrack(C.TRACK_TYPE_AUDIO, match.groupIndex, match.trackIndex)
-                }
-            }
+        if (pendingAudioLanguage != null || pendingAudioId != null) {
+            // One that is gone from the file changes nothing: the player's own pick stays.
+            val again = TrackOptions.again(TrackOptions.audio(tracks), pendingAudioId, pendingAudioLanguage)
+            if (again != null && !again.selected) c.selectTrack(C.TRACK_TYPE_AUDIO, again.groupIndex, again.trackIndex)
             pendingAudioLanguage = null
+            pendingAudioId = null
         }
 
         pendingSubtitle?.let { choice ->
@@ -1075,13 +1145,16 @@ class PlayerActivity : AppCompatActivity() {
                 is SubtitleChoice.Embedded -> {
                     val textOpts = TrackOptions.text(tracks)
                     val exact = textOpts.firstOrNull {
+                        it.supported && it.id != null && it.id == pendingTextId &&
+                            (choice.language == null || TrackOptions.sameLanguage(it.language, choice.language))
+                    } ?: textOpts.firstOrNull {
                         it.supported && it.importedId == null &&
                             it.title == choice.label && it.language == choice.language
                     }
                     val byLang = if (exact == null && choice.language != null) {
                         textOpts.firstOrNull {
                             it.supported && it.importedId == null &&
-                                it.language.equals(choice.language, ignoreCase = true)
+                                TrackOptions.sameLanguage(it.language, choice.language)
                         }
                     } else null
                     val match = exact ?: byLang
@@ -1091,6 +1164,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
             pendingSubtitle = null
+            pendingTextId = null
         }
     }
 
@@ -1105,7 +1179,8 @@ class PlayerActivity : AppCompatActivity() {
         val hasText = tracks != null && TrackOptions.text(tracks).isNotEmpty()
         ccPill.visibility = if (!live || hasText) View.VISIBLE else View.GONE
         // Live streams play at real time (Media3 also tunes live speed itself); the chosen speed returns for files.
-        speedPill.visibility = if (live) View.GONE else View.VISIBLE
+        speedPill.visibility = if (live || SpeedSteps.same(playbackSpeed, 1f)) View.GONE else View.VISIBLE
+        inkStrip(ccPill, on = tracks != null && c?.isTextDisabled() == false && TrackOptions.text(tracks).any { it.selected })
         val wanted = if (live) 1f else heldSpeed ?: playbackSpeed
         if (c != null && c.player.playbackParameters.speed != wanted) c.player.setPlaybackSpeed(wanted)
     }
@@ -1202,10 +1277,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun updateMuteButton() {
         if (!::muteButton.isInitialized) return
-        muteButton.setImageResource(if (muted) R.drawable.ic_zinc_mute else R.drawable.ic_zinc_volume)
-        val desc = if (muted) "Unmute" else "Mute"
-        muteButton.contentDescription = desc
-        muteButton.tooltipText = desc
+        muteButton.visibility = if (muted) View.VISIBLE else View.GONE
     }
 
     private fun togglePanel(mode: PanelMode) {
@@ -1442,6 +1514,8 @@ class PlayerActivity : AppCompatActivity() {
                 val showTop = !locked && (controlsVisible || errorBox.visibility == View.VISIBLE)
                 topBar.visibility = if (showTop) View.VISIBLE else View.GONE
                 if (!controlsVisible) { panelMode = null; panel.visibility = View.GONE }
+                main.removeCallbacks(preparePreviews)
+                if (controlsVisible && !locked) prepareSoon()
                 hideMedia3Buttons()
                 updateControlStripVisibility()
                 if (controlsVisible && !locked) root.post { updateControlStripPosition(root) }
@@ -1472,7 +1546,7 @@ class PlayerActivity : AppCompatActivity() {
         root.addView(seekFeedback, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         seekPreview.attachTo(root)
 
-        // Top bar: back, title, chapters, brightness, volume, cast, more.
+        // Top bar: back, title, chapters, cast. Brightness and volume are a swipe, or behind More.
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1493,11 +1567,8 @@ class PlayerActivity : AppCompatActivity() {
         topBar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         chaptersButton = iconButton(R.drawable.ic_zinc_list, "Chapters") { showChapters() }.apply { visibility = View.GONE }
         topBar.addView(chaptersButton)
-        topBar.addView(iconButton(R.drawable.ic_zinc_brightness, "Brightness") { togglePanel(PanelMode.BRIGHTNESS) })
-        topBar.addView(iconButton(R.drawable.ic_zinc_volume, "Volume") { togglePanel(PanelMode.VOLUME) })
         castButton = iconButton(R.drawable.ic_zinc_cast, "Cast to TV") { castToTv() }
         topBar.addView(castButton)
-        topBar.addView(iconButton(R.drawable.ic_zinc_more, "More options") { showMoreSheet() })
         root.addView(topBar, FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         // Status chip + notice + resume chip, under the top bar.
@@ -1635,35 +1706,23 @@ class PlayerActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        ccPill = stripPill("CC", "Subtitles") { showSubtitleSheet() }
-        audioPill = stripPill("Audio", "Audio tracks") { showAudioSheet() }.apply {
-            visibility = View.GONE
-        }
-        speedPill = stripPill("1\u00D7", "Playback speed, 1 times") { showSpeedSheet() }
-        updateSpeedPill(playbackSpeed)
-        aspectPill = stripPill(AspectMode.FIT.label, "Picture size") { showAspectSheet() }
-        abPill = stripPill("A\u2013B", "A-B repeat on. Tap to stop") {
+        // Four things to reach for, each with its name; the rest is behind More.
+        ccPill = stripButton(R.drawable.ic_zinc_subtitles, "Subtitles", "Subtitles") { showSubtitleSheet() }
+        audioPill = stripButton(R.drawable.ic_zinc_music, "Audio", "Audio tracks") { showAudioSheet() }.apply { visibility = View.GONE }
+        rotateButton = stripButton(R.drawable.ic_zinc_rotate, "Turn", "Rotate to landscape") { toggleOrientationLock() }
+        updateRotateButton()
+        // These three only while they change what is seen or heard.
+        speedPill = stripButton(R.drawable.ic_zinc_clock, "1\u00D7", "Playback speed, 1 times") { showSpeedSheet() }.apply { visibility = View.GONE }
+        abPill = stripButton(R.drawable.ic_zinc_refresh, "A\u2013B", "A-B repeat on. Tap to stop") {
             abLoop.clear(); updateAbPill(); updateAbTicker(); showHud("A-B repeat off", -1)
         }.apply { visibility = View.GONE }
-        pillsRow.addView(ccPill)
-        pillsRow.addView(audioPill)
-        pillsRow.addView(speedPill)
-        pillsRow.addView(aspectPill)
-        pillsRow.addView(abPill)
-        updateAspectPill()
-        val pillsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(pillsRow)
-        }
-        controlStrip.addView(pillsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        muteButton = iconButton(R.drawable.ic_zinc_volume, "Mute") { setMuted(!muted) }
+        muteButton = stripButton(R.drawable.ic_zinc_mute, "Muted", "Unmute") { setMuted(false) }.apply { visibility = View.GONE }
         updateMuteButton()
-        controlStrip.addView(muteButton)
-        rotateButton = iconButton(R.drawable.ic_zinc_rotate, "Rotate to landscape") { toggleOrientationLock() }
-        updateRotateButton()
-        controlStrip.addView(rotateButton)
-        lockButton = iconButton(R.drawable.ic_zinc_lock, "Lock screen") { setLocked(true) }
-        controlStrip.addView(lockButton)
+        updateSpeedPill(playbackSpeed)
+        val more = stripButton(R.drawable.ic_zinc_more, "More", "More options") { showMoreSheet() }
+        listOf(ccPill, audioPill, speedPill, abPill, muteButton, rotateButton, more).forEach {
+            controlStrip.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
         root.addView(
             controlStrip,
             FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
@@ -1791,10 +1850,33 @@ class PlayerActivity : AppCompatActivity() {
         SeekPreview(this, lifecycleScope) { request?.takeUnless { controller?.state?.value?.isLive == true } }
     }
 
+    private var readyRequest: PlaybackRequest? = null
+    private var readyAt = 0L
+
+    /** The controls are looked at, so the time bar may be dragged next. */
+    private val preparePreviews: Runnable = Runnable {
+        val p = controller?.player ?: return@Runnable
+        if (!controlsVisible || request == null) return@Runnable
+        // The controls are there from the first moment, the video a little later.
+        if (p.playbackState == Player.STATE_BUFFERING) prepareSoon()
+        if (p.playbackState != Player.STATE_READY) return@Runnable
+        // Not in the first seconds of a video: its own start needs the decoders, and nobody drags yet.
+        val now = SystemClock.elapsedRealtime()
+        if (readyRequest !== request) { readyRequest = request; readyAt = now }
+        if (now - readyAt < CALM_AFTER_START_MS) { prepareSoon(); return@Runnable }
+        // A second 4K decoder beside the one that plays is too much for many phones.
+        if (!p.isPlaying || maxOf(p.videoSize.width, p.videoSize.height) <= 1_920) seekPreview.prepare()
+    }
+
+    private fun prepareSoon() {
+        main.removeCallbacks(preparePreviews)
+        main.postDelayed(preparePreviews, 700)
+    }
+
     private fun previewAt(positionMs: Long) {
         val duration = controller?.player?.duration?.takeIf { it > 0 } ?: return
         val bar = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress) ?: return
-        val above = controlStrip.takeIf { it.isShown } ?: bar
+        val above = controlStrip.takeIf { it.isShown && stripInRow != true } ?: bar
         seekPreview.show(positionMs, bar, positionMs.toFloat() / duration, above)
     }
 
@@ -1809,9 +1891,42 @@ class PlayerActivity : AppCompatActivity() {
         controlsShade = shade
     }
 
+    /** The strip's buttons stand beside the time, not above the time bar; null before the first layout. */
+    private var stripInRow: Boolean? = null
+
+    /** Beside the time: the icon in front of its name, each as wide as it needs. Else icon over name, sharing the width. */
+    private fun arrangeStrip(inRow: Boolean) = controlStrip.children.forEach { v ->
+        val b = v as TextView
+        val icon = b.compoundDrawablesRelative.let { it[0] ?: it[1] }
+        b.setCompoundDrawablesRelative(icon.takeIf { inRow }, icon.takeUnless { inRow }, null, null)
+        b.compoundDrawablePadding = dp(if (inRow) 6 else 4)
+        b.minHeight = dp(if (inRow) 48 else 56)
+        b.setPadding(dp(if (inRow) 12 else 2), dp(if (inRow) 0 else 6), dp(if (inRow) 12 else 2), dp(if (inRow) 0 else 6))
+        b.layoutParams = if (inRow) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
     private fun updateControlStripPosition(root: View) {
         if (!::controlStrip.isInitialized) return
         val lp = controlStrip.layoutParams as FrameLayout.LayoutParams
+        val row = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)
+        // A phone on its side has little height: there the buttons stand in the row of the time, if they fit.
+        val used = controlStrip.children.count { it.visibility == View.VISIBLE }
+        val inRow = row != null && row.height > 0 && root.width > root.height && root.height < dp(500) &&
+            root.width - leftInsetPx - rightInsetPx >= dp(150 + 64 + 104 * used)
+        if (inRow != stripInRow) { stripInRow = inRow; controlStrip.post { arrangeStrip(stripInRow == true) } }
+        if (inRow) {
+            val rootLoc = IntArray(2); val rowLoc = IntArray(2)
+            root.getLocationInWindow(rootLoc); row!!.getLocationInWindow(rowLoc)
+            val bottom = (root.height - (rowLoc[1] - rootLoc[1]) - row.height / 2 - dp(24)).coerceAtLeast(0)
+            val right = dp(64) + rightInsetPx
+            if (lp.width != ViewGroup.LayoutParams.WRAP_CONTENT || lp.bottomMargin != bottom || lp.rightMargin != right) {
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT; lp.gravity = Gravity.BOTTOM or Gravity.RIGHT
+                lp.bottomMargin = bottom; lp.leftMargin = 0; lp.rightMargin = right
+                controlStrip.post { controlStrip.layoutParams = lp }
+            }
+            return
+        }
         val progress = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)
         val bottomMargin = if (progress != null && progress.isShown && progress.height > 0 && root.height > 0) {
             val rootLoc = IntArray(2)
@@ -1825,7 +1940,8 @@ class PlayerActivity : AppCompatActivity() {
         }
         val left = dp(12) + leftInsetPx
         val right = dp(12) + rightInsetPx
-        if (lp.bottomMargin != bottomMargin || lp.leftMargin != left || lp.rightMargin != right) {
+        if (lp.width != MATCH || lp.bottomMargin != bottomMargin || lp.leftMargin != left || lp.rightMargin != right) {
+            lp.width = MATCH; lp.gravity = Gravity.BOTTOM
             lp.bottomMargin = bottomMargin
             lp.leftMargin = left
             lp.rightMargin = right
@@ -1833,24 +1949,26 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun stripPill(label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
+    private fun stripButton(icon: Int, label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         contentDescription = desc
-        com.zinccast.app.ui.kit.Zui.style(this, com.zinccast.app.ui.kit.ZType.LABEL)
-        setTextColor(ContextCompat.getColor(context, R.color.zinc_on_media))
+        com.zinccast.app.ui.kit.Zui.style(this, com.zinccast.app.ui.kit.ZType.META)
+        letterSpacing = 0f // closer letters would cost the last one its edge
         gravity = Gravity.CENTER
-        minHeight = dp(48)
-        minimumHeight = dp(48)
-        background = android.graphics.drawable.InsetDrawable(
-            com.zinccast.app.ui.kit.GlassDrawable(context, ContextCompat.getColor(context, R.color.zinc_media_scrim), 18f, rim = false),
-            0, dp(4), 0, dp(4),
-        )
-        setPadding(dp(14), 0, dp(14), 0)
-        com.zinccast.app.ui.kit.Zui.pressable(this, 18f)
+        maxLines = 1
+        minHeight = dp(56)
+        compoundDrawablePadding = dp(4)
+        setPadding(dp(2), dp(6), dp(2), dp(6))
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
+        inkStrip(this, on = false)
+        com.zinccast.app.ui.kit.Zui.pressable(this, 16f)
         setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
-            marginEnd = dp(6)
-        }
+    }
+
+    private fun inkStrip(b: TextView, on: Boolean) {
+        val color = ContextCompat.getColor(this, if (on) R.color.zinc_brand_ember else R.color.zinc_on_media)
+        b.setTextColor(color)
+        b.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
     }
 
     private fun formatSpeedNumber(speed: Float): String {
@@ -1866,6 +1984,7 @@ class PlayerActivity : AppCompatActivity() {
         val num = formatSpeedNumber(speed)
         speedPill.text = "$num\u00D7"
         speedPill.contentDescription = "Playback speed, $num times"
+        updateAudioButton()
     }
 
     private fun <T : android.app.Dialog> T.tracked(): T {
@@ -1876,6 +1995,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun dismissSheet() {
+        (openSheet as? ResumeSheet)?.let { openSheet = null; it.withdraw(); return }
         openSheet?.let { if (it.isShowing) it.dismiss() }
         openSheet = null
     }
@@ -2055,11 +2175,15 @@ class PlayerActivity : AppCompatActivity() {
             else -> "Tap at A, then at B"
         }
         val items = buildList {
+            if (seekable) add(MoreItem(R.drawable.ic_zinc_fwd10, "Playback speed", "${formatSpeedNumber(playbackSpeed)}\u00D7") { showSpeedSheet() })
+            add(MoreItem(R.drawable.ic_zinc_videos, "Picture size", VideoFrameMath.label(aspectMode, zoom)) { showAspectSheet() })
+            add(MoreItem(R.drawable.ic_zinc_brightness, "Brightness", "Or swipe up and down on the left") { togglePanel(PanelMode.BRIGHTNESS) })
+            add(MoreItem(R.drawable.ic_zinc_volume, "Volume", "Or swipe up and down on the right") { togglePanel(PanelMode.VOLUME) })
+            add(MoreItem(R.drawable.ic_zinc_lock, "Lock the screen", "So that no touch counts") { setLocked(true) })
             add(MoreItem(R.drawable.ic_zinc_clock, "Sleep timer", sleepTimer.status(SystemClock.elapsedRealtime())) { showSleepSheet() })
             if (seekable) add(MoreItem(R.drawable.ic_zinc_refresh, "A-B repeat", abMeta) { markAb() })
             add(MoreItem(R.drawable.ic_zinc_fwd10, "Double-tap seek interval",
                 PlayerGestures.SeekInterval.label(settings.doubleTapSeekSeconds)) { showSeekIntervalSheet() })
-            add(MoreItem(R.drawable.ic_zinc_videos, "Picture size", VideoFrameMath.label(aspectMode, zoom)) { showAspectSheet() })
             if (pipSupported()) {
                 add(MoreItem(R.drawable.ic_zinc_tv, "Picture-in-picture on Home", if (settings.pipOnHome) "On" else "Off") {
                     settings.pipOnHome = !settings.pipOnHome
@@ -2817,7 +2941,6 @@ class PlayerActivity : AppCompatActivity() {
         if (clamped != zoom) {
             zoom = clamped
             applyVideoFrame()
-            updateAspectPill()
         }
         if (announce) showHud("Zoom ${(zoom * 100f).roundToInt()} %", -1)
         return zoom
@@ -2826,15 +2949,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun setAspect(mode: AspectMode) {
         aspectMode = mode
         applyVideoFrame()
-        updateAspectPill()
         showHud(VideoFrameMath.label(aspectMode, zoom), -1)
-    }
-
-    private fun updateAspectPill() {
-        if (!::aspectPill.isInitialized) return
-        val label = VideoFrameMath.label(aspectMode, zoom)
-        aspectPill.text = label
-        aspectPill.contentDescription = "Picture size, $label"
     }
 
     private fun showAspectSheet() {
@@ -3085,6 +3200,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val CALM_AFTER_START_MS = 3_000L
         private const val EXTRA_URL = "com.zinccast.app.player.URL"
         private const val EXTRA_TITLE = "com.zinccast.app.player.TITLE"
         private const val EXTRA_MIME = "com.zinccast.app.player.MIME"
@@ -3111,6 +3227,9 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_CAST_URL = "com.zinccast.app.cast.URL"
         const val EXTRA_CAST_TITLE = "com.zinccast.app.cast.TITLE"
         const val EXTRA_CAST_POSITION = "com.zinccast.app.cast.POSITION"
+        private const val EXTRA_START_MS = "start_ms"
+        /** So much is lost at most when the app is killed. */
+        private const val SAVE_EVERY_MS = 5_000L
         private const val STATE_POSITION = "position"
         private const val STATE_RESUME_ENTRY = "resume_entry"
         private const val STATE_PLAY = "play"
@@ -3152,6 +3271,8 @@ class PlayerActivity : AppCompatActivity() {
             mime: String?,
             queue: ChannelQueue? = null,
             headers: StreamRequestHeaders? = null,
+            /** Goes on right there, without a question; null = as it is remembered. */
+            startAtMs: Long? = null,
         ) {
             ChannelQueue.pending = queue
             context.startActivity(Intent(context, PlayerActivity::class.java)
@@ -3160,6 +3281,7 @@ class PlayerActivity : AppCompatActivity() {
                 .putExtra(EXTRA_MIME, mime)
                 .putExtra(EXTRA_QUEUE, queue != null)
                 .putHeaders(headers)
+                .apply { startAtMs?.let { putExtra(EXTRA_START_MS, it) } }
                 .apply { if (url.startsWith("content://")) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
         }
 

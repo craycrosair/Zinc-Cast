@@ -13,6 +13,58 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   suffixes is text instead of code, with the same answers; Rust is built small except where it works through a lot of data,
   FFmpeg's sound decoders are built small; pictures are lossless WebP; launcher pictures for Android 7 and older are gone;
   the table of resources has no gaps and no names; the whole file is packed again with Zopfli.
+- New look, built on the existing one (round corner menu, near-black, ember orange, cards). The floating parts are glass: menu, TV bar,
+  search, sheets. Three levels (`ZincGlass.Level`): a lens on Android 13+, frosted on Android 12, a plain surface on older phones, with
+  "Reduce transparency", high contrast or little memory, and by itself after slow frames (`GlassBudget`). Nothing blurs a web page.
+- Tap to play: a tap on a video plays it on the connected TV, else on the phone. Replacing what the TV plays offers Undo. A long press
+  shows every option; Settings > "A tap plays at once" brings the sheet back.
+- TV remote in a round shape: play in the middle, skips at the sides, volume or channels above and below. Turning the ring goes through a film. "More"
+  holds the volume slider, mute, continue on the phone, other TV, sleep timer, language, quality and sound.
+  A pause that came from the TV's own remote says so (`TvPress`), and the queue is in "More".
+- TV bar: the video's picture, and previous/next while a channel plays. It stands on its own ground instead of on the list.
+- Channels: previous, next, the last one and the list, from the remote (`TvChannels`). Quick presses are sent to the TV once, for the last one.
+- Home: one search over the web, videos, songs and channels, "Continue watching" with pictures for phone and TV. The examples (Vimeo, Internet Archive,
+  Dailymotion) are gone; the person's own shortcuts stay.
+- Videos: the episodes of a series in one row. Live TV opens on favourites and channels watched lately, over all playlists.
+- Subtitles and audio: up to 7 as a plain list; more of them as "Yours", then all, with a search for a language.
+- Player: four named buttons (subtitles, audio, turn, more); speed, A-B and mute show while they are on. Brightness, volume, lock and picture size are behind "More".
+- TV remote: Play, Pause and a skip show at once and are taken back if the TV refuses. A command never waits for a status question.
+  Several quick skips become one, and a skip a TV refuses because it is loading is asked again until it can. While the app is in
+  front the TV is asked once a second, so what its own remote does shows within about a second also without events.
+- TV: website videos and channels are loaded ahead of the TV (32 MB at most), and what was just played is kept for a skip back. A
+  proxied file goes on where the site hung up. A TV that is paused for up to 45 minutes keeps its connection to a film.
+- TV in the background: the phone's processor and Wi-Fi stay awake while a TV plays from it, and may sleep after 15 minutes of
+  pause. A TV that stops answering gets 15 minutes instead of one. After the app was swiped away, the buttons in the notification,
+  the next video of a queue (its sound converted if needed) and the sleep timer go on (`TvAlone`, DLNA TVs). With battery use set
+  to "Restricted", the app says once that Android will stop it, and opens the setting.
+- A cast that a TV refuses at once no longer can end the app: Android does that when the service that keeps casting alive is stopped
+  before it has begun.
+- Android 13 and later: the TV's controls in the notifications and on the lock screen have a "Stop casting" button too.
+- After a short Wi-Fi drop the phone answers the TV again at the same address (`net/door.rs`). Android had closed the app's listening
+  socket with the connection; nothing reached the TV any more until the next cast, and one processor core ran at full load meanwhile.
+- Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,
+  pictures from all over the film are fetched as soon as the controls or the TV remote are open.
+- Background sound and music: a stop that Android's own media controls send by themselves while something plays is ignored.
+- Background sound: a phone that is too busy to let go of the picture within 2 seconds of Home no longer ends the sound (DL-41). Media3
+  stops the player then; it goes on at once from the same place, and on Android 15 asks for the sound until it may have it.
+- The music bar at the bottom shows only while music plays or loads (`MusicBarRule`). After a pause it stays 8 seconds, so that a
+  short interruption doesn't make it come and go. A paused song, or the one from last time, waits at the top of the Music screen.
+- Player: a skip lands on a full picture up to 1.5 seconds away if there is one, because that shows at once; A-B repeat stays exact.
+  A web video keeps the last 25 seconds, so a skip back loads nothing.
+- The memory of a video says whether it was watched to the end (`ItemMemory.finished`), so "Continue watching" can tell it
+  from one that was only opened. What was remembered before stays.
+- Casting: a video no longer stops by itself on the TV a few seconds after it starts. Android's own media controls sent a
+  "stop" that nobody had asked for (seen on Android 15); it is ignored now. Stop in the notification and the app works as before.
+- Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
+  its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
+  in the middle (30 seconds or more in) asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was
+  left and says so. "Continue watching", going from phone to TV or back, and Undo go on without a question. A video seen to the end starts
+  again with the same sound and subtitles. Live channels have no place. "Clear browsing data" forgets all of it.
+- A file from another app is recognised by its name and size, a website's video by its link without the parts that expire.
+- TV remote: "Subtitles" and "Audio" for what plays on the TV (ADR-0006). Subtitles: off, the ones inside an MKV or MP4 from this
+  phone, added files, a file from the phone, the online search, and timing. Audio: the film's sounds by language and format, shown when there are two or more. A change
+  goes on from the same place; a TV that refuses it gets back what it played. An LG TV is told to show the subtitles it was given.
+- TV: a film goes out with the sound and subtitles last chosen for it on the phone, or in the language chosen last.
 - TV: the subtitle file chosen for a video goes along to a DLNA TV, as SRT and named in the ways LG and Samsung TVs look for, with
   the person's timing. No TV says whether it shows it; some can't. A file that a TV refuses is left out and the video still plays.
 - TV: before a phone film whose sound most TVs play as silence (DTS, DTS-HD, TrueHD) goes to a TV, the app asks. On a DLNA TV it can

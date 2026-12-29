@@ -55,6 +55,11 @@ name, debuggable = version()
 check(f"the optimized version is there: {name}", name.endswith("-personal") and not debuggable)
 check("the first-start hint stays away, so the settings were kept", not any(x == "Got it" for x, _ in screen()))
 tap("^Settings$")
+time.sleep(2)
+for _ in range(4):
+    if maybe_tap("^More settings", 2):
+        break
+    swipe(ms=300)
 for _ in range(10):
     engine = [x for x, _ in screen() if re.search(r"^Engine \S+", x)]
     if engine:
@@ -73,7 +78,6 @@ go_to("Videos")
 maybe_tap("^Allow access$", 8)
 maybe_tap("^Allow all$|^(Allow|ALLOW)$", 8)
 tap("^clip")
-tap("^Play on this phone", 10)
 time.sleep(6)
 check("the player is open", "PlayerActivity" in "".join(x for x in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x))
 check("no crash", PKG not in sh("logcat", "-d", "-b", "crash"))

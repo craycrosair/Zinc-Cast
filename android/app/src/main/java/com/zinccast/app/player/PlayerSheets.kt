@@ -9,6 +9,8 @@ import androidx.annotation.DrawableRes
 import androidx.core.view.ViewCompat
 import com.zinccast.app.R
 import com.zinccast.app.player.SubtitleLibrary.ImportedSubtitle
+import com.zinccast.app.ui.components.Fold
+import com.zinccast.app.ui.components.TrackList
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.ZincSheet
 import com.zinccast.app.ui.kit.Zui
@@ -55,11 +57,8 @@ class SubtitleSheet(
 
         if (embedded.isNotEmpty()) {
             body.addView(Zui.sectionHeader(ctx, "In this video").margins(top = Zui.S3))
-            for (option in embedded) {
-                val selected = !textOff && option.selected && option.supported
-                val meta = trackMeta(option)
-                body.addView(trackRow(ctx, option, selected, meta, onSelect))
-            }
+            fun isOn(o: TrackOption) = !textOff && o.selected && o.supported
+            body.addView(TrackList(ctx, embedded, { it.title }, ::trackMeta, ::isOn) { trackRow(ctx, it, isOn(it), trackMeta(it), onSelect) })
         }
 
         if (imported.isNotEmpty()) body.addView(Zui.sectionHeader(ctx, "Imported").margins(top = Zui.S3))
@@ -109,8 +108,9 @@ class SubtitleSheet(
             body.addView(row)
         }
 
+        val help = Zui.vbox(ctx)
         if (canImport) {
-            body.addView(
+            help.addView(
                 Zui.secondaryButton(ctx, "Import subtitle file…", R.drawable.ic_zinc_file) {
                     onImport()
                     dismiss()
@@ -118,7 +118,7 @@ class SubtitleSheet(
                     layoutParams = Zui.lp().apply { topMargin = Zui.dp(ctx, Zui.S1) }
                 },
             )
-            body.addView(
+            help.addView(
                 Zui.secondaryButton(ctx, "Search online…", R.drawable.ic_zinc_search) {
                     dismiss()
                     onSearchOnline()
@@ -127,7 +127,7 @@ class SubtitleSheet(
                 },
             )
             if (onFindSidecar != null) {
-                body.addView(
+                help.addView(
                     Zui.secondaryButton(ctx, "Find matching subtitles in a folder\u2026", R.drawable.ic_zinc_folder) {
                         onFindSidecar()
                         dismiss()
@@ -137,7 +137,7 @@ class SubtitleSheet(
                 )
             }
         } else {
-            body.addView(
+            help.addView(
                 Zui.text(
                     ctx,
                     ZType.META,
@@ -158,7 +158,7 @@ class SubtitleSheet(
                 addView(valueView)
                 margins(top = Zui.S4)
             }
-            body.addView(header)
+            help.addView(header)
 
             val chips = WrapLayout(ctx, Zui.dp(ctx, Zui.S2))
             val steps = listOf(
@@ -178,15 +178,15 @@ class SubtitleSheet(
                     },
                 )
             }
-            body.addView(chips, Zui.lp())
-            body.addView(
+            help.addView(chips, Zui.lp())
+            help.addView(
                 Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "Positive = subtitles later.")
                     .margins(top = Zui.S2),
             )
         }
 
         if (onStyle != null) {
-            body.addView(
+            help.addView(
                 Zui.secondaryButton(ctx, "Subtitle style\u2026", R.drawable.ic_zinc_edit) {
                     onStyle()
                     dismiss()
@@ -195,6 +195,7 @@ class SubtitleSheet(
                 },
             )
         }
+        body.addView(Fold(ctx, "Missing, or not in time?", "Add a file, search online, timing, style", help, open = embedded.isEmpty() && imported.isEmpty()))
     }
 
     companion object {
@@ -227,10 +228,9 @@ class AudioSheet(
                 ),
             )
         } else {
-            for (option in options) {
-                val selected = option.selected && option.supported
-                body.addView(trackRow(ctx, option, selected, trackMeta(option), onSelect))
-            }
+            body.addView(TrackList(ctx, options, { it.title }, ::trackMeta, { it.selected && it.supported }) {
+                trackRow(ctx, it, it.selected && it.supported, trackMeta(it), onSelect)
+            })
         }
     }
 }

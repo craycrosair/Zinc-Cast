@@ -51,8 +51,24 @@ class SeekPreviewTest {
             assertEquals("playback itself waits for the finger", 0L, on { player(it).currentPosition / 5_000 })
         }
         touch(MotionEvent.ACTION_UP, 0.46f)
-        assertTrue("the card is gone", !on { card(it).isShown })
+        assertTrue("the card is gone", !on { inSight(it) })
         waitFor("the player is there") { on { player(it).currentPosition in 50_000..60_000 } }
+    }
+
+    /** With the controls in sight, pictures from all over the film are fetched before anybody drags. */
+    @Test fun picturesOfAPhoneFilmAreThereBeforeTheFinger() {
+        val file = File(ctx.cacheDir, "steps.mp4")
+        instr.context.assets.open("steps.mp4").use { i -> file.outputStream().use { i.copyTo(it) } }
+        open(file)
+        waitFor("pictures", 30_000) { on { a -> playerView(a).showController(); card(a).kept >= 12 } }
+        assertTrue("nobody sees the card", !on { inSight(it) })
+        for (at in listOf(0.9f, 0.1f, 0.6f)) {
+            touch(MotionEvent.ACTION_DOWN, at)
+            // At once: in the same moment as the finger comes down.
+            val step = (at * 12).toInt()
+            assertTrue("a picture near step $step at once, not ${on { grey(it) }}", on { a -> card(a).hasPicture && abs(grey(a) - brightness(step)) <= 26 })
+            touch(MotionEvent.ACTION_UP, at)
+        }
     }
 
     @Test fun soundAloneSaysThatThereIsNoPreview() {
@@ -95,7 +111,13 @@ class SeekPreviewTest {
     /** The clip's grey of a step, as the screen shows it (video range to full range). */
     private fun brightness(step: Int) = ((20 + 18 * step - 16) * 255 / 219)
 
+    private fun inSight(a: PlayerActivity) = card(a).let { it.isShown && it.alpha > 0.1f }
+
     private fun grey(a: PlayerActivity): Int {
+        (all(card(a)).first { it is android.widget.ImageView } as android.widget.ImageView).takeIf { it.isShown }?.let { kept ->
+            val b = (kept.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+            return Color.green(b.getPixel(b.width / 2, b.height / 2))
+        }
         val picture = all(card(a)).first { it is TextureView } as TextureView
         val b = picture.bitmap ?: return -1
         return Color.green(b.getPixel(b.width / 2, b.height / 2)).also { b.recycle() }

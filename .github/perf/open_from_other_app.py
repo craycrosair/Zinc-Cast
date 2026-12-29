@@ -81,12 +81,12 @@ wait("a picture is drawn", lambda: first_frame() == 2)
 
 # A running app, Cast, and the main screen that starts for it.
 # The controls hide again before the slow screen reader has read them, so Cast is touched where it is:
-# third from the right in the top bar (picture "player": 1200 x 540, landscape).
+# the last one in the top bar, 32 dp from the edge (1200 x 540, landscape).
 for _ in range(5):
     if "PlayerActivity" not in front():
         break
     time.sleep(6)  # hidden by now
-    sh("input tap 600 250; sleep 0.7; input tap 1090 69")
+    sh("input tap 600 250; sleep 0.7; input tap 1158 69")
     time.sleep(3)
 wait("Cast starts the main screen", lambda: "MainActivity" in front())
 find("^Cast to a TV$", 90)

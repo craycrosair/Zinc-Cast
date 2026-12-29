@@ -12,6 +12,7 @@ import android.os.Build
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.media.VolumeProviderCompat
@@ -60,6 +61,7 @@ class MediaNotificationManager(
 
         const val ACTION_PLAY = "com.zinccast.app.ACTION_PLAY"
         const val ACTION_PAUSE = "com.zinccast.app.ACTION_PAUSE"
+        private const val SYSTEM_UI = "com.android.systemui"
         const val ACTION_STOP = "com.zinccast.app.ACTION_STOP"
         const val ACTION_BACK = "com.zinccast.app.ACTION_BACK10"
         const val ACTION_FORWARD = "com.zinccast.app.ACTION_FWD10"
@@ -78,7 +80,15 @@ class MediaNotificationManager(
         setCallback(object : MediaSessionCompat.Callback() {
             override fun onPlay() { onPlayAction() }
             override fun onPause() { onPauseAction() }
-            override fun onStop() { onStopAction() }
+            override fun onStop() {
+                // Android's own media controls (SystemUI) have no stop button: they send this by themselves,
+                // seen on Android 15 while the next video already played on the TV. The Stop button of this
+                // app's notification comes in through [receiver]; headsets and cars have other names.
+                // The label is needed: in here a bare "mediaSession" is the compat session's own property.
+                val from = runCatching { this@MediaNotificationManager.mediaSession.currentControllerInfo.packageName }.getOrNull()
+                if (from == SYSTEM_UI) Log.i("ZincMain", "a stop from Android's media controls was ignored") else onStopAction()
+            }
+            override fun onCustomAction(action: String?, extras: android.os.Bundle?) { if (action == ACTION_STOP) onStopAction() }
             override fun onSeekTo(pos: Long) { onSeekAction(pos) }
             override fun onFastForward() { onSkipAction(SKIP_MS) }
             override fun onRewind() { onSkipAction(-SKIP_MS) }
@@ -208,6 +218,9 @@ class MediaNotificationManager(
                 positionMs,
                 1.0f
             )
+            // From Android 13 on the media controls show what the session offers, not the notification's
+            // buttons, and they have no "stop" of their own.
+            .addCustomAction(ACTION_STOP, "Stop casting", R.drawable.ic_zinc_stop)
             .build()
         mediaSession.setPlaybackState(playbackState)
         active = true

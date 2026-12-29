@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
@@ -17,13 +18,17 @@ import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.zinccast.app.player.PlayerActivity
 import com.zinccast.app.player.PlayerSettings
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +36,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Another app opens a video with Zinc Cast. The other app is the test package itself, which has its own
@@ -62,6 +69,8 @@ class OpenFromOtherAppTest {
     @Before fun setUp() {
         settings.backgroundAudio = false
         settings.pipOnHome = false
+        // The same few videos are opened again and again: none of them was watched before.
+        com.zinccast.app.player.PlaybackMemory.shared(ctx).apply { load(); clear() }
         app.registerActivityLifecycleCallbacks(watcher)
     }
 
@@ -73,8 +82,14 @@ class OpenFromOtherAppTest {
         app.unregisterActivityLifecycleCallbacks(watcher)
         shell("cmd statusbar collapse")
         shell("input keyevent KEYCODE_HOME")
-        // Home arrives a moment after the key. Late, it covers the next test's other app before that has
-        // opened its video, and Android lets no covered app open anything (seen once in 50 tests).
+        homeIsThere()
+    }
+
+    /**
+     * Home arrives a moment after the key. Late, it covers the other app before that has opened its
+     * video, and Android lets no covered app open anything.
+     */
+    private fun homeIsThere() {
         waitFor("the home screen") { shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "auncher" in it } }
         Thread.sleep(500)
     }
@@ -200,7 +215,8 @@ class OpenFromOtherAppTest {
         waitFor("the second") { front is PlayerActivity && front !== first }
         val second = playing()
         waitFor("the first to end") { first !in alive }
-        waitFor("its name") { "second.mp4" in texts(second) }
+        // The controls may have hidden again while the first one ended.
+        waitFor("its name") { on { playerView(second).showController() }; "second.mp4" in texts(second) }
         back()
         waitFor("the other app in front") { senderInFront() }
     }
@@ -211,6 +227,7 @@ class OpenFromOtherAppTest {
         val first = playing()
         shell("input keyevent KEYCODE_HOME")
         waitFor("home") { front == null }
+        homeIsThere()
         send("video/files/second.mp4", "video/mp4", "--ez newtask true")
         waitFor("the second") { front is PlayerActivity && front !== first }
         playing()
@@ -245,6 +262,35 @@ class OpenFromOtherAppTest {
         shell("input tap ${at!!.centerX()} ${at!!.centerY()}")
         waitFor("the same video again") { front === a }
         assertTrue("still playing", on { player(a).playWhenReady })
+    }
+
+    /**
+     * DL-41. A phone that is busy at the moment of Home doesn't let go of the picture in time: Media3
+     * then stops the player with a timeout. The sound goes on all the same.
+     */
+    @Test fun soundGoesOnWhenThePhoneIsSlowToLetGoOfThePicture() {
+        settings.backgroundAudio = true
+        send("video/files/Sounding.mp4", "video/mp4")
+        val a = playing()
+        var timeout: PlaybackException? = null
+        val free = CountDownLatch(1)
+        on {
+            val p = (player(a) as ForwardingPlayer).wrappedPlayer as ExoPlayer
+            p.addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) { if (timeout == null) timeout = error; free.countDown() }
+            })
+            Handler(p.playbackLooper).post { free.await(30, TimeUnit.SECONDS) }
+        }
+        shell("input keyevent KEYCODE_HOME")
+        waitFor("the player to run into it") { timeout != null }
+        assertEquals("${timeout?.cause}", PlaybackException.ERROR_CODE_TIMEOUT, timeout!!.errorCode)
+        try { waitFor("only its sound") { front == null && soundsOn(a) } } catch (e: AssertionError) {
+            throw AssertionError(on { player(a).let { "${e.message}; state=${it.playbackState} wants=${it.playWhenReady} suppressed=${it.playbackSuppressionReason} at=${it.currentPosition} error=${it.playerError?.errorCodeName}" } } +
+                "; " + shell("logcat -d -v time -s ZincPlayback MediaFocusControl ZincVideoSession ExoPlayerImpl").lines().takeLast(25))
+        }
+        val at = on { player(a).currentPosition }
+        Thread.sleep(3_000)
+        assertTrue("it plays on", soundsOn(a) && on { player(a).currentPosition } > at + 1_500)
     }
 
     // ------------------------------------------------------------------ to the TV
@@ -351,8 +397,11 @@ class OpenFromOtherAppTest {
     private fun waitFor(what: String, ms: Long = 30_000, cond: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + ms
         while (SystemClock.elapsedRealtime() < end) { if (cond()) return; Thread.sleep(100) }
+        val system = shell("dumpsys activity activities").lines().filter { "ResumedActivity" in it } +
+            shell("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it } +
+            shell("logcat -d -v time -s SenderActivity:I").lines().takeLast(12)
         throw AssertionError("timed out waiting for $what on Android ${Build.VERSION.RELEASE}; in front: $front, alive: $alive, " +
-            "the other app: ${started.trim()}, " +
+            "the other app: ${started.trim()}, the system: ${system.map { it.trim() }}, " +
             "on the screen: ${(front ?: alive.lastOrNull())?.let { runCatching { texts(it) }.getOrNull() }}")
     }
 

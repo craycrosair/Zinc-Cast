@@ -36,6 +36,7 @@
 //! stops reading for [`LIVE_WRITE_TIMEOUT`] ([`VOD_WRITE_TIMEOUT`] for a finished video, which
 //! people pause), when a VOD playlist ends, or when the source stops producing segments.
 
+pub(crate) mod ahead;
 mod remux;
 
 use crate::aes::CbcDecryptor;
@@ -110,6 +111,10 @@ pub trait Fetch: Send + Sync + 'static {
             })
         })
     }
+
+    /// These parts come next, in this order; an implementation may fetch them ahead ([`ahead`]).
+    /// Each `lane` (pictures, sound) has a list of its own, which replaces the one before it.
+    fn soon(&self, _lane: u8, _parts: Vec<(Url, Option<ByteRange>)>) {}
 
     /// The source itself, if its segments aren't downloaded but made on this phone.
     fn made(&self) -> Option<&dyn Made> {
@@ -258,6 +263,26 @@ impl Fetch for crate::net::PublicHttpClient {
             })
         })
     }
+}
+
+/// The lane of the pictures in [`Fetch::soon`], and of sound in a playlist of its own.
+const PICTURES: u8 = 0;
+const SOUND: u8 = 1;
+/// How many segments are looked ahead for. Memory limits it too ([`ahead`]).
+const LOOK_AHEAD: usize = 8;
+
+/// Tells `f` that `segments` come next.
+fn announce(f: &dyn Fetch, lane: u8, segments: &[Segment]) {
+    let mut parts = Vec::new();
+    for s in segments.iter().take(LOOK_AHEAD) {
+        for part in s.init.as_deref().into_iter().chain([&s.part]) {
+            let name = (part.url.clone(), part.range);
+            if !parts.contains(&name) {
+                parts.push(name);
+            }
+        }
+    }
+    f.soon(lane, parts);
 }
 
 /// Opens the parts of a stream: their byte range, decrypted. Keeps the keys it fetched.
@@ -1129,6 +1154,16 @@ pub struct Resolved {
 }
 
 impl Resolved {
+    /// Has a finished video fetched from `at` on, before anybody asks for it.
+    pub(crate) fn prepare(&self, f: &dyn Fetch, at: Duration) {
+        let sound = self.audio.as_ref().map(|a| (SOUND, &a.1));
+        for (lane, list) in [(PICTURES, &self.playlist)].into_iter().chain(sound) {
+            if let Some((i, _)) = list.segment_at(at) {
+                announce(f, lane, &list.segments[i..]);
+            }
+        }
+    }
+
     /// The segments can't be passed on as they are.
     fn needs_remux(&self) -> bool {
         self.audio.is_some() || self.playlist.segments.iter().any(|s| s.init.is_some())
@@ -1426,7 +1461,11 @@ where
                 }
                 Some(n) => n,
             };
-            for seg in playlist.segments.iter().filter(|s| s.seq >= from) {
+            for (i, seg) in playlist.segments.iter().enumerate() {
+                if seg.seq < from {
+                    continue;
+                }
+                announce(f, PICTURES, &playlist.segments[i..]);
                 match send_segment(&loader, seg, &mut tv, 0, None).await? {
                     SegmentEnd::Sent => segment_failures = 0,
                     SegmentEnd::TvGone => return Ok(tv.sent),
@@ -1506,7 +1545,8 @@ where
         meter.began_at(at);
     }
     let mut failures = 0u32;
-    for seg in &playlist.segments[index..] {
+    for (i, seg) in playlist.segments.iter().enumerate().skip(index) {
+        announce(loader.f, PICTURES, &playlist.segments[i..]);
         let end = send_segment(loader, seg, &mut tv, SEGMENT_RESUMES, trimmer.as_mut()).await?;
         if let Some(t) = trimmer.take() {
             meter.began_at(at + t.cut());

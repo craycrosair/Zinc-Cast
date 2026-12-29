@@ -2,16 +2,10 @@ package com.zinccast.app.ui.screens
 
 import android.content.Context
 import android.database.ContentObserver
-import android.graphics.Bitmap
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
-import android.util.LruCache
-import android.util.Size
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -23,10 +17,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -34,21 +27,26 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zinccast.app.R
 import com.zinccast.app.ZincApplication
+import com.zinccast.app.core.Episode
 import com.zinccast.app.core.LocalMedia
+import com.zinccast.app.core.PhoneVideos
+import com.zinccast.app.core.Series
 import com.zinccast.app.core.VideoFolder
 import com.zinccast.app.core.VideoLibrary
+import com.zinccast.app.core.VideoSeries
 import com.zinccast.app.core.VideoSort
 import com.zinccast.app.core.WatchProgress
 import com.zinccast.app.model.LocalVideo
+import com.zinccast.app.ui.components.VideoPicture
+import com.zinccast.app.ui.components.VideoThumbs
 import com.zinccast.app.ui.kit.CompactHeader
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.ZincSheet
 import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.sheets.SeriesSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,7 +58,11 @@ import kotlinx.coroutines.withContext
 class LibraryScreen(context: Context) : FrameLayout(context) {
 
     var onRequestPermission: (() -> Unit)? = null
+    /** A video was tapped ([onVideo] if not set). */
+    var onPlay: ((LocalVideo) -> Unit)? = null
+    /** Everything that can be done with a video: held, or tapped where a tap doesn't play. */
     var onVideo: ((LocalVideo) -> Unit)? = null
+    var onSeries: ((Series) -> Unit)? = null
     var onOpenQueue: (() -> Unit)? = null
 
     private val prefs get() = (context.applicationContext as? ZincApplication)?.prefs
@@ -111,7 +113,7 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
         }.apply {
             setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 14), 0)
         }
-        setQueueCount(0)
+        queueButton.visibility = GONE
         col.addView(Zui.hbox(context).apply {
             addView(title, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = Zui.dp(context, Zui.S2)
@@ -203,7 +205,11 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
         page.addView(headerContainer, Zui.lp())
 
         val body = FrameLayout(context)
-        list.layoutManager = GridLayoutManager(context, spanFor(resources.configuration.screenWidthDp))
+        list.layoutManager = GridLayoutManager(context, spanFor(resources.configuration.screenWidthDp)).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) = adapter.spanOf(position, spanCount)
+            }
+        }
         list.adapter = adapter
         list.clipToPadding = false
         list.setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 14), Zui.dp(context, 120))
@@ -218,7 +224,8 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        (list.layoutManager as? GridLayoutManager)?.spanCount = spanFor((w / resources.displayMetrics.density).toInt())
+        val columns = spanFor((w / resources.displayMetrics.density).toInt())
+        (list.layoutManager as? GridLayoutManager)?.takeIf { it.spanCount != columns }?.let { it.spanCount = columns; list.post(adapter::arrangeAgain) }
         compactHeader.reset()
     }
 
@@ -261,7 +268,8 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     fun setQueueCount(n: Int) {
         val count = n.coerceAtLeast(0)
-        queueButton.text = if (count > 0) "Queue · $count" else "Queue"
+        queueButton.visibility = if (count > 0) VISIBLE else GONE // nothing to open without one
+        queueButton.text = "Queue · $count"
         queueButton.contentDescription = if (count == 1) "Videos queue, 1 item" else "Videos queue, $count items"
     }
 
@@ -323,8 +331,9 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
                 if (computedFolders.size < 2) {
                     selectedFolderKey = null
                 }
-                val filtered = withContext(Dispatchers.Default) {
-                    VideoLibrary.apply(items, query, selectedFolderKey, currentSort)
+                val rows = withContext(Dispatchers.Default) {
+                    PhoneVideos.seen(items)
+                    rowsOf(VideoLibrary.apply(items, query, selectedFolderKey, currentSort), query)
                 }
                 filterJob?.cancel()
                 filterJob = null
@@ -341,7 +350,7 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
                 } else {
                     searchRow.visibility = VISIBLE
                     buildChips()
-                    renderFiltered(filtered, items.size)
+                    renderFiltered(rows, items.size)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -401,19 +410,39 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
         val sort = currentSort
         filterJob = owner.lifecycleScope.launch {
             if (!immediate) delay(120)
-            val filtered = withContext(Dispatchers.Default) {
-                VideoLibrary.apply(snapshot, q, folder, sort)
+            val rows = withContext(Dispatchers.Default) {
+                rowsOf(VideoLibrary.apply(snapshot, q, folder, sort), q)
             }
             if (snapshot !== allVideos) return@launch
             compactHeader.reset()
-            renderFiltered(filtered, snapshot.size)
+            renderFiltered(rows, snapshot.size)
         }
     }
 
-    private fun renderFiltered(filtered: List<LocalVideo>, total: Int) {
-        count.text = VideoLibrary.countText(filtered.size, total)
-        adapter.submit(filtered)
-        if (filtered.isEmpty() && total > 0) {
+    /** What a place in the list shows: a video, or all episodes of a series. */
+    private sealed interface Item {
+        class Video(val video: LocalVideo) : Item
+        class Episodes(val series: Series) : Item
+    }
+
+    /** Series take one row, where their first video would be; a search shows every video it finds. */
+    private fun rowsOf(videos: List<LocalVideo>, words: String): List<Item> {
+        if (words.isNotBlank()) return videos.map(Item::Video)
+        val library = VideoSeries.group(videos)
+        val shown = HashSet<String>()
+        return videos.mapNotNull { v ->
+            val series = library.seriesOf(v.uri) ?: return@mapNotNull Item.Video(v)
+            if (shown.add(series.key)) Item.Episodes(series) else null
+        }
+    }
+
+    private fun renderFiltered(rows: List<Item>, total: Int) {
+        val shown = rows.sumOf { if (it is Item.Episodes) it.series.episodes.size else 1 }
+        // The chips say how many there are; without folders, or in a search, this does.
+        count.text = VideoLibrary.countText(shown, total)
+        count.visibility = if (query.isBlank() && folders.size >= 2) GONE else VISIBLE
+        adapter.submit(rows)
+        if (rows.isEmpty() && total > 0) {
             showNoMatch()
         } else {
             state.visibility = GONE
@@ -544,6 +573,7 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     private fun showPermission() {
         count.text = ""
+        count.visibility = GONE
         showState(Zui.emptyState(context, R.drawable.ic_zinc_folder, "Allow access to your videos",
             "Zinc Cast lists the videos stored on this phone so you can play them. Nothing leaves your phone.",
             "Allow access", R.drawable.ic_zinc_check) { onRequestPermission?.invoke() })
@@ -551,6 +581,7 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
 
     private fun showScanning() {
         count.text = "Finding videos…"
+        count.visibility = VISIBLE
         showState(Zui.skeleton(context, 4, "Finding videos", tileDp = 72).apply {
             setPadding(Zui.dp(context, Zui.S5), 0, Zui.dp(context, Zui.S5), 0)
         })
@@ -566,23 +597,6 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
         "Something went wrong while reading this phone's videos.", "Try again") { refresh(force = true) })
 
     // ---------------------------------------------------------------- grid
-    private val thumbs = LruCache<Long, Bitmap>(60)
-    /** Few at a time: a fast scroll would otherwise decode dozens of videos at once. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val thumbLoads = Dispatchers.IO.limitedParallelism(4)
-
-    /** Gives memory back under pressure (DL-12); held here, registered weakly. */
-    private val trimmer = com.zinccast.app.core.MemoryTrim.Trimmable { level ->
-        if (level == com.zinccast.app.core.MemoryTrim.Level.CLEAR) {
-            thumbs.evictAll()
-        } else {
-            thumbs.trimToSize(thumbs.maxSize() / 2)
-        }
-    }
-
-    init {
-        com.zinccast.app.core.MemoryTrim.register(trimmer)
-    }
     private var castingUri: String? = null
     private var castingTv: String? = null
 
@@ -607,100 +621,135 @@ class LibraryScreen(context: Context) : FrameLayout(context) {
         adapter.notifyDataSetChanged()
     }
 
-    private inner class VideoAdapter : RecyclerView.Adapter<VideoAdapter.VH>() {
-        private var items: List<LocalVideo> = emptyList()
-        fun submit(list: List<LocalVideo>) { items = list; notifyDataSetChanged() }
+    private inner class VideoAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private var given: List<Item> = emptyList()
+        private var items: List<Item> = emptyList()
+        fun submit(rows: List<Item>) {
+            given = rows
+            items = VideoSeries.withoutHoles(rows, (list.layoutManager as? GridLayoutManager)?.spanCount ?: 2) { it is Item.Episodes }
+            notifyDataSetChanged()
+        }
+        /** The grid has more or fewer columns. */
+        fun arrangeAgain() = submit(given)
+        fun spanOf(position: Int, all: Int) = if (items.getOrNull(position) is Item.Episodes) all else 1
         override fun getItemCount() = items.size
+        override fun getItemViewType(position: Int) = if (items[position] is Item.Episodes) 1 else 0
 
-        inner class VH(val root: LinearLayout, val art: ImageView, val dur: TextView, val watched: ProgressBar, val name: TextView, val meta: TextView) :
+        inner class VideoRow(val root: LinearLayout, val picture: VideoPicture, val name: TextView, val meta: TextView) :
+            RecyclerView.ViewHolder(root) { var job: Job? = null }
+        inner class SeriesRow(root: View, val picture: VideoPicture, val name: TextView, val meta: TextView) :
             RecyclerView.ViewHolder(root) { var job: Job? = null }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val ctx = parent.context
-            val art = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            val dur = Zui.text(ctx, ZType.NUMERIC, R.color.zinc_on_media).apply {
-                background = Zui.rounded(ctx, ctx.getColor(R.color.zinc_media_scrim), Zui.R_XS)
-                setPadding(Zui.dp(ctx, 6), Zui.dp(ctx, 2), Zui.dp(ctx, 6), Zui.dp(ctx, 2))
-            }
-            val watched = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 1_000
-                progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
-                    android.graphics.drawable.ColorDrawable(ctx.getColor(R.color.zinc_media_scrim)),
-                    android.graphics.drawable.ClipDrawable(android.graphics.drawable.ColorDrawable(ctx.getColor(R.color.zinc_accent)),
-                        Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL),
-                )).apply { setId(0, android.R.id.background); setId(1, android.R.id.progress) }
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val frame = FrameLayout(ctx).apply {
-                background = Zui.surface(ctx, R.color.zinc_surface_tile, Zui.R_LG, R.color.zinc_line_field)
-                clipToOutline = true
-                addView(Zui.icon(ctx, R.drawable.ic_zinc_play, 22).apply { layoutParams = LayoutParams(Zui.dp(ctx, 22), Zui.dp(ctx, 22), Gravity.CENTER) })
-                addView(art, LayoutParams(-1, -1))
-                addView(dur, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, Zui.dp(ctx, 6), Zui.dp(ctx, 6)) })
-                addView(watched, LayoutParams(-1, Zui.dp(ctx, 3), Gravity.BOTTOM))
-            }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+            if (viewType == 1) seriesRow(parent.context) else videoRow(parent.context)
+
+        private fun videoRow(ctx: Context): VideoRow {
+            val picture = VideoPicture(ctx)
             val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
             val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 1)
             val root = Zui.vbox(ctx).apply {
                 setPadding(Zui.dp(ctx, 6), Zui.dp(ctx, 6), Zui.dp(ctx, 6), Zui.dp(ctx, 10))
-                addView(frame, Zui.lp(h = Zui.dp(ctx, 100)))
+                addView(picture, Zui.lp(h = Zui.dp(ctx, 100)))
                 addView(name.apply { setPadding(0, Zui.dp(ctx, 8), 0, 0) })
                 addView(meta.apply { setPadding(0, Zui.dp(ctx, 2), 0, 0) })
                 layoutParams = RecyclerView.LayoutParams(-1, -2)
                 Zui.pressable(this, Zui.R_LG)
             }
-            return VH(root, art, dur, watched, name, meta)
+            return VideoRow(root, picture, name, meta)
         }
 
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val v = items[position]
-            h.root.tag = v.id
-            h.name.text = Zui.readableName(v.title)
-            val onTv = v.uri == castingUri
-            val badge = VideoLibrary.resolutionBadge(v.width, v.height)
-            h.meta.text = if (onTv) "Playing on ${castingTv ?: "TV"}"
-            else listOfNotNull(Zui.formatLabel(v.mime), formatSize(v.sizeBytes), badge).joinToString(" · ")
-            h.meta.setTextColor(context.getColor(if (onTv) R.color.zinc_accent_text else R.color.zinc_text_secondary))
-            h.dur.text = Zui.formatTime(v.durationMs)
-            h.dur.visibility = if (v.durationMs > 0) View.VISIBLE else View.GONE
-            val watched = progress?.of(v.uri, v.durationMs)?.fraction
-            h.watched.visibility = if (watched != null) View.VISIBLE else View.GONE
-            h.watched.progress = ((watched ?: 0f) * 1_000).toInt()
-            h.root.contentDescription = listOfNotNull(
-                v.title,
-                if (v.durationMs > 0) Zui.formatTime(v.durationMs) else null,
-                watched?.let { "${(it * 100).toInt()} percent watched" },
-                badge,
-                if (onTv) "playing on ${castingTv ?: "TV"}" else null,
-            ).joinToString(", ")
-            h.root.setOnClickListener { onVideo?.invoke(v) }
-            h.art.setImageBitmap(thumbs.get(v.id))
-            h.job?.cancel()
-            if (thumbs.get(v.id) == null && Build.VERSION.SDK_INT >= 29) {
-                val owner = findViewTreeLifecycleOwner() ?: return
-                h.job = owner.lifecycleScope.launch {
-                    val bmp = loadThumbnail(v)
-                    if (bmp != null) { thumbs.put(v.id, bmp); if (h.root.tag == v.id) h.art.setImageBitmap(bmp) }
-                }
+        private fun seriesRow(ctx: Context): SeriesRow {
+            val picture = VideoPicture(ctx, Zui.R_SM)
+            val name = Zui.text(ctx, ZType.BODY_STRONG, value = "", lines = 2)
+            val meta = Zui.text(ctx, ZType.META, R.color.zinc_text_secondary, "", 2)
+            val root = Zui.hbox(ctx).apply {
+                background = Zui.surface(ctx, R.color.zinc_surface_card, Zui.R_XL, R.color.zinc_line_subtle)
+                setPadding(Zui.dp(ctx, 10), Zui.dp(ctx, 10), Zui.dp(ctx, 14), Zui.dp(ctx, 10))
+                addView(picture, Zui.lp(Zui.dp(ctx, 116), Zui.dp(ctx, 66)).apply { marginEnd = Zui.dp(ctx, 14) })
+                addView(Zui.vbox(ctx).apply {
+                    addView(name)
+                    addView(meta.apply { setPadding(0, Zui.dp(ctx, 3), 0, 0) })
+                }, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(Zui.icon(ctx, R.drawable.ic_zinc_chevright, 18, R.color.zinc_text_tertiary))
+                layoutParams = RecyclerView.LayoutParams(-1, -2).apply { setMargins(Zui.dp(ctx, 6), Zui.dp(ctx, 6), Zui.dp(ctx, 6), Zui.dp(ctx, 10)) }
+                Zui.pressable(this, Zui.R_XL, scale = false)
+            }
+            return SeriesRow(root, picture, name, meta)
+        }
+
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
+            when (val item = items[position]) {
+                is Item.Video -> bind(h as VideoRow, item.video)
+                is Item.Episodes -> bind(h as SeriesRow, item.series)
             }
         }
 
-        override fun onViewRecycled(h: VH) {
+        private fun bind(h: VideoRow, v: LocalVideo) {
+            h.name.text = Zui.readableName(v.title)
+            val onTv = v.uri == castingUri
+            val badge = VideoLibrary.resolutionBadge(v.width, v.height)
+            val place = progress?.of(v.uri, v.durationMs)
+            val left = place?.let { "${Zui.formatTime(v.durationMs - it.positionMs)} left" }
+            h.meta.text = when {
+                onTv -> "Playing on ${castingTv ?: "TV"}"
+                left != null -> left
+                else -> listOfNotNull(Zui.formatLabel(v.mime), formatSize(v.sizeBytes), badge).joinToString(" · ")
+            }
+            h.meta.setTextColor(context.getColor(if (onTv) R.color.zinc_accent_text else R.color.zinc_text_secondary))
+            h.picture.show(v.durationMs, place?.fraction)
+            h.root.contentDescription = listOfNotNull(
+                v.title,
+                if (v.durationMs > 0) Zui.formatTime(v.durationMs) else null,
+                left,
+                badge,
+                if (onTv) "playing on ${castingTv ?: "TV"}" else null,
+            ).joinToString(", ")
+            h.root.setOnClickListener { (onPlay ?: onVideo)?.invoke(v) }
+            h.root.setOnLongClickListener { onVideo?.invoke(v); true }
+            ViewCompat.replaceAccessibilityAction(h.root, AccessibilityActionCompat.ACTION_LONG_CLICK, "More options", null)
             h.job?.cancel()
+            h.job = VideoThumbs.into(h.picture.art, v.uri)
+        }
+
+        private fun bind(h: SeriesRow, s: Series) {
+            val next = nextOf(s)
+            val onTv = s.episodeOf(castingUri.orEmpty())
+            h.name.text = s.title.ifBlank { "Series" }
+            h.meta.text = listOfNotNull(
+                "${s.episodes.size} episodes",
+                if (onTv != null) "${onTv.label} on ${castingTv ?: "TV"}" else "next is ${next.label}",
+            ).joinToString(", ")
+            h.meta.setTextColor(context.getColor(if (onTv != null) R.color.zinc_accent_text else R.color.zinc_text_secondary))
+            h.picture.show(0, progress?.of(next.video.uri, next.video.durationMs)?.fraction)
+            h.itemView.contentDescription = "Series ${h.name.text}, ${h.meta.text}"
+            h.itemView.setOnClickListener { onSeries?.invoke(s) ?: showSeries(s) }
+            h.job?.cancel()
+            h.job = VideoThumbs.into(h.picture.art, next.video.uri)
+        }
+
+        override fun onViewRecycled(h: RecyclerView.ViewHolder) {
+            when (h) { is VideoRow -> h.job?.cancel(); is SeriesRow -> h.job?.cancel() }
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun loadThumbnail(v: LocalVideo): Bitmap? = withContext(thumbLoads) {
-        val signal = CancellationSignal()
-        // Runs at once when the row scrolls away, so that the phone stops decoding for it (as ArtworkLoader).
-        val watcher = launch(Dispatchers.Unconfined) { try { awaitCancellation() } finally { signal.cancel() } }
-        try {
-            runCatching { context.contentResolver.loadThumbnail(Uri.parse(v.uri), Size(360, 200), signal) }.getOrNull()
-        } finally {
-            watcher.cancel()
-        }
+    /** The episode to go on with: the one left half-way last, else the one after the last watched, else the first. */
+    private fun nextOf(s: Series): Episode {
+        val p = progress ?: return s.episodes.first()
+        return s.episodes.lastOrNull { p.of(it.video.uri, it.video.durationMs) != null } ?: nextUp?.invoke(s) ?: s.episodes.first()
     }
+
+    /** The episode after the one that was watched to its end; set where that is known. */
+    var nextUp: ((Series) -> Episode?)? = null
+
+    /** All episodes of [s], and the ways to play them. */
+    fun showSeries(s: Series) = SeriesSheet(context, s, nextOf(s), progress,
+        onPlay = { e -> (onPlay ?: onVideo)?.invoke(e.video) },
+        onMore = { e -> onVideo?.invoke(e.video) },
+        onPlayAll = onPlayAll?.let { all -> { from: Episode -> all(s, from) } },
+    ).show()
+
+    /** Plays a series from an episode on, one after the other. */
+    var onPlayAll: ((Series, Episode) -> Unit)? = null
 
     private fun formatSize(b: Long): String? = when {
         b <= 0 -> null

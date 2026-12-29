@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.widget.TextView;
 
 /**
@@ -20,7 +21,13 @@ public class SenderActivity extends Activity {
         v.setText("Sender chat");
         v.setPadding(80, 300, 80, 80);
         setContentView(v);
-        if (state == null) begin(getIntent());
+        // Turning the screen back after a landscape video builds this one again: what waits must survive that.
+        if (state == null) begin(getIntent()); else waiting = state.getParcelable("waiting");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putParcelable("waiting", waiting);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -29,11 +36,13 @@ public class SenderActivity extends Activity {
     }
 
     private void begin(Intent i) {
+        Log.i("SenderActivity", "asked for " + i.getAction() + ", in front: " + hasWindowFocus());
         if (!hasWindowFocus() && i.getBooleanExtra("newtask", false)) waiting = i; else open(i);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        Log.i("SenderActivity", "in front: " + hasFocus + ", waiting: " + (waiting != null));
         if (!hasFocus || waiting == null) return;
         Intent i = waiting;
         waiting = null;

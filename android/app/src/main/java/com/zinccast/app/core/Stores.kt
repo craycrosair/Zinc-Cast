@@ -10,8 +10,7 @@ import org.json.JSONObject
 /**
  * The user's own data: shortcuts, recently visited pages and cast history. Live playlists live in
  * `LiveStorage` (UserPlaylists.kt).
- * Nothing here is bundled content except the four first-launch website shortcuts approved for
- * Home/New Tab (decision 1). Loaded once off the main thread during boot ([warmUp]); mutated on
+ * Nothing here is bundled content. Loaded once off the main thread during boot ([warmUp]); mutated on
  * the main thread afterwards.
  */
 class Stores(context: Context) {
@@ -22,11 +21,14 @@ class Stores(context: Context) {
     @Volatile var shortcuts: List<Shortcut> = emptyList(); private set
     @Volatile var history: List<Visit> = emptyList(); private set
     @Volatile var casts: List<CastRecord> = emptyList(); private set
+    /** Live TV channels watched lately, on the phone or a TV. */
+    @Volatile var recentChannels: List<RecentChannel> = emptyList(); private set
 
     fun warmUp() {
-        shortcuts = if (sp.contains(K_SHORTCUTS)) readShortcuts() else DEFAULT_SHORTCUTS
+        shortcuts = readShortcuts().let { if (sp.getBoolean(K_OWN_SHORTCUTS, false)) it else it - EXAMPLES }
         history = readArray(K_HISTORY) { Visit(it.getString("t"), it.getString("u"), it.getLong("a")) }
         casts = readArray(K_CASTS, ::castOf)
+        recentChannels = RecentChannels.decode(sp.getString(K_RECENT, null))
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -47,7 +49,7 @@ class Stores(context: Context) {
     fun removeShortcut(s: Shortcut) { shortcuts = shortcuts - s; saveShortcuts() }
     private fun saveShortcuts() {
         val a = JSONArray(); shortcuts.forEach { a.put(JSONObject().put("t", it.title).put("u", it.url)) }
-        sp.edit().putString(K_SHORTCUTS, a.toString()).apply(); changed()
+        sp.edit().putString(K_SHORTCUTS, a.toString()).putBoolean(K_OWN_SHORTCUTS, true).apply(); changed()
     }
     private fun readShortcuts() = readArray(K_SHORTCUTS) { Shortcut(it.getString("t"), it.getString("u")) }
 
@@ -72,15 +74,23 @@ class Stores(context: Context) {
         sp.edit().putString(K_CASTS, JSONArray(casts.map(::castJson)).toString()).apply(); changed()
     }
 
+    fun recordChannel(c: RecentChannel) = saveChannels(RecentChannels.add(recentChannels, c))
+    /** [playlistId] was removed. */
+    fun forgetChannelsOf(playlistId: String) = saveChannels(RecentChannels.without(recentChannels, playlistId))
+    private fun saveChannels(list: List<RecentChannel>) {
+        if (list == recentChannels) return
+        recentChannels = list
+        sp.edit().putString(K_RECENT, RecentChannels.encode(list)).apply(); changed()
+    }
+
     // ------------------------------------------------------------------ backup
     /**
-     * Adds shortcuts and casts from a [Backup]; the newer cast of a video stays. The shortcuts every
-     * new installation starts with give way. Returns how many shortcuts are new. Main thread.
+     * Adds shortcuts and casts from a [Backup]; the newer cast of a video stays. Returns how many
+     * shortcuts are new. Main thread.
      */
     fun addRestored(moreShortcuts: List<Shortcut>, moreCasts: List<CastRecord>): Int {
-        val mine = if (shortcuts == DEFAULT_SHORTCUTS && moreShortcuts.isNotEmpty()) emptyList() else shortcuts
         val before = shortcuts.toSet()
-        shortcuts = (mine + moreShortcuts).distinctBy { it.url.lowercase() }
+        shortcuts = (shortcuts + moreShortcuts).distinctBy { it.url.lowercase() }
         casts = (casts + moreCasts).sortedByDescending { it.at }.distinctBy { it.url }.take(MAX_CASTS)
         saveShortcuts(); saveCasts()
         return shortcuts.count { it !in before }
@@ -130,7 +140,7 @@ class Stores(context: Context) {
      * wipes cast history. Main thread only; performs no disk write.
      */
     fun clearBrowsingData() {
-        history = emptyList(); casts = emptyList()
+        history = emptyList(); casts = emptyList(); recentChannels = emptyList()
         changed()
     }
 
@@ -140,7 +150,7 @@ class Stores(context: Context) {
      * worker thread.
      */
     fun commitClearedBrowsingData(): Boolean =
-        sp.edit().remove(K_HISTORY).remove(K_CASTS).commit()
+        sp.edit().remove(K_HISTORY).remove(K_CASTS).remove(K_RECENT).commit()
 
     /** Whether a browsing-data clear started and has not yet completed durably. */
     val isClearPending: Boolean
@@ -161,8 +171,11 @@ class Stores(context: Context) {
 
     companion object {
         private const val K_SHORTCUTS = "shortcuts"
+        /** Set once shortcuts were saved without the [EXAMPLES]. */
+        private const val K_OWN_SHORTCUTS = "ownShortcuts"
         private const val K_HISTORY = "history"
         private const val K_CASTS = "casts"
+        private const val K_RECENT = "recentChannels"
         private const val K_CLEAR_PENDING = "clearPending"
         private const val MAX_HISTORY = 50
         private const val MAX_CASTS = 20
@@ -179,8 +192,11 @@ class Stores(context: Context) {
             return o
         }
 
-        /** First-launch website shortcuts drawn on the approved H1/H5/N1 frames. Editable. */
-        val DEFAULT_SHORTCUTS = listOf(
+        /**
+         * What every installation started with until the owner took them out (2026-12-29). They are
+         * dropped from what an older version saved or backed up; added again by hand, they stay.
+         */
+        val EXAMPLES = listOf(
             Shortcut("Vimeo", "https://vimeo.com"),
             Shortcut("Internet Archive", "https://archive.org/details/movies"),
             Shortcut("Dailymotion", "https://www.dailymotion.com"),

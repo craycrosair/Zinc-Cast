@@ -1,6 +1,11 @@
 {
-  "images": ["30"],
+  "shots": "the version handed over, once more",
   "include": [
-    { "label": "after", "ref": "a8f7338c7174671cc7e30dd1de66c44cf0d3e038", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
+    {
+      "label": "new",
+      "ref": "3ab2835713356d56732fc20e37cdffbcea13fa0e",
+      "task": "assemblePersonal",
+      "pkg": "com.zinccast.app.debug"
+    }
   ]
 }

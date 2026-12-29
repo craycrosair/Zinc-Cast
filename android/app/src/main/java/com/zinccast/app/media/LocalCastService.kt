@@ -6,7 +6,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -16,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.zinccast.app.MainActivity
 import com.zinccast.app.R
 import com.zinccast.app.cast.ChromecastManager
+import com.zinccast.app.cast.TvAlone
 import com.zinccast.app.core.events
 import com.zinccast.app.zinc
 import com.zinccast.core.EngineEvent
@@ -31,7 +31,8 @@ import kotlinx.coroutines.launch
 /**
  * Keeps Zinc Cast able to serve a file from this phone while the TV plays it — with the screen
  * off or the app in the background, where Android would otherwise freeze the process and the
- * TV's range requests would stall. Holds a Wi-Fi lock for the same reason.
+ * TV's range requests would stall. Keeps the processor and the Wi-Fi awake for the same reason
+ * ([AwakeForTv]), and looks after the TV when the main screen is gone ([TvAlone]).
  *
  * Shares the playback notification id with [MediaNotificationManager], so the user sees one
  * notification. Ends itself (and revokes the share) when playback has ended for a short grace
@@ -48,14 +49,18 @@ import kotlinx.coroutines.launch
 class LocalCastService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var wifiLock: WifiManager.WifiLock? = null
+    private val awake by lazy { AwakeForTv(applicationContext, scope) }
+    private val alone by lazy { TvAlone(zinc, scope) }
     private val idle by lazy {
-        ShareIdleWatch(scope, zinc.phoneShares, IDLE_GRACE_MS, RETRY_MS) {
+        ShareIdleWatch(scope, zinc.phoneShares, IDLE_GRACE_MS, RETRY_MS, LOST_GRACE_MS) {
             Log.i(TAG, "playback ended; stopped local media sharing")
             starts.stop()
         }
     }
-    private val starts = LatestStart(stopAlways = { stopSelf() }, stopIfLatest = { stopSelfResult(it) })
+    private val starts = LatestStart(
+        stopAlways = { leave(); stopSelf() },
+        stopIfLatest = { id -> stopSelfResult(id).also { if (it) leave() } },
+    )
     /** True while the served file plays on a Chromecast (the service polls the Cast session). */
     private var chromecastMode = false
     private var castWatch: Job? = null
@@ -66,15 +71,17 @@ class LocalCastService : Service() {
         super.onCreate()
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
         ServiceCompat.startForeground(this, MediaNotificationManager.NOTIFICATION_ID, placeholder(), type)
-        @Suppress("DEPRECATION")
-        wifiLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "zinc_cast_local_media")
-            .apply { setReferenceCounted(false); acquire() }
+        running = this
+        coming = false
+        if (unwanted) { unwanted = false; leave(); stopSelf(); return }
+        awake.onState(PlaybackState.LOADING)
         val app = zinc
         if (!app.isEngineReady) { stopSelf(); return }
         scope.launch {
             app.engine.events().collect { e ->
+                if (!chromecastMode) alone.onEvent(e)
                 if (e is EngineEvent.PlaybackStateChanged && !chromecastMode) onState(e.status.state)
+                if (!chromecastMode && (e is EngineEvent.PositionUpdated || e is EngineEvent.PlaybackStateChanged)) app.tvPlaces.fromService(app.engine.playbackStatus())
                 if (e is EngineEvent.EngineShutDown) stopSelf()
             }
         }
@@ -91,6 +98,7 @@ class LocalCastService : Service() {
             // A new cast (or a switch of protocol): start the idle tracking over.
             chromecastMode = chromecast
             castWatch?.cancel(); castWatch = null
+            awake.onState(PlaybackState.LOADING)
             if (chromecast && playing != null) castWatch = scope.launch {
                 while (true) {
                     delay(CAST_POLL_MS)
@@ -103,10 +111,14 @@ class LocalCastService : Service() {
     }
 
     private fun onState(state: PlaybackState) {
-        // Nothing shared (revoked elsewhere) and no cast about to share: nothing to keep alive.
-        if (!zinc.engine.isSharing() && !zinc.phoneShares.castInFlight) { starts.stop(); return }
+        // Nothing shared (revoked elsewhere), no cast about to share and no queue to go on with:
+        // nothing to keep alive.
+        if (!zinc.engine.isSharing() && !zinc.phoneShares.castInFlight && zinc.tvQueue.item == null) { starts.stop(); return }
+        awake.onState(state)
         idle.onState(state)
     }
+
+    private fun leave() { if (running === this) running = null }
 
     private fun placeholder(): Notification {
         val open = PendingIntent.getActivity(this, 0,
@@ -123,14 +135,18 @@ class LocalCastService : Service() {
     }
 
     override fun onDestroy() {
+        leave()
+        if (zinc.isEngineReady) alone.letGo()
         scope.cancel()
-        wifiLock?.let { if (it.isHeld) it.release() }
+        awake.release()
         super.onDestroy()
     }
 
     companion object {
         private const val TAG = "LocalCastService"
         private const val IDLE_GRACE_MS = 60_000L
+        /** A TV that doesn't answer may be playing all the same, or be back in a moment. The engine asks it for as long. */
+        private const val LOST_GRACE_MS = 15 * 60_000L
         private const val CAST_POLL_MS = 5_000L
         private const val RETRY_MS = 2_000L
         private const val EXTRA_SERVED_URL = "com.zinccast.app.extra.SERVED_URL"
@@ -138,6 +154,10 @@ class LocalCastService : Service() {
         private const val EXTRA_CHROMECAST = "com.zinccast.app.extra.CHROMECAST"
         private const val EXTRA_GENERATION = "com.zinccast.app.extra.GENERATION"
         private var generations = 0L
+        private var running: LocalCastService? = null
+        /** Asked for, but not there yet; [unwanted]: and given up again since. */
+        private var coming = false
+        private var unwanted = false
 
         /**
          * Starts the service for a new cast (each call is a new generation). [servedUrl] is the
@@ -152,10 +172,18 @@ class LocalCastService : Service() {
                 .putExtra(EXTRA_CHROMECAST, chromecast)
             if (servedUrl != null) intent.putExtra(EXTRA_SERVED_URL, servedUrl)
             if (playingUrl != null) intent.putExtra(EXTRA_PLAYING_URL, playingUrl)
-            ContextCompat.startForegroundService(context, intent)
+            // Android refuses a new foreground service from the background, but not a word to the one
+            // that is there already.
+            if (running != null) context.startService(intent)
+            else { ContextCompat.startForegroundService(context, intent); coming = true }
+            unwanted = false
         }
 
         fun stop(context: Context) {
+            // Android ends the whole app if a foreground service is stopped before it has begun (a cast
+            // that a TV refuses at once): then it stops itself as soon as it is there.
+            if (coming) { unwanted = true; return }
+            running = null
             context.stopService(Intent(context, LocalCastService::class.java))
         }
     }

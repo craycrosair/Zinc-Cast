@@ -5,14 +5,24 @@ name: checks
 on:
   push:
     branches: ["claude/**"]
-    paths-ignore: [".github/workflows/perf.yml", ".github/perf/**", ".github/workflows/bench.yml", ".github/workflows/size.yml", ".github/workflows/try.yml", ".github/workflows/checks.yml"]
+    paths-ignore: [".github/perf/**", ".github/workflows/perf.yml", ".github/workflows/bench.yml", ".github/workflows/size.yml", ".github/workflows/try.yml", ".github/workflows/speed.yml", ".github/workflows/background.yml"]
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Only these device tests, four times side by side (a class, or class#method)
+        type: string
 
 permissions:
   contents: read
 
+# A newer push of the same branch takes over.
+concurrency:
+  group: checks-${{ github.ref }}${{ inputs.tests }}
+  cancel-in-progress: true
+
 jobs:
   rust:
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -40,6 +50,7 @@ jobs:
         run: python3 -I .github/scripts/summarize_checks.py rust "$RUNNER_TEMP/rust.log" | tee -a "$GITHUB_STEP_SUMMARY"
 
   android:
+    if: ${{ !inputs.tests }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,16 +91,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: browser, class: com.zinccast.app.BrowserBackTest }
-          - { name: ads, class: com.zinccast.app.BrowserAdsTest }
-          - { name: formats, class: com.zinccast.app.FormatsTest }
-          - { name: player, class: com.zinccast.app.PlayerUxTest }
-          - { name: screens, class: "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest" }
-          - { name: open, class: com.zinccast.app.OpenFromOtherAppTest }
-          - { name: open-android11, class: com.zinccast.app.OpenFromOtherAppTest, image: "system-images;android-30;google_apis;x86_64" }
-          - { name: edges-android15, class: com.zinccast.app.PlayerEdgeTest }
-          - { name: edges-android11, class: com.zinccast.app.PlayerEdgeTest, image: "system-images;android-30;google_apis;x86_64" }
+        include: >-
+          ${{ fromJSON(inputs.tests
+          && format('[{{"name":"chosen-1","class":"{0}"}},{{"name":"chosen-2","class":"{0}"}},{{"name":"chosen-3","class":"{0}"}},{{"name":"chosen-4","class":"{0}"}}]', inputs.tests)
+          || '[
+          {"name": "browser", "class": "com.zinccast.app.BrowserBackTest"},
+          {"name": "ads", "class": "com.zinccast.app.BrowserAdsTest"},
+          {"name": "formats", "class": "com.zinccast.app.FormatsTest"},
+          {"name": "player", "class": "com.zinccast.app.PlayerUxTest"},
+          {"name": "screens", "class": "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest,com.zinccast.app.MusicBarTest,com.zinccast.app.LocalCastServiceTest,com.zinccast.app.GlassTest"},
+          {"name": "resume", "class": "com.zinccast.app.ResumeTest"},
+          {"name": "remote", "class": "com.zinccast.app.TvRemoteTest"},
+          {"name": "remote-android11", "class": "com.zinccast.app.TvRemoteTest", "image": "system-images;android-30;google_apis;x86_64"},
+          {"name": "open", "class": "com.zinccast.app.OpenFromOtherAppTest"},
+          {"name": "open-android11", "class": "com.zinccast.app.OpenFromOtherAppTest", "image": "system-images;android-30;google_apis;x86_64"},
+          {"name": "edges-android15", "class": "com.zinccast.app.PlayerEdgeTest"},
+          {"name": "edges-android11", "class": "com.zinccast.app.PlayerEdgeTest", "image": "system-images;android-30;google_apis;x86_64"}
+          ]') }}
     name: device-${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -112,6 +130,7 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh x86_64
       - name: Build the app and its tests
@@ -129,6 +148,7 @@ jobs:
 
   # The shrunk release build, unsigned: signing keys never come here.
   release:
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -146,6 +166,7 @@ jobs:
         run: |
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh
       - name: assembleRelease, and the optimized version for the owner's phone
@@ -156,6 +177,7 @@ jobs:
 
   # The optimized version for the owner's phone, installed over a debug build with the same key.
   own-phone:
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -175,6 +197,7 @@ jobs:
         run: |
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
           scripts/build-native.sh x86_64

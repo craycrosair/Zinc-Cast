@@ -46,12 +46,18 @@ enum class ZType(val sp: Float, val lineSp: Float, val weight: Int, val tracking
  * ui-design/design-system/project/tokens.json; names are kept identical where possible.
  */
 object Zui {
+
+    /** Sets [words] unless they stand there already: setting the same again costs a layout and tells a screen reader of a change. */
+    fun TextView.say(words: String) { if (text.toString() != words) text = words }
+
     // spacing tokens (dp)
     const val S1 = 4; const val S2 = 8; const val S3 = 12; const val S3H = 14; const val S4 = 16
     const val S5 = 20; const val S6 = 24; const val S8 = 32; const val S10 = 40
     // radius tokens (dp)
     const val R_XS = 6f; const val R_SM = 11f; const val R_MD = 14f; const val R_LG = 16f
     const val R_XL = 18f; const val R_2XL = 22f; const val R_3XL = 28f
+    /** Sheets: round enough to follow a phone's own corners at 8 dp from the edge. */
+    const val R_SHEET = 34f
 
     private val faces = HashMap<Int, Typeface>()
 
@@ -103,6 +109,9 @@ object Zui {
         intArrayOf(ctx.getColor(R.color.zinc_cta_top), ctx.getColor(R.color.zinc_cta_bottom)),
     ).apply { cornerRadius = dpf(ctx, radiusDp) }
 
+    fun isDark(ctx: Context): Boolean = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+
     /**
      * Interaction states for every control. Pressed = scale 0.96 + opacity 0.85 (opacity only
      * under reduced motion, read when the control is built); disabled = 0.45 opacity, still
@@ -114,17 +123,39 @@ object Zui {
         v.isClickable = true
         v.isFocusable = true
         val motion = scale && !com.zinccast.app.core.ZincMotion.reduced(ctx)
-        fun to(alpha: Float, s: Float, ms: Long): android.animation.Animator = android.animation.AnimatorSet().apply {
-            val parts = mutableListOf<android.animation.Animator>(ObjectAnimator.ofFloat(v, View.ALPHA, alpha))
-            if (motion) { parts += ObjectAnimator.ofFloat(v, View.SCALE_X, s); parts += ObjectAnimator.ofFloat(v, View.SCALE_Y, s) }
-            playTogether(parts); duration = ms
+        fun to(alpha: Float, s: Float, ms: Long, spring: Boolean = false): android.animation.Animator = android.animation.AnimatorSet().apply {
+            val parts = mutableListOf<android.animation.Animator>(ObjectAnimator.ofFloat(v, View.ALPHA, alpha).setDuration(ms.coerceAtMost(120)))
+            if (motion) for (p in listOf(View.SCALE_X, View.SCALE_Y)) {
+                parts += ObjectAnimator.ofFloat(v, p, s).setDuration(ms).apply { if (spring) interpolator = android.view.animation.OvershootInterpolator(3f) }
+            }
+            playTogether(parts)
         }
         v.stateListAnimator = StateListAnimator().apply {
             addState(intArrayOf(android.R.attr.state_pressed), to(0.85f, 0.96f, 70))
-            addState(intArrayOf(android.R.attr.state_enabled), to(1f, 1f, 120))
+            addState(intArrayOf(android.R.attr.state_enabled), to(1f, 1f, 280, spring = true))
             addState(intArrayOf(), to(0.45f, 1f, 0))
         }
         v.foreground = focusRing(ctx, radiusDp)
+    }
+
+    /**
+     * Pressed glass: it swells a little and springs back; its light comes from [GlassFrame]. A wide
+     * bar swells less, so that its ends move as far as a pill's.
+     */
+    fun glassPressable(v: View, radiusDp: Float, swell: Float = 1.035f) {
+        v.isClickable = true
+        v.isFocusable = true
+        val motion = !com.zinccast.app.core.ZincMotion.reduced(v.context)
+        fun to(s: Float, ms: Long, spring: Boolean) = android.animation.AnimatorSet().apply {
+            playTogether(ObjectAnimator.ofFloat(v, View.SCALE_X, s), ObjectAnimator.ofFloat(v, View.SCALE_Y, s))
+            duration = ms
+            if (spring) interpolator = android.view.animation.OvershootInterpolator(3f)
+        }
+        v.stateListAnimator = if (!motion) null else StateListAnimator().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), to(swell, 110, false))
+            addState(intArrayOf(), to(1f, 320, true))
+        }
+        v.foreground = focusRing(v.context, radiusDp)
     }
 
     fun focusRing(ctx: Context, radiusDp: Float): Drawable = StateListDrawable().apply {

@@ -36,6 +36,7 @@
 //! made when it asks for it: its times count from where the stream it was given begins.
 
 use crate::error::{CoreError, Result};
+use crate::net::door::Door;
 use crate::relay::{Choice, FeedMeter, FeedPlan, FeedTiming, Fetch, Resolved};
 use crate::subtitles::Subtitles;
 use std::collections::HashMap;
@@ -53,9 +54,16 @@ use tokio_util::sync::CancellationToken;
 pub const MAX_SHARE_LIFETIME: Duration = Duration::from_secs(12 * 3600);
 const MAX_HEAD_BYTES: usize = 8 * 1024;
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+/// Largest piece of a file after which the connection stays open.
+const KEEP_FOR: u64 = 4 * 1024 * 1024;
+/// How long a connection waits for its next request.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_CONNECTIONS: usize = 16;
-const CHUNK: usize = 64 * 1024;
+/// How long a TV may leave a film unread: a paused TV stops reading and goes on where it was. One
+/// that is gone is noticed by TCP itself.
+const FILM_PATIENCE: Duration = Duration::from_secs(45 * 60);
+const MAX_CONNECTIONS: usize = 32;
+const CHUNK: usize = 256 * 1024;
 /// How long an SRT file waits for the stream it belongs to; less than a TV waits for a file.
 const SRT_PATIENCE: Duration = Duration::from_secs(4);
 /// Most subtitle tracks on one share.
@@ -272,6 +280,15 @@ impl MediaServer {
         }
         let addr = self.ensure_listening(handle, local).await?;
         let token = new_token()?;
+        // Downloaded ahead of the TV; what is made on this phone is made ahead by its maker.
+        let fetcher: Arc<dyn Fetch> = if fetcher.made().is_some() {
+            fetcher
+        } else {
+            Arc::new(crate::relay::ahead::Ahead::new(fetcher))
+        };
+        if let Some(v) = &vod {
+            v.prepare(&*fetcher, start);
+        }
         let mut st = lock(&self.state);
         revoke_all(&mut st);
         let cancel = st
@@ -297,6 +314,20 @@ impl MediaServer {
             },
         );
         Ok(format!("http://{addr}/media/{token}/{}", live_name(start)))
+    }
+
+    /// The finished video being relayed will go on at `at`: it is fetched from there at once.
+    pub(crate) fn prepare(&self, at: Duration) {
+        let found = lock(&self.state)
+            .assets
+            .values()
+            .find_map(|a| match &a.source {
+                Source::Live { fetcher, vod, .. } => Some((fetcher.clone(), vod.clone()?)),
+                _ => None,
+            });
+        if let Some((fetcher, vod)) = found {
+            vod.prepare(&*fetcher, at);
+        }
     }
 
     /// A new address for the finished video being relayed, beginning at `start`. The old address
@@ -566,13 +597,15 @@ impl MediaServer {
                 ))
             }
         };
+        let door = Door::new(listener)
+            .map_err(|e| CoreError::internal(format!("media server address: {e}")))?;
         let cancel = self.parent.child_token();
         lock(&self.state).listening = Some(Listening {
             addr,
             cancel: cancel.clone(),
         });
         let state = Arc::clone(&self.state);
-        handle.spawn(accept_loop(listener, state, cancel));
+        handle.spawn(accept_loop(door, state, cancel));
         log::info!("media server listening on {addr}");
         Ok(addr)
     }
@@ -674,15 +707,12 @@ fn transfer_mode_for(mime: &str) -> &'static str {
     }
 }
 
-async fn accept_loop(listener: TcpListener, state: Arc<Mutex<State>>, cancel: CancellationToken) {
+async fn accept_loop(mut door: Door, state: Arc<Mutex<State>>, cancel: CancellationToken) {
     let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
-        let accepted = tokio::select! {
+        let (stream, peer) = tokio::select! {
             () = cancel.cancelled() => break,
-            a = listener.accept() => a,
-        };
-        let Ok((stream, peer)) = accepted else {
-            continue;
+            a = door.accept() => a,
         };
         let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
             drop(stream); // over capacity: refuse rather than queue
@@ -707,6 +737,8 @@ pub(crate) struct RequestHead {
     pub method: String,
     pub path: String,
     pub range: Option<String>,
+    /// Another request may follow on the same connection.
+    pub keep: bool,
     /// `getCaptionInfo.sec`: a Samsung TV asks where the subtitles are.
     pub captions: bool,
 }
@@ -723,6 +755,7 @@ pub(crate) fn parse_head(head: &str) -> Option<RequestHead> {
     }
     let mut range = None;
     let mut captions = false;
+    let mut keep = version != "HTTP/1.0";
     for line in lines {
         if line.is_empty() {
             break;
@@ -731,12 +764,16 @@ pub(crate) fn parse_head(head: &str) -> Option<RequestHead> {
         if name.trim().eq_ignore_ascii_case("range") {
             range = Some(value.trim().to_string());
         }
+        if name.trim().eq_ignore_ascii_case("connection") {
+            keep &= !value.to_ascii_lowercase().contains("close");
+        }
         captions |= name.trim().eq_ignore_ascii_case("getCaptionInfo.sec");
     }
     Some(RequestHead {
         method,
         path,
         range,
+        keep,
         captions,
     })
 }
@@ -864,22 +901,44 @@ fn subtitle_index(path: &str) -> Option<usize> {
 
 use crate::media::DLNA_BYTE_SEEK_FEATURES as DLNA_FEATURES;
 
+/// Answers one request after the other. A TV that looks around in a file before it plays needn't
+/// open a connection for each piece.
 async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex<State>>) {
-    let head = match tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut stream)).await {
-        Ok(Ok(h)) => h,
-        Ok(Err(status)) => {
-            let _ = respond_empty(&mut stream, status, &[]).await;
+    // Small answers go out at once instead of waiting for more to send.
+    let _ = stream.set_nodelay(true);
+    let mut early = Vec::new();
+    let mut patience = HEAD_TIMEOUT;
+    loop {
+        let head = match tokio::time::timeout(patience, read_head(&mut stream, &mut early)).await {
+            Ok(Ok(h)) => h,
+            Ok(Err(400)) if patience == IDLE_TIMEOUT => return, // it hung up between two requests
+            Ok(Err(status)) => {
+                let _ = respond_empty(&mut stream, status, &[]).await;
+                return;
+            }
+            Err(_) => return,
+        };
+        let Some(req) = parse_head(&head) else {
+            let _ = respond_empty(&mut stream, 400, &[]).await;
+            return;
+        };
+        if !answer(&mut stream, peer, &state, req).await {
             return;
         }
-        Err(_) => return,
-    };
-    let Some(req) = parse_head(&head) else {
-        let _ = respond_empty(&mut stream, 400, &[]).await;
-        return;
-    };
+        patience = IDLE_TIMEOUT;
+    }
+}
+
+/// Answers `req`; whether another one may follow on the same connection.
+async fn answer(
+    stream: &mut TcpStream,
+    peer: IpAddr,
+    state: &Mutex<State>,
+    req: RequestHead,
+) -> bool {
     // Same answer for a wrong token, an expired share or a wrong peer: nothing to probe.
     let asset = token_from_path(&req.path).and_then(|t| {
-        let mut st = lock(&state);
+        let mut st = lock(state);
         let expired = st.assets.get(t).is_some_and(|a| Instant::now() > a.expires);
         if expired {
             if let Some(a) = st.assets.remove(t) {
@@ -895,14 +954,16 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
     });
     let Some(resource) = asset else {
         log::info!("media server: 404 for {peer} {}", req.method);
-        let _ = respond_empty(&mut stream, 404, &[]).await;
-        return;
+        let _ = respond_empty(stream, 404, &[]).await;
+        return false;
     };
     let (source, srt) = match resource {
         Resource::Media(source, srt) => (source, srt),
         Resource::Subtitle(vtt) => {
-            let _ = serve_subtitle(&mut stream, &req, "text/vtt; charset=utf-8", &vtt).await;
-            return;
+            return serve_subtitle(stream, &req, "text/vtt; charset=utf-8", &vtt)
+                .await
+                .is_ok()
+                && req.keep;
         }
         Resource::Srt(subtitles, start, meter) => {
             log::info!("media server: subtitles for {peer} from {start:?}");
@@ -914,8 +975,10 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
             .unwrap_or(start);
             let begins = i64::try_from(begins.as_millis()).unwrap_or(i64::MAX);
             let srt = subtitles.to_srt(begins);
-            let _ = serve_subtitle(&mut stream, &req, "text/srt", srt.as_bytes()).await;
-            return;
+            return serve_subtitle(stream, &req, "text/srt", srt.as_bytes())
+                .await
+                .is_ok()
+                && req.keep;
         }
     };
     let caption = srt
@@ -925,8 +988,8 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         "GET" => false,
         "HEAD" => true,
         _ => {
-            let _ = respond_empty(&mut stream, 405, &[("Allow", "GET, HEAD".to_string())]).await;
-            return;
+            let _ = respond_empty(stream, 405, &[("Allow", "GET, HEAD".to_string())]).await;
+            return false;
         }
     };
     let (file, size, mime) = match source {
@@ -953,18 +1016,10 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
                 choice,
             };
             serve_live(
-                &mut stream,
-                peer,
-                is_head,
-                &source,
-                &plan,
-                &*fetcher,
-                &meter,
-                &cancel,
-                caption,
+                stream, peer, is_head, &source, &plan, &*fetcher, &meter, &cancel, caption,
             )
             .await;
-            return;
+            return false;
         }
         Source::Proxy {
             source,
@@ -983,22 +1038,18 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
             };
             tokio::select! {
                 () = cancel.cancelled() => {},
-                () = serve_proxy(&mut stream, peer, is_head, req.range.as_deref(), &p, caption) => {},
+                () = serve_proxy(stream, peer, is_head, req.range.as_deref(), &p, caption) => {},
             }
-            return;
+            return false;
         }
     };
     let (status, start, end) = match parse_range(req.range.as_deref(), size) {
         RangeSpec::Full => (200, 0, size - 1),
         RangeSpec::Partial(s, e) => (206, s, e),
         RangeSpec::Unsatisfiable => {
-            let _ = respond_empty(
-                &mut stream,
-                416,
-                &[("Content-Range", format!("bytes */{size}"))],
-            )
-            .await;
-            return;
+            let _ =
+                respond_empty(stream, 416, &[("Content-Range", format!("bytes */{size}"))]).await;
+            return false;
         }
     };
     let len = end - start + 1;
@@ -1021,8 +1072,13 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
     if status == 206 {
         headers.push(("Content-Range", format!("bytes {start}-{end}/{size}")));
     }
-    if write_head(&mut stream, status, &headers).await.is_err() || is_head {
-        return;
+    // The film itself ends its connection, as it always has.
+    let keep = req.keep && (is_head || len <= KEEP_FOR);
+    if write_head(stream, status, &headers, keep).await.is_err() {
+        return false;
+    }
+    if is_head {
+        return keep;
     }
     let mut offset = start;
     let stop = end + 1;
@@ -1030,16 +1086,16 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         let want = usize::try_from((stop - offset).min(CHUNK as u64)).unwrap_or(CHUNK);
         let f = Arc::clone(&file);
         let read = tokio::task::spawn_blocking(move || read_at(&f, offset, want)).await;
-        let Ok(Ok(buf)) = read else { return };
+        let Ok(Ok(buf)) = read else { return false };
         if buf.is_empty() {
-            return; // file shrank
+            return false; // file shrank
         }
-        match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&buf)).await {
+        match tokio::time::timeout(FILM_PATIENCE, stream.write_all(&buf)).await {
             Ok(Ok(())) => offset += buf.len() as u64,
-            _ => return, // client went away or stalled
+            _ => return false, // client went away or stalled
         }
     }
-    let _ = stream.flush().await;
+    stream.flush().await.is_ok() && keep
 }
 
 /// Answers a request for a subtitle track. Reached only with the right token and renderer.
@@ -1066,12 +1122,12 @@ async fn serve_subtitle(
                 ),
                 ("Access-Control-Max-Age", "600".to_string()),
             ];
-            write_head(stream, 204, &headers).await?;
+            write_head(stream, 204, &headers, req.keep).await?;
             return stream.flush().await;
         }
         _ => {
             let allow = ("Allow", "GET, HEAD, OPTIONS".to_string());
-            return respond_empty(stream, 405, &[allow]).await;
+            return refuse(stream, 405, &[allow]).await;
         }
     };
     let size = text.len() as u64;
@@ -1080,7 +1136,7 @@ async fn serve_subtitle(
         RangeSpec::Partial(s, e) => (206, s, e + 1),
         RangeSpec::Unsatisfiable => {
             let range = ("Content-Range", format!("bytes */{size}"));
-            return respond_empty(stream, 416, &[origin, range]).await;
+            return refuse(stream, 416, &[origin, range]).await;
         }
     };
     let mut headers = vec![
@@ -1097,7 +1153,7 @@ async fn serve_subtitle(
     if status == 206 {
         headers.push(("Content-Range", format!("bytes {start}-{}/{size}", end - 1)));
     }
-    write_head(stream, status, &headers).await?;
+    write_head(stream, status, &headers, req.keep).await?;
     if is_head {
         return Ok(());
     }
@@ -1142,7 +1198,7 @@ async fn serve_live(
         ),
     ];
     headers.extend(caption);
-    if write_head(stream, 200, &headers).await.is_err() || is_head {
+    if write_head(stream, 200, &headers, false).await.is_err() || is_head {
         return;
     }
     meter.feed_started();
@@ -1169,6 +1225,11 @@ struct ProxyTarget<'a> {
     ranges: bool,
 }
 
+/// How much of a proxied file may wait for the TV.
+const PROXY_AHEAD: usize = 8 * 1024 * 1024;
+/// How often one transfer may go on after breaking off, with a pause that grows.
+const PROXY_RESUMES: u32 = 6;
+const PROXY_PAUSE: Duration = Duration::from_millis(500);
 /// Deadline for the origin's response headers on a proxied request.
 const PROXY_OPEN_DEADLINE: Duration = Duration::from_secs(20);
 
@@ -1203,6 +1264,9 @@ async fn serve_proxy(
     if seekable {
         headers.push(("Accept-Ranges", "bytes".to_string()));
     }
+    // The bytes promised to the TV.
+    let mut first = 0;
+    let mut last = p.size.and_then(|s| s.checked_sub(1));
     let (status, upstream_range) = match (seekable, p.size) {
         (true, Some(size)) => match parse_range(range, size) {
             RangeSpec::Full => {
@@ -1212,6 +1276,7 @@ async fn serve_proxy(
             RangeSpec::Partial(s, e) => {
                 headers.push(("Content-Length", (e - s + 1).to_string()));
                 headers.push(("Content-Range", format!("bytes {s}-{e}/{size}")));
+                (first, last) = (s, Some(e));
                 (206, Some(format!("bytes={s}-{e}")))
             }
             RangeSpec::Unsatisfiable => {
@@ -1232,7 +1297,7 @@ async fn serve_proxy(
         if is_head { "HEAD" } else { "GET" }
     );
     if is_head {
-        let _ = write_head(stream, status, &headers).await;
+        let _ = write_head(stream, status, &headers, false).await;
         return;
     }
     let mut upstream = match p
@@ -1253,25 +1318,86 @@ async fn serve_proxy(
         let _ = respond_empty(stream, 502, &[]).await;
         return;
     }
-    if write_head(stream, status, &headers).await.is_err() {
+    if write_head(stream, status, &headers, false).await.is_err() {
         return;
     }
-    loop {
-        match upstream.chunk().await {
-            Ok(Some(buf)) => {
-                match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&buf)).await {
-                    Ok(Ok(())) => {}
-                    _ => return, // the TV went away or stalled
+    // The web side runs ahead of the TV, so a slow moment there needn't reach the TV.
+    let (to_tv, mut pieces) = tokio::sync::mpsc::channel(PROXY_AHEAD / CHUNK);
+    let from_web = async move {
+        let mut sent = 0;
+        let mut failures = 0;
+        loop {
+            match pass_on(&mut upstream, &to_tv, &mut sent).await {
+                Ok(()) => return,
+                Err(e) => log::warn!("media server: proxy transfer broke off: {e}"),
+            }
+            // The rest is asked for again, if the origin can begin in the middle.
+            let Some(last) = last.filter(|_| seekable) else {
+                return;
+            };
+            loop {
+                failures += 1;
+                if failures > PROXY_RESUMES {
+                    return;
+                }
+                tokio::time::sleep(PROXY_PAUSE * failures).await;
+                let range = format!("bytes={}-{last}", first + sent);
+                let again = p.client.open(p.source, Some(&range), PROXY_OPEN_DEADLINE);
+                match again.await {
+                    Ok(u) if u.status == 206 => {
+                        upstream = u;
+                        break;
+                    }
+                    Ok(_) => return,
+                    Err(e) => log::warn!("media server: proxy origin failed: {e}"),
                 }
             }
-            Ok(None) => break,
-            Err(e) => {
-                log::warn!("media server: proxy transfer failed: {e}");
-                return;
+        }
+    };
+    let to_stream = async {
+        while let Some(buf) = pieces.recv().await {
+            match tokio::time::timeout(FILM_PATIENCE, stream.write_all(&buf)).await {
+                Ok(Ok(())) => {}
+                _ => return, // the TV went away or stalled
             }
         }
+        let _ = stream.flush().await;
+    };
+    tokio::pin!(from_web, to_stream);
+    let mut loading = true;
+    loop {
+        tokio::select! {
+            () = &mut to_stream => return,
+            () = &mut from_web, if loading => loading = false,
+        }
     }
-    let _ = stream.flush().await;
+}
+
+/// Passes on what `upstream` sends, in larger pieces as soon as the TV is behind. Adds to `sent`
+/// what was passed on.
+async fn pass_on(
+    upstream: &mut crate::net::StreamingResponse,
+    to_tv: &tokio::sync::mpsc::Sender<Vec<u8>>,
+    sent: &mut u64,
+) -> Result<()> {
+    let mut piece = Vec::new();
+    loop {
+        let next = upstream.chunk().await;
+        let over = !matches!(&next, Ok(Some(_)));
+        if let Ok(Some(c)) = &next {
+            piece.extend_from_slice(c);
+        }
+        let hungry = to_tv.capacity() == to_tv.max_capacity();
+        if !piece.is_empty() && (over || hungry || piece.len() >= CHUNK) {
+            *sent += piece.len() as u64;
+            if to_tv.send(std::mem::take(&mut piece)).await.is_err() {
+                return Ok(());
+            }
+        }
+        if over {
+            return next.map(drop);
+        }
+    }
 }
 
 /// The first bytes of `file`, wherever its own position is; fewer or none if it can't be read.
@@ -1297,23 +1423,28 @@ fn read_at(file: &File, offset: u64, len: usize) -> std::io::Result<Vec<u8>> {
     Ok(buf)
 }
 
-/// Reads up to the blank line. `Err(status)` for an oversized or non-UTF-8 head.
-async fn read_head(stream: &mut TcpStream) -> std::result::Result<String, u16> {
-    let mut buf = Vec::with_capacity(1024);
+/// Reads up to the blank line. `Err(status)` for an oversized or non-UTF-8 head. `early` holds what
+/// came after it: the beginning of the next request.
+async fn read_head(
+    stream: &mut TcpStream,
+    early: &mut Vec<u8>,
+) -> std::result::Result<String, u16> {
+    let mut buf = std::mem::take(early);
     let mut chunk = [0u8; 1024];
     loop {
-        let n = stream.read(&mut chunk).await.map_err(|_| 400u16)?;
-        if n == 0 {
-            return Err(400);
-        }
-        buf.extend_from_slice(&chunk[..n]);
         if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            *early = buf.split_off(end + 4);
             buf.truncate(end + 2);
             return String::from_utf8(buf).map_err(|_| 400);
         }
         if buf.len() > MAX_HEAD_BYTES {
             return Err(431);
         }
+        let n = stream.read(&mut chunk).await.map_err(|_| 400u16)?;
+        if n == 0 {
+            return Err(400);
+        }
+        buf.extend_from_slice(&chunk[..n]);
     }
 }
 
@@ -1336,6 +1467,7 @@ async fn write_head(
     stream: &mut TcpStream,
     status: u16,
     headers: &[(&str, String)],
+    keep: bool,
 ) -> std::io::Result<()> {
     let mut out = format!("HTTP/1.1 {status} {}\r\n", reason(status));
     for (k, v) in headers {
@@ -1344,7 +1476,10 @@ async fn write_head(
         out.push_str(v);
         out.push_str("\r\n");
     }
-    out.push_str("Server: ZincCast\r\nConnection: close\r\n\r\n");
+    let after = if keep { "keep-alive" } else { "close" };
+    out.push_str("Server: ZincCast\r\nConnection: ");
+    out.push_str(after);
+    out.push_str("\r\n\r\n");
     match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(out.as_bytes())).await {
         Ok(r) => r,
         Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
@@ -1358,8 +1493,18 @@ async fn respond_empty(
 ) -> std::io::Result<()> {
     let mut headers: Vec<(&str, String)> = extra.to_vec();
     headers.push(("Content-Length", "0".to_string()));
-    write_head(stream, status, &headers).await?;
+    write_head(stream, status, &headers, false).await?;
     stream.flush().await
+}
+
+/// An answer after which the connection ends.
+async fn refuse(
+    stream: &mut TcpStream,
+    status: u16,
+    extra: &[(&str, String)],
+) -> std::io::Result<()> {
+    respond_empty(stream, status, extra).await?;
+    Err(std::io::ErrorKind::InvalidInput.into())
 }
 
 #[cfg(test)]
@@ -1451,7 +1596,10 @@ mod tests {
 
     async fn request(addr: &str, raw: &str) -> (String, Vec<u8>) {
         let mut s = TcpStream::connect(addr).await.unwrap();
-        s.write_all(raw.as_bytes()).await.unwrap();
+        let raw = raw.strip_suffix("\r\n\r\n").unwrap();
+        s.write_all(format!("{raw}\r\nConnection: close\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
         let mut out = Vec::new();
         s.read_to_end(&mut out).await.unwrap();
         let split = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
@@ -1884,6 +2032,88 @@ mod tests {
         assert!(!server.is_sharing());
         let (head, _) = request(&addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
         assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        server.stop();
+    }
+
+    #[tokio::test]
+    async fn small_pieces_share_a_connection() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let file = temp_file(b"0123456789");
+        let url = server
+            .share(&Handle::current(), file, "video/mp4", "a.mp4", lo, lo)
+            .await
+            .unwrap();
+        let url = url::Url::parse(&url).unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", url.port().unwrap()))
+            .await
+            .unwrap();
+        // The second request is sent before the first one is answered.
+        let ask = |r: &str| format!("GET {} HTTP/1.1\r\nRange: bytes={r}\r\n\r\n", url.path());
+        s.write_all(format!("{}{}", ask("0-3"), ask("4-9")).as_bytes())
+            .await
+            .unwrap();
+        let mut got = Vec::new();
+        while !got.ends_with(b"456789") {
+            let mut b = [0; 512];
+            let n = s.read(&mut b).await.unwrap();
+            assert!(n > 0, "{}", String::from_utf8_lossy(&got));
+            got.extend_from_slice(&b[..n]);
+        }
+        let text = String::from_utf8(got).unwrap();
+        assert_eq!(text.matches("Connection: keep-alive").count(), 2, "{text}");
+        assert!(text.contains("\r\n\r\n0123HTTP/1.1 206"), "{text}");
+        // One that asks for the end gets it.
+        let bye = format!("GET {} HTTP/1.1\r\nConnection: Close\r\n\r\n", url.path());
+        s.write_all(bye.as_bytes()).await.unwrap();
+        let mut rest = String::new();
+        s.read_to_string(&mut rest).await.unwrap();
+        assert!(rest.contains("Connection: close") && rest.ends_with("0123456789"));
+        server.stop();
+    }
+
+    /// A site that hangs up after 400 bytes, each time.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_proxied_file_goes_on_where_the_site_hung_up() {
+        let all: Vec<u8> = (0..1000u16).map(|i| (i / 7) as u8).collect();
+        let site = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = site.local_addr().unwrap();
+        let body = all.clone();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = site.accept().await {
+                let head = read_head(&mut s, &mut Vec::new()).await.unwrap();
+                let req = parse_head(&head).unwrap();
+                let from: usize = req
+                    .range
+                    .and_then(|r| r["bytes=".len()..].split('-').next()?.parse().ok())
+                    .unwrap_or(0);
+                let head = format!(
+                    "HTTP/1.1 206 X\r\nContent-Type: video/mp4\r\nContent-Length: {}\r\nContent-Range: bytes {from}-999/1000\r\n\r\n",
+                    1000 - from
+                );
+                let _ = s.write_all(head.as_bytes()).await;
+                let _ = s.write_all(&body[from..(from + 400).min(1000)]).await;
+            }
+        });
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let info = crate::source::ProgressiveInfo {
+            mime: "video/mp4".into(),
+            size: Some(1000),
+            ranges: true,
+        };
+        let source = url::Url::parse(&format!("http://{at}/a.mp4")).unwrap();
+        let client = crate::source::test_origin::client();
+        let url = server
+            .share_proxy(&Handle::current(), source, client, info, "a", lo, lo)
+            .await
+            .unwrap();
+        let url = url::Url::parse(&url).unwrap();
+        let addr = format!("127.0.0.1:{}", url.port().unwrap());
+        let ask = format!("GET {} HTTP/1.1\r\nRange: bytes=100-\r\n\r\n", url.path());
+        let (head, got) = request(&addr, &ask).await;
+        assert!(head.contains("bytes 100-999/1000"), "{head}");
+        assert!(got == all[100..]);
         server.stop();
     }
 

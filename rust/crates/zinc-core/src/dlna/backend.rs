@@ -23,6 +23,9 @@ use tokio_util::sync::CancellationToken;
 /// Lifetime given to manually added renderers (no SSDP `max-age` exists for them).
 const MANUAL_TTL: Duration = Duration::from_secs(6 * 3600);
 
+/// How long a TV that is asked at its own address has to answer.
+const ADDRESS_SEARCH: Duration = Duration::from_secs(4);
+
 /// DLNA backend configuration.
 #[derive(Debug, Clone)]
 pub struct DlnaConfig {
@@ -197,6 +200,47 @@ impl DlnaBackend {
         Ok(changes)
     }
 
+    /// Asks the device at `ip` itself for its description (UPnP 1.1 unicast search), so that a TV
+    /// can be added by the plain number its network settings show. Only answers from `ip` count.
+    async fn search_at(&self, ip: Ipv4Addr) -> Result<SsdpCandidate> {
+        let cfg = &self.shared.config;
+        cfg.policy.check_peer_ip(IpAddr::V4(ip))?;
+        let target = SocketAddr::from((ip, cfg.ssdp_target.port()));
+        let socket = bind_search_socket(None)?;
+        let msearch = ssdp::build_msearch(cfg.mx_secs);
+        let mut buf = vec![0u8; ssdp::MAX_DATAGRAM_BYTES];
+        let deadline = tokio::time::Instant::now() + ADDRESS_SEARCH;
+        let mut probes_sent = 0u32;
+        let mut probe_timer = tokio::time::interval(cfg.probe_interval);
+        probe_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                biased;
+                () = tokio::time::sleep_until(deadline) => {
+                    return Err(CoreError::RendererUnavailable {
+                        detail: format!("no media renderer answered at {ip}"),
+                    });
+                }
+                _ = probe_timer.tick(), if probes_sent < cfg.probes.max(1) => {
+                    probes_sent += 1;
+                    socket.send_to(msearch.as_bytes(), target).await.map_err(|e| {
+                        CoreError::NetworkUnavailable { detail: format!("M-SEARCH send failed: {e}") }
+                    })?;
+                }
+                r = socket.recv_from(&mut buf) => {
+                    let (len, src) = r.map_err(|e| CoreError::NetworkUnavailable { detail: format!("SSDP receive failed: {e}") })?;
+                    if src.ip() != IpAddr::V4(ip) {
+                        continue;
+                    }
+                    match ssdp::accept_datagram(&cfg.policy, src, &buf[..len]) {
+                        Ok(c) => return Ok(c),
+                        Err(reason) => log::debug!("[ssdp] ignored answer from {ip}: {reason}"),
+                    }
+                }
+            }
+        }
+    }
+
     /// Fetches descriptions concurrently (bounded), aborting all fetches on cancellation.
     async fn fetch_all(
         &self,
@@ -290,6 +334,14 @@ impl CastBackend for DlnaBackend {
         address: &'a str,
     ) -> BoxFuture<'a, Result<(RendererInfo, Option<RendererChange>)>> {
         Box::pin(async move {
+            // The plain number of a TV: it says itself where its description is.
+            if let Ok(ip) = address.trim().parse::<Ipv4Addr>() {
+                let c = self.search_at(ip).await?;
+                return self
+                    .shared
+                    .ingest(c.origin, c.response.udn, MANUAL_TTL)
+                    .await;
+            }
             // Manual pairing: no SSDP source exists, so the typed LOCATION is the origin.
             let origin = self.shared.config.policy.validate_location(address, None)?;
             self.shared.ingest(origin, None, MANUAL_TTL).await

@@ -12,15 +12,16 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.zinccast.app.R
 import com.zinccast.app.core.Input
 import com.zinccast.app.core.InputIntent
+import com.zinccast.app.ui.kit.GlassFrame
 import com.zinccast.app.ui.kit.GlassMaterial
 import com.zinccast.app.ui.kit.Zui
-import com.zinccast.app.ui.kit.ZincGlass
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.zinc
 
@@ -42,7 +43,11 @@ class SmartSearchView(
     var onSubmit: ((InputIntent) -> Unit)? = null
     var onFocusChanged: ((Boolean) -> Unit)? = null
 
+    /** What is typed while the field has the focus: drives the app's own results (Home). */
+    var onTyped: ((String) -> Unit)? = null
+
     val field: LinearLayout = Zui.hbox(context)
+    private val glass: GlassFrame? = if (embedded) null else GlassFrame(context, GlassMaterial.FIELD, 26f)
     val edit: EditText
     private val leadIcon: ImageView
     private val idleLabel: android.widget.TextView
@@ -65,7 +70,6 @@ class SmartSearchView(
     init {
         orientation = VERTICAL
         field.apply {
-            background = if (embedded) null else ZincGlass.background(context, GlassMaterial.FIELD, 26f, translucent = !ZincGlass.reduced(context))
             minimumHeight = Zui.dp(context, if (embedded) 48 else 52)
             setPadding(Zui.dp(context, if (embedded) 8 else 16), 0, Zui.dp(context, 4), 0)
         }
@@ -105,7 +109,10 @@ class SmartSearchView(
             }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { updateClear(); hideInvalid() }
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                    updateClear(); hideInvalid()
+                    if (hasFocus()) onTyped?.invoke(s?.toString().orEmpty())
+                }
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
@@ -121,7 +128,9 @@ class SmartSearchView(
         }
         field.addView(edit)
         field.addView(idleLabel)
-        clear = Zui.iconButton(context, R.drawable.ic_zinc_x, "Clear text", R.color.zinc_text_secondary) { edit.setText("") }.apply {
+        clear = Zui.iconButton(context, R.drawable.ic_zinc_x, "Clear text", R.color.zinc_text_secondary) {
+            edit.setText(""); onTyped?.invoke("")
+        }.apply {
             visibility = GONE
         }
         field.addView(clear)
@@ -186,12 +195,13 @@ class SmartSearchView(
             accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_ASSERTIVE
         }
 
+        val box = glass?.apply { addView(field, FrameLayout.LayoutParams(-1, -2)) } ?: field
         if (embedded) {
-            addView(field); addView(loadLine)
+            addView(box); addView(loadLine)
         } else if (clipAbove) {
-            addView(clipRow, gap(bottom = true)); addView(invalidRow, gap(bottom = true)); addView(field); addView(loadLine)
+            addView(clipRow, gap(bottom = true)); addView(invalidRow, gap(bottom = true)); addView(box); addView(loadLine)
         } else {
-            addView(field); addView(loadLine); addView(clipRow, gap(bottom = false)); addView(invalidRow, gap(bottom = false))
+            addView(box); addView(loadLine); addView(clipRow, gap(bottom = false)); addView(invalidRow, gap(bottom = false))
         }
     }
 
@@ -199,9 +209,10 @@ class SmartSearchView(
     var currentFull: String? = null
 
     /** Re-reads Reduce transparency for the field material. */
-    fun refreshGlass() {
-        if (!embedded) field.background = ZincGlass.background(context, GlassMaterial.FIELD, 26f, translucent = !ZincGlass.reduced(context))
-    }
+    fun refreshGlass() { glass?.refreshMode() }
+
+    /** The content that scrolls behind the field. */
+    fun setBackdrop(v: View?) { glass?.setBackdrop(v) }
 
     private fun gap(bottom: Boolean) = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
         if (bottom) bottomMargin = Zui.dp(context, 8) else topMargin = Zui.dp(context, 8)

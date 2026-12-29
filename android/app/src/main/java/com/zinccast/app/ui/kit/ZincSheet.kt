@@ -1,7 +1,6 @@
 package com.zinccast.app.ui.kit
 
 import android.content.Context
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -36,7 +35,7 @@ object SheetCoordinator {
 
 /**
  * Bottom-sheet scaffold: handle, title-m header with a visible 48 dp Close (ZC-UX-008), optional
- * subtitle, and a scrollable [body]. Top corners radius-3xl on surface-overlay.
+ * subtitle, and a scrollable [body]. It floats just inside the screen's edges, all corners round.
  */
 open class ZincSheet(
     context: Context,
@@ -82,10 +81,14 @@ open class ZincSheet(
         })
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime())
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, Zui.dp(context, Zui.S5) + nav.bottom)
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, maxOf(Zui.dp(context, Zui.S5), nav.bottom + Zui.dp(context, 12) - Zui.dp(context, FLOAT_DP)))
             insets
         }
-        setContentView(root)
+        setContentView(FrameLayout(context).apply {
+            val gap = Zui.dp(context, FLOAT_DP)
+            setPadding(gap, 0, gap, gap)
+            addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        })
         setOnShowListener { SheetCoordinator.opened() }
         setOnDismissListener { SheetCoordinator.closed(); onDismissed(); afterDismiss?.invoke() }
     }
@@ -122,7 +125,7 @@ open class ZincSheet(
     }
 
     /**
-     * Glass Sheet: translucent #14151B @ 86 % over a native window blur (radius 40) on Android
+     * Glass Sheet: translucent #16171E @ 80 % over a native window blur (radius 40) on Android
      * 12+ when the system has cross-window blur on, Reduce transparency is off, and no web page
      * is behind. Otherwise the solid #1C1D25 sheet with the normal dim. One blur layer.
      */
@@ -147,8 +150,36 @@ open class ZincSheet(
             w.attributes = w.attributes.apply { blurBehindRadius = Zui.dp(ctx, GlassMaterial.SHEET.blurDp.toInt()) }
             w.setDimAmount(0.4f)
         }
-        root.background = sheetBackground(ctx, translucent = blur)
         usingBlur = blur
+        light()
+    }
+
+    /** Android blurs behind the topmost window only: under another one the sheet is solid, or the page would show through. */
+    private var covered = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (covered == hasFocus && isShowing) { covered = !hasFocus; if (usingBlur) light() }
+    }
+
+    /** The colour that lights the sheet from behind its picture (the film on the TV); null for none. */
+    protected var glow: Int? = null
+        set(value) { if (field != value) { field = value; light() } }
+
+    private fun light() {
+        val color = glow
+        val reach = Zui.dp(ctx, 330).toFloat()
+        val glass = usingBlur && !covered
+        root.background = (if (color == null) sheetBackground(ctx, glass) else android.graphics.drawable.LayerDrawable(arrayOf(
+            sheetBackground(ctx, glass),
+            android.graphics.drawable.GradientDrawable().apply {
+                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = reach
+                setGradientCenter(0.5f, 0.16f)
+                colors = intArrayOf((color and 0xFFFFFF) or ((if (Zui.isDark(ctx)) GLOW_DARK else GLOW_LIGHT) shl 24), color and 0xFFFFFF)
+                cornerRadius = Zui.dp(ctx, 1) * Zui.R_SHEET
+            },
+        )))
     }
 
     /** True when this sheet is drawn over a live window blur (diagnostics). */
@@ -156,11 +187,11 @@ open class ZincSheet(
         private set
 
     private companion object {
-        fun sheetBackground(c: Context, translucent: Boolean) = GradientDrawable().apply {
-            val r = Zui.dpf(c, Zui.R_3XL)
-            setColor(ZincGlass.fill(c, GlassMaterial.SHEET, translucent))
-            setStroke(Zui.dp(c, 1).coerceAtLeast(1) / 2 + 1, c.getColor(R.color.zinc_glass_rim))
-            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-        }
+        const val FLOAT_DP = 8
+        // Text on it keeps its contrast.
+        const val GLOW_DARK = 0x4D // 30 %
+        const val GLOW_LIGHT = 0x24 // 14 %
+        fun sheetBackground(c: Context, translucent: Boolean) =
+            ZincGlass.background(c, GlassMaterial.SHEET, Zui.R_SHEET, translucent)
     }
 }

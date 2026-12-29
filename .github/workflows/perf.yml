@@ -21,6 +21,7 @@ jobs:
       variants: ${{ steps.v.outputs.variants }}
       images: ${{ steps.v.outputs.images }}
       record: ${{ steps.v.outputs.record }}
+      shots: ${{ steps.v.outputs.shots }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -29,6 +30,7 @@ jobs:
         run: |
           echo "variants=$(jq -c '{include}' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
           echo "record=$(jq -r '.record // ""' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
+          echo "shots=$(jq -r '.shots // ""' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
           echo "images=$(jq -c '.images // ["35"]' .github/perf/variants.json)" >> "$GITHUB_OUTPUT"
 
   build:
@@ -80,7 +82,7 @@ jobs:
 
   measure:
     needs: [plan, build]
-    if: needs.plan.outputs.record == ''
+    if: needs.plan.outputs.record == '' && needs.plan.outputs.shots == ''
     strategy:
       fail-fast: false
       matrix:
@@ -131,6 +133,42 @@ jobs:
         run: grep '^| ' "$RUNNER_TEMP/perf.log" >> "$GITHUB_STEP_SUMMARY" || true
       # Small copies in the log, so that a person can look at them.
       - name: Pictures
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/pictures" || exit 0
+          for f in *; do echo "=== $f"; base64 -w 0 "$f"; echo; done
+
+  # Pictures of every screen for the design audit: "shots": true in variants.json.
+  shots:
+    needs: [plan, build]
+    if: needs.plan.outputs.shots != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: { path: "${{ runner.temp }}/apk", key: "${{ format('perf-apk-3-{0}-{1}-{2}-{3}', fromJson(needs.plan.outputs.variants).include[0].label, fromJson(needs.plan.outputs.variants).include[0].ref, fromJson(needs.plan.outputs.variants).include[0].task, fromJson(needs.plan.outputs.variants).include[0].args) }}" }
+      - name: Emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 40
+      - name: Pictures
+        run: python3 -u .github/perf/shots.py "$ANDROID_HOME/platform-tools/adb" "$RUNNER_TEMP"/apk/*.apk "$RUNNER_TEMP/pictures"
+      - name: Pictures in the log
         if: ${{ !cancelled() }}
         run: |
           cd "$RUNNER_TEMP/pictures" || exit 0

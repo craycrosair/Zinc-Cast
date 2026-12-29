@@ -56,18 +56,18 @@ object MatroskaIndex {
 
     // EBML / Matroska element IDs (with their length markers, as written in the file).
     private const val ID_EBML = 0x1A45DFA3L
-    private const val ID_SEGMENT = 0x18538067L
-    private const val ID_SEEK_HEAD = 0x114D9B74L
+    internal const val ID_SEGMENT = 0x18538067L
+    internal const val ID_SEEK_HEAD = 0x114D9B74L
     private const val ID_SEEK = 0x4DBBL
     private const val ID_SEEK_ID = 0x53ABL
     private const val ID_SEEK_POSITION = 0x53ACL
-    private const val ID_INFO = 0x1549A966L
-    private const val ID_TIMESTAMP_SCALE = 0x2AD7B1L
+    internal const val ID_INFO = 0x1549A966L
+    internal const val ID_TIMESTAMP_SCALE = 0x2AD7B1L
     private const val ID_DURATION = 0x4489L
-    private const val ID_TRACKS = 0x1654AE6BL
-    private const val ID_CLUSTER = 0x1F43B675L
-    private const val ID_CLUSTER_TIMESTAMP = 0xE7L
-    private const val ID_CUES = 0x1C53BB6BL
+    internal const val ID_TRACKS = 0x1654AE6BL
+    internal const val ID_CLUSTER = 0x1F43B675L
+    internal const val ID_CLUSTER_TIMESTAMP = 0xE7L
+    internal const val ID_CUES = 0x1C53BB6BL
     private const val ID_CHAPTERS = 0x1043A770L
     private const val ID_EDITION_ENTRY = 0x45B9L
     private const val ID_EDITION_FLAG_DEFAULT = 0x45DBL
@@ -81,7 +81,7 @@ object MatroskaIndex {
     private const val ID_TAGS = 0x1254C367L
     private const val ID_ATTACHMENTS = 0x1941A469L
 
-    private val LEVEL1 = setOf(ID_SEEK_HEAD, ID_INFO, ID_TRACKS, ID_CLUSTER, ID_CUES, ID_CHAPTERS, ID_TAGS, ID_ATTACHMENTS)
+    internal val LEVEL1 = setOf(ID_SEEK_HEAD, ID_INFO, ID_TRACKS, ID_CLUSTER, ID_CUES, ID_CHAPTERS, ID_TAGS, ID_ATTACHMENTS)
 
     const val MAX_CLUSTERS = 500_000
     private const val MAX_CHAPTERS = 1_000
@@ -95,14 +95,12 @@ object MatroskaIndex {
             scanInternal(r, maxClusters)
         } catch (_: java.io.IOException) {
             null
-        } catch (_: MalformedException) {
-            null
         }
     }
 
     fun scan(file: File): Layout? = FileSource(file).use { scan(it) }
 
-    private class MalformedException : Exception()
+    internal class MalformedException : java.io.IOException()
 
     private fun scanInternal(r: Reader, maxClusters: Int): Layout? {
         // EBML header.
@@ -244,7 +242,7 @@ object MatroskaIndex {
 
     // ------------------------------------------------------------------ in-memory element parsing
 
-    private fun parseSeekHead(b: ByteArray): List<Pair<Long, Long>> {
+    internal fun parseSeekHead(b: ByteArray): List<Pair<Long, Long>> {
         val out = ArrayList<Pair<Long, Long>>()
         children(b, 0, b.size) { id, s, e ->
             if (id == ID_SEEK) {
@@ -315,7 +313,7 @@ object MatroskaIndex {
         s.replace(Regex("[\\p{Cntrl}\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "").trim().take(100)
 
     /** Iterates the child elements in b[start, end); stops quietly on malformed data. */
-    private inline fun children(b: ByteArray, start: Int, end: Int, f: (id: Long, s: Int, e: Int) -> Unit) {
+    internal inline fun children(b: ByteArray, start: Int, end: Int, f: (id: Long, s: Int, e: Int) -> Unit) {
         var p = start
         while (p < end) {
             val idLen = vintLength(b[p].toInt() and 0xFF)
@@ -335,7 +333,7 @@ object MatroskaIndex {
         }
     }
 
-    private fun uint(b: ByteArray, s: Int, e: Int): Long? {
+    internal fun uint(b: ByteArray, s: Int, e: Int): Long? {
         if (e - s !in 1..8) return null
         var v = 0L
         for (i in s until e) v = (v shl 8) or (b[i].toLong() and 0xFF)
@@ -344,7 +342,7 @@ object MatroskaIndex {
 
     private fun uint(b: ByteArray): Long? = uint(b, 0, b.size)
 
-    private fun vintLength(first: Int): Int {
+    internal fun vintLength(first: Int): Int {
         if (first == 0) return 0
         var mask = 0x80; var n = 1
         while (first and mask == 0) { mask = mask shr 1; n++ }
@@ -353,11 +351,12 @@ object MatroskaIndex {
 
     // ------------------------------------------------------------------ buffered random reads
 
-    private class Vint(val value: Long?, val end: Long)
+    internal class Vint(val value: Long?, val end: Long)
 
-    private class Reader(private val src: Source) {
+    /** [ahead]: how much is read at once; little where most of the file is passed over. */
+    internal class Reader(private val src: Source, ahead: Int = 64 * 1024) {
         val length = src.length
-        private val buf = ByteArray(64 * 1024)
+        private val buf = ByteArray(ahead)
         private var bufPos = -1L
         private var bufLen = 0
 
@@ -372,6 +371,7 @@ object MatroskaIndex {
         }
 
         fun bytes(p: Long, len: Int): ByteArray {
+            if (len < 0 || p < 0) throw MalformedException()
             val out = ByteArray(len)
             var done = 0
             while (done < len) {

@@ -126,7 +126,7 @@ class MusicService : Service() {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() { resumeOrPlayQueue() }
                 override fun onPause() { pausePlayback() }
-                override fun onStop() { stopPlayback() }
+                override fun onStop() { if (!UnaskedStop.ignored(this@MusicService.mediaSession, player.playWhenReady)) stopPlayback() }
                 override fun onSeekTo(pos: Long) { seekTo(pos) }
                 override fun onSkipToNext() { next() }
                 override fun onSkipToPrevious() { previous() }

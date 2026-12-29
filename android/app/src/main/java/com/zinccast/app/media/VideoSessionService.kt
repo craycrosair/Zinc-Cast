@@ -68,7 +68,7 @@ class VideoSessionService : Service() {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() { attached?.let(::playOrRestart) }
                 override fun onPause() { attached?.pause() }
-                override fun onStop() { requestStop() }
+                override fun onStop() { if (!UnaskedStop.ignored(this@VideoSessionService.session, attached?.playWhenReady == true)) requestStop() }
                 override fun onSeekTo(pos: Long) { attached?.seekTo(pos.coerceAtLeast(0L)) }
                 override fun onFastForward() { attached?.seekForward() }
                 override fun onRewind() { attached?.seekBack() }

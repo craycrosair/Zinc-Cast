@@ -27,6 +27,8 @@ enum class Screen(val destination: Destination?) {
 }
 
 object RailMetrics {
+    /** The rail without the screen's edge (a camera cutout comes on top). */
+    const val WIDTH_DP = 84
     const val MIN_ITEM_DP = 48
     const val MAX_ITEM_DP = 72
     const val GAP_DP = 4

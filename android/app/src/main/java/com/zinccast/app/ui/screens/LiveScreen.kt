@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.core.view.ViewCompat
@@ -20,6 +21,7 @@ import com.zinccast.app.core.LiveChannel
 import com.zinccast.app.core.LiveNav
 import com.zinccast.app.core.LiveNotice
 import com.zinccast.app.core.LivePage
+import com.zinccast.app.core.MyChannels
 import com.zinccast.app.core.PlaylistKind
 import com.zinccast.app.core.PlaylistLoader
 import com.zinccast.app.core.PlaylistRecord
@@ -28,19 +30,25 @@ import com.zinccast.app.core.TvGuides
 import com.zinccast.app.core.UnavailableFavourite
 import com.zinccast.app.core.UrlRedaction
 import com.zinccast.app.core.ZincMotion
+import com.zinccast.app.ui.components.ChannelTile
+import com.zinccast.app.ui.components.SearchBox
 import com.zinccast.app.ui.kit.ZType
+import com.zinccast.app.ui.kit.ZincSheet
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.sheets.PlaylistActionsSheet
 import com.zinccast.app.ui.sheets.UnavailableFavouriteSheet
 import com.zinccast.app.zinc
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * The Live destination: user-managed playlists only (M3U/M3U8 links and imported files).
  *
- * Root: notices, "My playlists" section with custom grouped rows (or centered empty state),
- * and the Add button. Sub-pages (Add playlist, Channels) live on a [LiveNav] stack.
+ * Root: the person's favourite channels of all playlists and the ones watched lately, with a chip
+ * per playlist and one search over all of them; playlists themselves are behind "Playlists".
+ * Until there is a favourite or a recent channel it lists the playlists instead (or says how to
+ * add one). Sub-pages (Add playlist, Channels) live on a [LiveNav] stack.
  */
 class LiveScreen(context: Context) : FrameLayout(context) {
 
@@ -67,11 +75,26 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     var onDismissNotice: ((LiveNotice) -> Unit)? = null
     var unavailableProvider: ((PlaylistRecord, (List<UnavailableFavourite>) -> Unit) -> Unit)? = null  // async, legacy only
 
+    /** A tile or a row was held: everything that can be done with a channel. */
+    var onChannelMore: ((LiveChannel, List<LiveChannel>) -> Unit)? = null
+    /** Finds channels in all playlists. Runs off the main thread. */
+    var searchChannels: (suspend (words: String) -> List<LiveChannel>)? = null
+
     private val nav = LiveNav()
     private val rootPage = ScrollView(context)
     private val rootColumn = Zui.vbox(context)
     private val noticesContainer = Zui.vbox(context)
     private val playlistsContainer = FrameLayout(context)
+    private val playlistsButton = Zui.iconButton(context, R.drawable.ic_zinc_more, "Playlists") { showPlaylists() }
+    private val search = SearchBox(context, "Search channels") { showFound(it) }
+    private val chips = Zui.hbox(context)
+    private val chipsScroll = HorizontalScrollView(context)
+    private val mineContainer = Zui.vbox(context)
+    private val foundContainer = Zui.vbox(context)
+    private var mine = MyChannels.Found(emptyList(), emptyList())
+    private var onNow: (LiveChannel) -> String? = { null }
+    private var onTvUrl: String? = null
+    private var findJob: Job? = null
     private val pageHost = FrameLayout(context)
     private val addPage = AddPlaylistPage(context, onBack = { handleBack() })
 
@@ -93,15 +116,24 @@ class LiveScreen(context: Context) : FrameLayout(context) {
         addPage.onCancel = { onCancelAdd?.invoke() }
 
         rootColumn.setPadding(Zui.dp(context, Zui.S5), Zui.dp(context, 16), Zui.dp(context, Zui.S5), 0)
-        rootColumn.addView(Zui.text(context, ZType.DISPLAY, value = "Live TV").apply {
-            ViewCompat.setAccessibilityHeading(this, true)
-            setPadding(0, 0, 0, Zui.dp(context, Zui.S5))
-        })
+        rootColumn.addView(Zui.hbox(context).apply {
+            addView(Zui.text(context, ZType.DISPLAY, value = "Live TV").apply { ViewCompat.setAccessibilityHeading(this, true) },
+                Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            minimumHeight = Zui.dp(context, 48)
+            addView(playlistsButton)
+        }, Zui.lp().apply { bottomMargin = Zui.dp(context, 10) })
 
         noticesContainer.visibility = GONE
         rootColumn.addView(noticesContainer)
 
+        rootColumn.addView(search, Zui.lp().apply { bottomMargin = Zui.dp(context, 6) })
+        chipsScroll.isHorizontalScrollBarEnabled = false
+        chipsScroll.addView(chips)
+        rootColumn.addView(chipsScroll, Zui.lp().apply { bottomMargin = Zui.dp(context, 10) })
+        rootColumn.addView(foundContainer)
+        rootColumn.addView(mineContainer)
         rootColumn.addView(playlistsContainer)
+        arrange()
 
         rootPage.addView(rootColumn)
         rootPage.clipToPadding = false
@@ -112,6 +144,124 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         Zui.constrainWidth(rootColumn, w)
+        val fit = ((w - rootColumn.paddingLeft - rootColumn.paddingRight) / Zui.dp(context, TILE_DP)).coerceAtLeast(2)
+        if (fit != tileColumns) { tileColumns = fit; post(::buildMine) }
+    }
+
+    // ---- the person's own channels
+
+    private var tileColumns = 3
+    private val hasMine get() = mine.favourites.isNotEmpty() || mine.recent.isNotEmpty()
+    private val searching get() = search.edit.text.isNotBlank()
+
+    /** Favourites and recent channels of all playlists; [onNow] is what the guide says is on. */
+    fun bindMine(found: MyChannels.Found, onNow: (LiveChannel) -> String? = { null }) {
+        this.onNow = onNow
+        mine = found
+        buildMine()
+        arrange()
+    }
+
+    /** The channel on the TV, or null. */
+    fun setCasting(url: String?) {
+        if (url == onTvUrl) return
+        onTvUrl = url
+        buildMine()
+    }
+
+    private fun arrange() {
+        val has = currentRows.isNotEmpty()
+        fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
+        show(playlistsButton, has)
+        show(search, has)
+        show(chipsScroll, has && hasMine && !searching)
+        show(foundContainer, has && searching)
+        show(mineContainer, has && hasMine && !searching)
+        show(playlistsContainer, !has || (!hasMine && !searching))
+    }
+
+    private fun buildMine() {
+        mineContainer.removeAllViews()
+        if (!hasMine) return
+        val favourites = mine.favourites.map { it.channel }
+        if (favourites.isEmpty()) {
+            mineContainer.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary,
+                "Channels that you give a star wait here.").apply { setPadding(0, Zui.dp(context, 4), 0, Zui.dp(context, 8)) })
+        }
+        // Tiles as far as a glance reaches; what is beyond them is found with the search.
+        favourites.take(MAX_TILES).chunked(tileColumns).forEach { line ->
+            mineContainer.addView(Zui.hbox(context).apply {
+                gravity = Gravity.TOP
+                line.forEachIndexed { i, c ->
+                    addView(ChannelTile(context).apply {
+                        bind(c, onNow(c), onTv = c.streamUrl == onTvUrl) { onLiveChannel?.invoke(c, favourites) }
+                        hold(this, c, favourites)
+                    }, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = Zui.dp(context, 10) })
+                }
+                repeat(tileColumns - line.size) { addView(View(context), Zui.lp(0, 1, 1f).apply { marginStart = Zui.dp(context, 10) }) }
+            }, Zui.lp().apply { bottomMargin = Zui.dp(context, 14) })
+        }
+        val recent = mine.recent.map { it.channel }.filter { c -> favourites.none { it.streamUrl == c.streamUrl } }.take(MAX_RECENT)
+        if (recent.isNotEmpty()) {
+            mineContainer.addView(Zui.sectionHeader(context, "Recent"), Zui.lp().apply { topMargin = Zui.dp(context, 10); bottomMargin = Zui.dp(context, 4) })
+            recent.forEach { mineContainer.addView(channelRow(it, recent)) }
+        }
+    }
+
+    private fun hold(v: View, c: LiveChannel, list: List<LiveChannel>) {
+        v.setOnLongClickListener { onChannelMore?.let { more -> more(c, list); true } ?: false }
+        ViewCompat.replaceAccessibilityAction(v, AccessibilityActionCompat.ACTION_LONG_CLICK, "More options", null)
+    }
+
+    private fun channelRow(c: LiveChannel, list: List<LiveChannel>): View = Zui.hbox(context).apply {
+        minimumHeight = Zui.dp(context, 64)
+        addView(FrameLayout(context).apply {
+            background = Zui.surface(context, R.color.zinc_surface_tile, Zui.R_MD, R.color.zinc_line_field)
+            addView(Zui.text(context, ZType.LABEL, value = Zui.initials(c.name)), LayoutParams(-2, -2, Gravity.CENTER))
+        }, Zui.lp(Zui.dp(context, 48), Zui.dp(context, 48)).apply { marginEnd = Zui.dp(context, 14) })
+        val meta = if (c.streamUrl == onTvUrl) "On the TV" else onNow(c) ?: c.group.orEmpty()
+        addView(Zui.vbox(context).apply {
+            addView(Zui.text(context, ZType.BODY_STRONG, value = c.name, lines = 1))
+            if (meta.isNotEmpty()) addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, meta, 1).apply { setPadding(0, Zui.dp(context, 2), 0, 0) })
+        }, Zui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        contentDescription = listOf(c.name, meta).filter { it.isNotEmpty() }.joinToString(", ")
+        Zui.pressable(this, Zui.R_LG, scale = false)
+        setOnClickListener { onLiveChannel?.invoke(c, list) }
+        hold(this, c, list)
+        layoutParams = Zui.lp()
+    }
+
+    private fun buildChips() {
+        chips.removeAllViews()
+        fun add(label: String, on: Boolean, click: () -> Unit) = chips.addView(Zui.chip(context, label, on) { click() },
+            Zui.lp(-2, Zui.dp(context, 48)).apply { marginEnd = Zui.dp(context, 8) })
+        add("Favourites", true) {}
+        currentRows.forEach { r -> add(UrlRedaction.safeTitle(r.record.title), false) { openPlaylist(r.record.id) } }
+    }
+
+    private fun showFound(typed: String) {
+        findJob?.cancel()
+        arrange()
+        val words = typed.trim()
+        if (words.isEmpty()) { foundContainer.removeAllViews(); return }
+        val find = searchChannels ?: return
+        findJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
+            delay(150)
+            val list = find(words)
+            foundContainer.removeAllViews()
+            if (list.isEmpty()) foundContainer.addView(Zui.text(context, ZType.BODY, R.color.zinc_text_secondary, "No channel has “$words” in its name.")
+                .apply { setPadding(0, Zui.dp(context, 12), 0, 0) })
+            list.forEach { foundContainer.addView(channelRow(it, list)) }
+        }
+    }
+
+    /** All playlists with their options, and the way to add one. */
+    private fun showPlaylists() {
+        val sheet = ZincSheet(context, "Playlists")
+        sheet.body.addView(buildPlaylistsList(currentRows, header = false) { sheet.dismiss() })
+        if (canAddPlaylists) sheet.body.addView(Zui.secondaryButton(context, "Add playlist", R.drawable.ic_zinc_plus) { sheet.dismiss(); showAddPage() },
+            Zui.lp(h = Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 14) })
+        sheet.show()
     }
 
     // ---- called by the activity (main thread)
@@ -124,8 +274,10 @@ class LiveScreen(context: Context) : FrameLayout(context) {
         if (rows.isEmpty()) {
             playlistsContainer.addView(buildEmptyState())
         } else {
-            playlistsContainer.addView(buildPlaylistsList(rows, canAdd))
+            playlistsContainer.addView(buildPlaylistsList(rows))
         }
+        buildChips()
+        arrange()
 
         val pending = pendingOpenId
         if (pending != null && rows.any { it.record.id == pending }) {
@@ -280,7 +432,12 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     /** Pops one Live page. Returns false when the root list is showing. */
     fun handleBack(): Boolean {
         pendingOpenId = null
-        if (!nav.canGoBack) return false
+        if (!nav.canGoBack) {
+            if (!searching) return false
+            search.edit.setText("")
+            search.hideKeyboard()
+            return true
+        }
         if (nav.current == LivePage.Add && isAdding) {
             isAdding = false
             onCancelAdd?.invoke()
@@ -291,7 +448,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
         return true
     }
 
-    val isShowingSubPage: Boolean get() = nav.canGoBack
+    val isShowingSubPage: Boolean get() = nav.canGoBack || searching
 
     // ---- internal helpers
 
@@ -339,9 +496,10 @@ class LiveScreen(context: Context) : FrameLayout(context) {
         return col
     }
 
-    private fun buildPlaylistsList(rows: List<Row>, canAdd: Boolean): View {
+    /** [then] runs first whenever a playlist is opened or its options are. */
+    private fun buildPlaylistsList(rows: List<Row>, header: Boolean = true, then: () -> Unit = {}): View {
         val col = Zui.vbox(context)
-        val header = Zui.hbox(context).apply {
+        val title = Zui.hbox(context).apply {
             minimumHeight = Zui.dp(context, 48)
             setPadding(0, 0, 0, Zui.dp(context, 10))
             addView(Zui.text(context, ZType.TITLE_S, value = "My playlists").apply {
@@ -352,7 +510,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
                 showAddPage()
             })
         }
-        col.addView(header)
+        if (header) col.addView(title)
 
         val groupedRows = rows.map { row ->
             val meta = formatRowMeta(row)
@@ -367,9 +525,9 @@ class LiveScreen(context: Context) : FrameLayout(context) {
                 meta = shortMeta,
                 icon = iconRes,
                 description = "${UrlRedaction.safeTitle(row.record.title)}, $meta. Double-tap to open. Actions available.",
-                onClick = { openPlaylist(row.record.id) },
+                onClick = { then(); openPlaylist(row.record.id) },
                 longPressLabel = "Playlist options",
-                onLongPress = { showPlaylistActions(row.record, formatRowMeta(row)) }, // its age as of now
+                onLongPress = { then(); showPlaylistActions(row.record, formatRowMeta(row)) }, // its age as of now
             )
         }
         // R-09: the rights notice lives on the Add page (MyPlaylistPage), not under every list.
@@ -545,6 +703,8 @@ class LiveScreen(context: Context) : FrameLayout(context) {
     }
 
     private fun showPage(page: LivePage) {
+        // The keyboard of the page before would cover this one.
+        findFocus()?.let { context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0) }
         val view: View? = when (page) {
             LivePage.Root -> null
             LivePage.Add -> addPage.apply { setBottomInset(bottomInset) }
@@ -585,6 +745,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             record = record,
             onBack = { handleBack() },
             onChannel = { c, list -> onLiveChannel?.invoke(c, list) },
+            onChannelMore = { c, list -> (onChannelMore ?: onLiveChannel)?.invoke(c, list) },
             onRefresh = { loader.refresh() },
             onCancelLoad = { loader.cancel() },
             onImportAgain = { onImportAgain?.invoke(record) },
@@ -643,5 +804,11 @@ class LiveScreen(context: Context) : FrameLayout(context) {
                 v.alpha = 1f
             }.start()
         }
+    }
+
+    private companion object {
+        const val TILE_DP = 104
+        const val MAX_TILES = 60
+        const val MAX_RECENT = 8
     }
 }

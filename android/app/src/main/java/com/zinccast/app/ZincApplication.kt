@@ -67,6 +67,16 @@ class ZincApplication : Application() {
         override fun isSharing(): Boolean = engineRef?.isSharing() == true
     })
 
+    /** Remembers how far a TV is in a video. */
+    val tvPlaces by lazy { com.zinccast.app.media.TvPlaces(this) }
+
+    /** The queue and the sleep timer of the TV outlive the main screen ([com.zinccast.app.cast.TvAlone]). */
+    val tvQueue = com.zinccast.app.cast.TvQueue()
+    val tvPress = com.zinccast.app.cast.TvPress(android.os.SystemClock::elapsedRealtime)
+    val tvSleep = com.zinccast.app.player.SleepTimer()
+    /** The channels that Next and Previous go through on the TV. */
+    val tvChannels = com.zinccast.app.cast.TvChannels()
+
     lateinit var prefs: ZincPrefs
         private set
     /** Ad blocking in the Browser. The lists can be downloaded again, so they stay out of backups. */
@@ -103,6 +113,9 @@ class ZincApplication : Application() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val liveWriter = Dispatchers.IO.limitedParallelism(1)
+
+    /** Favourites, recent channels and the search over all playlists. */
+    val liveShelf by lazy { com.zinccast.app.core.LiveShelf({ live }, { stores.recentChannels }, { com.zinccast.app.core.PlaylistSource(it.id, it.title, it.url ?: "file-import:${it.id}") }, liveWriter) }
 
     val liveReady = CompletableDeferred<MigrationOutcome>()
 
