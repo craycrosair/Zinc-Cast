@@ -1,6 +1,6 @@
 {
-  "images": ["30"],
+  "shots": true,
   "include": [
-    { "label": "after", "ref": "a8f7338c7174671cc7e30dd1de66c44cf0d3e038", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
+    { "label": "audit", "ref": "e28d75afa36a48d829da8cc11e6acc1bc6ae7e7a", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug" }
   ]
 }
