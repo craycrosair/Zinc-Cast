@@ -220,6 +220,27 @@ def gone():
     stack = re.findall(r"(?:Stack|RootTask) id=(\d+)[^\n]*(?:\n(?!(?:Stack|RootTask) id=)[^\n]*)*?" + re.escape(PKG), tasks)
     sh("input", "keyevent", "HOME")
     print("swiped away:", sh("am", "stack", "remove", (stack or [task[1] if task else "0"])[0]).strip())
+    if "idle" in ONLY:
+        sh("dumpsys", "battery", "unplug")
+        sh("input", "keyevent", "KEYCODE_SLEEP")
+        sh("dumpsys", "deviceidle", "enable")
+        sh("dumpsys", "deviceidle", "force-idle", "deep")
+        sh("settings", "put", "global", "low_power", "1")
+        time.sleep(8)
+        sh("settings", "put", "global", "low_power", "0")
+    if "bucket" in ONLY:
+        sh("am", "set-inactive", PKG, "true")
+        sh("am", "set-standby-bucket", PKG, "restricted" if sdk >= 31 else "rare")
+    if "memory" in ONLY:
+        sh("am", "send-trim-memory", PKG, "COMPLETE" if sdk < 34 else "BACKGROUND")
+        sh("am", "memory-factor", "set", "CRITICAL")
+        time.sleep(8)
+        sh("am", "memory-factor", "reset")
+    if "press" in ONLY:
+        press("Pause", "PAUSE")
+        time.sleep(4)
+        press("Play", "PLAY")
+        time.sleep(2)
     if "wifi" in ONLY:
         sh("svc", "wifi", "disable")
         time.sleep(6)

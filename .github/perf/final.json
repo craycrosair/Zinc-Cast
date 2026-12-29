@@ -6,15 +6,36 @@
    "job": "film",
    "api": "35",
    "apk": "small",
-   "only": "gone",
-   "nth": "-gone"
+   "only": "gone-idle",
+   "nth": "-gone-idle"
   },
   {
    "job": "film",
    "api": "35",
    "apk": "small",
-   "only": "gone-wifi",
-   "nth": "-gone-wifi"
+   "only": "gone-bucket",
+   "nth": "-gone-bucket"
+  },
+  {
+   "job": "film",
+   "api": "35",
+   "apk": "small",
+   "only": "gone-memory",
+   "nth": "-gone-memory"
+  },
+  {
+   "job": "film",
+   "api": "35",
+   "apk": "small",
+   "only": "gone-press",
+   "nth": "-gone-press"
+  },
+  {
+   "job": "film",
+   "api": "35",
+   "apk": "small",
+   "only": "gone-press-memory-bucket-idle-wifi",
+   "nth": "-gone-press-memory-bucket-idle-wifi"
   }
  ]
 }
