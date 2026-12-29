@@ -25,6 +25,8 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   short interruption doesn't make it come and go. A paused song, or the one from last time, waits at the top of the Music screen.
 - Player: a skip lands on a full picture up to 1.5 seconds away if there is one, because that shows at once; A-B repeat stays exact.
   A web video keeps the last 25 seconds, so a skip back loads nothing.
+- Casting: the next video no longer stops by itself a few seconds after it starts, when Android's own media controls still send
+  a "stop" for the one before (its notification had just gone). The notification stays up while the TV gets a video.
 - Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
   its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
   in the middle (30 seconds or more in) asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was

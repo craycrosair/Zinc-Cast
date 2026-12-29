@@ -12348,7 +12348,7 @@ HSPLcom/zinccast/app/media/MediaNotificationManager;-><init>(Landroid/content/Co
 HSPLcom/zinccast/app/media/MediaNotificationManager;->createNotificationChannel()V
 HSPLcom/zinccast/app/media/MediaNotificationManager;->dismiss()V
 HSPLcom/zinccast/app/media/MediaNotificationManager;->registerReceiver()V
-HSPLcom/zinccast/app/media/MediaNotificationManager;->updatePlayback(Ljava/lang/String;Lcom/zinccast/core/PlaybackStatus;I)V
+HSPLcom/zinccast/app/media/MediaNotificationManager;->updatePlayback(Ljava/lang/String;Lcom/zinccast/core/PlaybackStatus;IZ)V
 HSPLcom/zinccast/app/media/MusicLogic;-><clinit>()V
 HSPLcom/zinccast/app/media/MusicLogic;-><init>()V
 HSPLcom/zinccast/app/media/MusicLogic;->restoredState(Lcom/zinccast/app/core/queue/MediaQueue;)Lcom/zinccast/app/media/MusicUiState;

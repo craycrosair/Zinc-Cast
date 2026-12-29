@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.SystemClock
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.media.VolumeProviderCompat
@@ -78,7 +80,10 @@ class MediaNotificationManager(
         setCallback(object : MediaSessionCompat.Callback() {
             override fun onPlay() { onPlayAction() }
             override fun onPause() { onPauseAction() }
-            override fun onStop() { onStopAction() }
+            override fun onStop() {
+                if (SystemClock.elapsedRealtime() < lateStopsUntil) Log.i("ZincMain", "a late stop for the video before was ignored")
+                else onStopAction()
+            }
             override fun onSeekTo(pos: Long) { onSeekAction(pos) }
             override fun onFastForward() { onSkipAction(SKIP_MS) }
             override fun onRewind() { onSkipAction(-SKIP_MS) }
@@ -128,6 +133,13 @@ class MediaNotificationManager(
     /** A notification or a non-stopped session state may be out there (true at start: unknown). */
     private var active = true
     private var shown = false
+    private var dismissedAt = 0L
+    /**
+     * Android's own media controls send "stop" when their notification has gone, some seconds late. The
+     * next video may play by then, on the same session: seen on Android 15, five to nine seconds after a
+     * TV had refused a video and got the one before back. The notification's own button isn't affected.
+     */
+    private var lateStopsUntil = 0L
     private var lastMetadata: Triple<String, String, Long>? = null
 
     init {
@@ -172,9 +184,10 @@ class MediaNotificationManager(
      * [tvName] is the active cast target's name (DLNA TV or Chromecast) and [epoch] its number
      * ([com.zinccast.app.cast.TargetEpoch]), which every button carries back.
      */
-    fun updatePlayback(tvName: String?, status: PlaybackStatus, epoch: Int) {
-        // A skip or a refill passes through LOADING: controls that are showing stay.
-        val refilling = shown && status.state == PlaybackState.LOADING
+    fun updatePlayback(tvName: String?, status: PlaybackStatus, epoch: Int, changing: Boolean) {
+        // A skip or a refill passes through LOADING, and while the TV gets a video ([changing]) it may
+        // say anything: controls that are showing stay.
+        val refilling = shown && (changing || status.state == PlaybackState.LOADING)
         val isCasting = refilling || status.state == PlaybackState.PLAYING || status.state == PlaybackState.PAUSED
         if (!isCasting) {
             // Called on every engine event (e.g. each TV found during discovery). Once dismissed,
@@ -183,6 +196,10 @@ class MediaNotificationManager(
             return
         }
 
+        if (!shown) {
+            val now = SystemClock.elapsedRealtime()
+            if (dismissedAt > 0 && now - dismissedAt < 60_000) lateStopsUntil = now + 15_000
+        }
         shown = true
         val isPlaying = refilling || status.state == PlaybackState.PLAYING
         val title = status.mediaTitle ?: status.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Casting"
@@ -286,6 +303,7 @@ class MediaNotificationManager(
     }
 
     fun dismiss() {
+        if (shown) dismissedAt = SystemClock.elapsedRealtime()
         active = false
         shown = false
         notificationManager.cancel(NOTIFICATION_ID)
