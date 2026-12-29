@@ -19,7 +19,8 @@ import java.util.zip.Inflater
  * that players pass over ([Patch]). The file keeps its length and every other byte, so skipping
  * works as before, nothing is converted and nothing is written to storage.
  *
- * Matroska: the track's type becomes "control". Removing its entry instead would be tidier, but then
+ * Matroska: the track's type becomes "control" and its format one that nobody knows; most players
+ * go by the type, those built on Android's Media3 only by the format. Removing its entry instead would be tidier, but then
  * the film's data names a track that doesn't exist, and FFmpeg drops the rest of the block group
  * there (tried on 2026-12-29: 10 of 480 pictures were left). MP4: the track's box becomes free space.
  *
@@ -169,6 +170,7 @@ object FilmTracks {
         var typeAt = -1
         var defaultAt = -1
         var codec = ""
+        var codecAt = -1
         var language: String? = null
         var tag: String? = null
         var name: String? = null
@@ -179,7 +181,7 @@ object FilmTracks {
                 0xD7L -> number = uint(b, s, e) ?: 0
                 0x83L -> { type = uint(b, s, e) ?: 0; typeAt = e - 1 }
                 0x88L -> if (e > s) defaultAt = e - 1
-                0x86L -> codec = string(b, s, e)
+                0x86L -> { codec = string(b, s, e); if (e > s) codecAt = s }
                 0x22B59CL -> language = string(b, s, e)
                 0x22B59DL -> tag = string(b, s, e)
                 0x536EL -> name = string(b, s, e)
@@ -194,7 +196,7 @@ object FilmTracks {
             // Without a language a Matroska track counts as English, by the format's own rule.
             tag?.ifBlank { null } ?: language?.ifBlank { null } ?: "eng",
             name, if (kind == Kind.SOUND) maxOf(channels, 1) else 0,
-            hide = listOf(Patch(base + typeAt, byteArrayOf(CONTROL))),
+            hide = listOf(typeAt to CONTROL, codecAt to 'X'.code.toByte()).filter { it.first >= 0 }.map { (at, byte) -> Patch(base + at, byteArrayOf(byte)) },
             prefer = if (defaultAt >= 0) listOf(Patch(base + defaultAt, byteArrayOf(1))) else emptyList(),
             packing = packing,
         )

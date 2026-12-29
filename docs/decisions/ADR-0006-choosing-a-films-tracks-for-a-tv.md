@@ -10,7 +10,7 @@ itself follows no clear rule in owners' reports (lgwebos.com threads 1569 and 14
 ## Decision
 - **The phone decides, by handing on the same file with a few bytes changed** (`FilmTracks`, `PatchedFile`): every other sound becomes a
   kind of track that players pass over. Same length, same places, so skipping works as before; nothing is converted or stored, and
-  surround sound stays. Matroska: the track type becomes "control". MP4: the track's box becomes free space.
+  surround sound stays. Matroska: the track type becomes "control" and the format name one nobody knows (players on Media3 only look at that). MP4: the track's box becomes free space.
 - **Subtitles inside the film go along as an SRT file**, the way an added file does, because that is what TVs are known to look for. The
   chosen ones also stay in the film as a second way, unless their timing was changed.
 - **An LG is told `X_SetSubtitle ON`** once the video plays, if it was given subtitles.
