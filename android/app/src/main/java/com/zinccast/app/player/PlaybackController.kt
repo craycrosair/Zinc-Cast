@@ -398,7 +398,7 @@ class PlaybackController(
         when (val d = recovery.decide(failure, hasPlayed = played, live = player.isCurrentMediaItemLive)) {
             is RecoveryPolicy.Decision.RetryIn -> {
                 s?.recoveries = (s?.recoveries ?: 0) + 1
-                if (false) { // for one run: does the test show the fault?
+                if (failure.category == PlaybackFailure.Category.PHONE_BUSY) {
                     // At once: a player that stands still is given up when the screen goes (DL-41).
                     publish(_state.value.copy(phase = Phase.RECONNECTING, status = null, failure = null))
                     reprepare("the phone was busy")
