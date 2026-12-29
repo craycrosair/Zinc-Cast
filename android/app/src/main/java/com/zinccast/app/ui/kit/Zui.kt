@@ -120,14 +120,16 @@ object Zui {
         v.isClickable = true
         v.isFocusable = true
         val motion = scale && !com.zinccast.app.core.ZincMotion.reduced(ctx)
-        fun to(alpha: Float, s: Float, ms: Long): android.animation.Animator = android.animation.AnimatorSet().apply {
-            val parts = mutableListOf<android.animation.Animator>(ObjectAnimator.ofFloat(v, View.ALPHA, alpha))
-            if (motion) { parts += ObjectAnimator.ofFloat(v, View.SCALE_X, s); parts += ObjectAnimator.ofFloat(v, View.SCALE_Y, s) }
-            playTogether(parts); duration = ms
+        fun to(alpha: Float, s: Float, ms: Long, spring: Boolean = false): android.animation.Animator = android.animation.AnimatorSet().apply {
+            val parts = mutableListOf<android.animation.Animator>(ObjectAnimator.ofFloat(v, View.ALPHA, alpha).setDuration(ms.coerceAtMost(120)))
+            if (motion) for (p in listOf(View.SCALE_X, View.SCALE_Y)) {
+                parts += ObjectAnimator.ofFloat(v, p, s).setDuration(ms).apply { if (spring) interpolator = android.view.animation.OvershootInterpolator(3f) }
+            }
+            playTogether(parts)
         }
         v.stateListAnimator = StateListAnimator().apply {
             addState(intArrayOf(android.R.attr.state_pressed), to(0.85f, 0.96f, 70))
-            addState(intArrayOf(android.R.attr.state_enabled), to(1f, 1f, 120))
+            addState(intArrayOf(android.R.attr.state_enabled), to(1f, 1f, 280, spring = true))
             addState(intArrayOf(), to(0.45f, 1f, 0))
         }
         v.foreground = focusRing(ctx, radiusDp)

@@ -62,6 +62,8 @@ import com.zinccast.app.player.PlayerSettings
 import com.zinccast.app.player.SubtitleChoice
 import com.zinccast.app.player.SubtitleLibrary
 import com.zinccast.app.ui.components.BootLoaderView
+import com.zinccast.app.ui.components.CastDockView
+import com.zinccast.app.ui.components.DockState
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.screens.ChannelsPage
 import com.zinccast.app.ui.screens.PhotosScreen
@@ -411,6 +413,51 @@ class ScreensTest {
             }
             assertEquals(listOf("subtitles", "audio"), asked)
             s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    /** A press shows before the TV answers, and a pause from the TV's own remote says so. */
+    @Test fun theRemoteFollowsThePressAndTheTvItself() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            var queue = 0
+            lateinit var sheet: RemoteSheet
+            val status = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "content://media/external/video/media/1", "Film", 65_000u, 3_600_000u, null)
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, onQueue = { queue++ })
+                sheet.show()
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false))
+            }
+            waitFor("Pause") { on(s) { key(sheet, "Pause") } == true }
+            on(s) {
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, waitingFor = false))
+                assertEquals("the button changes at once", true, key(sheet, "Play"))
+                assertTrue(shownText(sheet, "Paused"))
+                sheet.bind(RemoteModel("TV", status.copy(state = PlaybackState.PAUSED), stalled = false, lost = false, pausedByTv = true, queue = "Videos queue"))
+                assertTrue(shownText(sheet, "Paused on the TV itself"))
+                press(sheet, "More")
+            }
+            waitFor("the queue") { on(s) { sheet.more?.let { shownText(it, "Videos queue") } } == true }
+            on(s) { tapText(sheet.more!!, "Videos queue") }
+            assertEquals(1, queue)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    /** The TV bar steps through channels; a film keeps pause and stop. */
+    @Test fun theTvBarHasTheButtonsForWhatPlays() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            on(s) { a ->
+                val steps = ArrayList<Int>()
+                val dock = CastDockView(a).apply { onChannel = { steps += it } }
+                fun button(says: String) = arrayListOf<View>().also { dock.findViewsWithText(it, says, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }
+                    .firstOrNull { it.contentDescription == says } // hidden ones are left out
+                dock.render(DockState.Casting("News One", "TV", playing = true, buffering = false, progress = null, asChip = false, channel = true))
+                button("Next channel")!!.performClick(); button("Previous channel")!!.performClick()
+                assertEquals(listOf(1, -1), steps)
+                assertTrue(button("Pause") == null && button("Stop casting") == null)
+                dock.render(DockState.Casting("Film", "TV", playing = true, buffering = false, progress = 0.4f, asChip = false))
+                assertTrue(button("Pause") != null && button("Stop casting") != null && button("Next channel") == null)
+            }
         }
     }
 

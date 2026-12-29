@@ -30,6 +30,10 @@ sealed class DockState {
         val buffering: Boolean,
         val progress: Float?,
         val asChip: Boolean,
+        /** The file on this phone whose picture is shown. */
+        val picture: String? = null,
+        /** A channel plays and there are others to step to: previous and next in place of pause and stop. */
+        val channel: Boolean = false,
     ) : DockState()
     data class Lost(val tv: String) : DockState()
     /** The engine reported that a cast failed (CastFailed or a failed cast call). */
@@ -49,6 +53,8 @@ class CastDockView(context: Context) : FrameLayout(context) {
     var onOpenRemote: (() -> Unit)? = null
     var onTogglePlay: (() -> Unit)? = null
     var onStop: (() -> Unit)? = null
+    /** The next (1) or previous (-1) channel. */
+    var onChannel: ((Int) -> Unit)? = null
     var onRetry: (() -> Unit)? = null
     var onDismissError: (() -> Unit)? = null
 
@@ -79,9 +85,16 @@ class CastDockView(context: Context) : FrameLayout(context) {
     private val miniTitle = Zui.text(context, ZType.BODY_STRONG, value = "", lines = 1)
     private val miniMeta = Zui.text(context, ZType.META, R.color.zinc_text_secondary_glass, "", 1)
     private val miniDot = View(context)
+    private val miniArt = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private var artOf: String? = null
     private val miniPlay: ImageView
+    private val miniStop: ImageView
+    private val miniPrev: ImageView
+    private val miniNext: ImageView
     private val miniSpinner: ProgressBar
     private val miniProgress: ProgressBar
+
+    private val playFrame: View
 
     init {
         clipToPadding = false
@@ -163,6 +176,8 @@ class CastDockView(context: Context) : FrameLayout(context) {
             addView(Zui.icon(context, R.drawable.ic_zinc_tv, 20, R.color.zinc_accent).apply {
                 layoutParams = LayoutParams(Zui.dp(context, 20), Zui.dp(context, 20), Gravity.CENTER)
             })
+            addView(miniArt, LayoutParams(-1, -1))
+            clipToOutline = true
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         })
         row.addView(Zui.vbox(context).apply {
@@ -180,7 +195,12 @@ class CastDockView(context: Context) : FrameLayout(context) {
         miniSpinner = Zui.spinner(context, 22).apply { layoutParams = LayoutParams(Zui.dp(context, 22), Zui.dp(context, 22), Gravity.CENTER); visibility = GONE }
         playFrame.addView(miniSpinner)
         row.addView(playFrame)
-        row.addView(Zui.iconButton(context, R.drawable.ic_zinc_stop, "Stop casting", R.color.zinc_text_secondary_glass) { onStop?.invoke() })
+        miniStop = Zui.iconButton(context, R.drawable.ic_zinc_stop, "Stop casting", R.color.zinc_text_secondary_glass) { onStop?.invoke() }
+        row.addView(miniStop)
+        miniPrev = Zui.iconButton(context, R.drawable.ic_zinc_prev, "Previous channel", R.color.zinc_text_primary) { onChannel?.invoke(-1) }
+        miniNext = Zui.iconButton(context, R.drawable.ic_zinc_next, "Next channel", R.color.zinc_text_primary) { onChannel?.invoke(1) }
+        row.addView(miniPrev); row.addView(miniNext)
+        this.playFrame = playFrame
         col.addView(row)
         miniProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
@@ -281,6 +301,11 @@ class CastDockView(context: Context) : FrameLayout(context) {
 
     private fun showMini(s: DockState.Casting) {
         miniTitle.text = s.title
+        if (s.picture != artOf) { artOf = s.picture; VideoThumbs.into(miniArt, s.picture) }
+        playFrame.visibility = if (s.channel) GONE else VISIBLE
+        miniStop.visibility = playFrame.visibility
+        miniPrev.visibility = if (s.channel) VISIBLE else GONE
+        miniNext.visibility = miniPrev.visibility
         val ctx = context
         miniMeta.text = when {
             s.buffering -> "Buffering on ${s.tv}…"

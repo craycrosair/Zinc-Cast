@@ -112,6 +112,9 @@ class RemoteDialView(context: Context) : View(context) {
     /** The TV is loading: the ring round the middle runs. */
     var busy = false
         set(v) { if (v != field) { field = v; describeCore() } }
+    /** Pressed, and the TV hasn't followed yet: the ring runs, the button works on. */
+    var waiting = false
+        set(v) { if (v != field) { field = v; invalidate() } }
     /** Whether the middle does anything. */
     var coreEnabled = true
         set(v) { if (v != field) { field = v; describeCore() } }
@@ -185,7 +188,7 @@ class RemoteDialView(context: Context) : View(context) {
             ring.set(c - BEAD_R * u, c - BEAD_R * u, c + BEAD_R * u, c + BEAD_R * u)
             canvas.drawArc(ring, turnAt - 7f, 14f, false, bead)
         }
-        if (moving || (busy && isShown && !still)) postInvalidateOnAnimation()
+        if (moving || ((busy || waiting) && isShown && !still)) postInvalidateOnAnimation()
     }
 
     private val spring = OvershootInterpolator(1.4f)
@@ -256,7 +259,7 @@ class RemoteDialView(context: Context) : View(context) {
         val pr = DialGeometry.PROGRESS_R * u
         ring.set(c - pr, c - pr, c + pr, c + pr)
         val f = progress
-        if (busy) {
+        if (busy || waiting) {
             canvas.drawCircle(c, c, pr, track)
             val t = if (ZincMotion.reduced(context)) 0f else (android.os.SystemClock.uptimeMillis() % 900) / 900f
             canvas.drawArc(ring, -90f + 360f * t, 80f, false, done)

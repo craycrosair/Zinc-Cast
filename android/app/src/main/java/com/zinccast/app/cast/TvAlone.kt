@@ -66,8 +66,8 @@ class TvAlone(private val app: ZincApplication, private val scope: CoroutineScop
 
     private fun show(st: PlaybackStatus, tv: Renderer?) {
         val c = controls ?: MediaNotificationManager(app,
-            onPlayAction = { command { engine.play() } },
-            onPauseAction = { command { engine.pause() } },
+            onPlayAction = { app.tvPress.asked(true); command { engine.play() } },
+            onPauseAction = { app.tvPress.asked(false); command { engine.pause() } },
             onStopAction = ::stop,
             onSeekAction = { to -> command { engine.seek(to.coerceAtLeast(0).toULong()) } },
             onSkipAction = { by -> skip(by) },

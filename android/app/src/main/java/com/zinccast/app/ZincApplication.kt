@@ -72,6 +72,7 @@ class ZincApplication : Application() {
 
     /** The queue and the sleep timer of the TV outlive the main screen ([com.zinccast.app.cast.TvAlone]). */
     val tvQueue = com.zinccast.app.cast.TvQueue()
+    val tvPress = com.zinccast.app.cast.TvPress(android.os.SystemClock::elapsedRealtime)
     val tvSleep = com.zinccast.app.player.SleepTimer()
     /** The channels that Next and Previous go through on the TV. */
     val tvChannels = com.zinccast.app.cast.TvChannels()

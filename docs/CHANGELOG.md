@@ -15,6 +15,8 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   shows every option; Settings > "A tap plays at once" brings the sheet back.
 - TV remote in a round shape: play in the middle, skips at the sides, volume or channels above and below. Turning the ring goes through a film. "More"
   holds the volume slider, mute, continue on the phone, other TV, sleep timer, language, quality and sound.
+  A pause that came from the TV's own remote says so (`TvPress`), and the queue is in "More".
+- TV bar: the video's picture, and previous/next while a channel plays. It stands on its own ground instead of on the list.
 - Channels: previous, next, the last one and the list, from the remote (`TvChannels`). Quick presses are sent to the TV once, for the last one.
 - Home: one search over the web, videos, songs and channels, "Continue watching" with pictures for phone and TV. The examples (Vimeo, Internet Archive,
   Dailymotion) are gone; the person's own shortcuts stay.

@@ -306,6 +306,7 @@ class MainActivity : AppCompatActivity() {
     private val screenOfView = java.util.IdentityHashMap<View, Screen>()
     private lateinit var rail: NavRailView
     private lateinit var stack: LinearLayout
+    private lateinit var ground: View
     private lateinit var miniPlayer: MiniPlayerView
     private lateinit var dock: CastDockView
     private lateinit var banner: LinearLayout
@@ -657,8 +658,8 @@ class MainActivity : AppCompatActivity() {
         root.post { if (!isDestroyed) chromecast.init() }
         notifications = MediaNotificationManager(
             this,
-            onPlayAction = { control { tvPlay() } },
-            onPauseAction = { control { tvPause() } },
+            onPlayAction = { press(true) },
+            onPauseAction = { press(false) },
             onStopAction = { stopWithUndo("notification") },
             onSeekAction = { pos -> seekTv(pos) },
             onSkipAction = { delta -> skipBy(delta) },
@@ -727,9 +728,18 @@ class MainActivity : AppCompatActivity() {
         dock = CastDockView(this)
         dock.setBackdrop(content) // frosted over the screen content (never over a web page: Dock is hidden in Browser)
         stack.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        // The controls stand on their own ground: the list fades out before it reaches them.
+        ground = View(this).apply {
+            val bg = getColor(R.color.zinc_surface_0)
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(bg, 0), androidx.core.graphics.ColorUtils.setAlphaComponent(bg, 235), bg))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(ground, FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM))
         root.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         stack.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if ((bottom - top) != (oldBottom - oldTop)) {
+                ground.post { ground.layoutParams = ground.layoutParams.apply { height = stack.height + Zui.dp(this@MainActivity, 36) } }
                 stack.post { updateAnchor(); updateScreenInsets() }
             }
         }
@@ -877,6 +887,8 @@ class MainActivity : AppCompatActivity() {
         val dockOn = !imeVisible && !viewerOpen && s != Screen.BROWSER && s != Screen.SETTINGS
         rail.visibility = if (railMode && !viewerOpen) View.VISIBLE else View.GONE
         stack.visibility = if (dockOn) View.VISIBLE else View.GONE
+        // Beside the side menu the button stands in a corner and needs none.
+        ground.isVisible = dockOn && !railMode
         nav.setTriggerVisible(!imeVisible && !viewerOpen && s != Screen.SETTINGS && !railMode && fullscreenHost == null)
         content.importantForAccessibility = if (viewerOpen || navOpen) {
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -1149,6 +1161,7 @@ class MainActivity : AppCompatActivity() {
         dock.onDismissError = { castFailure = null; render() }
         dock.onTogglePlay = { togglePlay() }
         dock.onStop = { stopWithUndo("bar") }
+        dock.onChannel = { by -> stepChannel(if (by > 0) app.tvChannels.next() else app.tvChannels.previous()) }
     }
 
     /** Home's callbacks; runs when Home is built (homeSlot). */
@@ -1311,24 +1324,7 @@ class MainActivity : AppCompatActivity() {
                 },
             ).show()
         }
-        library.onOpenQueue = {
-            val store = (application as ZincApplication).queues.store(QueueKind.VIDEOS)
-            QueueSheet(
-                this,
-                store,
-                object : QueueSheet.Actions {
-                    override fun playOnPhone() {
-                        PlayerActivity.startQueue(this@MainActivity, QueueKind.VIDEOS)
-                    }
-
-                    override fun cast(item: QueueItem) {
-                        castFromQueue(item)
-                    }
-
-                    override fun selectedTvName(): String? = selectedName()
-                },
-            ).show()
-        }
+        library.onOpenQueue = { openVideoQueue() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 (application as ZincApplication).queues.store(QueueKind.VIDEOS).state.collect { load ->
@@ -1792,6 +1788,23 @@ class MainActivity : AppCompatActivity() {
     )
 
     // Controls for the active target (Dock, Remote, notification). DLNA calls go to the Rust engine.
+    /** Play or pause: the buttons show it at once; if the TV says no, they go back and say so. */
+    private fun press(play: Boolean) {
+        tvPress.asked(play)
+        render()
+        lifecycleScope.launch {
+            try { if (play) tvPlay() else tvPause() } catch (e: CancellationException) { throw e } catch (e: ZincException) {
+                tvPress.refused()
+                val why = ErrorText.describe(errorCode(e), ErrorText.Action.CONTROL, selectedName())
+                if (remoteSheet?.isShowing == true) trackNote = why else snack(why)
+                render()
+            }
+            // A TV that never follows: its own word counts again.
+            delay(com.zinccast.app.cast.TvPress.FOLLOW_MS + 100)
+            render()
+        }
+    }
+
     private suspend fun tvPlay() { if (chromecast.isActive) { chromecast.play() } else if (dlnaIsTarget()) engine.play() }
     private suspend fun tvPause() { if (chromecast.isActive) { chromecast.pause() } else if (dlnaIsTarget()) engine.pause() }
     private suspend fun tvStop() { if (chromecast.isActive) { chromecast.stop() } else if (dlnaIsTarget()) engine.stop() }
@@ -1819,7 +1832,10 @@ class MainActivity : AppCompatActivity() {
     private fun report(st: com.zinccast.core.PlaybackStatus) {
         tvPlays.value = st.state == PlaybackState.PLAYING
         tvClock.report(st.positionMs.toLong(), st.durationMs?.toLong(), st.state == PlaybackState.PLAYING, st.mediaUrl)
-        if (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED) tvQueue.played(tvClock.position(), st.durationMs?.toLong())
+        if (st.state == PlaybackState.PLAYING || st.state == PlaybackState.PAUSED) {
+            tvQueue.played(tvClock.position(), st.durationMs?.toLong())
+            tvPress.report(st.state == PlaybackState.PLAYING, st.mediaUrl)
+        }
     }
 
     // ---------------------------------------------------------------- queue and sleep timer on the TV
@@ -1827,6 +1843,7 @@ class MainActivity : AppCompatActivity() {
     private val listening = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var started = false
     private val tvQueue get() = app.tvQueue
+    private val tvPress get() = app.tvPress
     /** Asked to cast from a queue; it counts once the cast really begins (the user may still say no). */
     private var queueAsk: QueueItem? = null
     private val tvSleep get() = app.tvSleep
@@ -1956,6 +1973,10 @@ class MainActivity : AppCompatActivity() {
         next = upcomingOnTv()?.let { Zui.readableName(it.title) },
         channel = channelOnTv(st)?.let { c -> app.tvChannels.let { RemoteModel.OnTv(c.name, onNow(c), it.canStep, it.lastChannel?.name) } },
         picture = stableUrl(st.mediaUrl)?.takeIf { it.startsWith("content://media/") },
+        waitingFor = tvPress.waitingFor,
+        // Near the end some TVs report a pause before they stop.
+        pausedByTv = tvPress.pausedByTv && dlnaIsTarget() && (st.durationMs?.toLong() ?: Long.MAX_VALUE) - tvClock.position() > 5_000,
+        queue = tvQueue.kind?.takeIf { it != QueueKind.PHOTOS }?.let { "${it.label} queue" },
         sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
     /**
@@ -2006,14 +2027,19 @@ class MainActivity : AppCompatActivity() {
         val position = tvClock.position()
         val progress = if (dur != null && dur > 0) position.toFloat() / dur else null
         val buffering = st.state == PlaybackState.LOADING
+        val plays = tvPress.waitingFor ?: (st.state == PlaybackState.PLAYING)
 
         if (casting) castFailure = null
         val dockState = when {
             connectingTv != null -> DockState.Connecting(connectingTv!!)
             castFailure != null -> DockState.Failed(castFailure!!.first, castFailure!!.second, lastCastRequest != null || lastCastPhoto != null)
             lost && sel != null -> DockState.Lost(TvNames.short(sel.name))
-            casting -> DockState.Casting(title, TvNames.short(sel!!.name), st.state == PlaybackState.PLAYING, buffering, progress,
-                asChip = navigation.current == Screen.HOME && home.isFeaturedVisible)
+            casting -> channelOnTv(st).let { channel ->
+                DockState.Casting(channel?.name ?: title, TvNames.short(sel!!.name), plays, buffering, progress,
+                    asChip = navigation.current == Screen.HOME && home.isFeaturedVisible,
+                    picture = stableUrl(st.mediaUrl)?.takeIf { it.startsWith("content://media/") },
+                    channel = channel != null && app.tvChannels.canStep)
+            }
             sel != null -> DockState.Connected(TvNames.short(sel.name))
             scanJob?.isActive == true -> DockState.Looking
             else -> DockState.NoTv
@@ -2022,7 +2048,7 @@ class MainActivity : AppCompatActivity() {
         applyBottomPlan()
         home.featured.render(when {
             lost && sel != null && st.mediaUrl != null -> Featured.Lost(title, TvNames.short(sel.name))
-            casting -> Featured.Casting(title, TvNames.short(sel!!.name), position, dur, st.state == PlaybackState.PLAYING, buffering, stableUrl(st.mediaUrl))
+            casting -> Featured.Casting(title, TvNames.short(sel!!.name), position, dur, plays, buffering, stableUrl(st.mediaUrl))
             else -> resumeItem()?.let { Featured.Resume(it) } ?: Featured.Welcome
         })
         val featuredUrl = (home.featured.state as? Featured.Resume)?.item?.uri ?: stableUrl(st.mediaUrl)
@@ -2591,6 +2617,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         noteQueue(url)
+        tvPress.busy()
         app.tvChannels.casting(url)
         app.tvChannels.current?.let(::noteChannel)
         val plain = withoutSubtitles == url
@@ -3410,7 +3437,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun togglePlay() {
-        if (castStatus().state == PlaybackState.PLAYING) control { tvPause() } else control { tvPlay() }
+        press(!(tvPress.waitingFor ?: (castStatus().state == PlaybackState.PLAYING)))
     }
 
     /**
@@ -3423,7 +3450,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun seekTv(ms: Long) {
-        tvClock.skip(ms)
+        tvClock.skip(ms); tvPress.busy()
         showTvPosition(castStatus().durationMs?.toLong())
         control { tvSeek(ms.toULong()) }
     }
@@ -3491,7 +3518,7 @@ class MainActivity : AppCompatActivity() {
         if (!ready) return
         val sel = activeTarget() ?: return openDevices()
         val sheet = RemoteSheet(this,
-            onPlay = { control { tvPlay() } }, onPause = { control { tvPause() } },
+            onPlay = { press(true) }, onPause = { press(false) },
             onSeek = { ms -> seekTv(ms) },
             onSkip = { delta -> skipBy(delta) },
             onVolume = ::setTvVolume,
@@ -3543,6 +3570,7 @@ class MainActivity : AppCompatActivity() {
             onSound = { changeSound() },
             onSubtitles = { chooseTvSubtitles() },
             onAudio = { chooseTvAudio() },
+            onQueue = { if (tvQueue.kind == QueueKind.MUSIC) openMusicQueueSheet() else openVideoQueue() },
             onChannel = { by -> stepChannel(when (by) { 0 -> app.tvChannels.last(); 1 -> app.tvChannels.next(); else -> app.tvChannels.previous() }) },
             onChannels = {
                 app.tvChannels.let { t ->
@@ -4448,6 +4476,24 @@ class MainActivity : AppCompatActivity() {
                     val item = MusicPlayback.state.value.item
                         ?: app.queues.store(QueueKind.MUSIC).queue.current
                         ?: return
+                    castFromQueue(item)
+                }
+
+                override fun selectedTvName(): String? = selectedName()
+            },
+        ).show()
+    }
+
+    private fun openVideoQueue() {
+        QueueSheet(
+            this,
+            app.queues.store(QueueKind.VIDEOS),
+            object : QueueSheet.Actions {
+                override fun playOnPhone() {
+                    PlayerActivity.startQueue(this@MainActivity, QueueKind.VIDEOS)
+                }
+
+                override fun cast(item: QueueItem) {
                     castFromQueue(item)
                 }
 

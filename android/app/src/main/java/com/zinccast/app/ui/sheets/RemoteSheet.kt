@@ -57,7 +57,16 @@ data class RemoteModel(
     val channel: OnTv? = null,
     /** The file on this phone whose picture is shown. */
     val picture: String? = null,
+    /** Play (true) or pause was pressed and the TV hasn't followed yet. */
+    val waitingFor: Boolean? = null,
+    /** Paused, but not from this phone. */
+    val pausedByTv: Boolean = false,
+    /** "Videos queue", if what plays came from one. */
+    val queue: String? = null,
 ) {
+    /** What the buttons show: the press at once, then what the TV says. */
+    val plays: Boolean get() = waitingFor ?: (status.state == PlaybackState.PLAYING)
+
     data class OnTv(val name: String, val now: String?, val canStep: Boolean, val last: String?)
 }
 
@@ -88,6 +97,7 @@ class RemoteSheet(
     private val onSound: () -> Unit = {},
     private val onSubtitles: () -> Unit = {},
     private val onAudio: () -> Unit = {},
+    private val onQueue: () -> Unit = {},
     /** The next (1) or previous (-1) channel, the one before (0), and the list of them. */
     private val onChannel: (Int) -> Unit = {},
     private val onChannels: () -> Unit = {},
@@ -272,7 +282,7 @@ class RemoteSheet(
         when (z) {
             Zone.CORE -> when {
                 isFinished(m) -> onReplay()
-                m.status.state == PlaybackState.PLAYING -> onPause()
+                m.plays -> onPause()
                 else -> onPlay()
             }
             Zone.UP -> volumeBy(1)
@@ -303,7 +313,7 @@ class RemoteSheet(
             onVolume = { volumeAsked = null; onVolume(it) }, onMute = onMute,
             onPhone = { val m = model; m?.status?.mediaUrl?.let { u -> dismiss(); onPhone(u, m.status.mediaTitle) } },
             onSwitchTv = { dismiss(); onSwitchTv() },
-            onSleepTimer = onSleepTimer, onStream = onStream, onSound = onSound,
+            onSleepTimer = onSleepTimer, onStream = onStream, onSound = onSound, onQueue = onQueue,
         ).also { sheet -> model?.let { sheet.bind(it, session) }; sheet.show() }
     }
 
@@ -386,7 +396,8 @@ class RemoteSheet(
             m.lost -> "Connection lost" to R.color.zinc_status_warning
             loading -> "Buffering…" to R.color.zinc_text_secondary
             finished -> "Finished" to R.color.zinc_text_secondary
-            st.state == PlaybackState.PAUSED -> "Paused" to R.color.zinc_status_warning
+            m.waitingFor != null -> (if (m.plays) "Playing" else "Paused") to R.color.zinc_text_secondary
+            st.state == PlaybackState.PAUSED -> (if (m.pausedByTv) "Paused on the TV itself" else "Paused") to R.color.zinc_status_warning
             st.state == PlaybackState.UNKNOWN -> "Waiting for $tv…" to R.color.zinc_text_secondary
             else -> "Playing" to R.color.zinc_accent_text
         }
@@ -409,7 +420,8 @@ class RemoteSheet(
         next.visibility = if (m.next != null && !m.lost && m.channel == null) View.VISIBLE else View.GONE
         next.contentDescription = "Play next in the queue: ${m.next}"
         dial.busy = loading && !m.lost
-        dial.playing = st.state == PlaybackState.PLAYING || m.changing != null
+        dial.waiting = m.waitingFor != null && !m.lost
+        dial.playing = m.plays || m.changing != null
         dial.coreEnabled = !m.lost && !loading && url != null
         bindKeys(m, finished)
         more?.takeIf { it.isShowing }?.bind(m, session)
@@ -524,6 +536,7 @@ class RemoteMoreSheet(
     onSleepTimer: () -> Unit,
     onStream: () -> Unit,
     onSound: () -> Unit,
+    onQueue: () -> Unit,
 ) : ZincSheet(context, "More") {
     private val volumeLabel = Zui.text(context, ZType.META, R.color.zinc_text_secondary, if (device == "the TV") "TV volume" else "Cast volume")
     private val volumeRow = Zui.hbox(context)
@@ -535,6 +548,7 @@ class RemoteMoreSheet(
 
     private val phone = row(R.drawable.ic_zinc_phone) { dismiss(); onPhone() }
     private val switch = row(R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }
+    private val queue = row(R.drawable.ic_zinc_list) { onQueue() }
     private val sleep = row(R.drawable.ic_zinc_clock) { onSleepTimer() }
     private val stream = row(R.drawable.ic_zinc_list) { onStream() }
     private val sound = row(R.drawable.ic_zinc_music) { onSound() }
@@ -558,7 +572,7 @@ class RemoteMoreSheet(
         volumeRow.addView(volumeValue, Zui.lp(Zui.dp(context, 30), -2))
         body.addView(volumeLabel)
         body.addView(volumeRow.margins(top = 6, bottom = 10))
-        listOf(phone, switch, sleep, stream, sound).forEach { body.addView(it, Zui.lp(h = Zui.dp(context, 52))) }
+        listOf(phone, switch, queue, sleep, stream, sound).forEach { body.addView(it, Zui.lp(h = Zui.dp(context, 52))) }
     }
 
     private fun row(icon: Int, click: () -> Unit) = Zui.ghostButton(context, "", icon, R.color.zinc_text_primary) { click() }.apply {
@@ -582,6 +596,8 @@ class RemoteMoreSheet(
         phone.text = "Continue on this phone"
         show(phone, m.status.mediaUrl != null)
         switch.text = "Switch TV"
+        queue.text = m.queue ?: ""
+        show(queue, m.queue != null)
         sleep.text = m.sleep?.let { "Sleep timer · $it" } ?: "Sleep timer"
         show(sleep, !m.lost && m.status.state != PlaybackState.STOPPED && m.status.state != PlaybackState.IDLE)
         stream.text = "Language and quality · ${m.stream}"
