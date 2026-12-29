@@ -31,7 +31,7 @@ def wide():
 def side():
     p = Phone(860, 400); p.shot("60-side-home"); p.js("document.querySelector('[data-a=\"resume:v2\"]').click()"); time.sleep(2); p.shot("61-side-remote"); p.end()
 def others():
-    p = Phone(412, 860); menu(p, "music"); p.shot("70-music"); menu(p, "photos"); p.shot("71-photos"); p.tap("#trig"); p.tap("[data-go=home]"); p.tap("#s-home .field"); p.shot("72-search"); p.end()
+    p = Phone(412, 860); menu(p, "music"); p.tap("[data-a='song:m1']"); p.shot("70-music"); menu(p, "home"); p.shot("73-home-song"); p.tap("[data-a=songpause]"); p.shot("74-paused"); menu(p, "music"); p.shot("75-resume-song"); menu(p, "photos"); p.shot("71-photos"); p.tap("#trig"); p.tap("[data-go=home]"); p.tap("#s-home .field"); p.shot("72-search"); p.end()
 def measure(light):
     p = Phone(412, 860)
     if light: p.js("document.querySelector('[data-a=\"go:settings\"]').click()"); p.tap("[data-a='theme:light']"); p.tap("[data-a='go:home']")
