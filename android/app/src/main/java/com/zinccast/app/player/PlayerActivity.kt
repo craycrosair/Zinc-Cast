@@ -1850,6 +1850,9 @@ class PlayerActivity : AppCompatActivity() {
         SeekPreview(this, lifecycleScope) { request?.takeUnless { controller?.state?.value?.isLive == true } }
     }
 
+    private var readyRequest: PlaybackRequest? = null
+    private var readyAt = 0L
+
     /** The controls are looked at, so the time bar may be dragged next. */
     private val preparePreviews: Runnable = Runnable {
         val p = controller?.player ?: return@Runnable
@@ -1857,6 +1860,10 @@ class PlayerActivity : AppCompatActivity() {
         // The controls are there from the first moment, the video a little later.
         if (p.playbackState == Player.STATE_BUFFERING) prepareSoon()
         if (p.playbackState != Player.STATE_READY) return@Runnable
+        // Not in the first seconds of a video: its own start needs the decoders, and nobody drags yet.
+        val now = SystemClock.elapsedRealtime()
+        if (readyRequest !== request) { readyRequest = request; readyAt = now }
+        if (now - readyAt < CALM_AFTER_START_MS) { prepareSoon(); return@Runnable }
         // A second 4K decoder beside the one that plays is too much for many phones.
         if (!p.isPlaying || maxOf(p.videoSize.width, p.videoSize.height) <= 1_920) seekPreview.prepare()
     }
@@ -3192,6 +3199,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val CALM_AFTER_START_MS = 3_000L
         private const val EXTRA_URL = "com.zinccast.app.player.URL"
         private const val EXTRA_TITLE = "com.zinccast.app.player.TITLE"
         private const val EXTRA_MIME = "com.zinccast.app.player.MIME"

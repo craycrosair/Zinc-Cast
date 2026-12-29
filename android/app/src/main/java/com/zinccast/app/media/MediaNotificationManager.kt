@@ -88,6 +88,7 @@ class MediaNotificationManager(
                 val from = runCatching { this@MediaNotificationManager.mediaSession.currentControllerInfo.packageName }.getOrNull()
                 if (from == SYSTEM_UI) Log.i("ZincMain", "a stop from Android's media controls was ignored") else onStopAction()
             }
+            override fun onCustomAction(action: String?, extras: android.os.Bundle?) { if (action == ACTION_STOP) onStopAction() }
             override fun onSeekTo(pos: Long) { onSeekAction(pos) }
             override fun onFastForward() { onSkipAction(SKIP_MS) }
             override fun onRewind() { onSkipAction(-SKIP_MS) }
@@ -217,6 +218,9 @@ class MediaNotificationManager(
                 positionMs,
                 1.0f
             )
+            // From Android 13 on the media controls show what the session offers, not the notification's
+            // buttons, and they have no "stop" of their own.
+            .addCustomAction(ACTION_STOP, "Stop casting", R.drawable.ic_zinc_stop)
             .build()
         mediaSession.setPlaybackState(playbackState)
         active = true
