@@ -321,6 +321,35 @@ class ScreensTest {
         }
     }
 
+    /** Subtitles and audio stand on the remote with what is set now; what doesn't apply isn't there. */
+    @Test fun theRemoteHasSubtitlesAndAudio() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String>()
+            lateinit var sheet: RemoteSheet
+            val status = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "content://media/external/video/media/1", "Film", 65_000u, 3_600_000u, null)
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, onSubtitles = { asked += "subtitles" }, onAudio = { asked += "audio" })
+                sheet.show()
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false))
+                assertEquals(null, shownButton(sheet, "Subtitles: Off. Change"))
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, audio = "Japanese", subtitles = "Off"))
+            }
+            waitFor("both") { on(s) { shownButton(sheet, "Subtitles: Off. Change") != null && shownButton(sheet, "Audio: Japanese. Change") != null } }
+            on(s) {
+                shownButton(sheet, "Subtitles: Off. Change")!!.performClick()
+                shownButton(sheet, "Audio: Japanese. Change")!!.performClick()
+                sheet.bind(RemoteModel("TV", status.copy(state = PlaybackState.STOPPED, positionMs = 0u), stalled = false, lost = false, audio = "English", subtitles = "Off", changing = "Changing the audio"))
+                assertTrue(shownText(sheet, "Changing the audio\u2026") && !shownText(sheet, "Finished on"))
+                sheet.showPosition(0)
+                assertTrue("the place stays meanwhile", shownText(sheet, "1:05"))
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, audio = "Japanese", subtitles = "Off", note = "TV couldn't play that."))
+                assertTrue(shownText(sheet, "TV couldn't play that.") && shownText(sheet, "Playing on TV"))
+            }
+            assertEquals(listOf("subtitles", "audio"), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
     @Test fun aFolderPlaysFromTheVideosOwnSheet() {
         ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
             val asked = ArrayList<Boolean>()

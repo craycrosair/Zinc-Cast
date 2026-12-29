@@ -234,6 +234,12 @@ pub fn set_mute_args(muted: bool) -> String {
     )
 }
 
+/// `X_SetSubtitle` arguments. LG TVs have this action beside the standard ones (seen in the SCPD of
+/// an LG 43NANO79TND, `phase0/fixtures`): it switches the subtitles a video has on or off, and
+/// can't choose among them.
+pub const SUBTITLES_ON_ARGS: &str =
+    "<InstanceID>0</InstanceID><DesiredSubtitle>ON</DesiredSubtitle>";
+
 /// Parses `CurrentMute`.
 ///
 /// # Errors

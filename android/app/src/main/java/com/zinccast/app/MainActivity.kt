@@ -134,7 +134,11 @@ import com.zinccast.app.ui.sheets.PageVideoSheet
 import com.zinccast.app.ui.sheets.QueueSheet
 import com.zinccast.app.ui.sheets.SoundAnswer
 import com.zinccast.app.ui.sheets.StreamChoiceSheet
+import com.zinccast.app.ui.sheets.TvAudioSheet
 import com.zinccast.app.ui.sheets.TvSoundSheet
+import com.zinccast.app.ui.sheets.TvSubtitleSheet
+import com.zinccast.app.ui.sheets.TvSubtitles
+import com.zinccast.app.ui.sheets.TvTrackRow
 import com.zinccast.app.core.queue.QueueItem
 import com.zinccast.app.core.queue.QueueKind
 import com.zinccast.app.core.queue.QueueLoad
@@ -320,6 +324,9 @@ class MainActivity : AppCompatActivity() {
     private val reconnector by lazy { com.zinccast.app.cast.Reconnector(lifecycleScope) { askLostTv() } }
     private var scanJob: Job? = null
     private var castJob: Job? = null
+    private val phoneFilms by lazy {
+        com.zinccast.app.cast.PhoneFilms(applicationContext, PlaybackMemory.shared(this), SubtitleLibrary(File(filesDir, "subtitles")))
+    }
     private var connectingTv: String? = null
     private val pendingCasts = PendingCasts()
     private var lost = false
@@ -404,6 +411,11 @@ class MainActivity : AppCompatActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val pickPlaylist = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) handlePlaylistPicked(uri)
+    }
+    private val pickTvSubtitles = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val url = tvSubtitlesFor ?: tvVideo()
+        tvSubtitlesFor = null
+        if (uri != null && url != null) addTvSubtitles(url) { library, key -> library.import(contentResolver, uri, key, System.currentTimeMillis()) }
     }
     private val pickPhotos = registerForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(pickerMaxItems()),
@@ -1838,6 +1850,9 @@ class MainActivity : AppCompatActivity() {
         stream = streamNow?.takeIf { dlnaIsTarget() && it.first == st.mediaUrl }?.second,
         sound = filmSound?.takeIf { it.convertible && it.url == stableUrl(st.mediaUrl) }
             ?.let { if (it.converted) "converted from ${it.name}" else "${it.name}, sent as it is" },
+        audio = tvVideo()?.let(phoneFilms::shown)?.sound,
+        subtitles = tvVideo()?.let(phoneFilms::shown)?.subtitles,
+        changing = changingTracks, note = trackNote,
         next = upcomingOnTv()?.let { Zui.readableName(it.title) },
         sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
@@ -2400,7 +2415,10 @@ class MainActivity : AppCompatActivity() {
         castResult: CompletableDeferred<Boolean>? = null,
         /** False when nobody asked for this right now (the queue goes on by itself). */
         mayAsk: Boolean = true,
+        /** The same video once more, with another sound or other subtitles ([changeOnTv]). */
+        partOfChange: Boolean = false,
     ) {
+        if (!partOfChange) endTrackChange()
         if (refuseRestricted(url)) {
             castResult?.complete(false)
             return
@@ -2442,9 +2460,13 @@ class MainActivity : AppCompatActivity() {
             // Said once the video plays: why the chosen subtitle file isn't there.
             var subtitleNote: String? = null
             try {
-                val sound = if (!isPhoto && !audio && url.startsWith("content://", ignoreCase = true)) planSound(url, title, r, mayAsk)
+                val phoneVideo = !isPhoto && !audio && url.startsWith("content://", ignoreCase = true)
+                phoneFilms.chromecast = r.chromecast
+                if (phoneVideo) phoneFilms.of(url)
+                val sound = if (phoneVideo) planSound(url, title, r, mayAsk)
                     else { filmSound = null; SoundPlan.AS_IT_IS }
                 if (sound == SoundPlan.STOP) {
+                    castCalledOff = true
                     connectingTv = null; render()
                     castResult?.complete(false)
                     return@launch
@@ -2460,7 +2482,7 @@ class MainActivity : AppCompatActivity() {
                             if (chromecast.isConnected) ChromecastMedia.PHONE_FILE_UNREACHABLE else ChromecastMedia.SESSION_LOST
                         )
                         try {
-                            shareFromPhone(url, title, audio, peerAddress = peer)
+                            shareFromPhone(url, title, audio, peerAddress = peer, patches = if (phoneVideo) phoneFilms.patches(url, sent = false) else emptyList())
                         } catch (e: ZincException.InvalidEndpoint) {
                             // The engine's LAN policy refused the Chromecast's address (not a private network).
                             Log.w(TAG, "Chromecast share refused: ${errorCode(e)}")
@@ -2519,7 +2541,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     val phoneFile = film == null && (url.startsWith("content://") || isCastCopyUrl(url))
                     val target = if (phoneFile) {
-                        shareFromPhone(url, title, audio).first
+                        val patches = if (phoneVideo) phoneFilms.patches(url, sent = subs?.file != null) else emptyList()
+                        shareFromPhone(url, title, audio, patches = patches).first
                     } else {
                         if (engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this@MainActivity) }
                         url
@@ -2570,8 +2593,9 @@ class MainActivity : AppCompatActivity() {
                 if (!isPhoto) {
                     app.stores.recordCast(CastRecord(url, title, startAtMs, null, System.currentTimeMillis(), r.name, needsHeaders = streamHeaders != null))
                 }
+                if (!isPhoto && !audio) lifecycleScope.launch { phoneFilms.refresh(url); render() }
                 render()
-                subtitleNote?.let { snack(it) }
+                subtitleNote?.let { if (partOfChange) trackNote = it else snack(it) }
                 castResult?.complete(true)
                 // DLNA seeks after the TV starts, unless the relay already began there; a Chromecast got the start position in the load request.
                 val landed = castStatus().positionMs.toLong() >= startAtMs / 2
@@ -2632,7 +2656,8 @@ class MainActivity : AppCompatActivity() {
     /** Finds out whether the TV will play the film at [url] with sound, and what to do if not. */
     private suspend fun planSound(url: String, title: String, r: CastTarget, mayAsk: Boolean): SoundPlan {
         filmSound = null
-        val look = withTimeoutOrNull(4_000) { com.zinccast.app.cast.FilmConverter.look(this@MainActivity, url) }
+        val chosen = phoneFilms.sound(url)?.let { it.mime.orEmpty() }
+        val look = withTimeoutOrNull(4_000) { com.zinccast.app.cast.FilmConverter.look(this@MainActivity, url, chosen) }
         val name = look?.silent ?: return SoundPlan.AS_IT_IS
         // A Chromecast wants a file with a length, and a film that is being converted has none yet.
         val convertible = look.convertible && !r.chromecast
@@ -2683,7 +2708,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Casts what is on the TV once more, from the same place, after something about it was changed. */
     private fun castAgain(url: String, title: String, r: CastTarget) {
-        val at = tvClock.position().takeIf { url != liveChannelUrl } ?: 0L
+        val at = placeOnTv(url)
         if (tvQueue.item?.uri == url) queueAsk = tvQueue.item
         executeCast(url, title, r, at)
     }
@@ -2692,7 +2717,200 @@ class MainActivity : AppCompatActivity() {
         val memory = PlaybackMemory.shared(this)
         withContext(Dispatchers.IO) { memory.load() }
         val languages = listOfNotNull(memory.get(PlaybackKeys.of(url))?.audioLanguage) + memory.preferredAudioLanguages()
-        return com.zinccast.app.cast.FilmConverter.open(this, url, languages, 0)
+        // The same film as Media3 sees it: counted among the sounds that this phone converts.
+        val nth = phoneFilms.sound(url)?.let { chosen -> phoneFilms.of(url)?.sounds?.filter { com.zinccast.app.player.SoftSound.supports(it.mime) }?.indexOf(chosen) }
+        return com.zinccast.app.cast.FilmConverter.open(this, url, languages, 0, nth?.takeIf { it >= 0 })
+    }
+
+    // ---------------------------------------------------------------- subtitles and sound from the remote
+
+    /** The video before a change, to go back to if the TV refuses the new one. */
+    private class TrackChange(val url: String, val title: String, val atMs: Long, val before: com.zinccast.app.cast.PhoneFilms.Choice)
+    private var trackChange: TrackChange? = null
+    private var trackChangeJob: Job? = null
+    /** Shown on the remote while the TV loads the video again. */
+    private var changingTracks: String? = null
+    /** What came of the last change, if that needs saying. */
+    private var trackNote: String? = null
+    /** The person closed the question that a cast asked first; the TV was left alone. */
+    private var castCalledOff = false
+    private var tvSubtitlesFor: String? = null
+
+    /** The video on the TV, if its sound and subtitles can be chosen here: no live channel, song or photo. */
+    private fun tvVideo(): String? {
+        val url = castStatus().mediaUrl?.let { stableUrl(it) ?: it } ?: return null
+        return url.takeUnless { lastCastIsAudio || lastCastPhoto != null || it == liveChannelUrl || isAudioUrl(it) }
+    }
+
+    private fun placeOnTv(url: String): Long = when {
+        url == liveChannelUrl -> 0L
+        // The TV hasn't got there yet, so its own time would lead back to the start.
+        resumePending && lastCastRequest?.first == url -> lastCastRequest?.third ?: 0L
+        else -> tvClock.position()
+    }
+
+    /**
+     * Has the TV play [url] once more after [choose], from the same place. A TV that refuses it gets
+     * back what it played before. [what] is said on the remote meanwhile.
+     */
+    private fun changeOnTv(url: String, what: String, choose: suspend () -> Unit) {
+        val r = activeTarget() ?: return
+        // A second change before the first one played: what surely works is what was there before both.
+        val change = trackChange?.takeIf { it.url == url }
+            ?: TrackChange(url, castStatus().mediaTitle ?: Input.mediaTitle(url), placeOnTv(url), phoneFilms.choice(url))
+        endTrackChange()
+        trackChange = change
+        changingTracks = what
+        trackNote = null
+        render()
+        trackChangeJob = lifecycleScope.launch {
+            choose()
+            if (!castChange(change, r)) {
+                phoneFilms.restore(url, change.before)
+                if (castCalledOff) {
+                    // Nothing was sent, so what plays is still what this app cast.
+                    sawPlayingSinceAppCast = isCasting()
+                } else {
+                    changingTracks = "Going back to how it was"
+                    render()
+                    castChange(change, r)
+                    trackNote = "${r.name} couldn't play that, so everything is as it was before."
+                }
+            }
+            trackChange = null
+            changingTracks = null
+            render()
+        }
+    }
+
+    private suspend fun castChange(c: TrackChange, r: CastTarget): Boolean {
+        if (activeTarget()?.id != r.id) return true // another TV was chosen meanwhile
+        if (tvQueue.item?.uri == c.url) queueAsk = tvQueue.item
+        castCalledOff = false
+        val sent = CompletableDeferred<Boolean>()
+        executeCast(c.url, c.title, r, c.atMs, castResult = sent, partOfChange = true)
+        return sent.await() && tvTookIt()
+    }
+
+    /** Whether the TV plays what it was just given. One that is only slow counts as playing. */
+    private suspend fun tvTookIt(): Boolean {
+        val now = android.os.SystemClock::elapsedRealtime
+        val begun = now()
+        var playingSince = 0L
+        var stoppedSince = 0L
+        while (now() - begun < 25_000) {
+            delay(250)
+            if (castFailure != null) return false
+            when (castStatus().state) {
+                PlaybackState.PLAYING, PlaybackState.PAUSED -> if (sawPlayingSinceAppCast || now() - begun > 2_000) {
+                    stoppedSince = 0
+                    if (playingSince == 0L) { playingSince = now(); changingTracks = null; render() }
+                    if (now() - playingSince >= 3_000) return true
+                }
+                // TVs also say this for a moment while they change over.
+                PlaybackState.STOPPED, PlaybackState.IDLE -> {
+                    if (stoppedSince == 0L) stoppedSince = now()
+                    if (now() - stoppedSince >= 6_000) return false
+                }
+                else -> stoppedSince = 0
+            }
+        }
+        return true
+    }
+
+    private fun endTrackChange() {
+        trackChangeJob?.cancel()
+        trackChangeJob = null
+        trackChange = null
+        changingTracks = null
+        trackNote = null
+    }
+
+    private fun chooseTvAudio() {
+        val url = tvVideo() ?: return
+        val r = activeTarget() ?: return
+        lifecycleScope.launch {
+            val film = phoneFilms.of(url) ?: return@launch
+            val now = phoneFilms.sound(url)
+            val converts = !r.chromecast && app.prefs.convertsSoundFor(r.id) != false
+            val rows = film.sounds.map { t ->
+                val silent = com.zinccast.app.cast.FilmSound.silentOnTvs(t.mime)
+                val more = when {
+                    silent == null -> null
+                    converts && com.zinccast.app.player.SoftSound.supports(t.mime) -> "converted to stereo for the TV"
+                    else -> "most TVs play it without sound"
+                }
+                TvTrackRow<com.zinccast.app.cast.FilmTracks.Track?>(t, t.title, listOfNotNull(t.detail.ifEmpty { null }, more).joinToString(" · ").ifEmpty { null },
+                    t === now || film.sounds.size == 1)
+            }
+            val byTv = TvTrackRow<com.zinccast.app.cast.FilmTracks.Track?>(null, com.zinccast.app.cast.PhoneFilms.BY_TV, "The TV picks one by its own settings", now == null)
+            TvAudioSheet(this@MainActivity, r.name, if (rows.size > 1) rows + byTv else rows,
+                when (rows.size) { 0 -> "This video has no sound."; 1 -> "This video has only one sound."; else -> null }) { track ->
+                changeOnTv(url, "Changing the audio") { phoneFilms.chooseSound(url, track) }
+            }.show()
+        }
+    }
+
+    private fun chooseTvSubtitles() {
+        val url = tvVideo() ?: return
+        val r = activeTarget() ?: return
+        lifecycleScope.launch {
+            val film = phoneFilms.of(url)
+            val files = withContext(Dispatchers.IO) { phoneFilms.files(url) }
+            val now = phoneFilms.subtitle(url)
+            val file = phoneFilms.file(url)
+            val off = now == null && files.none { it.id == file } && (r.chromecast || !phoneFilms.subtitlesByTv(url))
+            val what = "Changing the subtitles"
+            TvSubtitleSheet(this@MainActivity, r.name, TvSubtitles(
+                // A Chromecast can't be given pictures.
+                inside = film?.subtitles.orEmpty().filter { it.isText || !r.chromecast }.map { t ->
+                    TvTrackRow(t, t.title, listOfNotNull(t.detail.ifEmpty { null }, "pictures, which some TVs can't show".takeIf { !t.isText }).joinToString(" · ").ifEmpty { null }, t === now)
+                },
+                files = files.map { TvTrackRow(it.id, it.label, listOfNotNull(it.format.label, it.language?.let(com.zinccast.app.player.TrackOptions::languageLabel)).joinToString(" · "), it.id == file) },
+                off = off,
+                offsetMs = phoneFilms.offsetMs(url).takeIf { now?.isText == true || files.any { f -> f.id == file } },
+                note = when {
+                    film != null && film.subtitles.isEmpty() -> "This video has no subtitles that can be switched. If you see some, they are part of the picture and can't be turned off."
+                    phoneFilms.subtitlesByTv(url) && !r.chromecast -> "Nothing is chosen yet, so ${r.name} shows them or not by its own settings."
+                    else -> null
+                },
+            ),
+                onOff = { changeOnTv(url, what) { phoneFilms.subtitlesOff(url) } },
+                onInside = { changeOnTv(url, what) { phoneFilms.chooseSubtitle(url, it) } },
+                onFile = { changeOnTv(url, what) { phoneFilms.chooseFile(url, it) } },
+                onImport = {
+                    tvSubtitlesFor = url
+                    pickTvSubtitles.launch(arrayOf("application/x-subrip", "text/*", "application/ttml+xml", "application/xml", "application/octet-stream"))
+                },
+                onSearch = { searchTvSubtitles(url) },
+                onOffset = { ms -> changeOnTv(url, what) { phoneFilms.setOffset(url, ms) } },
+            ).show()
+        }
+    }
+
+    private fun searchTvSubtitles(url: String) {
+        val phone = resources.configuration.locales.let { all -> (0 until all.size()).map { all[it].toLanguageTag() } }
+        val languages = (listOfNotNull(PlaybackMemory.shared(this).preferredTextLanguage) + phone)
+            .filter { com.zinccast.app.player.OpenSubtitles.code(it) != null }.distinctBy { com.zinccast.app.player.OpenSubtitles.code(it) }.take(3)
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1"
+        com.zinccast.app.ui.sheets.SubtitleSearchSheet(this, castStatus().mediaTitle.orEmpty(), com.zinccast.app.player.OpenSubtitles(version), app.prefs, languages) { file, found ->
+            addTvSubtitles(url) { library, key -> library.add(file.data, found.name, found.language, key, System.currentTimeMillis()) }
+        }.show()
+    }
+
+    /** Files a subtitle file with [add] (worker thread) and shows it on the TV, if [url] still plays there. */
+    private fun addTvSubtitles(url: String, add: (SubtitleLibrary, String) -> SubtitleLibrary.ImportOutcome) {
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) { add(SubtitleLibrary(File(filesDir, "subtitles")), PlaybackKeys.of(url)) }
+            when (outcome) {
+                is SubtitleLibrary.ImportOutcome.Added ->
+                    if (tvVideo() == url) changeOnTv(url, "Adding the subtitles") { phoneFilms.chooseFile(url, outcome.sub.id) }
+                is SubtitleLibrary.ImportOutcome.Rejected -> {
+                    val why = UrlRedaction.scrub(outcome.reason.message)
+                    if (remoteSheet?.isShowing == true) { trackNote = why; render() } else snack(why)
+                }
+            }
+        }
     }
 
     /** Casts [film]; the app goes on converting it for as long as the TV asks, also without this screen. */
@@ -2807,7 +3025,9 @@ class MainActivity : AppCompatActivity() {
         CastSubtitleSource(
             PlaybackMemory.shared(this@MainActivity).also { it.load() },
             CastSubtitleSource.Files.Of(SubtitleLibrary(File(filesDir, "subtitles"))),
-        ) { media, file, offsetMs -> engine.attachSubtitles(media ?: shareSubtitles(url, file), listOf(file), offsetMs) }.prepare(url, chromecast, servedUrl)
+            attach = { media, file, offsetMs -> engine.attachSubtitles(media ?: shareSubtitles(url, file), listOf(file), offsetMs) },
+            inside = phoneFilms::inside,
+        ).prepare(url, chromecast, servedUrl)
     }
 
     private fun isAudioUrl(url: String): Boolean {
@@ -2876,6 +3096,8 @@ class MainActivity : AppCompatActivity() {
         title: String,
         isAudio: Boolean = false,
         peerAddress: String? = null,
+        /** What to change in the file on its way, so that a TV plays the chosen sound. */
+        patches: List<com.zinccast.app.cast.FilmTracks.Patch> = emptyList(),
     ): Pair<String, String?> {
         val uri = android.net.Uri.parse(contentUri)
         // Owns the descriptor from detachFd on (DL-23, ADR-0002): adopted synchronously, so a
@@ -2898,7 +3120,14 @@ class MainActivity : AppCompatActivity() {
                     val type = contentResolver.getType(uri)
                     val opened = contentResolver.openFileDescriptor(uri, "r")
                         ?: throw ZincException.UnsupportedMedia(if (isAudio) "This file can't be opened." else "This video can't be opened.")
-                    opened to type
+                    val file = if (patches.isEmpty()) opened else try {
+                        com.zinccast.app.cast.PatchedFile.open(this@MainActivity, opened, patches)
+                    } catch (e: java.io.IOException) {
+                        Log.w(TAG, "tracks not chosen: ${e.javaClass.simpleName}")
+                        runOnUiThread { trackNote = "This phone couldn't pass on your choice, so the TV picks the sound and subtitles." }
+                        contentResolver.openFileDescriptor(uri, "r") ?: throw ZincException.UnsupportedMedia("This video can't be opened.")
+                    }
+                    file to type
                 }
                 val detached = pfd.detachFd()
                 // No suspension point between detachFd and adopt: Rust owns it from here.
@@ -3097,6 +3326,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopWithUndo() {
+        endTrackChange()
         tvQueue.clear()
         endTvSleep()
         val st = castStatus()
@@ -3203,9 +3433,13 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onSound = { changeSound() },
+            onSubtitles = { chooseTvSubtitles() },
+            onAudio = { chooseTvAudio() },
             preview = com.zinccast.app.player.SeekPreview(this, lifecycleScope) { previewSource() },
         )
         remoteSheet = sheet
+        if (trackChange == null) trackNote = null
+        tvVideo()?.let { url -> phoneFilms.chromecast = chromecast.isActive; lifecycleScope.launch { phoneFilms.refresh(url); render() } }
         sheet.show()
         sheet.bind(remoteModel(castStatus()))
         if (chromecast.isActive) { sheet.bindCast(chromecast.remoteState); return }

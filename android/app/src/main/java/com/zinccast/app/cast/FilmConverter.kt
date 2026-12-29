@@ -352,14 +352,17 @@ class FilmConverter private constructor(
                 }
             }
 
-        /** Reads the beginning of a film; null if that doesn't work. */
-        suspend fun look(context: Context, url: String): Look? = withContext(Dispatchers.IO) {
+        /**
+         * Reads the beginning of a film; null if that doesn't work. [chosen] is the format of the sound
+         * that goes to the TV, or null for the file's first one.
+         */
+        suspend fun look(context: Context, url: String, chosen: String? = null): Look? = withContext(Dispatchers.IO) {
             try {
                 val x = open(context, Uri.parse(url))
                 try {
                     val all = mimes(x)
                     // A TV plays the first sound of a file.
-                    val sound = all.firstOrNull { MimeTypes.isAudio(it) }
+                    val sound = chosen ?: all.firstOrNull { MimeTypes.isAudio(it) }
                     Look(FilmSound.silentOnTvs(sound), SoftSound.supports(sound) && all.any(::isPicture))
                 } finally {
                     x.release()
@@ -373,15 +376,16 @@ class FilmConverter private constructor(
         }
 
         /**
-         * Opens a film to convert its sound, in the first of [languages] it has. Null if this phone
-         * can't. The caller passes it to [serve] or [release]s it.
+         * Opens a film to convert its sound: the one with the number [nth] among those that this phone
+         * converts, or else the first of [languages] it has. Null if this phone can't. The caller
+         * passes it to [serve] or [release]s it.
          */
-        suspend fun open(context: Context, url: String, languages: List<String>, durationMs: Long): FilmConverter? {
+        suspend fun open(context: Context, url: String, languages: List<String>, durationMs: Long, nth: Int? = null): FilmConverter? {
             val uri = Uri.parse(url)
             ZincPlayers.indexLocalMatroska(context, uri)
             var made: FilmConverter? = null
             try {
-                withContext(thread) { made = convert(context, uri, languages, durationMs) }
+                withContext(thread) { made = convert(context, uri, languages, durationMs, nth) }
             } catch (e: CancellationException) {
                 made?.release()
                 throw e
@@ -389,14 +393,14 @@ class FilmConverter private constructor(
             return made
         }
 
-        private fun convert(context: Context, uri: Uri, languages: List<String>, durationMs: Long): FilmConverter? {
+        private fun convert(context: Context, uri: Uri, languages: List<String>, durationMs: Long, nth: Int?): FilmConverter? {
             var x: MediaExtractorCompat? = null
             var converter: FilmConverter? = null
             return try {
                 val file = open(context, uri).also { x = it }
                 val all = mimes(file)
                 val sounds = all.indices.filter { SoftSound.supports(all[it]) }
-                val sound = languages.firstNotNullOfOrNull { want ->
+                val sound = nth?.let(sounds::getOrNull) ?: languages.firstNotNullOfOrNull { want ->
                     sounds.firstOrNull { TrackOptions.sameLanguage(file.getTrackFormat(it).getString(MediaFormat.KEY_LANGUAGE), want) }
                 } ?: sounds.firstOrNull() ?: throw IOException("no sound to convert")
                 val picture = all.indexOfFirst(::isPicture).takeIf { it >= 0 } ?: throw IOException("no picture to send")
