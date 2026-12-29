@@ -199,6 +199,10 @@ print("| what | for | stops | without a picture | broken connections | film move
 sh("logcat", "-c")
 if ONLY != "website":
     whole_film()
+else:
+    # The app asks for a few seconds whether to replace what plays: the first film makes room before.
+    tap("^Stop casting$")
+    wait_for("the first film to stop", 15, lambda s: s["state"] == "STOPPED")
 # A website's stream, which the phone passes on to the TV as it comes.
 try:
     sh("dumpsys", "deviceidle", "unforce")
