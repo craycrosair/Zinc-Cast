@@ -39,7 +39,11 @@ def measure(light):
     m("home"); p.tap("#trig"); m("menu"); p.tap("[data-go=browser]"); m("browser"); p.tap("#s-browser [data-a='site:1']", 1.6); m("page"); p.tap("[data-a=foundlist]"); m("found"); p.js("document.querySelector('#scrim').click()"); time.sleep(.4)
     for k in ("live", "videos", "music", "photos"): menu(p, k); m(k)
     menu(p, "videos"); p.tap("#s-videos [data-a='play:v5']", 1.8); m("remote"); p.js("document.querySelector('#b-more').click()"); time.sleep(.5); m("more"); p.js("document.querySelector('#scrim').click()"); time.sleep(.4); p.tap("[data-a=close]"); m("bar"); p.end()
+def many():
+    p = Phone(412, 860); p.js("document.querySelector('[data-a=\"play:v4\"]').click()"); time.sleep(.6); p.tap("[data-a^='from:v4:2']", 1.8); p.tap("[data-z=tr]"); p.shot("80-four-sounds"); p.js("document.querySelector('#scrim').click()"); time.sleep(.5)
+    p.tap("[data-z=tl]"); p.shot("81-many-subs"); p.js("document.querySelector('#sheet').scrollTop=420"); time.sleep(.3); p.shot("82-many-subs-down"); p.js("document.querySelector('#sheet').scrollTop=0;const q=document.querySelector('#tf');q.value='eng';q.dispatchEvent(new Event('input',{bubbles:true}))"); time.sleep(.3); p.shot("83-find")
+    print("  M many", p.js(MEASURE)[2:], flush=True); p.tap("[data-a='subs:English, signs']", 1); p.shot("84-picked"); p.end()
 import threading as _t
-jobs = [("flow", flow), ("flow2", flow2), ("small", small), ("light", light), ("wide", wide), ("side", side), ("others", others), ("md", lambda: measure(False)), ("ml", lambda: measure(True))]
+jobs = [("many", many), ("small", small), ("others", others)]
 for i in range(0, len(jobs), 3):
     ts = [_t.Thread(target=run, args=j) for j in jobs[i:i+3]]; [t.start() for t in ts]; [t.join() for t in ts]
