@@ -1,9 +1,9 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-29 · Claude Code (**subtitles and audio from the TV remote; resume or start over**)
-**Work branch:** `claude/remote-subtitles-audio-125ds8`, from `claude/project-thread-w795rx` @ `e28d75a`, which holds all earlier work.
-`main` is unchanged; no pull request, no merge.
-**Next owner action:** try the joined build on a real phone and TV; then DL-35, the release key and the merge.
+**Updated:** 2026-12-29 · Claude Code (**speed, TV in step, casting in the background, music bar; joined with the TV remote's work**)
+**Work branch:** `claude/fast-playback-and-sync-1f4ndx`, from `claude/project-thread-w795rx` @ `e28d75a`, with
+`claude/remote-subtitles-audio-125ds8` joined. `main` is unchanged; no pull request, no merge.
+**Next owner action:** try it on a real phone and TV; then DL-35, the release key and the merge.
 
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
@@ -14,6 +14,11 @@
 ## Done on this branch
 | Work | Status |
 |---|---|
+| TV remote answers at once; the TV's own changes show within about a second; quick skips add up | Host-tested, measured with a scripted LG; TV-pending |
+| Website videos load ahead of the TV, short pauses of the site don't stop it, a paused TV keeps its place | Host-tested, measured; TV-pending |
+| Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | BACKGROUND |
+| Preview pictures and skips in the phone player (`PictureStrip`, `NEARBY`) | SPEED |
+| Music bar only while music plays; a waiting song on the Music screen (`MusicBarRule`) | MUSICBAR |
 | Subtitles and sound of a phone film changed from the TV remote (ADR-0006) | Host-tested, Emulator-verified with a scripted LG; TV-pending |
 | One memory of place, sound and subtitles for phone and TV; "Resume" or "Start over" | Host-tested, Emulator-verified; device- and TV-pending |
 | Subtitle files on a DLNA TV (2026-12-29) | Host-tested and Emulator-verified with scripted TVs; TV-pending |
