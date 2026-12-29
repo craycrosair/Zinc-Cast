@@ -371,7 +371,8 @@ impl Engine {
         }
     }
 
-    /// Adds a renderer by explicit address (DLNA: device description URL). This is the
+    /// Adds a renderer by explicit address (DLNA: device description URL, or the
+    /// plain IPv4 address of a device that answers a unicast search). This is the
     /// manual-pairing path for networks or platforms without multicast.
     ///
     /// # Errors

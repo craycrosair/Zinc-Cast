@@ -160,3 +160,50 @@ async fn continuous_discovery_start_stop() {
     assert!(saw_inactive);
     engine.shutdown();
 }
+
+/// A TV is added by the plain number its settings show; a spoofed answer isn't followed.
+#[tokio::test]
+async fn a_tv_is_added_by_its_plain_address() {
+    let renderer = MockRenderer::start("127.0.0.1", UDN).await;
+    let victim = HttpServer::start("127.0.0.2", |_| {
+        ok_xml(description("uuid:victim-1", "/avt"))
+    })
+    .await;
+    let answer = |from_ip: &str, location: String, udn: &str| SsdpAnswer {
+        from_ip: from_ip.into(),
+        location,
+        udn: udn.into(),
+    };
+    let ssdp = SsdpResponder::start(vec![
+        // Another device answers for itself, and one address answers for another.
+        answer("127.0.0.2", victim.url("/desc.xml"), "uuid:victim-1"),
+        answer("127.0.0.1", victim.url("/desc.xml"), "uuid:victim-1"),
+        answer("127.0.0.1", renderer.location(), UDN),
+    ])
+    .await;
+    let engine = Engine::new(test_config(Some(ssdp.addr))).unwrap();
+    let info = engine.add_renderer(" 127.0.0.1 ".into()).await.unwrap();
+    assert_eq!(info.id, UDN);
+    assert_eq!(info.address, Ipv4Addr::LOCALHOST);
+    assert_eq!(engine.renderers().len(), 1);
+    assert_eq!(victim.hits(), 0);
+    engine.shutdown();
+}
+
+/// Nothing at that address, or an address that is on no home network.
+#[tokio::test]
+async fn a_plain_address_without_a_tv_says_so() {
+    let ssdp = SsdpResponder::start(Vec::new()).await;
+    let engine = Engine::new(test_config(Some(ssdp.addr))).unwrap();
+    let e = engine.add_renderer("127.0.0.1".into()).await.unwrap_err();
+    assert!(
+        matches!(e, zinc_core::CoreError::RendererUnavailable { .. }),
+        "{e}"
+    );
+    let e = engine.add_renderer("8.8.8.8".into()).await.unwrap_err();
+    assert!(
+        matches!(e, zinc_core::CoreError::InvalidEndpoint { .. }),
+        "{e}"
+    );
+    engine.shutdown();
+}
