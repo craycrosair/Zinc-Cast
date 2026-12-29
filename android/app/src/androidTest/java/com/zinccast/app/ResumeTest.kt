@@ -78,6 +78,24 @@ class ResumeTest {
         waitFor("the new place on the disk", 12_000) { (onDisk(one.url)?.positionMs ?: 0) > 300_000 }
     }
 
+    /** On a phone held sideways too, as films are watched, nobody has to scroll to an answer. */
+    @Test fun bothAnswersAreInSightSideways() {
+        remember(one.url, 200_000)
+        launch(one.url)
+        waitFor("the question") { shown("Start over") }
+        on { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        waitFor("both answers whole") {
+            sync {
+                listOf("Resume from 3:20", "Start over").all { name ->
+                    val v = views().first { named(it, name) }
+                    val seen = android.graphics.Rect()
+                    v.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+                        v.getGlobalVisibleRect(seen) && seen.width() == v.width && seen.height() == v.height
+                }
+            }
+        }
+    }
+
     @Test fun startOverBeginsAtTheBeginning() {
         remember(one.url, 200_000)
         launch(one.url)
