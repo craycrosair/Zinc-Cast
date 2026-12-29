@@ -80,7 +80,7 @@ const draw = {
   },
   videos() {
     const f = S.folder, fs = ['All', 'Camera', 'Movies', 'Download'], cnt = (x) => V.filter((v) => x === 'All' || (v.folder || 'Movies') === x).length, l = V.filter((v) => !v.series && (f === 'All' || v.folder === f));
-    return `${head('Videos', S.queue.length ? `<button class="pill quiet press" data-a="queue">${I('list')}Queue ${S.queue.length}</button>` : '')}<div class="hd">${seek('Search videos', 'findopen')}<button class="ib" data-a="sort" aria-label="Sort: newest first">${I('sort')}</button></div>
+    return `${head('Videos', S.queue.length ? `<button class="pill quiet press" data-a="queue">${I('list')}Queue ${S.queue.length}</button>` : '')}<div class="hd">${seek('Search videos', 'findopen')}<button class="ib glass lg" data-a="sort" aria-label="Sort: newest first">${I('sort')}</button></div>
     <div class="row chips">${fs.map((x) => `<button class="chip press ${x === f ? 'on' : ''}" aria-pressed="${x === f}" data-a="folder:${x}"><span>${x} · ${cnt(x)}</span></button>`).join('')}</div>
     <div class="grid">${f === 'All' || f === 'Movies' ? `<button class="fold press" data-a="series"><span>${pic('harbour', 0.22)}</span><span><b>${series}</b><br><span class="sub">3 episodes, next is episode 2</span></span>${I('chevright')}</button>` : ''}${l.map(vidCard).join('')}</div>`;
   },
@@ -276,6 +276,7 @@ function bindTime(e, get, seek) {
 }
 const seekTv = (to) => tell('Telling the TV', () => { S.now.pos = to; S.scrub = null; });
 bindTime($('#rtime'), () => S.now, seekTv);
+let dialAt = -1e4; document.addEventListener('click', (e) => { if (e.timeStamp - dialAt < 450 && !e.target.closest('#core')) { e.stopPropagation(); e.preventDefault(); } }, true); // a tap on the circle must not also press what it just opened
 {
   const d = $('#dial'); let a0, sum, mode, z, rep, tick;
   const ang = (e) => { const b = d.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2) * 180 / Math.PI; };
@@ -285,7 +286,7 @@ bindTime($('#rtime'), () => S.now, seekTv);
   d.addEventListener('pointermove', (e) => { if (mode !== 'press' && mode !== 'jog') return; const a = ang(e); let k = a - a0; if (k > 180) k -= 360; if (k < -180) k += 360; a0 = a; sum += k; const n = S.now;
     if (mode === 'press' && Math.abs(sum) > 9 && n && n.it.dur) { mode = 'jog'; R.classList.add('turned'); clearTimeout(rep); lit(false); S.scrub = n.pos; tick = 0; R.classList.add('scrub'); }
     if (mode === 'jog') { S.scrub = clamp(S.scrub + k * Math.max(60, n.it.dur / 12) / 360, 0, n.it.dur); if (Math.floor(sum / 15) !== tick) { tick = Math.floor(sum / 15); buzz(3); } turn(a); sync(); } });
-  const end = (e) => { clearTimeout(rep); lit(false); if (mode === 'jog') { const to = S.scrub; S.scrub = null; R.classList.remove('scrub');  seekTv(to); } else if (mode === 'press' && e.type === 'pointerup') { lit(true); const y = z; setTimeout(() => { y.classList.remove('hit'); $(`[data-w=${y.dataset.z}]`).classList.remove('hot'); }, 170); act(z.dataset.a); } mode = null; };
+  const end = (e) => { clearTimeout(rep); lit(false); if (mode === 'jog') { const to = S.scrub; S.scrub = null; R.classList.remove('scrub');  seekTv(to); } else if (mode === 'press' && e.type === 'pointerup') { lit(true); const y = z; dialAt = e.timeStamp; setTimeout(() => { y.classList.remove('hit'); $(`[data-w=${y.dataset.z}]`).classList.remove('hot'); }, 170); act(z.dataset.a); } mode = null; };
   d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
   let y0 = null; const zones = $$('.rt,.shot,.rn', R);
   zones.forEach((t) => { t.addEventListener('pointerdown', (e) => { if (e.target.closest('.off')) return; y0 = e.clientY; }); }); 
