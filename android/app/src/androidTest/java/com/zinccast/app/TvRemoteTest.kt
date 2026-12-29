@@ -203,6 +203,27 @@ class TvRemoteTest {
         assertEquals("from the beginning", seeks, tv.seeks.size)
     }
 
+    /** The controls that Android draws itself, in the notifications and on the lock screen, have the app's own Stop. */
+    @Test fun androidsOwnControlsCanStopTheTv() {
+        cast()
+        val session = (field("notifications") as com.zinccast.app.media.MediaNotificationManager).mediaSession
+        val controls = android.support.v4.media.session.MediaControllerCompat(ctx, session.sessionToken)
+        fun stop() = controls.playbackState?.customActions?.firstOrNull { it.name == "Stop casting" }
+        waitFor("a stop button") { stop() != null }
+        shell("cmd statusbar expand-notifications")
+        Thread.sleep(3_000)
+        ui.takeScreenshot()?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)?.let { full ->
+            val small = android.graphics.Bitmap.createScaledBitmap(full, 360, 360 * full.height / full.width, true)
+            val out = java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out)
+            instr.sendStatus(1, android.os.Bundle().apply { putString("picture-controls", android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)) })
+        }
+        shell("cmd statusbar collapse")
+        assertFalse("Stop" in tv.actions)
+        controls.transportControls.sendCustomAction(stop()!!, null)
+        waitFor("the TV to stop") { "Stop" in tv.actions }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** "Cast" on a video in a list. */
@@ -236,6 +257,8 @@ class TvRemoteTest {
         val file = File(ctx.cacheDir, "given.mkv").apply { writeBytes(l.bytes!!) }
         return MatroskaIndex.FileSource(file).use { FilmTracks.read(it)!! }
     }
+
+    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { String(it.readBytes()) }
 
     private fun openRemote() = main { a -> MainActivity::class.java.getDeclaredMethod("openRemote").apply { isAccessible = true }.invoke(a); Unit }
 

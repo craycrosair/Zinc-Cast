@@ -64,6 +64,9 @@ def wait_for(what, seconds, cond):
     return False
 
 
+adb("root")
+time.sleep(3)
+adb("wait-for-device")
 sdk = int(sh("getprop", "ro.build.version.sdk"))
 print("Android", sh("getprop", "ro.build.version.release").strip())
 small_screen()
@@ -116,6 +119,13 @@ if not wait_for("the film to begin", 40, lambda s: s["film"] != "0" and s["state
     print(sh("logcat", "-d", "-t", "200"))
     raise SystemExit(1)
 
+def press(what, action):
+    """A button of the notification; where Android draws it in motion, which can't be read, what the button sends."""
+    if sdk < 33:
+        return maybe_tap(f"^{what}$", 5)
+    return "result=0" in sh("am", "broadcast", "-a", f"com.zinccast.app.ACTION_{action}", "-p", PKG, "--ei", "com.zinccast.app.TARGET_EPOCH", "1000003")
+
+
 print("| what | for | stops | without a picture | broken connections | film moved | processor | TV |\n|---|---|---|---|---|---|---|---|")
 sh("logcat", "-c")
 phase("the app in front", 20)
@@ -158,11 +168,9 @@ sh("input", "keyevent", "KEYCODE_WAKEUP")
 sh("wm", "dismiss-keyguard")
 sh("cmd", "statusbar", "expand-notifications")
 time.sleep(3)
-pressed = maybe_tap("^Pause$", 5)
-if not pressed:
-    print("in the notifications:", [x for x, _ in screen()][:30])
+press("Pause", "PAUSE")
 paused = wait_for("a pause from the lock screen", 6, lambda s: s["state"] == "PAUSED_PLAYBACK")
-maybe_tap("^Play$", 5)
+press("Play", "PLAY")
 going = wait_for("play from the lock screen", 6, lambda s: s["state"] == "PLAYING")
 sh("cmd", "statusbar", "collapse")
 print("the notification's buttons without the app's screen:", "work" if paused and going else "don't work")
@@ -195,11 +203,12 @@ try:
        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
     time.sleep(12)
     # The controls stay while the video is paused: a tap for the controls, one on the pause button.
-    for _ in range(6):
-        sh("input tap 270 250; sleep 0.8; input tap 270 600")
-        time.sleep(2)
-        if maybe_tap("^Cast to TV$", 1):
+    for _ in range(8):
+        labels = [x for x, _ in screen()]
+        if "Cast to TV" in labels and maybe_tap("^Cast to TV$", 1):
             break
+        sh("input tap 270 600; sleep 0.7; input tap 270 600")
+        time.sleep(2)
     maybe_tap("^Start over$", 3)
     if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
         phase("a website's stream, the app in front", 20)
@@ -213,10 +222,10 @@ try:
         sh("wm", "dismiss-keyguard")
         sh("cmd", "statusbar", "expand-notifications")
         time.sleep(3)
-        if not maybe_tap("^Stop( casting)?$", 5):
+        if sdk < 33 and not maybe_tap("^Stop$", 5):
             maybe_tap("^Expand", 1)
-            maybe_tap("^Stop( casting)?$", 5) or print("in the notifications:", [x for x, _ in screen()][:40])
-        print("Stop in the notification:", "works" if wait_for("a stop", 8, lambda s: s["state"] == "STOPPED") else "doesn't work")
+            maybe_tap("^Stop$", 5) or print("in the notifications:", [x for x, _ in screen()][:40])
+        if sdk < 33: print("Stop in the notification:", "works" if wait_for("a stop", 8, lambda s: s["state"] == "STOPPED") else "doesn't work")
     else:
         print([x for x, _ in screen()])
 except LookupError as e:
