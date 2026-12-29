@@ -420,14 +420,10 @@ async fn skipping() {
     for i in 0..ROUNDS {
         a_while(i).await;
         let to = Duration::from_secs(100 + i * 60);
-        let (r, t) = tokio::join!(
-            rig.engine.seek(to),
-            rig.shows("skipped", |s, p| s == PlaybackState::Playing
-                && p >= to
-                && p < to + ms(9_000))
-        );
+        let start = Instant::now();
+        let (r, ()) = tokio::join!(rig.engine.seek(to), rig.plays_at(to));
         r.unwrap();
-        one.push(t);
+        one.push(start.elapsed());
         a_while(i).await;
         // Five taps, a fifth of a second apart.
         let start = Instant::now();

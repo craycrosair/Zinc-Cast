@@ -58,7 +58,10 @@ const KEEP_FOR: u64 = 4 * 1024 * 1024;
 /// How long a connection waits for its next request.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_CONNECTIONS: usize = 16;
+/// How long a TV may leave a film unread: a paused TV stops reading and goes on where it was. One
+/// that is gone is noticed by TCP itself.
+const FILM_PATIENCE: Duration = Duration::from_secs(45 * 60);
+const MAX_CONNECTIONS: usize = 32;
 const CHUNK: usize = 256 * 1024;
 /// How long an SRT file waits for the stream it belongs to; less than a TV waits for a file.
 const SRT_PATIENCE: Duration = Duration::from_secs(4);
@@ -1087,7 +1090,7 @@ async fn answer(
         if buf.is_empty() {
             return false; // file shrank
         }
-        match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&buf)).await {
+        match tokio::time::timeout(FILM_PATIENCE, stream.write_all(&buf)).await {
             Ok(Ok(())) => offset += buf.len() as u64,
             _ => return false, // client went away or stalled
         }
@@ -1353,7 +1356,7 @@ async fn serve_proxy(
     };
     let to_stream = async {
         while let Some(buf) = pieces.recv().await {
-            match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(&buf)).await {
+            match tokio::time::timeout(FILM_PATIENCE, stream.write_all(&buf)).await {
                 Ok(Ok(())) => {}
                 _ => return, // the TV went away or stalled
             }
