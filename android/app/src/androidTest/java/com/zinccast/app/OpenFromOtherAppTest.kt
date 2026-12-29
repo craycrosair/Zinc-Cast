@@ -208,7 +208,8 @@ class OpenFromOtherAppTest {
         waitFor("the second") { front is PlayerActivity && front !== first }
         val second = playing()
         waitFor("the first to end") { first !in alive }
-        waitFor("its name") { "second.mp4" in texts(second) }
+        // The controls may have hidden again while the first one ended.
+        waitFor("its name") { on { playerView(second).showController() }; "second.mp4" in texts(second) }
         back()
         waitFor("the other app in front") { senderInFront() }
     }
