@@ -628,6 +628,9 @@ impl Actor {
         while let (Command::Seek(to), Some(vod)) = (&req.cmd, &self.vod) {
             let mut s = self.current();
             s.position = vod.clamp(*to);
+            if let Some(m) = &self.cfg.media {
+                m.prepare(s.position);
+            }
             self.publish(s);
             match tokio::time::timeout(SKIP_SETTLE, next_request(waiting, rx)).await {
                 Ok(Some(next)) if matches!(next.cmd, Command::Seek(_)) => {

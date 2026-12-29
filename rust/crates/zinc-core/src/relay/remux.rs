@@ -7,9 +7,9 @@
 //! packets keep the connection from going silent: the LG TV gives up after about four seconds.
 
 use super::{
-    fetch_media, unsupported, FeedMeter, FeedTiming, Loader, MediaPlaylist, Part, Resolved,
-    Segment, Tv, Written, LIVE_EDGE_SEGMENTS, LIVE_WRITE_TIMEOUT, MAX_PLAYLIST_FAILURES,
-    MAX_SEGMENT_FAILURES, SEGMENT_RESUMES, TS_SYNC, VOD_WRITE_TIMEOUT,
+    announce, fetch_media, unsupported, FeedMeter, FeedTiming, Loader, MediaPlaylist, Part,
+    Resolved, Segment, Tv, Written, LIVE_EDGE_SEGMENTS, LIVE_WRITE_TIMEOUT, MAX_PLAYLIST_FAILURES,
+    MAX_SEGMENT_FAILURES, PICTURES, SEGMENT_RESUMES, SOUND, TS_SYNC, VOD_WRITE_TIMEOUT,
 };
 use crate::error::{redact_url, CoreError, Result};
 use crate::fmp4::Init;
@@ -43,6 +43,8 @@ struct Track<'a> {
     begun: bool,
     /// How many segments before the newest one a live stream begins.
     behind: u64,
+    /// See [`Fetch::soon`](super::Fetch::soon).
+    lane: u8,
     init: Option<(Arc<Part>, Arc<Init>)>,
     last_progress: Instant,
     segment_failures: u32,
@@ -63,6 +65,7 @@ impl<'a> Track<'a> {
         (media_url, playlist): (Url, MediaPlaylist),
         timing: FeedTiming,
         behind: u64,
+        lane: u8,
     ) -> Self {
         Self {
             loader,
@@ -72,6 +75,7 @@ impl<'a> Track<'a> {
             next: None,
             begun: false,
             behind,
+            lane,
             init: None,
             last_progress: Instant::now(),
             segment_failures: 0,
@@ -106,6 +110,7 @@ impl<'a> Track<'a> {
         loop {
             if let Some(i) = self.due() {
                 let seg = self.playlist.segments[i].clone();
+                announce(self.loader.f, self.lane, &self.playlist.segments[i..]);
                 self.next = Some(seg.seq + 1);
                 match self.load(&seg, !self.begun).await {
                     Ok(units) => {
@@ -341,9 +346,15 @@ async fn rewrite(
         playlist,
         audio,
     } = found;
-    let mut video = Track::new(loader, (media_url, playlist), timing, LIVE_EDGE_SEGMENTS);
+    let mut video = Track::new(
+        loader,
+        (media_url, playlist),
+        timing,
+        LIVE_EDGE_SEGMENTS,
+        PICTURES,
+    );
     // One more segment of sound: the two playlists needn't be cut at the same places.
-    let mut sound = audio.map(|a| Track::new(loader, a, timing, LIVE_EDGE_SEGMENTS + 1));
+    let mut sound = audio.map(|a| Track::new(loader, a, timing, LIVE_EDGE_SEGMENTS + 1, SOUND));
     if video.playlist.ended {
         video.begin_at(start);
     }
