@@ -681,7 +681,7 @@ class ScreensTest {
         ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
             lateinit var page: ChannelsPage
             s.onActivity { a ->
-                page = ChannelsPage(a, PlaylistRecord("u-legacy", PlaylistKind.FILE, null, "tv.m3u", "Mine", 1, emptyList()), {}, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {})
+                page = ChannelsPage(a, PlaylistRecord("u-legacy", PlaylistKind.FILE, null, "tv.m3u", "Mine", 1, emptyList()), {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, { _, _, _ -> }, {})
                 a.setContentView(page)
                 page.render(PlaylistState(snapshot = PlaylistSnapshot(listOf(channel), 0, now), cacheChecked = true), now)
             }
