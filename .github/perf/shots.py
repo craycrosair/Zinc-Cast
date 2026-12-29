@@ -285,6 +285,8 @@ if step("07-add-tv", "Add it by address"):
     try:
         address = f"http://10.0.2.2:{PORT}/d.xml"
         for turn_ in range(3):
+            if turn_:  # half an address from the try before
+                sh("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 60)
             text(address)  # the field has the focus from the start
             time.sleep(2)
             seen = [label for label, _ in screen()]
@@ -380,10 +382,7 @@ middle()
 step("33-player-controls", wait=1)
 step("34-player-more", "^More options", wait=1)
 back(1)
-sh("input", "keyevent", "KEYCODE_MEDIA_PLAY")  # goes on
-time.sleep(38)
-back(1)
-step("35-resume-question", lambda: go("Videos"), lambda: hold("Street food"), "^Play on this phone", wait=4)
+step("35-resume-question", fresh, lambda: go("Videos"), "long road south", wait=3)
 back(2)
 sh("settings", "put", "system", "accelerometer_rotation", "0")
 sh("settings", "put", "system", "user_rotation", "1")

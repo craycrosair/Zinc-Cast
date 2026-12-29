@@ -42,10 +42,12 @@
 | Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Run 52593974649, `e2cedff`, the app as it is (only tests and documents changed after it): all 17 jobs passed.
-Rust 359 passed, 13 ignored · Android unit tests 902, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
-Emulator tests: TV remote, opening from another app and player edges on
-Android 15 and 11; resume, formats and converted TV sound, screens and sheets, player, Browser, ad blocking, own-phone build on Android 15.
+Run 52608367619, `a3564b4`, the app as it is (after it only documents, test scripts and the picture's height on phones below 580 dp changed): all 17 jobs passed.
+Rust 361 passed, 13 ignored · Android unit tests 960, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
+Emulator tests: TV remote, opening from another app and player edges on Android 15 and 11; resume, formats and converted TV sound,
+screens and sheets, player, Browser, ad blocking, own-phone build on Android 15.
+Old look against new on one emulator without a graphics chip (run 52595008857): start and Home as fast; scrolling 89 to 97 ms for half of the
+frames, 150 ms for nine in ten in both; new videos' pictures 2.1 to 0.8 s of processor time.
 Repeated four times each: background sound (52593976515, 4 of 4), player edges with three buttons (52593971925, 3 of 4: DL-40).
 `kali-build.yml`, run 52546805433 (`a5efa05`): `scripts/build-app.sh` on a fresh Kali.
 DL-40 (a paused video stays black, rarely) is not fixed; see the register.

@@ -228,7 +228,7 @@ class RemoteSheet(
         // what it can use of it; the dial stays at the bottom, where the thumb is.
         val scroller = body.parent as View
         val sheet = scroller.parent as View
-        val least = Zui.dp(context, if (c.screenHeightDp < 640) 56 else 84)
+        val least = Zui.dp(context, when { c.screenHeightDp < 580 -> 32; c.screenHeightDp < 640 -> 56; else -> 84 })
         sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (body.width == 0) return@addOnLayoutChangeListener
             val at = dial.layoutParams as LinearLayout.LayoutParams
