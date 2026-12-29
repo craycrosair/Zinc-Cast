@@ -80,12 +80,19 @@ jobs:
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          echo "=== entries"; unzip -v "$apk" | awk '{print $1, $3, $8}' | grep -v ' lib/' | sort -k2 -rn | head -150
+          echo "=== resource table packed"
+          for o in "--collapse-resource-names" "--collapse-resource-names --deduplicate-entry-values" "--collapse-resource-names --enable-sparse-encoding" "--collapse-resource-names --force-sparse-encoding"; do
+            rm -f "$RUNNER_TEMP/o.apk"; "$tools/aapt2" optimize $o -o "$RUNNER_TEMP/o.apk" "$apk" >/dev/null 2>&1 || true
+            echo "$o: $(unzip -v "$RUNNER_TEMP/o.apk" resources.arsc 2>/dev/null | awk '/resources.arsc/{print $1}') entries $(unzip -l "$RUNNER_TEMP/o.apk" 2>/dev/null | tail -1)"
+          done
+          "$tools/aapt2" optimize --help 2>&1 | grep -E "^ *--" | head -40 || true
+          echo "getIdentifier: $("$analyzer" dex packages "$apk" 2>/dev/null | grep -c getIdentifier || true)"
+          echo "=== entries"; unzip -v "$apk" | awk '{print $1, $3, $8}' | grep -v ' lib/' | sort -k2 -rn | head -60 || true
           echo "=== dex packages"
           "$analyzer" dex packages --defined-only --proguard-mappings android/app/build/outputs/mapping/personal/mapping.txt "$apk" > "$RUNNER_TEMP/dex.txt" || true
-          grep -E '^P' "$RUNNER_TEMP/dex.txt" | awk '$4 > 8000 {print $2, $3, $4, $5}' | head -150
+          grep -E '^P' "$RUNNER_TEMP/dex.txt" | awk '$5 > 15000 {print $5, $6}' | sort -rn | head -170 || true
           echo "=== biggest classes"
-          grep -E '^C' "$RUNNER_TEMP/dex.txt" | sort -k5 -rn | awk '{print $4, $5, $6}' | sort -k2 -rn | head -80
+          grep -E '^C' "$RUNNER_TEMP/dex.txt" | awk '{print $5, $6}' | sort -rn | head -60 || true
           echo "=== resource table"
           "$tools/aapt2" dump resources "$apk" > "$RUNNER_TEMP/res.txt"
           grep -oE '^ +resource 0x[0-9a-f]+ [a-z]+/' "$RUNNER_TEMP/res.txt" | awk '{print $3}' | sort | uniq -c | sort -rn
@@ -95,12 +102,22 @@ jobs:
           grep -oE 'resource 0x[0-9a-f]+ (drawable|string|layout|style)/[^ ]+' "$RUNNER_TEMP/res.txt" | awk '{print $3}' | paste -sd' ' | fold -w 8000
           echo "=== r8"; grep -E '^-' android/app/build/outputs/mapping/personal/configuration.txt | sort | uniq -c | sort -rn | head -150
           echo "=== seeds"; cut -d' ' -f1 android/app/build/outputs/mapping/personal/seeds.txt | cut -d: -f1 | sed 's/\$.*//' | sort | uniq -c | sort -rn | head -80
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      # The file itself, in the log: "=== file" and base64 up to "=== end".
+      - name: The file
         if: matrix.keep
-        with:
-          name: ${{ matrix.label }}
-          path: android/app/build/outputs/apk/personal/app-personal.apk
-          retention-days: 2
+        run: |
+          apk=android/app/build/outputs/apk/personal/app-personal.apk
+          sha256sum "$apk"; echo "=== file"; base64 -w 30000 "$apk"; echo "=== end"
+      - name: Inside the sound decoders
+        if: matrix.inspect
+        run: |
+          work=rust/target/ffmpeg/arm64-v8a
+          "$LLVM/aarch64-linux-android26-clang" -O2 -fPIC -shared -fvisibility=hidden -I"$work/install/include" -o "$RUNNER_TEMP/a.so" \
+            android/app/src/main/cpp/zinc_audio.c -L"$work/install/lib" -lavcodec -lswresample -lavutil -lm \
+            -Wl,--exclude-libs,ALL -Wl,-Bsymbolic -Wl,--gc-sections -Wl,-Map="$RUNNER_TEMP/map"
+          # size of each object file's parts
+          awk '/\.o:\(/ {s=strtonum("0x" $3); split($5, a, ":"); n=a[1]; sub(/.*\//, "", n); k=a[2]; sub(/^\(/, "", k); split(k, b, "."); t[n " " b[2]]+=s}
+            END {for (i in t) if (t[i] > 1500 && i !~ / bss/) print t[i], i}' "$RUNNER_TEMP/map" | sort -rn | head -90
       # The Rust library again, with its names, to see which parts are big.
       - name: Inside the Rust library
         if: matrix.inspect == 'rust'

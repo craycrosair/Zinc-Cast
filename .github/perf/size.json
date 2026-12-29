@@ -1,18 +1,22 @@
 {
  "include": [
   {
-   "label": "r1-pictures",
-   "ref": "8d1f08f813ef0f9d2f172fd3ccfd4b7711db81c5"
-  },
-  {
-   "label": "r3-packed",
-   "ref": "2e7eb6b7dad47957b9cd11ca5ccda9f60244f9c6"
-  },
-  {
-   "label": "r4-rules",
-   "ref": "b411b0e3f1587da48d29d41768eb70a00ac74e68",
+   "label": "r5-native",
    "inspect": "yes",
-   "keep": true
+   "keep": true,
+   "change": ""
+  },
+  {
+   "label": "r5-repackage",
+   "change": "echo \"-repackageclasses ''\" >> android/app/proguard-rules.pro"
+  },
+  {
+   "label": "r5-kotlin",
+   "change": "echo '-processkotlinnullchecks remove_message' >> android/app/proguard-rules.pro"
+  },
+  {
+   "label": "r5-logs",
+   "change": "echo '-maximumremovedandroidloglevel 3' >> android/app/proguard-rules.pro"
   }
  ]
 }
