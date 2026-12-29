@@ -1,9 +1,9 @@
 {
-  "shots": "the new look with the remote, fourth try",
+  "shots": "the new look with the remote, fifth try",
   "include": [
     {
       "label": "new",
-      "ref": "32e3ceb2715826c10c1ea68ce99437ca88ba9fcc",
+      "ref": "7041e996714529bbd18a410d77e0f7216dcdf7c8",
       "task": "assemblePersonal",
       "pkg": "com.zinccast.app.debug"
     }
