@@ -56,6 +56,9 @@
 -keep class * extends com.sun.jna.Structure { *; }
 -keep interface * extends com.sun.jna.Callback { *; }
 -keepclassmembers class * implements com.sun.jna.Callback { *; }
+# It makes them in this class, which reaches classes of its own package only while it stays there.
+-keep class com.sun.jna.Klass { *; }
+-keepclassmembers class * implements com.sun.jna.NativeMapped { <init>(); }
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault,InnerClasses,EnclosingMethod
 -dontwarn java.awt.**
 

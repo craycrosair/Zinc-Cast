@@ -1,13 +1,8 @@
 {
  "include": [
   {
-   "label": "r7-small",
+   "label": "r8-small",
    "small": true
-  },
-  {
-   "label": "r7-ff-lto",
-   "native": true,
-   "change": "sed -i 's|--optflags=-Os|--enable-lto --optflags=-Os|' scripts/build-native.sh"
   }
  ]
 }

@@ -8,6 +8,11 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- Smaller app file with everything in it (`scripts/build-small.sh`; sizes and timings in the size report of 2026-12-29):
+  native libraries are packed in the file, for 64-bit phones only unless both are asked for; the ad blocker's list of public
+  suffixes is text instead of code, with the same answers; Rust is built small except where it works through a lot of data,
+  FFmpeg's sound decoders are built small; pictures are lossless WebP; launcher pictures for Android 7 and older are gone;
+  the table of resources has no gaps and no names; the whole file is packed again with Zopfli.
 - TV: the subtitle file chosen for a video goes along to a DLNA TV, as SRT and named in the ways LG and Samsung TVs look for, with
   the person's timing. No TV says whether it shows it; some can't. A file that a TV refuses is left out and the video still plays.
 - TV: before a phone film whose sound most TVs play as silence (DTS, DTS-HD, TrueHD) goes to a TV, the app asks. On a DLNA TV it can

@@ -40,6 +40,22 @@ debug build's name (`com.zinccast.app.debug`) and this PC's debug key, so it ins
 It is not for a store. Tests and `assembleDebug` still use the debug build. It never touches the
 bindings, tracked files or your data. CI tries it on a fresh Kali container (`.github/workflows/kali-build.yml`).
 
+### The smallest app file
+
+```bash
+scripts/build-small.sh zinc-cast.apk                      # 64-bit phones
+scripts/build-small.sh zinc-cast.apk arm64-v8a armeabi-v7a  # old 32-bit phones too, about 4 MB more
+```
+
+The same app as `build-app.sh` makes, in a smaller file. It builds twice: the first build shows which resources stay, the
+second gives those the lowest numbers (`scripts/number-resources.py`), because Android doesn't let the resource table be
+packed and it has a place for every number. Then aapt2 takes the resource names out and `scripts/pack-apk.py` packs every
+entry again. The file is not signed; the key of the personal app is not in this repository. `.github/workflows/try.yml`
+uses the result on emulators, `size.yml` says what fills a file, and `bench.yml` times the native code on an ARM machine.
+
+`android/app/proguard-rules.pro` names what R8 can't see. After changing it, or updating JNA or UniFFI, run `try.yml`: a
+missing rule only shows when the optimized app starts.
+
 ## 3. Layout
 
 ```
