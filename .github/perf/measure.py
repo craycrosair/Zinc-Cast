@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from phone import ADB, adb, go_to, find, make_videos, maybe_tap, sh, small_screen, start, stop, swipe
+from phone import ADB, adb, go_to, find, make_videos, maybe_tap, screen, sh, small_screen, start, stop, swipe
 
 APKS, PICTURES = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 PICTURES.mkdir(parents=True, exist_ok=True)
@@ -196,14 +196,25 @@ for v in ([x for n in range(SCROLLS) for x in VARIANTS[::-1 if n % 2 else 1]] if
         for _ in range(12):
             swipe(up=False, ms=60)
         for turn in range(2):  # the first turn warms up
+            # A slow emulator can take a quick swipe for a tap, and a tap plays the video.
+            for _ in range(4):
+                front = "".join(x for x in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x)
+                if "PlayerActivity" not in front and any(re.search("clip", label) for label, _ in screen()):
+                    break
+                print("not on the list:", front.strip()[:120])
+                sh("input", "keyevent", "BACK")
+                time.sleep(3)
             sh("dumpsys", "gfxinfo", pkg, "reset")
             a = ticks(pkg)
             for up in [True] * 8 + [False] * 8:
                 swipe(up)
                 time.sleep(0.35)
             used = ticks(pkg) - a
-        res.setdefault("scroll", []).append(used)
         g = sh("dumpsys", "gfxinfo", pkg)
+        if int(re.search(r"Total frames rendered: (\d+)", g)[1]) < 70:
+            print("it hardly scrolled: this turn doesn't count", v["label"])
+            continue
+        res.setdefault("scroll", []).append(used)
         print("\n".join(x for x in g.splitlines() if re.search(r"frames|percentile", x))[:900])
         res.setdefault("p50", []).append(int(re.search(r"50th percentile: (\d+)ms", g)[1]))
         res.setdefault("p90", []).append(int(re.search(r"90th percentile: (\d+)ms", g)[1]))
@@ -215,6 +226,7 @@ for v in ([x for n in range(SCROLLS) for x in VARIANTS[::-1 if n % 2 else 1]] if
     except LookupError as e:
         print("scrolling not measured:", v["label"], e)
 
+print({v["label"]: {k: results[v["label"]].get(k) for k in ("scroll", "p50", "p90", "fresh")} for v in VARIANTS})
 print()
 print("| measured on the emulator | " + " | ".join(v["label"] for v in VARIANTS) + " |")
 print("|---|" + "---|" * len(VARIANTS))

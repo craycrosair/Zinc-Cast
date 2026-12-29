@@ -141,5 +141,5 @@ jobs:
             film) python3 -u $s/background.py "$adb" "$a/${{ matrix.apk || 'small' }}.apk" "$RUNNER_TEMP/pretend_tv" "${{ matrix.only }}" ;;
             sounds) python3 -u $s/sounds.py "$adb" "$a/small.apk" android/app/src/androidTest/assets/formats ;;
             # "again" is the version before once more: what differs between those two is chance.
-            measure) cp "$a/before.apk" "$a/again.apk"; ROUNDS=1 SCROLLS=5 python3 -u $s/measure.py "$adb" "$a" "$p" ;;
+            measure) cp "$a/before.apk" "$a/again.apk"; ROUNDS=1 SCROLLS=8 python3 -u $s/measure.py "$adb" "$a" "$p" ;;
           esac
