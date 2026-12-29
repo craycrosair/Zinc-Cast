@@ -19,6 +19,7 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   to "Restricted", the app says once that Android will stop it, and opens the setting.
 - A cast that a TV refuses at once no longer can end the app: Android does that when the service that keeps casting alive is stopped
   before it has begun.
+- Android 13 and later: the TV's controls in the notifications and on the lock screen have a "Stop casting" button too.
 - After a short Wi-Fi drop the phone answers the TV again at the same address (`net/door.rs`). Android had closed the app's listening
   socket with the connection; nothing reached the TV any more until the next cast, and one processor core ran at full load meanwhile.
 - Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,

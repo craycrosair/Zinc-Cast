@@ -208,6 +208,15 @@ try:
         sh("input", "keyevent", "KEYCODE_SLEEP")
         print(sh("dumpsys", "deviceidle", "force-idle", "deep").strip())
         phase("a website's stream, screen off, asleep", 90)
+        sh("dumpsys", "deviceidle", "unforce")
+        sh("input", "keyevent", "KEYCODE_WAKEUP")
+        sh("wm", "dismiss-keyguard")
+        sh("cmd", "statusbar", "expand-notifications")
+        time.sleep(3)
+        if not maybe_tap("^Stop( casting)?$", 5):
+            maybe_tap("^Expand", 1)
+            maybe_tap("^Stop( casting)?$", 5) or print("in the notifications:", [x for x, _ in screen()][:40])
+        print("Stop in the notification:", "works" if wait_for("a stop", 8, lambda s: s["state"] == "STOPPED") else "doesn't work")
     else:
         print([x for x, _ in screen()])
 except LookupError as e:
