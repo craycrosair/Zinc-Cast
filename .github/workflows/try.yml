@@ -1,0 +1,85 @@
+# The optimized app on an emulator, for variants of its build ("change" in .github/perf/try.json).
+name: try
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/try.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      variants: ${{ steps.v.outputs.variants }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - id: v
+        run: echo "variants=$(jq -c . .github/perf/try.json)" >> "$GITHUB_OUTPUT"
+
+  app:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.variants) }}
+    name: try-${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      IMAGE: system-images;android-${{ matrix.api || '35' }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-own-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Build both versions
+        env:
+          CHANGE: ${{ matrix.change }}
+        run: |
+          bash -euo pipefail -c "$CHANGE"
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          python3 -m pip install -q --break-system-packages zopfli
+          export JAVA_HOME="$JAVA_HOME_21_X64" ZINC_GRADLE=.github/scripts/gradle_ci.sh
+          if ${{ matrix.small || false }}; then
+            # The very file that is signed for the phone, but for the emulator's processor and with a key made here.
+            scripts/build-small.sh "$RUNNER_TEMP/small.apk" x86_64 > "$RUNNER_TEMP/small.log" 2>&1 || { tail -80 "$RUNNER_TEMP/small.log"; exit 1; }
+            tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+            "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/k.jks" -storepass throwaway -keypass throwaway \
+              -alias k -dname CN=try -keyalg EC -groupname secp256r1 -validity 30 2>/dev/null
+            sign() { "$tools/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass pass:throwaway --v1-signing-enabled false --v3-signing-enabled false --out "$2" "$1"; }
+            sign "$RUNNER_TEMP/small.apk" "$RUNNER_TEMP/personal.apk"
+            .github/scripts/gradle_ci.sh assembleDebug assembleDebugAndroidTest > "$RUNNER_TEMP/debug.log" 2>&1 || { tail -40 "$RUNNER_TEMP/debug.log"; exit 1; }
+            sign android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/debug.apk"
+          else
+            scripts/build-native.sh x86_64
+            .github/scripts/gradle_ci.sh assembleDebug assemblePersonal assembleDebugAndroidTest > "$RUNNER_TEMP/debug.log" 2>&1 || { tail -40 "$RUNNER_TEMP/debug.log"; exit 1; }
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/debug.apk"
+            cp android/app/build/outputs/apk/personal/app-personal.apk "$RUNNER_TEMP/personal.apk"
+          fi
+          ls -l "$RUNNER_TEMP"/*.apk
+      - name: Use it
+        run: |
+          sudo chmod 666 /dev/kvm
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20
+          python3 -u .github/perf/own_phone.py "$adb" "$RUNNER_TEMP/debug.apk" "$RUNNER_TEMP/personal.apk" || {
+            echo "=== app log"; "$adb" logcat -d | grep -iE "zinc|jna|AndroidRuntime|System.err|DEBUG  *:" | grep -v "PackageManager\|chatty" | tail -150 | cut -c1-260; exit 1; }

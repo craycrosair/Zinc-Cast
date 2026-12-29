@@ -1,0 +1,15 @@
+{
+ "include": [
+  {
+   "label": "rules-now"
+  },
+  {
+   "label": "jna-kept",
+   "change": "echo '-keep class com.sun.jna.** { *; }' >> android/app/proguard-rules.pro"
+  },
+  {
+   "label": "core-kept",
+   "change": "echo '-keep class com.zinccast.core.** { *; }' >> android/app/proguard-rules.pro"
+  }
+ ]
+}
