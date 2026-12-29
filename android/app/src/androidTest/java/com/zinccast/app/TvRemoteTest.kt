@@ -135,11 +135,11 @@ class TvRemoteTest {
     @Test fun aTvThatRefusesGetsBackWhatItPlayed() {
         cast()
         openRemote()
-        tv.jumpTo(90)
-        waitFor("the TV's time on the remote") { text("1:3") }
         for (how in listOf(LanTv.Trouble.REFUSES, LanTv.Trouble.STOPS)) {
             val before = tv.loads.size
             waitFor("the last change to be over") { button("Audio: Chosen by the TV. Change") && !text("Going back") }
+            tv.jumpTo(90)
+            waitFor("the TV's time on the remote") { text("1:3") }
             tv.trouble = how
             press("Audio: Chosen by the TV. Change")
             press("Audio: English \u00B7 Dub")
