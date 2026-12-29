@@ -215,7 +215,10 @@ try:
     # The controls stay while the video is paused: a tap for the controls, one on the pause button.
     # How soon they come after a tap depends on how busy the emulator is.
     for gap in (0.7, 1.0, 1.4, 1.8, 0.5, 1.2, 1.6, 2.2):
-        items = dict(screen())
+        try:
+            items = dict(screen())
+        except SystemExit:  # a screen that moves all the time can't be read: the film is wide, so its middle is here
+            items = {"Show player controls": (568, 270)}
         if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
             break
         # A wide video turns the screen on its side: the middle is where the player says it is.

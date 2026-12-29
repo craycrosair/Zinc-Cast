@@ -1,6 +1,5 @@
 {
   "images": [
-    "35",
     "30"
   ],
   "versions": [
@@ -9,6 +8,6 @@
       "ref": "HEAD"
     }
   ],
-  "round": 8,
+  "round": 9,
   "only": "website"
 }

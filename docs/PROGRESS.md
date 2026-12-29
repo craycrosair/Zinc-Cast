@@ -17,7 +17,7 @@
 | TV remote answers at once; the TV's own changes show within about a second; quick skips add up | Host-tested, measured with a scripted LG; TV-pending |
 | Website videos load ahead of the TV, short pauses of the site don't stop it, a paused TV keeps its place | Host-tested, measured; TV-pending |
 | Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | Implemented, built. A film of 11 minutes sent to a pretend TV, old and new app side by side on emulators (`background.yml`): no stop with a heavy app in front, screen off, Doze, battery saver, rarely used, charger in, little memory and the app swiped away (both apps, Android 15 and 11); only the new app went on after a Wi-Fi drop, had working notification buttons after the swipe, and began the next episode by itself. An emulator does not sleep like a phone, so what the wake locks are worth is not shown |
-| Preview pictures and skips in the phone player (`PictureStrip`, `NEARBY`) | Implemented, built, tested on emulators; timed against the old app on one emulator, three rounds (`speed.yml`): RESULTSPEED |
+| Preview pictures and skips in the phone player (`PictureStrip`, `NEARBY`) | Implemented, built, tested on emulators; timed against the old app on one emulator, three rounds (`speed.yml`): first picture after a skip about 0.9 s in a phone film and a website file (old 2.3 to 4.7 s), 1.7 to 1.9 s in a website stream (old 2.2 to 2.8 s); preview beside the finger by 2.0 s from the second drag on (old 16 s), by 10 s on the first drag (old 14 s) (run 52583138517) |
 | Music bar only while music plays; a waiting song on the Music screen (`MusicBarRule`) | Implemented, built, tested (`MusicBarRuleTest`; `MusicBarTest` on Android 15) |
 | Subtitles and sound of a phone film changed from the TV remote (ADR-0006) | Host-tested, Emulator-verified with a scripted LG; TV-pending |
 | One memory of place, sound and subtitles for phone and TV; "Resume" or "Start over" | Host-tested, Emulator-verified; device- and TV-pending |
@@ -41,11 +41,11 @@
 | Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Run 52567389727, `8f9a185`, the app as it is (only tests and documents changed after it): 16 of 17 jobs passed. "Opening from another app"
-on Android 15 failed: the test's own second app forgot its request when the screen turned. Corrected in `5f28f9e`, then 4 of 4 (52584444573).
-Rust 345 passed, 7 ignored · Android unit tests 887, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
-Emulator tests: TV remote, opening from another app and player edges on Android 15 and 11; resume, formats and converted TV sound,
-screens and sheets, player, Browser, ad blocking, own-phone build on Android 15. The refusing-TV test 4 more times (52567386075).
+Run 52593974649, `e2cedff`, the app as it is (only tests and documents changed after it): all 17 jobs passed.
+Rust 359 passed, 13 ignored · Android unit tests 902, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
+Emulator tests: TV remote, opening from another app and player edges on
+Android 15 and 11; resume, formats and converted TV sound, screens and sheets, player, Browser, ad blocking, own-phone build on Android 15.
+Repeated four times each: background sound (52593976515, 4 of 4), player edges with three buttons (52593971925, 3 of 4: DL-40).
 `kali-build.yml`, run 52546805433 (`a5efa05`): `scripts/build-app.sh` on a fresh Kali.
 DL-40 (a paused video stays black, rarely) is not fixed; see the register.
 Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
