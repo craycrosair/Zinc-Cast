@@ -37,7 +37,7 @@ details() {
     echo "--- emulator log"; tail -8 "$work/emulator.log"
     echo "--- the app's own log"
     timeout 30 "$adb" logcat -d -v time -s TestRunner ZincPlayback ZincVideoSession PlayerActivity ZincPlayerB ActivityTaskManager ActivityManager AudioFocus MediaFocusControl 2>&1 |
-        cut -c1-260 | tail -${LOG_LINES:-60} || true
+        grep -vE 'TestRunner\([ 0-9]+\): +(at|\.\.\.) |TestRunner\([ 0-9]+\): 	at |Slow operation|Killing|Background start not allowed' | cut -c1-260 | tail -${LOG_LINES:-60} || true
     echo "--- crashes"; timeout 20 "$adb" logcat -d -b crash 2>&1 | grep -v crashpad | tail -40 || true
 }
 

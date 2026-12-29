@@ -283,7 +283,10 @@ class OpenFromOtherAppTest {
         shell("input keyevent KEYCODE_HOME")
         waitFor("the player to run into it") { timeout != null }
         assertEquals("${timeout?.cause}", PlaybackException.ERROR_CODE_TIMEOUT, timeout!!.errorCode)
-        waitFor("only its sound") { front == null && soundsOn(a) }
+        try { waitFor("only its sound") { front == null && soundsOn(a) } } catch (e: AssertionError) {
+            throw AssertionError(on { player(a).let { "${e.message}; state=${it.playbackState} wants=${it.playWhenReady} suppressed=${it.playbackSuppressionReason} at=${it.currentPosition} error=${it.playerError?.errorCodeName}" } } +
+                "; " + shell("logcat -d -v time -s ZincPlayback MediaFocusControl ZincVideoSession ExoPlayerImpl").lines().takeLast(25))
+        }
         val at = on { player(a).currentPosition }
         Thread.sleep(3_000)
         assertTrue("it plays on", soundsOn(a) && on { player(a).currentPosition } > at + 1_500)
