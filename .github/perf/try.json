@@ -1,7 +1,7 @@
 {
  "include": [
   {
-   "label": "small-26",
+   "label": "small-android-8",
    "small": true,
    "api": "26"
   }

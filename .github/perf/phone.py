@@ -101,3 +101,6 @@ def make_videos(count):
                         "-pix_fmt", "yuv420p", str(d / f"clip_{i:03}.mp4")], check=True)
     adb("push", str(d), "/sdcard/", timeout=300)
     sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", timeout=300)
+    if int(sh("getprop", "ro.build.version.sdk")) < 29:  # knows no scan_volume
+        for i in range(count):
+            sh("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file:///sdcard/Movies/clip_{i:03}.mp4")
