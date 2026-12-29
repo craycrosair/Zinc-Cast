@@ -1,17 +1,9 @@
 {
-  "images": [
-    "35"
-  ],
+  "shots": "the new look with the remote, eighth try",
   "include": [
     {
-      "label": "before",
-      "ref": "459972dc556824b94ca8eda04c67f6fd5b5f7afa",
-      "task": "assemblePersonal",
-      "pkg": "com.zinccast.app.debug"
-    },
-    {
       "label": "new",
-      "ref": "650eeef9aed51d8637fe415808705b0d3bd347c5",
+      "ref": "ce168259d5facdf21443b655deb5159ffc8cce0d",
       "task": "assemblePersonal",
       "pkg": "com.zinccast.app.debug"
     }
