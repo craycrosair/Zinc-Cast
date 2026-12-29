@@ -176,7 +176,7 @@ open class ZincSheet(
                 gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
                 gradientRadius = reach
                 setGradientCenter(0.5f, 0.16f)
-                colors = intArrayOf((color and 0xFFFFFF) or (GLOW_ALPHA shl 24), color and 0xFFFFFF)
+                colors = intArrayOf((color and 0xFFFFFF) or ((if (Zui.isDark(ctx)) GLOW_DARK else GLOW_LIGHT) shl 24), color and 0xFFFFFF)
                 cornerRadius = Zui.dp(ctx, 1) * Zui.R_SHEET
             },
         )))
@@ -188,7 +188,9 @@ open class ZincSheet(
 
     private companion object {
         const val FLOAT_DP = 8
-        const val GLOW_ALPHA = 0x4D // 30 %: text on it keeps its contrast
+        // Text on it keeps its contrast.
+        const val GLOW_DARK = 0x4D // 30 %
+        const val GLOW_LIGHT = 0x24 // 14 %
         fun sheetBackground(c: Context, translucent: Boolean) =
             ZincGlass.background(c, GlassMaterial.SHEET, Zui.R_SHEET, translucent)
     }

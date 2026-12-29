@@ -109,6 +109,9 @@ object Zui {
         intArrayOf(ctx.getColor(R.color.zinc_cta_top), ctx.getColor(R.color.zinc_cta_bottom)),
     ).apply { cornerRadius = dpf(ctx, radiusDp) }
 
+    fun isDark(ctx: Context): Boolean = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+
     /**
      * Interaction states for every control. Pressed = scale 0.96 + opacity 0.85 (opacity only
      * under reduced motion, read when the control is built); disabled = 0.45 opacity, still

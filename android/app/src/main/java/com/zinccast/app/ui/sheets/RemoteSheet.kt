@@ -120,15 +120,15 @@ class RemoteSheet(
     }
     private val level = LevelView(context)
     private val title = Zui.text(context, ZType.TITLE_S, value = "", lines = 2)
-    private val meta = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "", 1)
+    private val meta = Zui.text(context, ZType.META, R.color.zinc_text_secondary_glass, "", 1)
     private val next = Zui.secondaryButton(context, "Next", R.drawable.ic_zinc_next) { onNext() }
     private val notice = Zui.vbox(context)
     private val seekBox = Zui.vbox(context)
     private val seek = SeekBar(context)
-    private val tNow = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
-    private val tEnd = Zui.text(context, ZType.META, R.color.zinc_text_secondary).apply { fontFeatureSettings = "tnum" }
-    private val hint = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "Turn the circle to move", 1)
-    private val limited = Zui.text(context, ZType.META, R.color.zinc_text_secondary, "This video can't be moved on this TV.")
+    private val tNow = Zui.text(context, ZType.META, R.color.zinc_text_secondary_glass).apply { fontFeatureSettings = "tnum" }
+    private val tEnd = Zui.text(context, ZType.META, R.color.zinc_text_secondary_glass).apply { fontFeatureSettings = "tnum" }
+    private val hint = Zui.text(context, ZType.META, R.color.zinc_text_secondary_glass, "Turn the circle to move", 1)
+    private val limited = Zui.text(context, ZType.META, R.color.zinc_text_secondary_glass, "This video can't be moved on this TV.")
 
     /** Its keys are read out and found by what they say (tests). */
     val dial = RemoteDialView(context)
@@ -392,13 +392,13 @@ class RemoteSheet(
         val finished = isFinished(m)
         val loading = m.changing != null || st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
         val (words, color) = when {
-            m.changing != null -> "${m.changing}…" to R.color.zinc_text_secondary
+            m.changing != null -> "${m.changing}…" to R.color.zinc_text_secondary_glass
             m.lost -> "Connection lost" to R.color.zinc_status_warning
-            loading -> "Buffering…" to R.color.zinc_text_secondary
-            finished -> "Finished" to R.color.zinc_text_secondary
-            m.waitingFor != null -> (if (m.plays) "Playing" else "Paused") to R.color.zinc_text_secondary
+            loading -> "Buffering…" to R.color.zinc_text_secondary_glass
+            finished -> "Finished" to R.color.zinc_text_secondary_glass
+            m.waitingFor != null -> (if (m.plays) "Playing" else "Paused") to R.color.zinc_text_secondary_glass
             st.state == PlaybackState.PAUSED -> (if (m.pausedByTv) "Paused on the TV itself" else "Paused") to R.color.zinc_status_warning
-            st.state == PlaybackState.UNKNOWN -> "Waiting for $tv…" to R.color.zinc_text_secondary
+            st.state == PlaybackState.UNKNOWN -> "Waiting for $tv…" to R.color.zinc_text_secondary_glass
             else -> "Playing" to R.color.zinc_accent_text
         }
         if (subtitleView.text.toString() != words) setSubtitle(words)
@@ -444,8 +444,8 @@ class RemoteSheet(
             }
             finished && url != null -> noticeActions("Play again" to { onReplay() }, null)
         }
-        if (session?.standby == Standby.STANDBY) notice(R.drawable.ic_zinc_tvoff, "The TV says it is on standby.", R.color.zinc_text_secondary)
-        m.note?.let { notice(R.drawable.ic_zinc_info, it, R.color.zinc_text_secondary) }
+        if (session?.standby == Standby.STANDBY) notice(R.drawable.ic_zinc_tvoff, "The TV says it is on standby.", R.color.zinc_text_secondary_glass)
+        m.note?.let { notice(R.drawable.ic_zinc_info, it, R.color.zinc_text_secondary_glass) }
         st.lastError?.let { if (!m.lost && m.changing == null) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
     }
 
@@ -498,7 +498,8 @@ class RemoteSheet(
             r += Color.red(c) * w; g += Color.green(c) * w; bl += Color.blue(c) * w; all += w
         }
         Color.colorToHSV(Color.rgb((r / all).toInt(), (g / all).toInt(), (bl / all).toInt()), hsv)
-        hsv[2] = hsv[2].coerceAtLeast(0.55f)
+        // One brightness for every film, so that the words on it stay readable (4.5 : 1 also on a yellow one).
+        hsv[2] = if (Zui.isDark(context)) 0.6f else 0.95f
         Color.HSVToColor(hsv)
     }.getOrNull()
 
