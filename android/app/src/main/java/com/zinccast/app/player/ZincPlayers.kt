@@ -315,6 +315,9 @@ object ZincPlayers {
             .setMediaCodecSelector(decoders.selector)
         return ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
+            // A busy phone needs longer than the usual 2 seconds to let go of the picture at Home; the
+            // player is stopped if it doesn't make it.
+            .setDetachSurfaceTimeoutMs(4_000)
             .setSeekBackIncrementMs(SKIP_MS)
             .setSeekForwardIncrementMs(SKIP_MS)
             .setAudioAttributes(
