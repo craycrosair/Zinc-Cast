@@ -25,6 +25,7 @@ import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastManager.SessionState
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.RemoteSessionState
+import com.zinccast.app.cast.StreamWish
 import com.zinccast.app.core.ActivePlayer
 import com.zinccast.app.core.Backup
 import com.zinccast.app.core.CacheMeta
@@ -53,6 +54,7 @@ import com.zinccast.app.debug.DesignGalleryActivity
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.model.Shortcut
 import com.zinccast.app.player.ItemMemory
+import com.zinccast.app.player.OpenSubtitles
 import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.PlayerSettings
@@ -65,21 +67,32 @@ import com.zinccast.app.ui.screens.PhotosScreen
 import com.zinccast.app.ui.sheets.PageVideoSheet
 import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
+import com.zinccast.app.ui.sheets.SoundAnswer
+import com.zinccast.app.ui.sheets.StreamChoiceSheet
+import com.zinccast.app.ui.sheets.SubtitleSearchSheet
+import com.zinccast.app.ui.sheets.TvSoundSheet
 import com.zinccast.core.OwnedFile
 import com.zinccast.core.PlaybackState
 import com.zinccast.core.PlaybackStatus
+import com.zinccast.core.StreamChoices
+import com.zinccast.core.StreamQuality
+import com.zinccast.core.StreamSound
 import com.zinccast.core.ZincEngine
 import com.zinccast.core.defaultEngineOptions
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
+
+private const val SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
 
 /** Single screens and stores with the real framework underneath. */
 @RunWith(AndroidJUnit4::class)
@@ -260,6 +273,115 @@ class ScreensTest {
         }
     }
 
+    /** The question before a film that the TV would play silently, and what closing it means. */
+    @Test fun theTvSoundQuestionTakesEachAnswerOnce() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val answers = ArrayList<SoundAnswer?>()
+            lateinit var sheet: TvSoundSheet
+            fun ask(convertible: Boolean, chromecast: Boolean) =
+                s.onActivity { a -> sheet = TvSoundSheet(a, "DTS", "Living room", convertible, chromecast) { answers += it }; sheet.show() }
+            for ((label, answer) in listOf("Convert the sound" to SoundAnswer.CONVERT, "Send as it is" to SoundAnswer.AS_IT_IS, "Play on this phone" to SoundAnswer.PHONE)) {
+                ask(convertible = true, chromecast = false)
+                waitFor(label) { on(s) { shownText(sheet, label) } }
+                on(s) { tapText(sheet, label) }
+                waitFor("an answer to $label") { answers.lastOrNull() == answer }
+            }
+            ask(convertible = false, chromecast = true)
+            waitFor("the Chromecast's words") { on(s) { shownText(sheet, "A Chromecast can't play DTS") } }
+            assertTrue("no promise this phone can't keep", on(s) { !shownText(sheet, "Convert the sound") })
+            on(s) { sheet.dismiss() }
+            waitFor("no answer") { answers.size == 4 }
+            assertEquals(null, answers.last())
+        }
+    }
+
+    @Test fun languageAndQualityAreChosenTogether() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val chosen = ArrayList<StreamWish>()
+            val choices = StreamChoices(
+                listOf(StreamSound("en", "English", true), StreamSound("hi", "Hindi", false)),
+                listOf(StreamQuality(1080u, 5_000_000uL), StreamQuality(480u, 900_000uL)),
+            )
+            lateinit var sheet: StreamChoiceSheet
+            s.onActivity { a -> sheet = StreamChoiceSheet(a, choices, StreamWish(), "Play on TV") { chosen += it }; sheet.show() }
+            waitFor("English as the site has it") { on(s) { shownButton(sheet, "Language: English, selected") } != null }
+            on(s) { shownButton(sheet, "Language: Hindi")!!.performClick() }
+            on(s) { shownButton(sheet, "Quality: 480p")!!.performClick() }
+            waitFor("both choices") { on(s) { shownButton(sheet, "Language: Hindi, selected") != null && shownButton(sheet, "Quality: 480p, selected") != null } }
+            assertTrue("nothing happens before the button", chosen.isEmpty())
+            on(s) { tapText(sheet, "Play on TV") }
+            assertEquals(listOf(StreamWish("Hindi", 900_000uL)), chosen)
+        }
+    }
+
+    /** Without a key nothing can be sent; with one, only what the field shows; the file that comes back is used. */
+    @Test fun subtitlesAreSearchedOnlineOnlyWhenAskedTo() {
+        val prefs = (ctx.applicationContext as ZincApplication).prefs
+        val before = prefs.openSubtitlesKey
+        prefs.openSubtitlesKey = null
+        val asked = CopyOnWriteArrayList<OpenSubtitles.Request>()
+        val service = OpenSubtitles("1.0") { r -> asked += r; answerOf(r) }
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            var got: Pair<OpenSubtitles.File, OpenSubtitles.Found>? = null
+            lateinit var sheet: SubtitleSearchSheet
+            fun open() = s.onActivity { a ->
+                sheet = SubtitleSearchSheet(a, "Some.Film.2021.1080p.WEB-DL.mkv", service, prefs, listOf("ta", "en")) { f, d -> got = f to d }; sheet.show()
+            }
+            try {
+                open()
+                waitFor("the way to a key") { on(s) { shownText(sheet, "Add your key") && !shownText(sheet, "Search sends") } }
+                on(s) { sheet.dismiss() }
+                prefs.openSubtitlesKey = "abcDEF123456"
+                open()
+                waitFor("the search") { on(s) { shownText(sheet, "Search sends") } }
+                assertTrue("nothing sent by itself", asked.isEmpty())
+                on(s) { shownText(sheet, "Some Film 2021") }.let(::assertTrue)
+                on(s) { all(sheet.window!!.decorView).first { it is android.widget.TextView && it.isShown && it.isClickable && it.text.toString() == "Search" }.performClick() }
+                waitFor("what was found") { on(s) { shownText(sheet, "Some.Film.2021.BluRay") } }
+                assertEquals("https://api.opensubtitles.com/api/v1/subtitles?languages=en,ta&query=some+film+2021", asked.single().url)
+                assertTrue(on(s) { shownText(sheet, "Tamil \u00B7 1,234 downloads \u00B7 trusted") || shownText(sheet, "1,234") })
+                on(s) { tapText(sheet, "Some.Film.2021.BluRay") }
+                waitFor("the file") { got != null }
+                assertEquals(SRT, String(got!!.first.data))
+                assertEquals("ta" to 19, got!!.second.language to got!!.first.remaining)
+                assertTrue("""{"file_id":42""" in asked[1].body!!.replace(" ", ""))
+                assertEquals("the key stays with the service's own address", null, asked[2].headers["Api-Key"])
+            } finally {
+                prefs.openSubtitlesKey = before
+            }
+        }
+    }
+
+    /** What the service may answer besides a list, and where its links may lead. */
+    @Test fun openSubtitlesRefusalsAreSaidInWords() {
+        fun refusal(reply: OpenSubtitles.Reply): OpenSubtitles.Refused =
+            assertThrows(OpenSubtitles.Refused::class.java) { OpenSubtitles("1") { reply }.search("key12345", "film", emptyList()) }
+        fun status(n: Int) = refusal(OpenSubtitles.Reply(n, ByteArray(0)))
+        assertTrue(status(401).badKey && status(403).badKey)
+        assertTrue("today's downloads" in status(406).message!!)
+        assertTrue("short break" in status(429).message!!)
+        assertTrue("down" in status(503).message!!)
+        assertTrue("can't read" in refusal(OpenSubtitles.Reply(200, "<html>".toByteArray())).message!!)
+        assertTrue("can't read" in refusal(OpenSubtitles.Reply(200, "{}".toByteArray())).message!!)
+        assertTrue("no detour to another host", "can't read" in refusal(OpenSubtitles.Reply(302, ByteArray(0), "https://evil.example/x")).message!!)
+        for (link in listOf("https://evil.example/a.srt", "http://www.opensubtitles.com/a.srt", "https://opensubtitles.com.evil.example/a", "https://www.opensubtitles.com@evil.example/a")) {
+            val asked = ArrayList<String>()
+            val service = OpenSubtitles("1") { r -> asked += r.url; OpenSubtitles.Reply(200, org.json.JSONObject().put("link", link).toString().toByteArray()) }
+            assertThrows(OpenSubtitles.Refused::class.java) { service.download("key12345", 1) }
+            assertEquals("$link isn't opened", 1, asked.size)
+        }
+    }
+
+    private fun answerOf(r: OpenSubtitles.Request): OpenSubtitles.Reply = when {
+        "/subtitles?" in r.url -> OpenSubtitles.Reply(200, """{"total_count":2,"data":[
+            {"id":"1","attributes":{"language":"en","download_count":7,"release":"Some.Film.2021.WEB","files":[{"file_id":41,"file_name":"a"}]}},
+            {"id":"2","attributes":{"language":"ta","download_count":1234,"from_trusted":true,"release":"Some.Film.2021.BluRay","files":[{"file_id":42,"file_name":null}]}},
+            {"id":"3","attributes":{"language":"ta","files":[]}}]}""".toByteArray())
+        r.url.endsWith("/download") -> OpenSubtitles.Reply(200, """{"link":"https://www.opensubtitles.com/download/x/a.srt","file_name":"a.srt","remaining":19}""".toByteArray())
+        r.url == "https://www.opensubtitles.com/download/x/a.srt" -> OpenSubtitles.Reply(200, SRT.toByteArray())
+        else -> OpenSubtitles.Reply(404, ByteArray(0))
+    }
+
     /** What the Cast SDK really sends for a video with a subtitle file, and for one without. */
     @Test fun aChromecastLoadCarriesTheSubtitleFileSwitchedOn() {
         val plain = ChromecastMedia.LoadPlan("http://192.168.1.5/v.mp4", "video/mp4", ChromecastMedia.Kind.VIDEO, live = false, title = "Film")
@@ -420,6 +542,11 @@ class ScreensTest {
     private fun shownText(sheet: Dialog, text: String): Boolean = arrayListOf<View>().also {
         sheet.window!!.decorView.findViewsWithText(it, text, View.FIND_VIEWS_WITH_TEXT)
     }.any { it.isShown }
+
+    private fun tapText(sheet: Dialog, text: String) {
+        val v = all(sheet.window!!.decorView).first { it.isShown && (it as? android.widget.TextView)?.text?.toString() == text }
+        generateSequence(v) { it.parent as? View }.first { it.isClickable }.performClick()
+    }
 
     private fun shownButton(sheet: Dialog, name: String): View? = arrayListOf<View>().also {
         sheet.window!!.decorView.findViewsWithText(it, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)

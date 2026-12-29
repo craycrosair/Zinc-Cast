@@ -219,7 +219,7 @@ class FilmConverter private constructor(
 
     private fun read() {
         val track = extractor.sampleTrackIndex
-        if (track < 0) { ended = true; return }
+        if (track < 0) { finish(); return }
         val atUs = extractor.sampleTime
         if (track == pictureTrack) {
             val key = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
@@ -235,7 +235,7 @@ class FilmConverter private constructor(
             val bytes = decode()
             if (bytes > 0) sound(atUs, bytes)
         }
-        if (!extractor.advance()) ended = true
+        if (!extractor.advance()) finish()
     }
 
     // ---------------------------------------------------------------- sound
@@ -281,11 +281,26 @@ class FilmConverter private constructor(
         }
     }
 
-    private fun collect(codec: MediaCodec) {
+    /** The film is over; the encoder hands out the last moments it still holds. */
+    private fun finish() {
+        ended = true
+        val codec = encoder ?: return
+        var told = false
+        repeat(MOST_WAITS) {
+            if (!told) {
+                val i = codec.dequeueInputBuffer(WAIT_US)
+                if (i >= 0) { codec.queueInputBuffer(i, 0, 0, if (clock.running) clock.timeOf(0) else 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); told = true }
+            }
+            if (collect(codec, if (told) WAIT_US else 0)) return
+        }
+    }
+
+    /** Takes what is ready; true once the encoder said that this was all. */
+    private fun collect(codec: MediaCodec, waitUs: Long = 0): Boolean {
         val info = MediaCodec.BufferInfo()
         while (true) {
-            val i = codec.dequeueOutputBuffer(info, 0)
-            if (i == MediaCodec.INFO_TRY_AGAIN_LATER) return
+            val i = codec.dequeueOutputBuffer(info, waitUs)
+            if (i == MediaCodec.INFO_TRY_AGAIN_LATER) return false
             if (i < 0) continue // the format, which is known
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                 val data = ByteArray(info.size)
@@ -294,6 +309,7 @@ class FilmConverter private constructor(
                 frames += Frame(clock.timeOf(encoded++ * FRAME_SAMPLES - RUN_UP_SAMPLES), data)
             }
             codec.releaseOutputBuffer(i, false)
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return true
         }
     }
 

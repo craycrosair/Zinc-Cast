@@ -351,8 +351,8 @@ impl ConvertedFilm {
         self.inner.fail(request.core(), detail, lasting);
     }
 
-    /// Ends the film. Idempotent.
-    pub fn close(&self) {
+    /// Ends the film. Idempotent. (Named `end`, not `close`: UniFFI objects already have `close()`.)
+    pub fn end(&self) {
         self.inner.close();
     }
 }
@@ -2170,8 +2170,8 @@ mod tests {
         };
         assert!(ConvertedFilm::new(format.clone(), 0).is_err());
         let film = ConvertedFilm::new(format, 60_000).unwrap();
-        film.close();
-        film.close();
+        film.end();
+        film.end();
         assert_eq!(futures_lite_block_on(film.next_request()), None);
     }
 

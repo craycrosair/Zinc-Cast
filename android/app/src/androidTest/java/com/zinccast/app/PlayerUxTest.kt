@@ -169,6 +169,33 @@ class PlayerUxTest {
         assertFalse(on { player(it).playWhenReady })
     }
 
+    /** Held: twice as fast, and the speed from before when the finger lifts. It is neither a tap nor a pause. */
+    @Test fun holdingAFingerPlaysTwiceAsFastUntilItLifts() {
+        play(wav.toURI().toString(), 100_000)
+        hideControls()
+        fun send(action: Int, down: Long) = on { a ->
+            val (x, y) = place(a, RIGHT)
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            e.source = InputDevice.SOURCE_TOUCHSCREEN
+            a.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        val down = SystemClock.uptimeMillis()
+        send(MotionEvent.ACTION_DOWN, down)
+        waitFor("twice the speed") { on { player(it).playbackParameters.speed } == 2f }
+        val at = on { player(it).currentPosition }; val t = SystemClock.elapsedRealtime()
+        Thread.sleep(2_000)
+        val moved = on { player(it).currentPosition } - at; val took = SystemClock.elapsedRealtime() - t
+        send(MotionEvent.ACTION_UP, down)
+        assertEquals("back to normal at once", 1f, on { player(it).playbackParameters.speed })
+        assertTrue("$moved ms of film in $took ms", moved > took * 1.6)
+        settle()
+        assertFalse("no tap", on { controlsShown(it) })
+        assertTrue(on { player(it).playWhenReady })
+        doubleTap(RIGHT) // and taps work as before
+        waitFor("a skip") { on { "+10s" in texts(it) } }
+    }
+
     @Test fun playPauseButtonStillWorksWithAQuickSecondTap() {
         play(wav.toURI().toString(), 100_000)
         showControls()

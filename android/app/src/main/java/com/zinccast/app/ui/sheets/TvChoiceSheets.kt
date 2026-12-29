@@ -60,13 +60,13 @@ class StreamChoiceSheet(
 
     init {
         body.addView(rows)
-        show()
+        fillRows()
         val before = wish
         body.addView(Zui.primaryButton(context, apply, R.drawable.ic_zinc_check) { dismiss(); if (wish != before) onApply(wish) },
             Zui.lp(h = Zui.dp(context, 52)).apply { topMargin = Zui.dp(context, 16) })
     }
 
-    private fun show() {
+    private fun fillRows() {
         rows.removeAllViews()
         if (choices.sounds.size > 1) {
             heading("Language")
@@ -84,7 +84,7 @@ class StreamChoiceSheet(
     private fun heading(text: String) = rows.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, text).margins(top = 12, bottom = 8))
 
     private fun row(name: String, meta: String?, on: Boolean, group: String, choose: () -> Unit) {
-        val row = Zui.listRow(context, if (on) R.drawable.ic_zinc_check else null, name, meta, iconTint = R.color.zinc_accent) { choose(); show() }
+        val row = Zui.listRow(context, if (on) R.drawable.ic_zinc_check else null, name, meta, iconTint = R.color.zinc_accent) { choose(); fillRows() }
         row.contentDescription = if (on) "$group: $name, selected" else "$group: $name"
         rows.addView(row, Zui.lp().apply { bottomMargin = Zui.dp(context, 6) })
     }

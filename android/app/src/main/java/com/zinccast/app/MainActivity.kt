@@ -2708,7 +2708,7 @@ class MainActivity : AppCompatActivity() {
         try {
             return engine.castConverted(converted, title, url, startAtMs.toULong(), subtitles?.data, subtitles?.offsetMs ?: 0).also { cast = true }
         } finally {
-            if (!cast) runCatching { converted.close() }
+            if (!cast) runCatching { converted.end() }
         }
     }
 

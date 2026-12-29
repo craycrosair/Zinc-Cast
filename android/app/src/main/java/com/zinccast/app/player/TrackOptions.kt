@@ -101,7 +101,7 @@ object TrackOptions {
 
     /** Whether two language codes mean the same language: "hin", "hi" and "hi-IN" do. */
     fun sameLanguage(a: String?, b: String?): Boolean {
-        fun main(code: String?) = androidx.media3.common.util.Util.normalizeLanguageCode(code?.trim()?.replace('_', '-'))?.substringBefore('-')
+        fun main(code: String?) = code?.trim()?.replace('_', '-')?.let { androidx.media3.common.util.Util.normalizeLanguageCode(it) }?.substringBefore('-')
         val one = main(a)
         return !one.isNullOrEmpty() && one != "und" && one == main(b)
     }
