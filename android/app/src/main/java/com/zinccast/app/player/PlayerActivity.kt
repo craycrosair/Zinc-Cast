@@ -713,6 +713,7 @@ class PlayerActivity : AppCompatActivity() {
         val pos = p.currentPosition.coerceAtLeast(0L)
         val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: -1L
         val old = memory.get(key)
+        val finished = c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)
         // Nothing has been read of it yet: what was chosen before still holds.
         val opened = !p.currentTracks.isEmpty && pendingAudioLanguage == null && pendingAudioId == null && pendingSubtitle == null
         val sound = if (opened) TrackOptions.audio(p.currentTracks).firstOrNull { it.selected } else null
@@ -720,7 +721,7 @@ class PlayerActivity : AppCompatActivity() {
         memory.put(
             key,
             ItemMemory(
-                positionMs = if (c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)) 0 else pos,
+                positionMs = if (finished) 0 else pos,
                 durationMs = dur,
                 audioLanguage = if (sound != null) sound.language else old?.audioLanguage,
                 subtitle = if (opened) currentSubtitleChoice() else old?.subtitle,
@@ -728,6 +729,8 @@ class PlayerActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 audioId = if (sound != null) sound.id else old?.audioId,
                 textId = if (opened) text?.id else old?.textId,
+                // Opened again but not begun: still one that was watched to the end.
+                finished = finished || pos == 0L && old?.finished == true,
             ),
         )
         persistMemory()

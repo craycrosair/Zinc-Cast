@@ -8,6 +8,8 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- The memory of a video says whether it was watched to the end (`ItemMemory.finished`), so "Continue watching" can tell it
+  from one that was only opened. What was remembered before stays.
 - Casting: the next video no longer stops by itself a few seconds after it starts, when Android's own media controls still send
   a "stop" for the one before (its notification had just gone). The notification stays up while the TV gets a video.
 - Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
