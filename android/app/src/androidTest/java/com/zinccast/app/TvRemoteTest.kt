@@ -203,7 +203,7 @@ class TvRemoteTest {
 
     /** "Cast" on a video in a list. */
     private fun castByHand() = main { a ->
-        MainActivity::class.java.declaredMethods.first { it.name == "castFromQueue" && it.parameterCount == 2 }.apply { isAccessible = true }
+        MainActivity::class.java.getDeclaredMethod("castFromQueue", QueueItem::class.java, Long::class.javaObjectType).apply { isAccessible = true }
             .invoke(a, QueueItem(0, QueueKind.VIDEOS, film.toString(), "Film", "video/x-matroska", 0, 0), null)
         Unit
     }
@@ -270,7 +270,8 @@ class TvRemoteTest {
         while (SystemClock.elapsedRealtime() < end) { if (runCatching(cond).getOrDefault(false)) return; Thread.sleep(100) }
         val seen = ArrayList<String>()
         node { n -> (n.contentDescription ?: n.text)?.let { seen += it.toString() }; false }
-        throw AssertionError("timed out waiting for $what; loads=${tv.loads.size} seeks=${tv.seeks} actions=${tv.actions.takeLast(12)} on screen=$seen")
+        val log = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v time -s ZincCast LocalCastService ZincCore")).use { String(it.readBytes()) }.lines().takeLast(25)
+        throw AssertionError("timed out waiting for $what; log=$log; loads=${tv.loads.size} seeks=${tv.seeks} actions=${tv.actions.takeLast(12)} on screen=$seen")
     }
 
     /** An LG as far as this app sees one: fetches what it is given, plays, reports its time. */

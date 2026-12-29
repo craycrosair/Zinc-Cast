@@ -41,10 +41,10 @@
 | Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Run 52501261181, `159c499`, the app as it is (only a test helper and documents changed after it).
-Rust 344 passed, 7 ignored · Android unit tests 871, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
-Emulator tests: formats and converted TV sound, screens and sheets, player, Browser, ad blocking, opening from another app and
-player edges (the last two on Android 15 and 11). `kali-build.yml`, run 52502179896: `scripts/build-app.sh` on a fresh Kali.
+Run 52546290617, `a5efa05`, the app as it is (only a test and documents changed after it; the TV remote tests: run 52549361980).
+Rust 345 passed, 7 ignored · Android unit tests 886, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
+Emulator tests: TV remote, resume, formats and converted TV sound, screens and sheets, player, Browser, ad blocking, opening from another app and
+player edges (the last two on Android 15 and 11). `kali-build.yml`, run 52546805433: `scripts/build-app.sh` on a fresh Kali.
 DL-40 (a paused video stays black, rarely) is not fixed; see the register.
 Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
 
