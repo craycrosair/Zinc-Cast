@@ -1,0 +1,20 @@
+# Looks at the design preview in a real browser. For the redesign's work branch only.
+name: preview
+on:
+  push:
+    branches: ["claude/flagship-redesign-ahfdo3"]
+    paths: [".github/preview/**"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - run: which convert || sudo apt-get install -yqq imagemagick > /dev/null
+      - run: python3 -u .github/preview/look.py "$RUNNER_TEMP/p"
+      - if: ${{ !cancelled() }}
+        run: cd "$RUNNER_TEMP/p" && for f in *; do echo "=== $f"; base64 -w 0 "$f"; echo; done

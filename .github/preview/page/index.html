@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zinc Cast new look</title>
+<meta name="claude:search" content="A clickable preview of a redesigned Android TV casting app. Tap through Home, a browser that finds videos, live channels, phone videos, a player and a one-handed round TV remote, on a phone-sized screen with a made-up TV beside it. Dark zinc metal surfaces, with ember orange only where something is on the TV. An app prototype, UI mock-up or redesign demo.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <section id="room" aria-label="A made-up TV">
+    <div id="tvset"><canvas id="roomtv" width="960" height="540"></canvas><p id="roomcap"></p><div id="roomidle"><b>Living room TV</b><span>Ready</span></div></div>
+    <div id="lab"></div>
+  </section>
+  <section id="app" aria-label="Zinc Cast">
+    <div id="view"></div>
+    <div id="dock"></div>
+    <div id="remote" inert></div>
+    <div id="player" inert></div>
+    <div id="scrim"></div>
+    <div id="sheet" role="dialog" aria-modal="true" inert></div>
+    <div id="toast" role="status"></div>
+    <button id="labbtn" type="button">Preview</button>
+    <div id="count" role="status"></div>
+  </section>
+</main>
+<script src="scenes.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
