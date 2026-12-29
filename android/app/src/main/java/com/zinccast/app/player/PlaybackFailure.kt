@@ -51,17 +51,24 @@ object PlaybackFailure {
         val retryable: Boolean get() = category.retryable
     }
 
-    fun classify(e: PlaybackException, offline: Boolean = false): Failure {
+    /** [phoneFile]: the video is a file on this phone (or from another app), not a channel or web link. */
+    fun classify(e: PlaybackException, offline: Boolean = false, phoneFile: Boolean = false): Failure {
         val rendererMime = (e as? ExoPlaybackException)
             ?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }?.rendererFormat?.sampleMimeType
-        return classify(e.errorCode, e.cause, rendererMime, offline)
+        return classify(e.errorCode, e.cause, rendererMime, offline, phoneFile)
     }
 
-    fun classify(errorCode: Int, cause: Throwable?, rendererMime: String?, offline: Boolean): Failure {
+    fun classify(errorCode: Int, cause: Throwable?, rendererMime: String?, offline: Boolean, phoneFile: Boolean = false): Failure {
         val http = find<HttpDataSource.InvalidResponseCodeException>(cause)
         val name = PlaybackException.getErrorCodeName(errorCode)
         val codec = rendererMime?.let { codecName(it) }
         return when {
+            find<SecurityException>(cause) != null ->
+                Failure(Category.NO_ACCESS, "Zinc Cast isn't allowed to read this file. Open it again from the app that has it.", "$name [SecurityException]")
+            phoneFile && errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
+                Failure(Category.CONTAINER_UNSUPPORTED, "This file isn't a video that the built-in player reads. Try “Open in another app”.", name)
+            phoneFile && (isNetworkIo(errorCode) || errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) ->
+                Failure(Category.NO_ACCESS, "This file couldn't be read. It may not be fully downloaded, or it was moved or deleted.", name)
             errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ->
                 Failure(Category.BEHIND_LIVE, "Rejoining the live broadcast…", name)
             isTls(cause) ->
@@ -122,7 +129,7 @@ object PlaybackFailure {
 
     /** Load-level: is this error worth retrying? TLS, cleartext refusal and HTTP 4xx are not. */
     fun isTransient(e: IOException, mediaSegment: Boolean = false): Boolean {
-        if (isTls(e)) return false
+        if (isTls(e) || find<SecurityException>(e) != null) return false
         val http = find<HttpDataSource.InvalidResponseCodeException>(e)
         if (http != null) {
             val c = http.responseCode

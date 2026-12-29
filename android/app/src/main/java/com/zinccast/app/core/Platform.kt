@@ -16,6 +16,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import com.zinccast.app.OpenVideoActivity
 import com.zinccast.app.model.LocalVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +36,9 @@ object PhonePlayback {
             if (grantRead && uri.scheme == "content") addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            context.startActivity(Intent.createChooser(intent, "Play on this phone")); true
+            context.startActivity(Intent.createChooser(intent, "Play on this phone")
+                // Another player: Zinc Cast itself is where the person comes from.
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, OpenVideoActivity::class.java)))); true
         } catch (_: ActivityNotFoundException) {
             false
         } catch (_: RuntimeException) {

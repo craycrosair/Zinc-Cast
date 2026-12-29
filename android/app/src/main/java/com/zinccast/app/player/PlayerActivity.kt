@@ -16,6 +16,8 @@ import android.provider.DocumentsContract
 import android.util.Rational
 import android.view.ScaleGestureDetector
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -102,9 +104,12 @@ object PlayerLinks {
         return scheme == "https" || scheme == "http" || scheme == "content" || scheme == "file"
     }
 
+    /** A file on this phone, or one that another app hands out. */
+    fun isPhoneFile(url: String): Boolean = url.trim().substringBefore(':', "").lowercase().let { it == "content" || it == "file" }
+
     fun isHls(url: String): Boolean = StreamType.fromUrl(url) == androidx.media3.common.MimeTypes.APPLICATION_M3U8
 
-    /** Links the TV can be handed (Cast action). Phone files go through Library's own flow. */
+    /** Links the TV can be handed (Cast action). Phone files go through Library's own flow; one that another app opened has none. */
     fun canCast(url: String): Boolean = url.trim().substringBefore(':', "").lowercase().let { it == "https" || it == "http" }
 }
 
@@ -218,6 +223,8 @@ class PlayerActivity : AppCompatActivity() {
     private var gestureRightInsetPx = 0
 
     private var request: PlaybackRequest? = null
+    /** Another app opened this video ([com.zinccast.app.OpenVideoActivity]): the screen is in that app's task. */
+    private var fromOtherApp = false
     private var queue: ChannelQueue? = null
     private var queueKind: QueueKind? = null
     private var queueStartJob: Job? = null
@@ -291,7 +298,10 @@ class PlayerActivity : AppCompatActivity() {
         // Video is always presented on dark chrome, whatever the app theme.
         delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
         super.onCreate(savedInstanceState)
+        if (intent.action == VideoSessionService.ACTION_RETURN) returnToPlaying()
         if (!readIntent(intent)) { finish(); return }
+        screens += this
+        if (fromOtherApp) endOtherPlayers()
         savedInstanceState?.let {
             resumeAtMs = it.getLong(STATE_POSITION, C.TIME_UNSET)
             resumeEntryId = it.getLong(STATE_RESUME_ENTRY, -1L).takeIf { id -> id > 0 }
@@ -364,6 +374,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        screens -= this
         if (backgroundActive) endBackgroundPlayback()
         // A screen destroyed while its sound played in the background still owns the player.
         if (controller != null) releaseController(save = true)
@@ -410,7 +421,24 @@ class PlayerActivity : AppCompatActivity() {
         if (hasFocus) applyFullscreen()
     }
 
+    /** A video opened from another app replaces one that still plays (its sound, or in the small window). */
+    private fun endOtherPlayers() {
+        for (other in screens.toList()) if (other !== this && (other.fromOtherApp || other.controller != null)) other.finish()
+    }
+
+    /**
+     * The background-sound notification looks for the player in Zinc Cast's own task. A video that
+     * another app opened plays in that app's task: its own screen can bring that task back.
+     */
+    private fun returnToPlaying() {
+        screens.lastOrNull { it.backgroundActive }?.let {
+            it.startActivity(Intent(it, PlayerActivity::class.java).setAction(VideoSessionService.ACTION_RETURN)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+    }
+
     private fun readIntent(i: Intent): Boolean {
+        fromOtherApp = i.getBooleanExtra(EXTRA_FROM_OTHER_APP, false)
         val kindName = i.getStringExtra(EXTRA_QUEUE_KIND)
         if (kindName != null) {
             val kind = QueueKind.entries.firstOrNull { it.name == kindName }
@@ -548,7 +576,8 @@ class PlayerActivity : AppCompatActivity() {
         request = r
         if (abLoop.active || abLoop.a != null) { abLoop.clear(); updateAbPill(); updateAbTicker() }
         titleView.text = r.title.orEmpty()
-        castButton.visibility = if (PlayerLinks.canCast(r.url)) View.VISIBLE else View.GONE
+        if (r.title == null && PlayerLinks.isPhoneFile(r.url)) findName(r)
+        castButton.visibility = if (PlayerLinks.canCast(r.url) || fromOtherApp) View.VISIBLE else View.GONE
         if (::audioPill.isInitialized) audioPill.visibility = View.GONE
         val explicitStart = startAtMs
         openingStartMs = startAtMs
@@ -578,6 +607,16 @@ class PlayerActivity : AppCompatActivity() {
             pendingSubtitle = mem?.subtitle
             pendingAudioLanguage = mem?.audioLanguage
             if (resumeFromMemory) showResumeChip(mem!!.positionMs)
+        }
+    }
+
+    /** Asks the file's app for its name, beside the opening: a slow answer must not hold up the picture. */
+    private fun findName(r: PlaybackRequest) {
+        lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { displayNameOf(Uri.parse(r.url)) } ?: return@launch
+            if (request?.url != r.url) return@launch
+            request = request?.copy(title = name.take(MAX_TITLE))
+            titleView.text = name.take(MAX_TITLE)
         }
     }
 
@@ -2046,12 +2085,24 @@ class PlayerActivity : AppCompatActivity() {
         p?.pause()
         saveMemory() // the cast reads the chosen subtitle file and its offset from there
         beforeInternalLaunch()
-        startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_CAST)
+        val cast = Intent(this, MainActivity::class.java).setAction(ACTION_CAST)
             .putExtra(EXTRA_CAST_URL, r.url).putExtra(EXTRA_CAST_TITLE, r.title).putExtra(EXTRA_CAST_POSITION, pos)
             // A channel's request headers go with it: the phone's relay/proxy sends them for the TV.
             .putHeaders(StreamRequestHeaders.fromMap(r.headers))
             .putExtra(com.zinccast.app.core.CastIntents.EXTRA_NONCE, com.zinccast.app.core.CastIntents.nonce())
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (fromOtherApp) {
+            // To the one main screen in Zinc Cast's own task, with the permission to read the file.
+            cast.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            cast.passOn(r.url)
+        }
+        try {
+            startActivity(cast)
+        } catch (e: SecurityException) {
+            // The other app took the permission back.
+            Toast.makeText(this, "Zinc Cast no longer has access to this video.", Toast.LENGTH_LONG).show()
+            return
+        }
         finish()
     }
 
@@ -2955,6 +3006,10 @@ class PlayerActivity : AppCompatActivity() {
         private const val EXTRA_TITLE = "com.zinccast.app.player.TITLE"
         private const val EXTRA_MIME = "com.zinccast.app.player.MIME"
         private const val EXTRA_QUEUE = "com.zinccast.app.player.QUEUE"
+        private const val EXTRA_FROM_OTHER_APP = "com.zinccast.app.player.FROM_OTHER_APP"
+        private const val MAX_TITLE = 200
+        /** The player screens that exist, oldest first (main thread). Usually one; two while another app opens a video. */
+        private val screens = LinkedHashSet<PlayerActivity>()
         private const val EXTRA_UA = "com.zinccast.app.player.HEADER_UA"
         private const val EXTRA_REFERER = "com.zinccast.app.player.HEADER_REFERER"
         private const val EXTRA_ORIGIN = "com.zinccast.app.player.HEADER_ORIGIN"
@@ -3023,6 +3078,32 @@ class PlayerActivity : AppCompatActivity() {
                 .putExtra(EXTRA_QUEUE, queue != null)
                 .putHeaders(headers)
                 .apply { if (url.startsWith("content://")) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
+        }
+
+        /**
+         * Plays what another app opened, inside that app's task ([from] is there), so that Back returns
+         * to it. The permission to read a file lasts as long as this screen.
+         */
+        fun startFromOtherApp(from: Activity, url: String, title: String?, mime: String?) {
+            ChannelQueue.pending = null
+            val player = Intent(from, PlayerActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_MIME, mime)
+                .putExtra(EXTRA_FROM_OTHER_APP, true)
+            try {
+                from.startActivity(Intent(player).passOn(url))
+            } catch (e: SecurityException) {
+                // Sent without a permission to read it: the player says so if it can't be read.
+                from.startActivity(player)
+            }
+        }
+
+        /** Hands on the permission to read [url], if it is another app's file. */
+        private fun Intent.passOn(url: String): Intent = apply {
+            if (!url.startsWith("content:", ignoreCase = true)) return@apply
+            clipData = ClipData.newRawUri(null, Uri.parse(url))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
         fun startQueue(context: Context, kind: QueueKind) {

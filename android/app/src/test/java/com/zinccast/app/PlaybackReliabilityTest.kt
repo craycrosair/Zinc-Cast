@@ -239,6 +239,21 @@ class PlaybackFailureTest {
         assertEquals(Category.CLEARTEXT, cls(PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED, null).category)
     }
 
+    /** A file from another app: no word about channels or servers, and no pointless retries. */
+    @Test fun aPhoneFileIsNotCalledAChannel() {
+        fun file(code: Int, cause: Throwable? = null) = PlaybackFailure.classify(code, cause, null, offline = true, phoneFile = true)
+        val refused = file(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, IOException(SecurityException("Permission Denial")))
+        assertEquals(Category.NO_ACCESS, refused.category)
+        assertTrue(refused.message.contains("isn't allowed to read"))
+        for (code in listOf(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)) {
+            val f = file(code)
+            assertFalse(f.message, Regex("channel|server|link|stream|offline").containsMatchIn(f.message))
+            assertFalse(f.retryable)
+        }
+        assertFalse(PlaybackFailure.isTransient(IOException(SecurityException("Permission Denial"))))
+    }
+
     @Test fun decoderFailuresNameTheCodec() {
         val f = cls(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, null, MimeTypes.VIDEO_MPEG2)
         assertEquals(Category.CODEC_UNSUPPORTED, f.category)

@@ -346,7 +346,7 @@ class PlaybackController(
 
     private fun handleError(e: PlaybackException) {
         val s = stats
-        val failure = PlaybackFailure.classify(e, offline = !isOnline())
+        val failure = PlaybackFailure.classify(e, offline = !isOnline(), phoneFile = request?.url?.let(PlayerLinks::isPhoneFile) == true)
         s?.errorCategory = failure.category.name; s?.errorDetail = failure.detail
         Log.w(TAG, "error session=$session ${failure.category} ${failure.detail}")
 

@@ -73,6 +73,7 @@ import com.zinccast.app.player.ChannelQueue
 import com.zinccast.app.player.PageSubtitles
 import com.zinccast.app.player.PlaybackMemory
 import com.zinccast.app.player.PlayerActivity
+import com.zinccast.app.player.PlayerLinks
 import com.zinccast.app.player.SubtitleLibrary
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
@@ -596,7 +597,7 @@ class MainActivity : AppCompatActivity() {
         reportFullyDrawn()
         if (!app.prefs.coachmarkDone && !isRailMode()) nav.showCoachmark { app.prefs.coachmarkDone = true }
         root.announceForAccessibility("Zinc Cast, Home")
-        pendingShare?.let { pendingShare = null; openShared(it) }
+        pendingHandOver?.let { pendingHandOver = null; handOver(it) }
         updateBackEnabled()
     }
 
@@ -3705,16 +3706,22 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
-        if (intent?.action == CastIntents.ACTION_SHARED) {
+        if (intent?.action == CastIntents.ACTION_SHARED || intent?.action == PlayerActivity.ACTION_CAST) {
             setIntent(Intent(this, MainActivity::class.java)) // once, not again after a rotation
-            // Drawn under the boot loader otherwise, and the sheet names the connected TV.
-            if (ready && loaderGone) openShared(intent) else pendingShare = intent
+            // Drawn under the boot loader otherwise, and the sheets name the connected TV. The player
+            // of a video that another app opened can also start this screen for the first time.
+            if (ready && loaderGone) handOver(intent) else pendingHandOver = intent
             return true
         }
         return false
     }
 
-    private var pendingShare: Intent? = null
+    /** What another part of the app handed over while this screen was still starting. */
+    private var pendingHandOver: Intent? = null
+
+    private fun handOver(intent: Intent) {
+        if (intent.action == PlayerActivity.ACTION_CAST) castFromPlayer(intent) else openShared(intent)
+    }
 
     /** A link or a video from another app's Share menu ([ShareActivity]): opens it, casts nothing. */
     private fun openShared(shared: Intent) {
@@ -3763,19 +3770,21 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (handleOpenIntent(intent)) return
-        if (intent.action == PlayerActivity.ACTION_CAST) {
-            // Only the in-app player may hand over a cast (MainActivity is exported, DL-20).
-            val fromPlayer = CastIntents.accepts(intent.getStringExtra(CastIntents.EXTRA_NONCE))
-            intent.removeExtra(CastIntents.EXTRA_NONCE)
-            if (!fromPlayer) { Log.w(TAG, "cast intent without the in-app nonce ignored"); return }
-            val url = intent.getStringExtra(PlayerActivity.EXTRA_CAST_URL) ?: return
-            val title = intent.getStringExtra(PlayerActivity.EXTRA_CAST_TITLE) ?: Input.mediaTitle(url)
-            val at = intent.getLongExtra(PlayerActivity.EXTRA_CAST_POSITION, 0)
-            // A channel played on the phone keeps its request headers (and is cast as live).
-            PlayerActivity.headersOf(intent)?.let { liveChannelUrl = url; liveChannelHeaders = it }
-            if (ready) castMedia(url, title, at) else snack("Zinc Cast is still starting. Try Cast again in a moment.")
-        }
+        handleOpenIntent(intent)
+    }
+
+    private fun castFromPlayer(intent: Intent) {
+        // Only the in-app player may hand over a cast (MainActivity is exported, DL-20).
+        val fromPlayer = CastIntents.accepts(intent.getStringExtra(CastIntents.EXTRA_NONCE))
+        intent.removeExtra(CastIntents.EXTRA_NONCE)
+        if (!fromPlayer) { Log.w(TAG, "cast intent without the in-app nonce ignored"); return }
+        val url = intent.getStringExtra(PlayerActivity.EXTRA_CAST_URL) ?: return
+        val title = intent.getStringExtra(PlayerActivity.EXTRA_CAST_TITLE)
+            ?: if (PlayerLinks.isPhoneFile(url)) "Video" else Input.mediaTitle(url)
+        val at = intent.getLongExtra(PlayerActivity.EXTRA_CAST_POSITION, 0)
+        // A channel played on the phone keeps its request headers (and is cast as live).
+        PlayerActivity.headersOf(intent)?.let { liveChannelUrl = url; liveChannelHeaders = it }
+        castMedia(url, title, at)
     }
 
     override fun onResume() {

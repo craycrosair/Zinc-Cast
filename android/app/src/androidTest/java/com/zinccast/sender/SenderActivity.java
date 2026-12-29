@@ -1,0 +1,41 @@
+package com.zinccast.sender;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.widget.TextView;
+
+/**
+ * Another app with a video in it. Started with the extra "uri", it opens that the way chat apps and
+ * file managers do. In Java: this package's own process has no Kotlin library.
+ */
+public class SenderActivity extends Activity {
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        TextView v = new TextView(this);
+        v.setText("Sender chat");
+        v.setPadding(80, 300, 80, 80);
+        setContentView(v);
+        if (state == null) open(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        open(intent);
+    }
+
+    private void open(Intent i) {
+        String uri = i.getStringExtra("uri");
+        if (uri == null) return;
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        // Without a type the receiver's Android asks the provider for it.
+        if (i.hasExtra("type")) view.setDataAndType(Uri.parse(uri), i.getStringExtra("type"));
+        else view.setData(Uri.parse(uri));
+        if (i.hasExtra("title")) view.putExtra(Intent.EXTRA_TITLE, i.getStringExtra("title"));
+        if (!i.getBooleanExtra("nogrant", false)) view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (i.getBooleanExtra("newtask", false)) view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (i.hasExtra("to")) view.setPackage(i.getStringExtra("to"));
+        startActivityForResult(view, 500);
+    }
+}

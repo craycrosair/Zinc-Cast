@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The test package is an app of its own, with its own user id: it plays the app that a video
+         is opened from (OpenFromOtherAppTest, .github/perf/open_from_other_app.py). -->
+    <application android:label="Sender">
+        <activity
+            android:name="com.zinccast.sender.SenderActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.Light" />
+        <provider
+            android:name="com.zinccast.sender.SenderProvider"
+            android:authorities="com.zinccast.sender.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>
