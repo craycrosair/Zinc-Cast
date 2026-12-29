@@ -82,4 +82,4 @@ jobs:
           timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           sleep 20
           python3 -u .github/perf/own_phone.py "$adb" "$RUNNER_TEMP/debug.apk" "$RUNNER_TEMP/personal.apk" || {
-            echo "=== app log"; "$adb" logcat -d | grep -iE "zinc|jna|AndroidRuntime|System.err|DEBUG  *:" | grep -v "PackageManager\|chatty" | tail -150 | cut -c1-260; exit 1; }
+            echo "=== app log"; "$adb" logcat -d '*:W' | grep -iE "zinc|jna|FATAL|System.err|DEBUG  *:" | grep -v "ApkAssets\|chatty" | head -120 | cut -c1-260; exit 1; }

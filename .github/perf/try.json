@@ -1,15 +1,24 @@
 {
  "include": [
   {
-   "label": "rules-now"
+   "label": "rules-log"
   },
   {
-   "label": "jna-kept",
+   "label": "small-35",
+   "small": true,
    "change": "echo '-keep class com.sun.jna.** { *; }' >> android/app/proguard-rules.pro"
   },
   {
-   "label": "core-kept",
-   "change": "echo '-keep class com.zinccast.core.** { *; }' >> android/app/proguard-rules.pro"
+   "label": "small-30",
+   "small": true,
+   "api": "30",
+   "change": "echo '-keep class com.sun.jna.** { *; }' >> android/app/proguard-rules.pro"
+  },
+  {
+   "label": "small-26",
+   "small": true,
+   "api": "26",
+   "change": "echo '-keep class com.sun.jna.** { *; }' >> android/app/proguard-rules.pro"
   }
  ]
 }
