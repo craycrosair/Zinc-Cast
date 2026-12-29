@@ -22,6 +22,7 @@ import com.zinccast.app.core.ContinueWatching
 import com.zinccast.app.core.MediaTitles
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.ui.kit.Zui
+import com.zinccast.app.ui.kit.Zui.say
 import com.zinccast.app.ui.kit.Zui.margins
 import com.zinccast.app.ui.kit.ZType
 
@@ -240,7 +241,7 @@ class FeaturedCardView(context: Context) : LinearLayout(context) {
         if (!known) return
         progress.progress = ((pos.toDouble() / dur!!) * 1000).toInt().coerceIn(0, 1000)
         val left = (dur - pos).coerceAtLeast(0)
-        timeLeft.text = if (remainingOnly) "${(left / 60_000).coerceAtLeast(1)} min left" else "${Zui.formatTime(pos)} / ${Zui.formatTime(dur)}"
+        timeLeft.say(if (remainingOnly) "${(left / 60_000).coerceAtLeast(1)} min left" else "${Zui.formatTime(pos)} / ${Zui.formatTime(dur)}")
         progressRow.contentDescription = "${Zui.formatTime(pos)} of ${Zui.formatTime(dur)}"
     }
 

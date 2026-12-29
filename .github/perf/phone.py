@@ -50,7 +50,7 @@ def screen():
                 out += [(s, ((x1 + x2) // 2, (y1 + y2) // 2)) for s in (n.get("text"), n.get("content-desc")) if s]
             return out
         time.sleep(2)
-    raise SystemExit("the screen could not be read: " + said)
+    raise LookupError("the screen could not be read: " + said)
 
 
 def find(pattern, wait=40):

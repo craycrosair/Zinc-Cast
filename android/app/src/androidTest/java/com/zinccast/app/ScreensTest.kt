@@ -403,11 +403,11 @@ class ScreensTest {
                 press(sheet, "Subtitles: Off. Change")
                 press(sheet, "Audio: Japanese. Change")
                 sheet.bind(RemoteModel("TV", status.copy(state = PlaybackState.STOPPED, positionMs = 0u), stalled = false, lost = false, audio = "English", subtitles = "Off", changing = "Changing the audio"))
-                assertTrue(shownText(sheet, "Changing the audio\u2026") && !shownText(sheet, "Finished on"))
+                assertTrue(shownText(sheet, "Changing the audio\u2026") && !shownText(sheet, "Finished"))
                 sheet.showPosition(0)
                 assertTrue("the place stays meanwhile", shownText(sheet, "1:05"))
                 sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, audio = "Japanese", subtitles = "Off", note = "TV couldn't play that."))
-                assertTrue(shownText(sheet, "TV couldn't play that.") && shownText(sheet, "Playing on TV"))
+                assertTrue(shownText(sheet, "TV couldn't play that.") && shownText(sheet, "Playing"))
             }
             assertEquals(listOf("subtitles", "audio"), asked)
             s.onActivity { sheet.dismiss() }

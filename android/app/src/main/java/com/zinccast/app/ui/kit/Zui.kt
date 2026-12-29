@@ -46,6 +46,10 @@ enum class ZType(val sp: Float, val lineSp: Float, val weight: Int, val tracking
  * ui-design/design-system/project/tokens.json; names are kept identical where possible.
  */
 object Zui {
+
+    /** Sets [words] unless they stand there already: setting the same again costs a layout and tells a screen reader of a change. */
+    fun TextView.say(words: String) { if (text.toString() != words) text = words }
+
     // spacing tokens (dp)
     const val S1 = 4; const val S2 = 8; const val S3 = 12; const val S3H = 14; const val S4 = 16
     const val S5 = 20; const val S6 = 24; const val S8 = 32; const val S10 = 40

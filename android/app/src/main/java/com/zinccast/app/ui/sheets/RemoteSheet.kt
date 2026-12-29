@@ -20,6 +20,7 @@ import com.zinccast.app.ui.components.ArtDrawable
 import com.zinccast.app.ui.components.VideoThumbs
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.Zui.margins
+import com.zinccast.app.ui.kit.Zui.say
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.ZincSheet
 import com.zinccast.app.ui.remote.DialGeometry
@@ -336,9 +337,9 @@ class RemoteSheet(
         placeShown = ms
         seek.progress = ((ms.toDouble() / dur) * 1000).toInt().coerceIn(0, 1000)
         dial.progress = (ms.toFloat() / dur).coerceIn(0f, 1f)
-        tNow.text = Zui.formatTime(ms)
+        tNow.say(Zui.formatTime(ms))
         val left = (dur - ms).coerceAtLeast(0)
-        tEnd.text = "−" + Zui.formatTime(left)
+        tEnd.say("−" + Zui.formatTime(left))
         tEnd.contentDescription = "${Zui.formatTime(left)} remaining of ${Zui.formatTime(dur)}"
     }
 
@@ -372,21 +373,21 @@ class RemoteSheet(
         val st = m.status
         if (st.mediaUrl != previewsFor && (st.durationMs ?: 0uL) > 0uL) { previewsFor = st.mediaUrl; body.post { preview?.prepare() } }
         val tv = TvNames.short(m.tv)
-        titleView.text = tv
+        titleView.say(tv)
         titleView.contentDescription = m.tv
-        title.text = m.channel?.name ?: st.mediaTitle?.let(Zui::readableName) ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing"
-        meta.text = m.channel?.let { it.now ?: "Live TV" } ?: st.mediaUrl?.let { if (m.fromPhone) "From this phone" else UrlRedaction.playlistLabel(it) } ?: ""
+        title.say(m.channel?.name ?: st.mediaTitle?.let(Zui::readableName) ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing")
+        meta.say(m.channel?.let { it.now ?: "Live TV" } ?: st.mediaUrl?.let { if (m.fromPhone) "From this phone" else UrlRedaction.playlistLabel(it) } ?: "")
         showPicture(m.picture)
         val finished = isFinished(m)
         val loading = m.changing != null || st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
         val (words, color) = when {
             m.changing != null -> "${m.changing}…" to R.color.zinc_text_secondary
             m.lost -> "Connection lost" to R.color.zinc_status_warning
-            loading -> "Buffering on $tv…" to R.color.zinc_text_secondary
-            finished -> "Finished on $tv" to R.color.zinc_text_secondary
-            st.state == PlaybackState.PAUSED -> "Paused on $tv" to R.color.zinc_status_warning
+            loading -> "Buffering…" to R.color.zinc_text_secondary
+            finished -> "Finished" to R.color.zinc_text_secondary
+            st.state == PlaybackState.PAUSED -> "Paused" to R.color.zinc_status_warning
             st.state == PlaybackState.UNKNOWN -> "Waiting for $tv…" to R.color.zinc_text_secondary
-            else -> "Playing on $tv" to R.color.zinc_accent_text
+            else -> "Playing" to R.color.zinc_accent_text
         }
         if (subtitleView.text.toString() != words) setSubtitle(words)
         subtitleView.setTextColor(context.getColor(color))
@@ -450,8 +451,9 @@ class RemoteSheet(
             dial.set(Zone.LEFT, RemoteDialView.Key(R.drawable.ic_zinc_back10, "Back 10 seconds", enabled = skips))
             dial.set(Zone.RIGHT, RemoteDialView.Key(R.drawable.ic_zinc_fwd10, "Forward 10 seconds", enabled = skips))
             val subs = m.subtitles.takeIf { !m.lost }
+            val chosen = subs?.takeIf { it != "Off" && it != com.zinccast.app.cast.PhoneFilms.BY_TV }
             dial.set(Zone.TOP_LEFT, RemoteDialView.Key(R.drawable.ic_zinc_subtitles, subs?.let { "Subtitles: $it. Change" } ?: "Subtitles",
-                subs?.takeIf { it != "Off" } ?: "Subtitles", enabled = subs != null, on = subs != null && subs != "Off"))
+                chosen ?: "Subtitles", enabled = subs != null, on = chosen != null))
             val audio = m.audio.takeIf { !m.lost }
             val stream = m.stream.takeIf { !m.lost && audio == null }
             dial.set(Zone.TOP_RIGHT, RemoteDialView.Key(R.drawable.ic_zinc_music,

@@ -238,7 +238,7 @@ def home_film():
     tap("long road south", 20)
     maybe_tap("^Start over", 3)
     time.sleep(6)
-    Tv.at, Tv.since, Tv.state = 299, time.time(), "PLAYING"
+    Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"  # a time that runs leaves the screen reader no pause
     time.sleep(3)
 
 
@@ -251,7 +251,7 @@ def film():
     tap("long road south", 20)
     maybe_tap("^Start over", 3)
     time.sleep(6)
-    Tv.at, Tv.since, Tv.state = 299, time.time(), "PLAYING"
+    Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"  # a time that runs leaves the screen reader no pause
     time.sleep(3)
 
 size(720, 1600, 280)  # 411 x 914 dp, a usual phone
@@ -300,7 +300,14 @@ step("11-remote-more", "^More$")
 back(2)
 # One tap replaces what the TV plays.
 step("12-tap-plays", film, wait=1)
-step("13-remote-film", REMOTE, wait=4)
+step("13-remote-film", REMOTE, wait=4, pic=False)
+Tv.since, Tv.state = time.time(), "PLAYING"
+time.sleep(4)
+(OUT / "13-remote-film.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(OUT / "13-remote-film.png"), "-q:v", "5", str(OUT / "13-remote-film.jpg")])
+(OUT / "13-remote-film.png").unlink()
+Tv.at, Tv.state = place(), "PAUSED_PLAYBACK"
+time.sleep(4)
 step("14-subtitles", "^Subtitles", wait=2)
 step("15-subtitles-search", "Find a language", lambda: text("mal"), wait=2)
 back(2)
