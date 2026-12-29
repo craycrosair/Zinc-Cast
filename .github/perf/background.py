@@ -101,7 +101,12 @@ for attempt in range(4):
 sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
 go_to("Videos")
 maybe_tap("^Allow access$", 4)
-tap("^Episode 1")
+for _ in range(6):
+    if maybe_tap("^Episode 1", 5):
+        break
+    sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", timeout=300)
+    time.sleep(5)
+    maybe_tap("^Search again$", 1)
 tap("videos from here on the TV$", 10)
 time.sleep(3)
 for word in ("^Start over$", "^Replace$"):

@@ -44,6 +44,8 @@ object PlaybackFailure {
         STALLED("buffering", true),
         BEHIND_LIVE("live", true),
         NO_ACCESS("local", false),
+        /** Nothing is wrong with the video: the phone was too busy to let go of the picture in time (at Home). */
+        PHONE_BUSY("phone", true),
         UNKNOWN("unknown", true),
     }
 
@@ -110,6 +112,8 @@ object PlaybackFailure {
                 Failure(Category.DRM, PROTECTED, name)
             isNetworkIo(errorCode) ->
                 Failure(Category.CONNECT, "The connection to the channel's server was interrupted.", name)
+            errorCode == PlaybackException.ERROR_CODE_TIMEOUT ->
+                Failure(Category.PHONE_BUSY, "This phone was too busy to go on playing. Try again.", name + (cause?.let { " [${it.message ?: it.javaClass.simpleName}]" } ?: ""))
             else -> Failure(Category.UNKNOWN, "This video couldn't be played.", name)
         }
     }
