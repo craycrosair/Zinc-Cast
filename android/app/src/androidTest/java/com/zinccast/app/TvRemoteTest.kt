@@ -98,7 +98,7 @@ class TvRemoteTest {
         val dub = nextLoad(2)
         assertEquals(listOf("Dub"), tracks(dub).sounds.map { it.name })
         assertEquals(original.size, dub.bytes!!.size)
-        waitFor("the same place") { tv.seeks.lastOrNull()?.let { it in 124..140 } == true }
+        waitFor("the same place") { dub.goesOnAt(tv.seeks.lastOrNull()?.takeIf { it >= 124 }) }
         waitFor("the new sound's name") { button("Audio: English \u00B7 Dub. Change") }
         waitFor("the change to be over") { !text("Changing the audio") }
 
@@ -148,7 +148,7 @@ class TvRemoteTest {
             assertEquals(1, tracks(tv.loads[before]).sounds.size)
             assertArrayEquals("$how", original, tv.loads.last().bytes)
             waitFor("the reason") { text("couldn't play that") }
-            waitFor("the same place") { (tv.seeks.lastOrNull() ?: 0) in 89..130 }
+            waitFor("the same place") { tv.loads[before].goesOnAt(tv.seeks.lastOrNull()?.takeIf { it >= 89 }) }
             // Android's own media controls sent a "stop" up to nine seconds after this.
             Thread.sleep(14_000)
             assertEquals("the film goes on; ${stops()}", com.zinccast.core.PlaybackState.PLAYING, app.engine.playbackStatus().state)
@@ -320,7 +320,10 @@ class TvRemoteTest {
 
     /** An LG as far as this app sees one: fetches what it is given, plays, reports its time. */
     private class LanTv : java.io.Closeable {
-        class Load(val media: String, val metadata: String) {
+        /** [was]: the second the TV had reached when it came. */
+        class Load(val media: String, val metadata: String, val was: Int) {
+            /** Going on from there; a slow emulator takes its time between the press and the TV. */
+            fun goesOnAt(second: Int?) = second != null && second in was - 40..was + 2
             @Volatile var bytes: ByteArray? = null
             @Volatile var subtitles: String? = null
         }
@@ -383,7 +386,7 @@ class TvRemoteTest {
             var fault = 0
             val inner = when (action) {
                 "SetAVTransportURI" -> {
-                    val load = Load(field("CurrentURI")!!, field("CurrentURIMetaData")!!)
+                    val load = Load(field("CurrentURI")!!, field("CurrentURIMetaData")!!, seconds())
                     load.bytes = try { fetch(load.media) } catch (e: Exception) { actions += "couldn't fetch ${load.media} from ${host.hostAddress}: $e"; throw e }
                     load.subtitles = Regex("http://[^<\"&]*\\.srt").find(load.metadata)?.let { String(fetch(it.value)) }
                     loads += load
