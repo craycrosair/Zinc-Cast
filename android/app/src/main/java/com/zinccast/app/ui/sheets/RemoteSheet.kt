@@ -377,7 +377,6 @@ class RemoteSheet(
         title.text = m.channel?.name ?: st.mediaTitle?.let(Zui::readableName) ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing"
         meta.text = m.channel?.let { it.now ?: "Live TV" } ?: st.mediaUrl?.let { if (m.fromPhone) "From this phone" else UrlRedaction.playlistLabel(it) } ?: ""
         showPicture(m.picture)
-        notice.removeAllViews()
         val finished = isFinished(m)
         val loading = m.changing != null || st.state == PlaybackState.LOADING || st.rawTransportState == "TRANSITIONING"
         val (words, color) = when {
@@ -393,20 +392,9 @@ class RemoteSheet(
         subtitleView.setTextColor(context.getColor(color))
 
         val url = st.mediaUrl
-        when {
-            m.lost -> {
-                notice(R.drawable.ic_zinc_wifioff, "$tv stopped responding. Zinc Cast keeps trying for ten minutes. Is the TV switched on and on this Wi-Fi?", R.color.zinc_status_warning)
-                noticeActions("Try now" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
-            }
-            m.stalled -> {
-                notice(R.drawable.ic_zinc_warn, "$tv has been buffering for a while. It may not support this video.", R.color.zinc_status_warning)
-                noticeActions("Try again" to { onReplay() }, url?.let { "Play on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
-            }
-            finished && url != null -> noticeActions("Play again" to { onReplay() }, null)
-        }
-        if (session?.standby == Standby.STANDBY) notice(R.drawable.ic_zinc_tvoff, "The TV says it is on standby.", R.color.zinc_text_secondary)
-        m.note?.let { notice(R.drawable.ic_zinc_info, it, R.color.zinc_text_secondary) }
-        st.lastError?.let { if (!m.lost && m.changing == null) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
+        // Called every second: the same words stay, so that they are read out once.
+        val said = listOf(tv, url, m.lost, m.stalled, finished, session?.standby, m.note, st.lastError?.message, m.changing == null)
+        if (said != noticeSaid) { noticeSaid = said; showNotices(m, tv, finished) }
 
         if (m.changing == null) {
             // While it changes, the TV starts the video anew and reports nothing worth showing.
@@ -423,6 +411,28 @@ class RemoteSheet(
         dial.coreEnabled = !m.lost && !loading && url != null
         bindKeys(m, finished)
         more?.takeIf { it.isShowing }?.bind(m, session)
+    }
+
+    private var noticeSaid: List<Any?>? = null
+
+    private fun showNotices(m: RemoteModel, tv: String, finished: Boolean) {
+        val st = m.status
+        val url = st.mediaUrl
+        notice.removeAllViews()
+        when {
+            m.lost -> {
+                notice(R.drawable.ic_zinc_wifioff, "$tv stopped responding. Zinc Cast keeps trying for ten minutes. Is the TV switched on and on this Wi-Fi?", R.color.zinc_status_warning)
+                noticeActions("Try now" to { onReconnect() }, url?.let { "Continue on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
+            }
+            m.stalled -> {
+                notice(R.drawable.ic_zinc_warn, "$tv has been buffering for a while. It may not support this video.", R.color.zinc_status_warning)
+                noticeActions("Try again" to { onReplay() }, url?.let { "Play on this phone" to { dismiss(); onPhone(it, st.mediaTitle) } })
+            }
+            finished && url != null -> noticeActions("Play again" to { onReplay() }, null)
+        }
+        if (session?.standby == Standby.STANDBY) notice(R.drawable.ic_zinc_tvoff, "The TV says it is on standby.", R.color.zinc_text_secondary)
+        m.note?.let { notice(R.drawable.ic_zinc_info, it, R.color.zinc_text_secondary) }
+        st.lastError?.let { if (!m.lost && m.changing == null) notice(R.drawable.ic_zinc_alert, UrlRedaction.scrub(it.message), R.color.zinc_status_danger) }
     }
 
     private fun bindKeys(m: RemoteModel, finished: Boolean) {
