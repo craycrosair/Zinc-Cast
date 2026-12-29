@@ -91,7 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.plan.outputs.plan).jobs }}
-    name: ${{ matrix.job }}-api-${{ matrix.api }}
+    name: ${{ matrix.job }}-api-${{ matrix.api }}${{ matrix.nth }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -128,7 +128,7 @@ jobs:
       - name: Use it
         shell: bash
         env:
-          VARIANTS: '{"include": [{"label": "before", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug"}, {"label": "small", "task": "small", "pkg": "com.zinccast.app.debug"}]}'
+          VARIANTS: '{"include": [{"label": "before", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug"}, {"label": "small", "task": "small", "pkg": "com.zinccast.app.debug"}, {"label": "again", "task": "assemblePersonal", "pkg": "com.zinccast.app.debug"}]}'
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"; a="$RUNNER_TEMP/apk"; p="$RUNNER_TEMP/pictures"; s=.github/perf
           case ${{ matrix.job }} in
@@ -140,5 +140,6 @@ jobs:
               ! grep '^!!' "$RUNNER_TEMP/out.log" ;;
             film) python3 -u $s/background.py "$adb" "$a/small.apk" "$RUNNER_TEMP/pretend_tv" "" ;;
             sounds) python3 -u $s/sounds.py "$adb" "$a/small.apk" android/app/src/androidTest/assets/formats ;;
-            measure) python3 -u $s/measure.py "$adb" "$a" "$p" ;;
+            # "again" is the version before once more: what differs between those two is chance.
+            measure) cp "$a/before.apk" "$a/again.apk"; ROUNDS=1 SCROLLS=5 python3 -u $s/measure.py "$adb" "$a" "$p" ;;
           esac

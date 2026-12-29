@@ -122,11 +122,34 @@ settings("^Restore a backup")
 tap("^Restore a backup")
 tap("^Choose the file$|^CHOOSE THE FILE$")
 time.sleep(4)
+def picture(name):
+    print(f"picture {name}: " + base64.b64encode(adb("exec-out", "screencap", "-p", binary=True)).decode())
+
+
+def rows():
+    """What Android says of the file's row: whether it can be chosen at all."""
+    xml = sh("cat", "/sdcard/ui.xml")
+    return [re.sub(r"(resource-id|index|package|password|checkable|long-clickable|scrollable|focusable)=\"[^\"]*\" ?", "", x)
+            for x in re.findall(r"<node [^>]*>", xml) if "backup" in x]
+
+
 print("the system's file screen:", labels()[:40])
+picture("files")
+print("\n".join(rows()))
 if not maybe_tap("^Zinc Cast backup", 8):
     tap("^Show roots$")
     tap("^Downloads$")
     tap("^Zinc Cast backup")
+time.sleep(4)
+picture("chosen")
+if not any(x == "Backup restored" for x in labels()):
+    # On the picture of the file, above its name.
+    print("still there:", labels()[:30], rows())
+    x, y = find("^Zinc Cast backup", 5)
+    sh("input", "tap", str(x), str(y - 60))
+    time.sleep(4)
+    picture("chosen-2")
+print("the app's own words:", sh("logcat", "-d", "-s", "ZincBackup").strip()[-300:])
 find("^Backup restored$", 40)
 said = [x for x in labels() if x.startswith("Added")]
 check(f"the new app says: {said}", bool(said) and "playlist" in said[0] and "position" in said[0])

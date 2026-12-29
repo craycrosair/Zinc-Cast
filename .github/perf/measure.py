@@ -17,7 +17,7 @@ from phone import ADB, adb, go_to, find, make_videos, maybe_tap, sh, small_scree
 APKS, PICTURES = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 PICTURES.mkdir(parents=True, exist_ok=True)
 VARIANTS = json.loads(os.environ["VARIANTS"])["include"]
-ROUNDS, STARTS = 3, 5
+ROUNDS, STARTS, SCROLLS = int(os.environ.get("ROUNDS", 3)), 5, int(os.environ.get("SCROLLS", 3))
 IDLE = os.environ.get("IDLE") != "false"
 WIDTH = 270  # films are looked at this small
 
@@ -170,7 +170,8 @@ for v in VARIANTS if IDLE else []:
 
 make_videos(150)
 MEDIA = "com.google.android.providers.media.module"
-for v in (VARIANTS * 3 if IDLE else []):
+# Every other turn the other way round, so that no version always comes after the same one.
+for v in ([x for n in range(SCROLLS) for x in VARIANTS[::-1 if n % 2 else 1]] if IDLE else []):
     pkg, res = v["pkg"], results[v["label"]]
     if v["shared"]:
         install(v)
