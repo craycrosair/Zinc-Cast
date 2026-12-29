@@ -20,7 +20,13 @@ public class SenderActivity extends Activity {
         v.setText("Sender chat");
         v.setPadding(80, 300, 80, 80);
         setContentView(v);
-        if (state == null) begin(getIntent());
+        // Coming back from a video held sideways turns the screen: Android builds it again, and what waits must stay.
+        if (state == null) begin(getIntent()); else waiting = state.getParcelable("waiting");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putParcelable("waiting", waiting);
     }
 
     @Override protected void onNewIntent(Intent intent) {
