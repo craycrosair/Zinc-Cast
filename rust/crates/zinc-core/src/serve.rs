@@ -36,6 +36,7 @@
 //! made when it asks for it: its times count from where the stream it was given begins.
 
 use crate::error::{CoreError, Result};
+use crate::net::door::Door;
 use crate::relay::{Choice, FeedMeter, FeedPlan, FeedTiming, Fetch, Resolved};
 use crate::subtitles::Subtitles;
 use std::collections::HashMap;
@@ -596,13 +597,15 @@ impl MediaServer {
                 ))
             }
         };
+        let door = Door::new(listener)
+            .map_err(|e| CoreError::internal(format!("media server address: {e}")))?;
         let cancel = self.parent.child_token();
         lock(&self.state).listening = Some(Listening {
             addr,
             cancel: cancel.clone(),
         });
         let state = Arc::clone(&self.state);
-        handle.spawn(accept_loop(listener, state, cancel));
+        handle.spawn(accept_loop(door, state, cancel));
         log::info!("media server listening on {addr}");
         Ok(addr)
     }
@@ -704,15 +707,12 @@ fn transfer_mode_for(mime: &str) -> &'static str {
     }
 }
 
-async fn accept_loop(listener: TcpListener, state: Arc<Mutex<State>>, cancel: CancellationToken) {
+async fn accept_loop(mut door: Door, state: Arc<Mutex<State>>, cancel: CancellationToken) {
     let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
-        let accepted = tokio::select! {
+        let (stream, peer) = tokio::select! {
             () = cancel.cancelled() => break,
-            a = listener.accept() => a,
-        };
-        let Ok((stream, peer)) = accepted else {
-            continue;
+            a = door.accept() => a,
         };
         let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
             drop(stream); // over capacity: refuse rather than queue

@@ -74,24 +74,31 @@ sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--
 adb("push", TV, "/data/local/tmp/pretend_tv")
 sh("chmod", "755", "/data/local/tmp/pretend_tv")
 ip = re.search(r"inet (10\.[\d.]+)", sh("ip", "-4", "addr", "show", "wlan0"))[1]
-subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 {LENGTH},120 420000 > /data/local/tmp/tv.log 2>&1"])
+subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 {LENGTH},120 420000 > /data/local/tmp/tv.log 2>&1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 print(adb("install", "-g", APK, timeout=300).strip().splitlines()[-1], "TV at", ip)
 
 start(PKG)
 find("Search or type URL", 90)
 time.sleep(4)
 maybe_tap("^Got it$", 5)
-tap("^Cast. ")
-tap("TV not listed")
-tap("^http://192")
-sh("input", "text", f"http://{ip}:7000/desc.xml")
-time.sleep(1)
-maybe_tap("^Add$", 5) or tap("^ADD$")
-time.sleep(5)
-if maybe_tap("^Pretend TV.*Connect$", 5):
+for attempt in range(4):
+    tap("^Cast. |^Choose a TV")
+    if not maybe_tap("^Pretend TV", 2):
+        tap("TV not listed")
+        tap("^http://192")
+        sh("input", "text", f"http://{ip}:7000/desc.xml")
+        time.sleep(1)
+        maybe_tap("^Add$", 5) or maybe_tap("^ADD$", 1)
+        time.sleep(5)
+        maybe_tap("^Pretend TV.*Connect$", 5)
     time.sleep(4)
-print([x for x, _ in screen()][:12])
-sh("input", "keyevent", "BACK") if "Cast to a TV" in [x for x, _ in screen()] else None
+    seen = [x for x, _ in screen()]
+    if any(x.startswith("Pretend TV") for x in seen):
+        break
+    print("the TV isn't there yet:", seen[:14])
+    sh("input", "keyevent", "BACK")
+    time.sleep(1)
+sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
 go_to("Videos")
 maybe_tap("^Allow access$", 4)
 tap("^Episode 1")
@@ -108,7 +115,7 @@ print("| what | for | stops | without a picture | broken connections | film move
 sh("logcat", "-c")
 phase("the app in front", 20)
 sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
-loads = [subprocess.Popen([ADB, "shell", "timeout 45 dd if=/dev/zero of=/dev/null"]) for _ in range(4)]
+loads = [subprocess.Popen([ADB, "shell", "timeout 45 dd if=/dev/zero of=/dev/null"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(4)]
 phase("a heavy app in front", 45)
 sh("input", "keyevent", "KEYCODE_SLEEP")
 phase("screen off", 45)
@@ -130,10 +137,6 @@ sh("am", "memory-factor", "set", "CRITICAL")
 phase("little memory left", 30)
 sh("am", "memory-factor", "reset")
 sh("dumpsys", "battery", "unplug")
-sh("svc", "wifi", "disable")
-time.sleep(6)
-sh("svc", "wifi", "enable")
-phase("Wi-Fi gone for 6 s", 45)
 sh("input", "keyevent", "KEYCODE_WAKEUP")
 sh("wm", "dismiss-keyguard")
 tasks = sh("am", "stack", "list")
@@ -150,6 +153,10 @@ paused = wait_for("a pause from the lock screen", 6, lambda s: s["state"] == "PA
 sh("cmd", "media_session", "dispatch", "play")
 going = wait_for("play from the lock screen", 6, lambda s: s["state"] == "PLAYING")
 print("lock screen buttons without the app's screen:", "work" if paused and going else "don't work")
+sh("svc", "wifi", "disable")
+time.sleep(6)
+sh("svc", "wifi", "enable")
+phase("Wi-Fi gone for 6 s", 45)
 left = LENGTH - float(status()["at"])
 print(f"the end of the first episode comes in {left:.0f} s")
 if wait_for("the next episode", int(left) + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING"):
@@ -163,10 +170,12 @@ try:
     given = int(status()["film"])
     sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/x-mpegURL", "-d",
        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
-    time.sleep(6)
-    if not maybe_tap("^Cast to TV$", 2):
-        sh("input", "tap", "270", "300")
-        tap("^Cast to TV$", 10)
+    time.sleep(12)
+    # The controls stay while the video is paused.
+    sh("cmd", "media_session", "dispatch", "pause")
+    for _ in range(4):
+        if maybe_tap("^Cast to TV$", 1) or maybe_tap("^Show player controls$", 1) and maybe_tap("^Cast to TV$", 1):
+            break
     maybe_tap("^Start over$", 3)
     if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
         phase("a website's stream, the app in front", 20)
@@ -180,7 +189,9 @@ try:
 except LookupError as e:
     print("the website's stream was not tried:", str(e)[:600])
 print("--- the TV's own notes")
-print("\n".join(x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.startswith("status")))
+notes = [x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.startswith("status")]
+print("\n".join(x for x, before in zip(notes, [""] + notes) if x != before))
 print("--- the app's log")
 print("\n".join(x for x in sh("logcat", "-d", "-v", "time").splitlines()
                 if re.search(r"TvAlone|LocalCastService|ZincCast|zinc_core|ForegroundService|FATAL|Freez.*zinc|am_kill.*zinc", x))[-5000:])
+sh("pkill", "pretend_tv")

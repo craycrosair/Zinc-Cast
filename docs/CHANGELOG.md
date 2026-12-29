@@ -17,6 +17,8 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
   pause. A TV that stops answering gets 15 minutes instead of one. After the app was swiped away, the buttons in the notification,
   the next video of a queue (its sound converted if needed) and the sleep timer go on (`TvAlone`, DLNA TVs). With battery use set
   to "Restricted", the app says once that Android will stop it, and opens the setting.
+- After a short Wi-Fi drop the phone answers the TV again at the same address (`net/door.rs`). Android had closed the app's listening
+  socket with the connection; nothing reached the TV any more until the next cast, and one processor core ran at full load meanwhile.
 - Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,
   pictures from all over the film are fetched as soon as the controls or the TV remote are open.
 - The music bar at the bottom shows only while music plays or loads (`MusicBarRule`). After a pause it stays 8 seconds, so that a

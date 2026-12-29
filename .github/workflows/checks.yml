@@ -130,6 +130,7 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh x86_64
       - name: Build the app and its tests
@@ -165,6 +166,7 @@ jobs:
         run: |
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           scripts/build-native.sh
       - name: assembleRelease, and the optimized version for the owner's phone
@@ -195,6 +197,7 @@ jobs:
         run: |
           ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
           scripts/build-native.sh x86_64

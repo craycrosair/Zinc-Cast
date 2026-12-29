@@ -1906,9 +1906,14 @@ class MainActivity : AppCompatActivity() {
     /** Moves the time on the remote, the Dock and Home with the picture on the TV. */
     private suspend fun followTvClock() {
         tvPlays.collectLatest { plays ->
+            var shown = -1L
             while (plays) {
                 delay(250)
                 if (lost || castStatus().state != PlaybackState.PLAYING) continue
+                // Drawn once a second, when the second turns.
+                val second = tvClock.position() / 1_000
+                if (second == shown) continue
+                shown = second
                 showTvPosition(castStatus().durationMs?.toLong())
             }
         }
