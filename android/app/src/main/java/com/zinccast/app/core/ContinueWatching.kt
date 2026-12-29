@@ -2,12 +2,13 @@ package com.zinccast.app.core
 
 import com.zinccast.app.model.CastRecord
 import com.zinccast.app.model.LocalVideo
+import com.zinccast.app.player.PlaybackKeys
 import com.zinccast.app.player.ResumePolicy
 
 /** One "Continue watching" for what was watched on this phone and on a TV. Pure. */
 object ContinueWatching {
-    /** How far a video was watched, and when. */
-    data class Watched(val positionMs: Long, val durationMs: Long, val at: Long)
+    /** How far a video was watched, and when. [finished]: to its end, wherever it would begin again. */
+    data class Watched(val positionMs: Long, val durationMs: Long, val at: Long, val finished: Boolean = false)
 
     /** Where the phone keeps [Watched]; null for a video it doesn't know. */
     fun interface OnPhone { fun of(uri: String): Watched? }
@@ -43,11 +44,11 @@ object ContinueWatching {
         isChannel: (String) -> Boolean = { false },
         max: Int = MAX,
     ): List<Item> {
-        val castOf = casts.associateBy { it.url }
+        val castOf = casts.associateBy { PlaybackKeys.of(it.url) }
         val out = ArrayList<Item>()
         val inSeries = HashMap<String, MutableList<Pair<Episode, Seen>>>()
         for (v in videos.orEmpty()) {
-            val seen = seen(v, onPhone.of(v.uri), castOf[v.uri])?.takeIf { it.goesOn || it.finished } ?: continue
+            val seen = seen(v, onPhone.of(v.uri), castOf[PlaybackKeys.of(v.uri)])?.takeIf { it.goesOn || it.finished } ?: continue
             val series = library.seriesOf(v.uri)
             if (series == null) {
                 if (seen.goesOn) out += item(v, seen, null)
@@ -72,19 +73,20 @@ object ContinueWatching {
             val length = c.durationMs?.takeIf { it > 0 }
             out += Item(c.url, c.title, c.positionMs, length?.let { fraction(c.positionMs, it) }, c.at, null, cast = c)
         }
-        return out.sortedByDescending { it.at }.distinctBy { it.uri }.take(max)
+        return out.sortedByDescending { it.at }.distinctBy { PlaybackKeys.of(it.uri) }.take(max)
     }
 
-    private class Seen(val positionMs: Long, val durationMs: Long, val at: Long, val cast: CastRecord?) {
-        val goesOn get() = durationMs > 0 && ResumePolicy.shouldResume(positionMs, durationMs)
-        val finished get() = ResumePolicy.isFinished(positionMs, durationMs)
+    private class Seen(val positionMs: Long, val durationMs: Long, val at: Long, val cast: CastRecord?, ended: Boolean = false) {
+        val finished = ended || ResumePolicy.isFinished(positionMs, durationMs)
+        val goesOn = !finished && durationMs > 0 && ResumePolicy.shouldResume(positionMs, durationMs)
     }
 
     /** The last place in [v], wherever it was watched. */
     private fun seen(v: LocalVideo, phone: Watched?, tv: CastRecord?): Seen? = when {
-        tv != null && tv.at > (phone?.at ?: Long.MIN_VALUE) ->
+        // A TV that has only just been given it knows no length yet; what the phone knows says more.
+        tv != null && tv.at > (phone?.at ?: Long.MIN_VALUE) && (tv.durationMs != null || phone == null) ->
             Seen(tv.positionMs, tv.durationMs?.takeIf { it > 0 } ?: v.durationMs, tv.at, tv)
-        phone != null -> Seen(phone.positionMs, phone.durationMs.takeIf { it > 0 } ?: v.durationMs, phone.at, null)
+        phone != null -> Seen(phone.positionMs, phone.durationMs.takeIf { it > 0 } ?: v.durationMs, phone.at, null, phone.finished)
         else -> null
     }
 
