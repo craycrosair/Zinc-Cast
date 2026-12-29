@@ -1,7 +1,7 @@
 {
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const app = $('#app'), root = document.documentElement;
-const I = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n].map(([d, k]) => `<path d="${d}"${k === 'fill' ? ' fill="currentColor" stroke="none"' : ''}/>`).join('')}</svg>`;
+const I = (n) => `<svg class="i i-${n}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n].map(([d, k]) => `<path d="${d}"${k === 'fill' ? ' fill="currentColor" stroke="none"' : ''}/>`).join('')}</svg>`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clock = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 const pic = (s, p = 0.3, inner = '') => `<span class="pic"><canvas data-s="${s}" data-p="${p}"></canvas>${inner}</span>`;
@@ -44,6 +44,7 @@ const T = { it: null, pos: 0, playing: false, vol: 31, mute: false, sub: 'Englis
 let phone = null; // the film in the player on this phone
 const tvName = () => TVS.find((t) => t[0] === S.tv)?.[1] || '';
 const nextUp = () => { const n = S.now; if (!n || !n.it.dur) return null; const s = n.it.series && inSeries(n.it), i = s ? s.indexOf(n.it) : -1; return (s && s[i + 1]) || (S.queue.length && find(S.queue[0]) !== n.it ? find(S.queue[0]) : null); };
+const epName = (v) => (v.series ? `${v.series}, ${v.ep.split(', ')[1]}` : v.t);
 const inSeries = (v) => V.filter((x) => x.series === v.series);
 
 // ---------------------------------------------------------------- pictures
@@ -63,9 +64,9 @@ const draw = {
     const n = S.now, v = n ? n.it : V[1], hot = !!n;
     return `<button class="ib" id="gear" data-a="go:settings" aria-label="Settings">${I('gear')}</button>
     <div id="hero" class="${hot ? 'hot' : ''}"><canvas data-s="${v.s}" data-p="${v.live ? v.prog : (n ? n.pos : v.at) / v.dur || 0.2}"></canvas><div class="shade"></div>
-      <div class="words"><h1>${esc(v.live ? v.t : v.t.replace(' S1 E', ' '))}</h1><p>${hot ? `On ${tvName()} now` : `${v.ep}, ${clock(v.dur - v.at)} left`}</p><div class="line"><i id="heroline" style="width:${(v.live ? v.prog : (n ? n.pos : v.at) / v.dur) * 100}%"></i></div>
+      <div class="words"><h1>${esc(v.series || v.t)}</h1><p>${hot ? `On ${tvName()} now` : `${v.ep}, ${clock(v.dur - v.at)} left`}</p><div class="line"><i id="heroline" style="width:${(v.live ? v.prog : (n ? n.pos : v.at) / v.dur) * 100}%"></i></div>
       <div class="go">${hot ? `<button class="pill tv press" data-a="remote">${I('remote')}Open remote</button><button class="pill quiet press" data-a="toggle" id="heropp"></button>` : `<button class="pill ${S.tv ? 'tv' : ''} press" data-a="resume:${v.id}">${I('play')}Resume${S.tv ? ' on TV' : ''}</button><button class="pill quiet press" data-a="over:${v.id}">Start over</button>`}</div></div></div>
-    <div class="sec"><h2>Your channels</h2></div><div class="row">${C.filter((c) => c.fav).map((c) => `<div style="width:112px" class="wall" ><div style="display:contents">${chTile(c)}</div></div>`).join('').replace(/class="wall" /g, 'class="wall solo" ')}</div>
+    <div class="sec"><h2>Your channels</h2></div><div class="row wall chrow">${C.filter((c) => c.fav).map(chTile).join('')}</div>
     <div class="sec"><h2>Carry on watching</h2></div><div class="row">${[V[3], V[2], V[4], V[5]].map((x) => vidCard(x, 'vid card')).join('')}</div>
     <div class="sec"><h2>Your sites</h2></div><div class="row">${SITES.map(siteTile).join('')}</div>`;
   },
@@ -75,8 +76,8 @@ const draw = {
     return `<div class="page"><div class="mast" style="background:${col};padding-top:66px"><span>${n}</span></div><button class="vp" data-a="pagevideo" aria-label="Play the video in the page"><canvas data-s="harbour" data-p=".55"></canvas><span class="big">${I('play')}</span></button><div class="txt"><h2>Night ferry, episode 4</h2><p>The last boat leaves without its captain. A placeholder page, drawn for this preview.</p><i class="g"></i><i class="g" style="width:88%"></i><i class="g" style="width:94%"></i><h2 style="font-size:20px;padding-top:10px">More episodes</h2>${[5, 6, 7].map((e) => `<div style="display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center"><canvas data-s="harbour" data-p=".${e}" style="aspect-ratio:16/9;border-radius:4px"></canvas><span>Episode ${e}</span></div>`).join('')}</div></div>`;
   },
   live() {
-    const groups = ['Favourites', 'Recent', 'All', ...new Set(C.map((c) => c.group))];
-    const g = S.group, l = g === 'Favourites' ? C.filter((c) => c.fav) : g === 'Recent' ? [C[0], C[1], C[6]] : g === 'All' ? C : C.filter((c) => c.group === g);
+    const groups = ['Favourites', 'All', ...new Set(C.map((c) => c.group))];
+    const g = S.group, l = g === 'Favourites' ? C.filter((c) => c.fav) : g === 'All' ? C : C.filter((c) => c.group === g);
     return `<div class="top"><h1>Live TV</h1><button class="ib" data-a="findopen:channels" aria-label="Search channels">${I('search')}</button><button class="ib" data-a="playlists" aria-label="Playlists">${I('more')}</button></div>
     <div class="row chips" role="tablist">${groups.map((x) => `<button class="chip press ${x === g ? 'on' : ''}" role="tab" aria-selected="${x === g}" data-a="group:${x}">${x}</button>`).join('')}</div>
     ${g === 'Favourites' ? `<div class="wall">${l.map(chTile).join('')}</div><div class="sec"><h2>Watched lately</h2></div><div class="list">${[C[6], C[8]].map(chRow).join('')}</div>` : `<div class="list">${l.map(chRow).join('') || ''}</div>`}`;
@@ -108,7 +109,7 @@ const siteTile = ([n, col], i) => `<button class="tile press" data-a="site:${i +
 const chRow = (c) => `<div class="li" data-id="${c.id}"><button data-a="play:${c.id}"><span class="logo" style="background:${c.col}">${c.t.split(' ').map((w) => w[0]).join('')}</span><span class="cut"><b>${esc(c.t)}</b><br><span class="sub">${esc(c.now)}</span><span class="line" style="display:block"><i style="width:${c.prog * 100}%"></i></span></span></button><button class="ib" data-a="fav:${c.id}" aria-label="${c.fav ? 'Remove from' : 'Add to'} favourites" aria-pressed="${c.fav}">${I(c.fav ? 'starfill' : 'star')}</button></div>`;
 
 const render = (n = S.screen) => { const e = $('#s-' + n), y = e.scrollTop; e.innerHTML = draw[n](); e.scrollTop = y; hydrate(e); mark(); };
-const go = (n) => { if (n === 'home') { S.taps = 0; } const same = S.screen === n; S.screen = n; $$('.screen').forEach((e) => { const on = e.id === 's-' + n; e.classList.toggle('on', on); e.inert = !on; }); render(n); if (same) $('#s-' + n).scrollTo({ top: 0, behavior: 'smooth' }); dock(); };
+const go = (n) => { if (n === 'home') { S.taps = 0; S.counting = true; } const same = S.screen === n; S.screen = n; $$('.screen').forEach((e) => { const on = e.id === 's-' + n; e.classList.toggle('on', on); e.inert = !on; }); render(n); if (same) $('#s-' + n).scrollTo({ top: 0, behavior: 'smooth' }); dock(); };
 const mark = () => $$('[data-id]').forEach((e) => e.classList.toggle('ontv', !!S.now && S.now.it.id === e.dataset.id));
 
 // ---------------------------------------------------------------- dock
@@ -130,7 +131,7 @@ const dock = () => {
     key = 'b' + S.site + S.found + (n ? n.it.id : '');
     if (S.site && S.found && !(n && n.it.web)) html += `<div class="strip"><button data-a="foundlist" aria-label="All videos found">${pic('harbour', 0.55)}</button><button class="t" data-a="foundlist"><b class="cut">Night ferry, episode 4</b><span class="sub cut">1080p, 1 more, 3 ads left out</span></button><button class="pill ${S.tv ? 'tv' : ''} press" data-a="play:w1">${I('play')}${S.tv ? 'TV' : 'Play'}</button></div>`;
     html += S.site ? `<div class="field addr"><button class="ib" data-a="site:0" aria-label="Back">${I('back')}</button><button class="host cut" data-a="say:The address opens here for editing">${SITES[S.site - 1][0].toLowerCase().replace(' ', '')}.example</button><button class="ib" data-a="pagemenu" aria-label="Page menu">${I('more')}</button></div>` : field.replace('Search your things or the web', 'Search or type an address');
-  } else if (n) { key = 's' + n.it.id; html = `<div class="strip"><button data-a="remote" aria-label="Open remote"><span class="pic"><canvas id="mini"></canvas></span></button><button class="t" data-a="remote"><b class="cut">${esc(n.it.t)}</b><span class="state cut"></span></button>${n.it.live ? `<button class="ib" data-a="chan:-1" aria-label="Previous channel">${I('prev')}</button><button class="ib" data-a="chan:1" aria-label="Next channel">${I('next')}</button>` : `<button class="ib" data-a="toggle" id="spp"></button>`}</div>`; }
+  } else if (n) { key = 's' + n.it.id; html = `<div class="strip"><button data-a="remote" aria-label="Open remote"><span class="pic"><canvas id="mini"></canvas></span></button><button class="t" data-a="remote"><b class="cut">${esc(epName(n.it))}</b><span class="state cut"></span></button>${n.it.live ? `<button class="ib" data-a="chan:-1" aria-label="Previous channel">${I('prev')}</button><button class="ib" data-a="chan:1" aria-label="Next channel">${I('next')}</button>` : `<button class="ib" data-a="toggle" id="spp"></button>`}</div>`; }
   else key = 'none';
   if (key !== ctxKey) { ctxKey = key; const val = $('#q')?.value; $('#ctx').innerHTML = html; if (val && $('#q')) $('#q').value = val; hydrate($('#ctx')); }
   sync();
@@ -142,7 +143,7 @@ $('#remote').innerHTML = `<div class="rt"><button class="ib" data-a="close" aria
 <div class="rn"><div><h2 id="rti"></h2><p class="sub cut" id="rsu"></p></div><button class="pill quiet press" data-a="nextitem" id="b-next"></button></div>
 <div class="time" id="rtime" tabindex="0" role="slider" aria-label="Place in the video"><span class="tr"><i></i></span><span class="th"></span></div><div class="tt num"><span id="ta"></span><span id="tb"></span></div>
 <div class="deck"><div class="side"><button class="cb press" data-a="subs" id="b-sub">${I('subs')}<span>Subtitles</span></button><button class="cb press" data-a="rmore" id="b-more">${I('more')}<span>More</span></button></div>
-<div id="dial" role="group" aria-label="Remote. Turn the ring to scrub"><span class="tick"></span><button class="z up" data-a="vol:2" aria-label="Volume up">${I('plus')}</button><button class="z lf" data-a="skip:-1" id="zl"></button><button class="z rg" data-a="skip:1" id="zr"></button><button class="z dn" data-a="vol:-2" aria-label="Volume down">${I('minus')}</button><button id="core" data-a="toggle"><svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle class="fg" cx="36" cy="36" r="33" pathLength="100"/></svg><span class="metal"></span></button></div>
+<div id="dial" role="group" aria-label="Remote. Turn the ring to scrub"><span class="tick"></span><button class="z up" data-a="vol:2" aria-label="Volume up">${I('plus')}<small>Volume</small></button><button class="z lf" data-a="skip:-1" id="zl"></button><button class="z rg" data-a="skip:1" id="zr"></button><button class="z dn" data-a="vol:-2" aria-label="Volume down">${I('minus')}</button><button id="core" data-a="toggle"><svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle class="fg" cx="36" cy="36" r="33" pathLength="100"/></svg><span class="metal"></span></button></div>
 <div class="side"><button class="cb press" data-a="audio" id="b-aud">${I('audio')}<span>Audio</span></button><button class="cb press stop" data-a="stop">${I('stop')}<span>Stop</span></button></div></div>`;
 const R = $('#remote'), set = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
 const swap = (e, k, h) => { if (e && e.dataset.k !== k) { e.dataset.k = k; e.innerHTML = h; } };
@@ -158,7 +159,7 @@ const sync = () => {
   if (!n) return;
   const live = n.it.live, still = live || n.it.photo;
   set($('#rtv'), tvName()); set($('#rst'), stateText()); $('#rst').className = S.lost ? '' : 'hot';
-  set($('#rti'), live ? n.it.t : n.it.t); set($('#rsu'), live ? n.it.now : n.it.ep || (n.it.web ? 'From ' + n.it.web : n.it.a || 'From this phone' + (n.it.kind ? ', ' + n.it.kind : '')));
+  set($('#rti'), n.it.series || n.it.t); set($('#rsu'), live ? n.it.now : n.it.ep || (n.it.web ? 'From ' + n.it.web : n.it.a || 'From this phone' + (n.it.kind ? ', ' + n.it.kind : '')));
   set($('#ta'), live ? '19:30' : n.it.photo ? '' : clock(pos)); set($('#tb'), live ? 'Next: ' + n.it.next : n.it.photo ? '' : '−' + clock(n.it.dur - pos));
   $('#rtime .tr i').style.width = f * 100 + '%'; $('#rtime .th').style.left = f * 100 + '%'; $('#rtime .th').style.display = still ? 'none' : '';
   const sl = $('#rtime'); sl.setAttribute('aria-valuemin', 0); sl.setAttribute('aria-valuemax', n.it.dur || 100); sl.setAttribute('aria-valuenow', Math.round(pos)); sl.setAttribute('aria-valuetext', live ? n.it.now : `${clock(pos)} of ${clock(n.it.dur || 0)}`);
@@ -206,12 +207,12 @@ const play = (it) => {
   if (it.at > 20 && it.at < it.dur - 20) return ask(it);
   start(it, 0);
 };
-const ask = (it) => sheet(it.t, `<p class="sub">${S.tv ? 'On ' + tvName() : 'On this phone'}</p><div class="two" style="gap:12px"><button class="press" data-a="from:${it.id}:${it.at}">${pic(it.s, it.at / it.dur, '<span class="bar"><i style="width:' + it.at / it.dur * 100 + '%"></i></span>')}<span class="pill ${S.tv ? 'tv' : ''}" style="width:100%;margin-top:10px">Resume from ${clock(it.at)}</span></button><button class="press" data-a="from:${it.id}:0">${pic(it.s, 0.01)}<span class="pill quiet" style="width:100%;margin-top:10px">Start over</span></button></div><p class="sub" style="padding-top:10px">Subtitles and audio stay as you left them: ${S.sub}, ${S.audio}.</p>`);
+const ask = (it) => sheet(epName(it), `<p class="sub">${S.tv ? 'On ' + tvName() : 'On this phone'}</p><div class="two" style="gap:12px"><button class="press" data-a="from:${it.id}:${it.at}">${pic(it.s, it.at / it.dur, '<span class="bar"><i style="width:' + it.at / it.dur * 100 + '%"></i></span>')}<span class="pill ${S.tv ? 'tv' : ''}" style="width:100%;margin-top:10px">Resume from ${clock(it.at)}</span></button><button class="press" data-a="from:${it.id}:0">${pic(it.s, 0.01)}<span class="pill quiet" style="width:100%;margin-top:10px">Start over</span></button></div><p class="sub" style="padding-top:10px">Subtitles and audio stay as you left them: ${S.sub}, ${S.audio}.</p>`);
 const choose = (it) => sheet(it.t, `<div class="two"><button class="pill tv" data-a="ontv:${it.id}">${I('tv')}${S.tv ? tvName() : 'Choose a TV'}</button><button class="pill" data-a="onphone:${it.id}">${I('phone')}This phone</button></div>`);
 
 // Taps from Home, beside what the app needs today (counted in its code)
 const TODAY = { v: 4, w: 3, k: 6, m: 4, p: 4 }; let cT;
-const goal = (it) => { const t = TODAY[it.id[0]]; if (!t || !S.taps) return; const e = $('#count'); e.textContent = `${S.taps} ${S.taps === 1 ? 'tap' : 'taps'} from Home. Today: ${t}.`; e.classList.add('on'); clearTimeout(cT); cT = setTimeout(() => e.classList.remove('on'), 4200); S.taps = 0; };
+const goal = (it) => { const t = TODAY[it.id[0]]; if (!t || !S.taps || !S.counting) return; S.counting = false; const e = $('#count'); e.textContent = `${S.taps} ${S.taps === 1 ? 'tap' : 'taps'} from Home. Today: ${t}.`; e.classList.add('on'); clearTimeout(cT); cT = setTimeout(() => e.classList.remove('on'), 4200); S.taps = 0; };
 
 // ---------------------------------------------------------------- player on this phone
 const PL = $('#player');
@@ -257,16 +258,16 @@ bindTime($('#rtime'), () => S.now, seekTv);
 
 // ---------------------------------------------------------------- sheets
 const SH = $('#sheet'); let back;
-const sheet = (t, html) => { if (!SH.classList.contains('on')) back = document.activeElement; SH.innerHTML = `<div class="grab"></div><h2>${esc(t)}</h2>${html}`; SH.setAttribute('aria-label', t); SH.scrollTop = 0; SH.inert = false; SH.classList.add('on'); $('#scrim').classList.add('on'); hydrate(SH); };
+const sheet = (t, html) => { $('#toast').classList.remove('on'); if (!SH.classList.contains('on')) back = document.activeElement; SH.innerHTML = `<div class="grab"></div><h2>${esc(t)}</h2>${html}`; SH.setAttribute('aria-label', t); SH.scrollTop = 0; SH.inert = false; SH.classList.add('on'); $('#scrim').classList.add('on'); hydrate(SH); };
 const shut = () => { if (!SH.classList.contains('on')) return; SH.classList.remove('on'); SH.inert = true; $('#scrim').classList.remove('on'); back?.focus?.({ preventScroll: true }); if (phone) wake(); };
 $('#scrim').addEventListener('click', shut);
 { let y0 = null; SH.addEventListener('pointerdown', (e) => { y0 = SH.scrollTop < 2 && e.clientY - SH.getBoundingClientRect().top < 74 ? e.clientY : null; }); SH.addEventListener('pointermove', (e) => { if (y0 != null && e.clientY > y0) { SH.style.transition = 'none'; SH.style.transform = `translateY(${e.clientY - y0}px)`; } }); const up = (e) => { if (y0 == null) return; const y = e.clientY - y0; y0 = null; SH.style.transition = SH.style.transform = ''; if (y > 70) shut(); }; SH.addEventListener('pointerup', up); SH.addEventListener('pointercancel', up); }
-const opt = (a, ic, t, s = '', cls = '', end = '') => `<button class="opt ${cls}" data-a="${a}">${ic ? I(ic) : '<span></span>'}<span><b>${esc(t)}</b>${s ? `<span class="sub">${esc(s)}</span>` : ''}</span>${end}</button>`;
+const opt = (a, ic, t, s = '', cls = '', end = '') => `<button class="opt ${cls}${ic ? '' : ' plain'}" data-a="${a}">${ic ? I(ic) : ''}<span><b>${esc(t)}</b>${s ? `<span class="sub">${esc(s)}</span>` : ''}</span>${end}</button>`;
 let undoFn, toT; const say = (t, u) => { undoFn = u; const e = $('#toast'); e.innerHTML = `<span>${esc(t)}</span>${u ? '<button data-a="undo">Undo</button>' : ''}`; e.classList.add('on'); clearTimeout(toT); toT = setTimeout(() => e.classList.remove('on'), u ? 5000 : 2600); };
 
 const where = () => sheet('Where should it play?', opt('tv:', 'phone', 'This phone', '', S.tv ? '' : 'zon', S.tv ? '' : I('check')) + TVS.map(([id, n, k]) => opt('tv:' + id, id === 'tv2' ? 'cast' : 'tv', n, S.busy === id ? 'Connecting' : k, id === S.tv ? 'on' : '', S.busy === id ? '<span class="spin"></span>' : id === S.tv ? I('check') : '')).join('') + opt('say:Type only the TV’s number, like 192.168.1.20', 'plus', 'TV not listed?', 'Add it by its number') + `<p class="sub" style="padding-top:8px">Everything you tap plays there until you change it.</p>`);
 const tracks = (kind) => { const s = kind === 'subs', l = s ? SUBS : AUD, cur = s ? S.sub : S.audio;
-  sheet(s ? 'Subtitles' : 'Audio', l.map((x) => opt(`${kind}:${x}`, null, x, s ? (x === 'Off' ? '' : x === 'English' ? 'In the video' : 'Your file') : x === 'Japanese' ? 'Original, 5.1' : 'Stereo', x === cur ? (phone ? 'zon' : 'on') : '', x === cur ? I('check') : '').replace('<span></span>', '<span></span>')).join('') + (s ? opt('subhelp', 'info', 'Missing, or not in time?', 'Add a file, search online, move the timing') : '') + `<p class="sub" style="padding-top:8px">Kept for this video, also after you close the app.</p>`); };
+  sheet(s ? 'Subtitles' : 'Audio', l.map((x) => opt(`${kind}:${x}`, null, x, s ? (x === 'Off' ? '' : x === 'English' ? 'In the video' : 'Your file') : x === 'Japanese' ? 'Original, 5.1' : 'Stereo', x === cur ? (phone ? 'zon' : 'on') : '', x === cur ? I('check') : '')).join('') + (s ? opt('subhelp', 'info', 'Missing, or not in time?', 'Add a file, search online, move the timing') : '') + `<p class="sub" style="padding-top:8px">Kept for this video, also after you close the app.</p>`); };
 const subHelp = () => sheet('Fix the subtitles', `<h3>Timing</h3><div class="step"><button class="ib" data-a="sync:-0.5" aria-label="Earlier">${I('minus')}</button><b class="num" id="syncv">${syncT()}</b><button class="ib" data-a="sync:0.5" aria-label="Later">${I('plus')}</button></div><div class="two"><button class="pill quiet" data-a="say:Your files open here">${I('folder')}Add a file</button><button class="pill quiet" data-a="say:OpenSubtitles search opens here">${I('search')}Search online</button></div>`);
 const asToday = (t, s, v = '') => `<button class="opt" style="grid-template-columns:1fr auto;padding-left:14px" data-a="say:${t} works as it does today"><span><b>${t}</b><span class="sub">${s}</span></span><span class="sub">${v}</span></button>`;
 const syncT = () => (S.sync ? `${Math.abs(S.sync).toFixed(1)} s ${S.sync < 0 ? 'earlier' : 'later'}` : 'In time');

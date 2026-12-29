@@ -30,7 +30,7 @@ class Phone:
         for e in rq("POST", self.s + "/se/log", {"type": "browser"}): print("LOG", name, e["level"], e["message"][:300])
         over = self.js("return [document.documentElement.scrollWidth, innerWidth]"); print(name, over, flush=True)
     def at(self, sel):
-        r = self.js("const e=[...document.querySelectorAll(arguments[0])].find(x=>{const b=x.getBoundingClientRect();return b.width&&!x.closest('[inert]')});if(!e)return null;e.scrollIntoView({block:'nearest',inline:'nearest'});const b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]", sel)
+        r = self.js("const e=[...document.querySelectorAll(arguments[0])].find(x=>{const b=x.getBoundingClientRect();return b.width&&!x.closest('[inert]')});if(!e)return null;e.scrollIntoView({block:'center',inline:'nearest'});const b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]", sel)
         if not r: raise LookupError(sel)
         return r
     def move(self, pts, hold=0):

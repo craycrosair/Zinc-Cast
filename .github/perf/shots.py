@@ -110,9 +110,12 @@ def shot(name):
     png.unlink()
     # Everything that can be touched, in dp.
     xml = ""
-    for _ in range(3):
+    for _ in range(2):
         sh("rm", "-f", "/sdcard/ui.xml")
-        sh("uiautomator", "dump", "/sdcard/ui.xml")
+        try:
+            sh("uiautomator", "dump", "/sdcard/ui.xml", timeout=25)
+        except subprocess.TimeoutExpired:
+            continue
         xml = sh("cat", "/sdcard/ui.xml")
         if "<hierarchy" in xml:
             break
@@ -198,17 +201,6 @@ print(adb("install", "-r", "-g", sys.argv[2], timeout=300).strip().splitlines()[
 fresh()
 shot("01-home-first")
 maybe_tap("^Got it$", 5)
-step("02-home-empty")
-step("03-fan", "^Navigation: ")
-back()
-fresh()
-step("04-browser-start", lambda: go("Browser"))
-step("05-browser-video-page", "Search or type URL|Search or type|Address", lambda: text("https://www.w3schools.com/html/html5_video.asp"),
-     lambda: sh("input", "keyevent", "ENTER"), wait=15)
-step("06-found-videos", "^Cast", wait=8)
-back()
-step("07-page-menu", "^Page menu")
-back()
 fresh()
 step("08-videos", lambda: go("Videos"), wait=5)
 step("09-video-sheet", "Mountain ride", wait=2)
@@ -219,11 +211,12 @@ if step("11-add-tv", "Add it by address"):
         time.sleep(1)
         maybe_tap("^Add$|^ADD$|^Connect$", 5)
         time.sleep(10)
+        Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"
+        time.sleep(4)
         shot("12-casting-dock")
     except Exception as e:
         print("!! add tv", e)
 step("13-remote", "^Now casting|Open cast controls|Open remote", wait=3)
-step("14-remote-paused", "^Pause$", wait=3)
 back()
 step("15-videos-while-casting")
 fresh()

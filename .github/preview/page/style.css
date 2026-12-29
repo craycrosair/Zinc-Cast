@@ -257,3 +257,18 @@ svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor;
 }
 @media (max-height: 640px) and (max-width: 759px) { .rn h2 { font-size: 19px; } .cb { min-height: 54px; } .rt { min-height: 48px; } #dial { width: 184px; } .deck { margin: 2px 0 4px; } }
 @media (max-width: 359px) { .cb { width: 58px; } #hero h1 { font-size: 30px; } .pivot { gap: 14px; } .pivot button { font-size: 27px; } }
+
+[hidden] { display: none !important; }
+svg.i-more { stroke-width: 3; }
+.shot { container-type: size; }
+.shot .set { width: min(100cqw, 177.7cqh); height: auto; max-width: none; }
+.chrow { display: flex; padding: 2px 18px 4px; gap: 12px; } .chrow .ch { width: 118px; }
+#bar { align-items: end; } #knob { position: absolute; left: 50%; top: -30px; margin: 0 0 0 -38px; }
+.tab[data-tab=live] { grid-column: 4; }
+#where { bottom: 7px; }
+.opt.plain { grid-template-columns: 1fr auto; padding-left: 16px; }
+#dial .up { align-content: center; gap: 2px; } #dial small { font-size: 12px; font-weight: 600; color: var(--ink2); }
+#labbtn { top: 36%; left: auto; right: 0; min-height: 0; padding: 14px 0; width: 32px; writing-mode: vertical-rl; border-right: 0; border-radius: 12px 0 0 12px; display: grid; place-items: center; }
+#labbtn::before { content: ''; position: absolute; inset: -10px 0 -10px -16px; }
+@media (min-width: 760px) { #labbtn { display: none; } }
+#count, .remoting #count, .playing #count { top: 64px; left: 50%; right: auto; white-space: nowrap; transform: translate(-50%, -10px); } #count.on { transform: translate(-50%, 0) !important; }
