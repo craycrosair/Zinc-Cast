@@ -4,6 +4,7 @@ A made-up DLNA TV runs on this machine; the emulator reaches it at 10.0.2.2.
 Usage: shots.py <adb> <apk> <folder for pictures>
 """
 import pathlib
+import math
 import re
 import subprocess
 import sys
@@ -193,19 +194,67 @@ def size(w, h, d):
     time.sleep(6)
 
 
+def hold(pattern):
+    x, y = find(pattern, 20)
+    sh("input", "swipe", str(x), str(y), str(x), str(y), "900")
+
+
+def turn():
+    """A quarter turn on the remote's outer ring, from the right to below; the finger stays down for the picture."""
+    x1, y1 = find("^Volume up$", 10)
+    x2, y2 = find("^Volume down$", 10)
+    cx, cy = x1, (y1 + y2) // 2
+    r = int((y2 - y1) * 0.95)
+    ev = lambda what, a: sh("input", "motionevent", what, str(int(cx + r * math.cos(a))), str(int(cy + r * math.sin(a))))
+    ev("DOWN", 0.35)
+    for k in range(1, 9):
+        ev("MOVE", 0.35 + k * 0.16)
+    time.sleep(1.5)
+    shot("16-remote-turning")
+    ev("UP", 0.35 + 8 * 0.16)
+
+
+def many_tracks():
+    """A film with 4 sounds and 15 subtitles."""
+    f = OUT.parent / "long.mkv"
+    srt = OUT.parent / "a.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:58,000\nThe road goes on.\n")
+    langs = "ara:Arabic chi:Chinese_(Simplified) chi:Chinese_(Traditional) eng:English eng:English,_hard_of_hearing eng:English,_signs fre:French ger:German hin:Hindi ind:Indonesian mal:Malayalam spa:Spanish spa:Spanish_(Latin_America) tam:Tamil tel:Telugu".split()
+    sounds = "jpn:Original eng:Dub hin:Stereo tam:Stereo".split()
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "gradients=s=640x360:r=10:c0=#30406a:c1=#d9703a", "-f", "lavfi", "-i", "sine=220", "-i", str(srt), "-t", "60", "-map", "0:v"]
+    for _ in sounds: cmd += ["-map", "1:a"]
+    for _ in langs: cmd += ["-map", "2:s"]
+    for kind, l in (("a", sounds), ("s", langs)):
+        for n, t in enumerate(l):
+            code, title = t.split(":")
+            cmd += [f"-metadata:s:{kind}:{n}", f"language={code}", f"-metadata:s:{kind}:{n}", f"title={title.replace('_', ' ')}"]
+    subprocess.run(cmd + ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "srt", str(f)], check=True)
+    adb("push", str(f), "/sdcard/Movies/The long road south.mkv", timeout=300)
+
+
+REMOTE = "Now casting|Open cast controls|Open remote"
+
 size(720, 1600, 280)  # 411 x 914 dp, a usual phone
 sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 sh("cmd", "overlay", "enable-exclusive", "--category", "com.android.internal.systemui.navbar.gestural")
+try:
+    many_tracks()
+except Exception as e:
+    print("!! tracks", str(e)[:300])
 videos()
 print(adb("install", "-r", "-g", sys.argv[2], timeout=300).strip().splitlines()[-1])
 fresh()
 shot("01-home-first")
 maybe_tap("^Got it$", 5)
 fresh()
-step("08-videos", lambda: go("Videos"), wait=5)
-step("09-video-sheet", "Mountain ride", wait=2)
-step("10-devices", "^Cast to")
-if step("11-add-tv", "Add it by address"):
+step("02-menu", "^Navigation: ")
+back()
+step("03-videos", lambda: go("Videos"), wait=5)
+step("04-series", "^Series Harbour|^Harbour lights")
+back()
+step("05-video-more", lambda: hold("Mountain ride"), wait=2)
+step("06-devices", "^Cast to")
+if step("07-add-tv", "Add it by address"):
     try:
         text(f"http://10.0.2.2:{PORT}/d.xml")
         time.sleep(1)
@@ -213,62 +262,107 @@ if step("11-add-tv", "Add it by address"):
         time.sleep(10)
         Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"
         time.sleep(4)
-        shot("12-casting-dock")
+        shot("08-casting-dock")
     except Exception as e:
         print("!! add tv", e)
-step("13-remote", "^Now casting|Open cast controls|Open remote", wait=3)
-back()
-step("15-videos-while-casting")
 fresh()
-step("16-home-after", wait=4)
-step("17-live-empty", lambda: go("Live TV"))
-step("18-live-add", "Add playlist link")
+step("09-home-casting", wait=2)
+step("10-remote", REMOTE, wait=3)
+step("11-remote-more", "^More$")
+back(2)
+# One tap replaces what the TV plays.
+step("12-tap-plays", lambda: go("Videos"), "long road south", wait=2)
+time.sleep(4)
+step("13-remote-film", REMOTE, wait=4)
+step("14-subtitles", "^Subtitles", wait=2)
+step("15-subtitles-search", "Find a language", lambda: text("mal"), wait=2)
+back(2)
+step("15b-audio", "^Audio")
+back()
+try:
+    turn()
+except Exception as e:
+    print("!! turn", str(e)[:300])
+back(2)
+fresh()
+step("17-search", "Search or type URL", lambda: text("har"), wait=4)
+fresh()
+step("18-live-empty", lambda: go("Live TV"))
+step("19-live-add", "Add playlist link")
 try:
     x, y = find("https://|Playlist link|link", 5)
     sh("input", "tap", str(x), str(y))
     text("https://iptv-org.github.io/iptv/languages/mal.m3u")
     sh("input", "keyevent", "ENTER")
     time.sleep(3)
-    shot("19-live-adding")
     maybe_tap("^Add playlist$|^Add$", 5)
     time.sleep(20)
     shot("20-live-channels")
-    items = [x for x, _ in screen()]
-    print(items[:40])
+    for _ in range(4):
+        maybe_tap("^Add .* to favourites|^Star |to favourites$", 4)
+        time.sleep(1)
+    sh("input", "tap", "360", "1000")
+    time.sleep(6)
+    shot("21-channel-on-tv")
 except Exception as e:
     print("!! live", str(e)[:500])
-step("21-live-channel-sheet", lambda: sh("input", "tap", "360", "1000"), wait=2)
-back(2)
-step("22-live-root")
-fresh()
-step("23-music", lambda: go("Music"), wait=5)
-fresh()
-step("24-photos", lambda: go("Photos"), wait=3)
-fresh()
-step("25-settings", "^Settings$")
-fresh()
-step("26-player", lambda: go("Videos"), "Harbour lights S01E02", "^Play on this phone", wait=5)
-step("27-player-controls", lambda: sh("input", "tap", "360", "800"), wait=0.3)
-step("28-player-more", lambda: sh("input", "tap", "360", "800"), "^More options", wait=1)
+step("22-remote-channel", REMOTE, wait=2)
+step("23-channel-list", "^Channels$")
 back(3)
+step("24-live-mine", lambda: go("Live TV"), wait=3)
+fresh()
+step("25-home-favourites", wait=3)
+sh("input", "swipe", "360", "1200", "360", "500", "300")
+step("26-home-scrolled", wait=2)
+fresh()
+step("27-music", lambda: go("Music"), wait=5)
+fresh()
+step("28-photos", lambda: go("Photos"), wait=3)
+fresh()
+step("29-settings", "^Settings$")
+step("30-settings-more", "^More settings")
+# The TV goes, so that a tap plays on the phone.
+fresh()
+step("31-remote-stop", REMOTE, "^Stop casting", wait=2)
+step("32-phone-player", lambda: go("Videos"), lambda: hold("Street food"), "^Play on this phone", wait=5)
+step("33-player-controls", lambda: sh("input", "tap", "360", "800"), wait=0.3)
+step("34-player-more", lambda: sh("input", "tap", "360", "800"), "^More options", wait=1)
+back(1)
+time.sleep(36)
+back(2)
+step("35-resume-question", lambda: hold("Street food"), "^Play on this phone", wait=4)
+back(2)
 sh("settings", "put", "system", "accelerometer_rotation", "0")
 sh("settings", "put", "system", "user_rotation", "1")
 fresh()
-step("30-landscape-home")
+step("40-landscape-home")
+step("41-landscape-remote", REMOTE, wait=3)
 sh("settings", "put", "system", "user_rotation", "0")
 size(540, 960, 270)  # 320 x 569 dp
 fresh()
-step("31-small-home")
-step("32-small-videos", lambda: go("Videos"), wait=4)
+step("42-small-home")
+step("43-small-remote", REMOTE, wait=3)
+back()
+step("44-small-videos", lambda: go("Videos"), wait=4)
 size(720, 1600, 280)
 sh("settings", "put", "system", "font_scale", "1.5")
 fresh()
-step("33-large-text-home")
-step("34-large-text-videos", "^Navigation: ", "^Videos", wait=4)
-step("35-large-text-sheet", "Mountain ride")
+step("45-large-text-home")
+step("46-large-text-remote", REMOTE, wait=3)
+back()
+step("47-large-text-videos", "^Navigation: ", "^Videos", wait=4)
 sh("settings", "put", "system", "font_scale", "1.0")
 size(1600, 1200, 240)  # 1067 x 800 dp
 fresh()
-step("36-tablet-home")
-step("37-tablet-videos", "^Videos$|^Videos[,.]", wait=4)
+step("48-tablet-home")
+step("49-tablet-remote", REMOTE, wait=3)
+back()
+size(720, 1600, 280)
+fresh()
+step("50-light-settings", "^Settings$", "^Theme|^Appearance", "^Light", wait=4)
+fresh()
+step("51-light-home")
+step("52-light-remote", REMOTE, wait=3)
+back()
+step("53-light-menu", "^Navigation: ")
 print(sh("logcat", "-d", "-b", "crash")[-2500:])
