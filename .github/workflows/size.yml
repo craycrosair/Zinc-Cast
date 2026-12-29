@@ -1,0 +1,98 @@
+# Builds variants of the personal app and says what fills each file. "change" in .github/perf/size.json
+# is a piece of shell that edits the checkout first. Runs only when that file changes.
+name: size
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/size.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      variants: ${{ steps.v.outputs.variants }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - id: v
+        run: echo "variants=$(jq -c . .github/perf/size.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJson(needs.plan.outputs.variants) }}
+    name: size-${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-size-${{ hashFiles('android/**/*.gradle.kts', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Change and native libraries
+        env:
+          CHANGE: ${{ matrix.change }}
+        run: |
+          bash -euo pipefail -c "$CHANGE"
+          git diff --stat
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          echo "LLVM=$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+          scripts/build-native.sh ${{ matrix.abis || 'arm64-v8a' }}
+      - name: The app
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          abis="${{ matrix.abis || 'arm64-v8a' }}"
+          .github/scripts/gradle_ci.sh assemblePersonal -PzincAbis="${abis// /,}" ${{ matrix.args }} > "$RUNNER_TEMP/gradle.log" 2>&1 ||
+            { tail -60 "$RUNNER_TEMP/gradle.log"; exit 1; }
+      - name: What fills it
+        run: python3 -I .github/perf/size.py android/app/build/outputs/apk/personal/app-personal.apk "$LLVM" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: A closer look
+        if: matrix.inspect
+        run: |
+          apk=android/app/build/outputs/apk/personal/app-personal.apk
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          echo "=== entries"; unzip -v "$apk" | awk '{print $1, $3, $8}' | grep -v ' lib/' | sort -k2 -rn | head -150
+          echo "=== dex packages"
+          "$analyzer" dex packages --defined-only --proguard-mappings android/app/build/outputs/mapping/personal/mapping.txt "$apk" > "$RUNNER_TEMP/dex.txt" || true
+          grep -E '^P' "$RUNNER_TEMP/dex.txt" | awk '$4 > 8000 {print $2, $3, $4, $5}' | head -150
+          echo "=== biggest classes"
+          grep -E '^C' "$RUNNER_TEMP/dex.txt" | sort -k5 -rn | awk '{print $4, $5, $6}' | sort -k2 -rn | head -80
+          echo "=== resource table"
+          "$tools/aapt2" dump resources "$apk" > "$RUNNER_TEMP/res.txt"
+          grep -oE '^ +resource 0x[0-9a-f]+ [a-z]+/' "$RUNNER_TEMP/res.txt" | awk '{print $3}' | sort | uniq -c | sort -rn
+          grep -oE '^ +\([a-zA-Z0-9+-]*\)' "$RUNNER_TEMP/res.txt" | sort | uniq -c | sort -rn | head -40
+          grep -m 12 'resource 0x' "$RUNNER_TEMP/res.txt"
+          echo "=== seeds"; cut -d' ' -f1 android/app/build/outputs/mapping/personal/seeds.txt | cut -d: -f1 | sed 's/\$.*//' | sort | uniq -c | sort -rn | head -80
+      # The Rust library again, with its names, to see which parts are big.
+      - name: Inside the Rust library
+        if: matrix.inspect
+        run: |
+          cd rust
+          bin="$LLVM"
+          CC_aarch64_linux_android="$bin/aarch64-linux-android26-clang" AR_aarch64_linux_android="$bin/llvm-ar" \
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang" CARGO_PROFILE_RELEASE_STRIP=none \
+            cargo build --release --locked -p zinc-ffi --lib --target aarch64-linux-android 2>&1 | tail -3
+          "$bin/llvm-nm" --print-size --size-sort --radix=d -C target/aarch64-linux-android/release/libzinc_ffi.so > "$RUNNER_TEMP/syms.txt"
+          echo "=== by crate"
+          awk '{s=$2; $1=$2=$3=""; n=$0; gsub(/^ +/,"",n); gsub(/^[<&*(]+/,"",n); sub(/^dyn /,"",n); split(n,a,/::| /); t[a[1]]+=s} END{for(k in t) if (t[k]>5000) print t[k],k}' "$RUNNER_TEMP/syms.txt" | sort -rn | head -60
+          echo "=== biggest"; tail -60 "$RUNNER_TEMP/syms.txt"
+          echo "=== exports"; "$bin/llvm-readelf" --dyn-syms -W ../android/app/src/main/jniLibs/arm64-v8a/libzinc_ffi.so | awk '$7!="UND"' | wc -l
+          echo "=== audio"; "$bin/llvm-nm" -D ../android/app/src/main/jniLibs/arm64-v8a/libzinc_audio.so | grep -c ' T ' || true
+          "$bin/llvm-readelf" -dW ../android/app/src/main/jniLibs/arm64-v8a/libzinc_ffi.so | head -40
