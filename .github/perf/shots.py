@@ -380,8 +380,8 @@ middle()
 step("33-player-controls", wait=1)
 step("34-player-more", "^More options", wait=1)
 back(1)
-sh("input", "tap", "800", "360")  # goes on
-time.sleep(36)
+sh("input", "keyevent", "KEYCODE_MEDIA_PLAY")  # goes on
+time.sleep(38)
 back(1)
 step("35-resume-question", lambda: go("Videos"), lambda: hold("Street food"), "^Play on this phone", wait=4)
 back(2)

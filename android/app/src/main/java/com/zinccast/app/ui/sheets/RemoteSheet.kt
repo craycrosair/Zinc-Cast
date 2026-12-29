@@ -222,7 +222,8 @@ class RemoteSheet(
         body.addView(limited.margins(top = 6))
         body.addView(dial, Zui.lp().apply { topMargin = Zui.dp(context, 10); gravity = Gravity.CENTER_HORIZONTAL })
         val c = context.resources.configuration
-        dialSize(minOf(c.screenWidthDp - 2 * 8 - 2 * Zui.S5, (c.screenHeightDp * 0.45f).toInt(), 376))
+        val wanted = Zui.dp(context, minOf(c.screenWidthDp - 2 * 8 - 2 * Zui.S5, (c.screenHeightDp * 0.45f).toInt(), 376))
+        dialSize(wanted)
         // Measured, not guessed: large text and long names change what is left. The picture takes
         // what it can use of it; the dial stays at the bottom, where the thumb is.
         val scroller = body.parent as View
@@ -231,20 +232,26 @@ class RemoteSheet(
         sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (body.width == 0) return@addOnLayoutChangeListener
             val at = dial.layoutParams as LinearLayout.LayoutParams
-            val rest = body.height - art.height - at.topMargin + Zui.dp(context, 10)
-            val room = sheet.height - sheet.paddingBottom - scroller.top - rest
-            val h = room.coerceIn(least, (body.width * 9 / 16).coerceAtLeast(least))
-            val gap = Zui.dp(context, 10) + (room - h).coerceAtLeast(0)
-            if (kotlin.math.abs(h - art.height) > 1 || kotlin.math.abs(gap - at.topMargin) > 1) scroller.post {
+            val space = Zui.dp(context, 10)
+            // What the picture, the space and the dial can share.
+            val room = sheet.height - sheet.paddingBottom - scroller.top - (body.height - art.height - at.topMargin - dial.height) - space
+            // On a small phone the picture shrinks first, then the dial: its last key is never cut off.
+            val side = wanted.coerceAtMost(maxOf(room - least, Zui.dp(context, SMALLEST_DP)))
+            val h = (room - side).coerceIn(least, (body.width * 9 / 16).coerceAtLeast(least))
+            val gap = space + (room - side - h).coerceAtLeast(0)
+            if (kotlin.math.abs(h - art.height) > 1 || kotlin.math.abs(gap - at.topMargin) > 1 || kotlin.math.abs(side - at.width) > 1) scroller.post {
                 art.layoutParams = art.layoutParams.apply { height = h }
-                dial.layoutParams = at.apply { topMargin = gap }
+                dial.layoutParams = at.apply { topMargin = gap; width = side; height = side }
             }
         }
     }
 
     /** A phone on its side: the dial at the right, under the thumb, everything else beside it. */
     private fun layOutWide(words: View) {
-        (header.parent as ViewGroup).removeView(header)
+        (header.parent as ViewGroup).let { p -> // the space under it goes along
+            val i = p.indexOfChild(header)
+            p.removeViewAt(i); p.getChildAt(i).visibility = View.GONE
+        }
         val left = Zui.vbox(context).apply {
             addView(header)
             addView(art, Zui.lp(h = Zui.dp(context, 84)).apply { topMargin = Zui.dp(context, 4) })
@@ -254,14 +261,27 @@ class RemoteSheet(
             addView(limited.margins(top = 6))
         }
         body.addView(Zui.hbox(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
             addView(left, Zui.lp(0, -2, 1f))
             addView(dial, Zui.lp(-2, -2).apply { marginStart = Zui.dp(context, 20) })
         }, Zui.lp())
-        dialSize((context.resources.configuration.screenHeightDp - 72).coerceIn(230, 340))
+        dialSize(Zui.dp(context, SMALLEST_DP))
+        // The dial takes the height there is; beside it the picture gets what the words leave.
+        val scroller = body.parent as View
+        val sheet = scroller.parent as View
+        sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (body.width == 0) return@addOnLayoutChangeListener
+            val room = sheet.height - sheet.paddingBottom - scroller.top
+            val side = room.coerceIn(Zui.dp(context, SMALLEST_DP), Zui.dp(context, 340))
+            val h = (room - (left.height - art.height)).coerceIn(Zui.dp(context, 40), Zui.dp(context, 150))
+            if (kotlin.math.abs(h - art.height) > 1 || kotlin.math.abs(side - dial.layoutParams.width) > 1) scroller.post {
+                art.layoutParams = art.layoutParams.apply { height = h }
+                dialSize(side)
+            }
+        }
     }
 
-    private fun dialSize(dp: Int) {
-        val px = Zui.dp(context, dp)
+    private fun dialSize(px: Int) {
         dial.layoutParams = (dial.layoutParams as LinearLayout.LayoutParams).apply { width = px; height = px }
     }
 
@@ -523,7 +543,10 @@ class RemoteSheet(
         }, Zui.lp().apply { topMargin = Zui.dp(context, 8) })
     }
 
-    private companion object { const val SKIP_MS = 10_000L }
+    private companion object {
+        const val SKIP_MS = 10_000L
+        const val SMALLEST_DP = 230
+    }
 }
 
 /** What few people need from the remote: exact volume, mute, another screen, sleep timer, quality, sound. */
