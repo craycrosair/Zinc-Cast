@@ -161,6 +161,7 @@ fn config() -> zinc_core::EngineConfig {
     let mut c = test_config(None);
     c.status_poll_interval = Duration::from_secs(20);
     c.paused_poll_interval = Duration::from_secs(20);
+    c.attentive_poll_interval = Duration::from_secs(20);
     c.stall_threshold = Duration::from_secs(20);
     c
 }
@@ -313,6 +314,7 @@ async fn a_tv_without_events_is_polled_at_the_pace_of_its_state() {
     let mut cfg = config();
     cfg.status_poll_interval = Duration::from_millis(100);
     cfg.paused_poll_interval = Duration::from_millis(400);
+    cfg.attentive_poll_interval = Duration::from_millis(400);
     let (engine, _events) = casting(&tv, cfg).await;
     let polls_in = |ms: u64| {
         let tv = &tv;

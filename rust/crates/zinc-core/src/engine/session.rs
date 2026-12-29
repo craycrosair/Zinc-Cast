@@ -8,11 +8,15 @@
 //! Cancellation: each command carries a `oneshot` reply. If the caller goes away (its future
 //! was dropped or aborted), `reply.closed()` fires and the in-flight request future is
 //! dropped, which aborts the HTTP request.
+//!
+//! What is shown runs ahead of the TV, but never away from it: Play, Pause and a skip show at once
+//! what was asked for ([`Expected`], [`Skip`]), polls that still tell the old state are passed over
+//! for a moment, and then the TV's own word counts again. A command never waits for a poll.
 
 use super::events::{EngineEvent, Operation, PlaybackStatus};
 use super::vod::Vod;
 use crate::cast::{
-    MediaRequest, MediaSupport, PlaybackState, RemoteEvent, RemoteStatus, RendererInfo,
+    BoxFuture, MediaRequest, MediaSupport, PlaybackState, RemoteEvent, RemoteStatus, RendererInfo,
     RendererSession, VodSpan,
 };
 use crate::error::{CoreError, Result};
@@ -23,19 +27,37 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch, Notify};
 use tokio_util::sync::CancellationToken;
 
 const MAX_POLL_FAILURES: u32 = 3;
+/// A renderer that answers nothing for this long, too, is lost.
+const LOST_AFTER: Duration = Duration::from_secs(5);
+/// A lost renderer is asked again this often at first (a short Wi-Fi drop), then more rarely, and
+/// after [`GIVE_UP_AFTER`] no more.
+const LOST_POLL: Duration = Duration::from_secs(3);
+const LOST_POLL_LATER: Duration = Duration::from_secs(15);
+const LOST_SOON: Duration = Duration::from_secs(60);
+const GIVE_UP_AFTER: Duration = Duration::from_secs(15 * 60);
 /// A live relay counts as playing if it delivered data to the TV this recently. The relay
 /// writes a segment every few seconds (target durations are typically 2–10 s).
 const LIVE_ACTIVE_WINDOW: Duration = Duration::from_secs(15);
 /// While loading, the first picture is what the person waits for.
-const LOADING_POLL: Duration = Duration::from_secs(1);
+const LOADING_POLL: Duration = Duration::from_millis(500);
+/// Right after a command: until the renderer says what was asked for.
+const FOLLOW_POLL: Duration = Duration::from_millis(300);
+/// How long the renderer may take to do what was asked before its own word counts again.
+const FOLLOW_TIME: Duration = Duration::from_secs(4);
+/// Somebody gave a command or looked at the status this recently: they are watching.
+const ATTENTION: Duration = Duration::from_secs(30);
+/// How long a skip waits for a renderer that is busy, and how often it tries.
+const SKIP_PATIENCE: Duration = Duration::from_secs(12);
+const SKIP_RETRY: Duration = Duration::from_millis(150);
 /// Shortest pause between two polls asked for by renderer events, however many arrive.
 const EVENT_POLL_GAP: Duration = Duration::from_millis(250);
-/// Volume is asked for this often at most, and only while the renderer doesn't report it itself.
+/// Volume is asked for this often. While somebody watches a renderer that has not shown yet that it
+/// reports changes by itself, it is asked with every poll: some promise events and send none.
 const VOLUME_POLL: Duration = Duration::from_secs(5);
 
 /// A skip in a relayed video loads it anew, so three quick taps should be one skip: this long
 /// after each one, another may replace it.
-const SKIP_SETTLE: Duration = Duration::from_millis(400);
+const SKIP_SETTLE: Duration = Duration::from_millis(350);
 
 pub(crate) enum Command {
     Load(Box<MediaRequest>),
@@ -90,6 +112,8 @@ pub(crate) struct SessionHandle {
 pub(crate) struct ActorConfig {
     pub poll_interval: Duration,
     pub paused_poll_interval: Duration,
+    /// Longest interval while somebody watches ([`ATTENTION`]).
+    pub attentive_poll_interval: Duration,
     /// Fires when somebody subscribes to events.
     pub observed: Arc<Notify>,
     pub stall_threshold: Duration,
@@ -116,9 +140,15 @@ pub(crate) fn spawn(
         loading_since: None,
         stall_reported: false,
         poll_failures: 0,
+        failing_since: None,
         live: false,
         vod: None,
         last_poll: None,
+        placed: Instant::now(),
+        attended: None,
+        expected: None,
+        skip: None,
+        skipped: None,
         event_poll_due: false,
         volume: Level::default(),
     };
@@ -141,14 +171,64 @@ struct Actor {
     loading_since: Option<Instant>,
     stall_reported: bool,
     poll_failures: u32,
+    failing_since: Option<Instant>,
     /// The loaded media is this device's live relay.
     live: bool,
     /// ... and it carries a finished video.
     vod: Option<Vod>,
     last_poll: Option<Instant>,
+    /// When the position shown was right.
+    placed: Instant,
+    /// The last command.
+    attended: Option<Instant>,
+    expected: Option<Expected>,
+    /// A skip in a file that the renderer has not accepted yet.
+    skip: Option<Skip>,
+    /// The last skip it accepted.
+    skipped: Option<Skipped>,
     /// The renderer reported a change that a poll has not confirmed yet.
     event_poll_due: bool,
     volume: Level,
+}
+
+/// The state that was asked for and is shown until the renderer has it, or its time is up.
+struct Expected {
+    state: PlaybackState,
+    until: Instant,
+}
+
+/// A skip that waits for the renderer. Of several only the newest counts.
+struct Skip {
+    to: Duration,
+    until: Instant,
+    next_try: Instant,
+    tries: u32,
+    reply: oneshot::Sender<Result<Reply>>,
+}
+
+/// Until a renderer has followed a skip, it may still report the place before it.
+struct Skipped {
+    from: Duration,
+    to: Duration,
+    at: Instant,
+}
+
+/// What the actor waits for.
+enum Step {
+    Stop,
+    Request(Option<Request>),
+    Event(Option<RemoteEvent>),
+    Look,
+    Polled(Polled),
+    Skip,
+}
+
+/// Everything asked of the renderer in one go.
+struct Polled {
+    status: Result<RemoteStatus>,
+    /// `None`: not asked.
+    volume: Option<Result<u8>>,
+    muted: Option<Result<bool>>,
 }
 
 /// What is known about the renderer's own volume.
@@ -156,8 +236,9 @@ struct Actor {
 struct Level {
     percent: Option<u8>,
     muted: Option<bool>,
-    /// The renderer reports changes by itself: no polling.
+    /// The renderer promised to report changes by itself, and how often it did since.
     evented: bool,
+    heard: u32,
     last_poll: Option<Instant>,
     percent_failures: u32,
     mute_failures: u32,
@@ -170,72 +251,227 @@ impl Actor {
         let _stop_events = events_cancel.clone().drop_guard();
         let mut remote = self.session.events(events_cancel);
         let observed = self.cfg.observed.clone();
+        // What it can play is asked for now, so that the first cast needn't wait for it.
+        let session = self.session.clone();
+        drop(tokio::spawn(async move {
+            let _ = session.own_name("video/mp4").await;
+        }));
         // Requests read ahead while a skip settled.
         let mut waiting = VecDeque::new();
+        // A poll runs beside everything else. A command drops it: its answer would be old.
+        let mut poll: Option<BoxFuture<'static, Polled>> = None;
         loop {
             let next_poll = self.next_poll();
-            tokio::select! {
+            let next_skip = self.skip.as_ref().map(|s| s.next_try);
+            let step = tokio::select! {
                 biased;
-                () = self.cancel.cancelled() => break,
-                msg = next_request(&mut waiting, &mut rx) => match msg {
-                    Some(req) => {
-                        let req = self.settle(req, &mut waiting, &mut rx).await;
-                        self.handle(req).await;
-                    }
-                    None => break,
-                },
-                ev = next_event(&mut remote) => match ev {
-                    Some(ev) => self.on_event(ev).await,
-                    None => {
-                        remote = None;
-                        self.volume.evented = false;
-                    }
-                },
+                () = self.cancel.cancelled() => Step::Stop,
+                msg = next_request(&mut waiting, &mut rx) => Step::Request(msg),
+                () = until(next_skip) => Step::Skip,
+                ev = next_event(&mut remote) => Step::Event(ev),
+                p = answer(&mut poll) => Step::Polled(p),
                 // Wakes a poll that was suspended because nobody was listening.
-                () = observed.notified() => {},
-                () = tokio::time::sleep(next_poll.unwrap_or_default()), if next_poll.is_some() => {
-                    self.scheduled_poll().await;
+                () = observed.notified() => Step::Look,
+                () = tokio::time::sleep(next_poll.unwrap_or_default()),
+                    if next_poll.is_some() && poll.is_none() =>
+                {
+                    poll = Some(self.ask(self.volume_due()));
+                    Step::Look
                 }
+            };
+            match step {
+                Step::Stop | Step::Request(None) => break,
+                Step::Request(Some(req)) => {
+                    poll = None;
+                    self.attended = Some(Instant::now());
+                    let req = self.settle(req, &mut waiting, &mut rx).await;
+                    match req.cmd {
+                        Command::Seek(to) if self.vod.is_none() => self.want_skip(to, req.reply),
+                        _ => self.handle(req).await,
+                    }
+                }
+                Step::Skip => {
+                    poll = None;
+                    self.try_skip().await;
+                }
+                Step::Event(Some(ev)) => self.on_event(ev).await,
+                Step::Event(None) => {
+                    remote = None;
+                    self.volume.evented = false;
+                }
+                Step::Polled(p) => {
+                    poll = None;
+                    let _ = self.polled(p);
+                }
+                Step::Look => {}
             }
         }
         log::debug!("[session] actor for {} stopped", self.session.info().id);
     }
 
     /// Time until the next poll, or `None` while there is nothing to poll for: nothing is
-    /// playing, nobody listens to the engine's events, or the renderer stopped answering.
+    /// playing, nobody listens to the engine's events, or the renderer is gone for good.
     fn next_poll(&self) -> Option<Duration> {
-        if self.events.receiver_count() == 0 || self.poll_failures >= MAX_POLL_FAILURES {
+        if self.events.receiver_count() == 0 {
             return None;
         }
+        let since = self.last_poll.map_or(Duration::MAX, |t| t.elapsed());
+        if let Some(lost) = self.failing_since.filter(|_| self.lost()) {
+            let pace = if lost.elapsed() < LOST_SOON {
+                LOST_POLL
+            } else {
+                LOST_POLL_LATER
+            };
+            return (lost.elapsed() < GIVE_UP_AFTER).then(|| pace.saturating_sub(since));
+        }
+        let watched = self.attended.is_some_and(|t| t.elapsed() < ATTENTION);
+        let calm = |interval: Duration| {
+            if watched {
+                interval.min(self.cfg.attentive_poll_interval)
+            } else {
+                interval
+            }
+        };
         let interval = match self.current().state {
             _ if self.event_poll_due => EVENT_POLL_GAP,
+            _ if self.expected.is_some() || self.skipped.is_some() => {
+                FOLLOW_POLL.min(self.cfg.poll_interval)
+            }
             PlaybackState::Loading => self.cfg.poll_interval.min(LOADING_POLL),
-            PlaybackState::Playing => self.cfg.poll_interval,
-            PlaybackState::Paused => self.cfg.paused_poll_interval,
+            PlaybackState::Playing => calm(self.cfg.poll_interval),
+            PlaybackState::Paused => calm(self.cfg.paused_poll_interval),
             _ => return None,
         };
-        let since = self.last_poll.map_or(Duration::MAX, |t| t.elapsed());
         Some(interval.saturating_sub(since))
     }
 
-    async fn scheduled_poll(&mut self) {
-        // A request that arrives meanwhile waits for this poll, as it always has.
-        if self.poll().await.is_ok() {
-            self.poll_volume().await;
+    /// The renderer has not answered for a while; [`Self::polled`] has told so.
+    fn lost(&self) -> bool {
+        self.poll_failures >= MAX_POLL_FAILURES
+            && self
+                .failing_since
+                .is_some_and(|t| t.elapsed() >= LOST_AFTER.min(self.cfg.poll_interval * 3))
+    }
+
+    /// Asks the renderer for its state, and for its volume if that is due. The answer goes to
+    /// [`Self::polled`].
+    fn ask(&mut self, volume: bool) -> BoxFuture<'static, Polled> {
+        self.event_poll_due = false;
+        self.last_poll = Some(Instant::now());
+        if volume {
+            self.volume.last_poll = Some(Instant::now());
+        }
+        let percent = volume && self.volume.percent_failures < MAX_POLL_FAILURES;
+        let muted = volume && self.volume.mute_failures < MAX_POLL_FAILURES;
+        let session = self.session.clone();
+        Box::pin(async move {
+            let status = session.status().await;
+            let answers = status.is_ok();
+            Polled {
+                status,
+                volume: if answers && percent {
+                    Some(session.volume().await)
+                } else {
+                    None
+                },
+                muted: if answers && muted {
+                    Some(session.mute().await)
+                } else {
+                    None
+                },
+            }
+        })
+    }
+
+    fn volume_due(&self) -> bool {
+        // The first event only says how things are; the second one that it does report changes.
+        let reports = self.volume.evented && self.volume.heard > 1;
+        let watched = self.attended.is_some_and(|t| t.elapsed() < ATTENTION);
+        let pace = if watched && !reports {
+            self.cfg.attentive_poll_interval.min(VOLUME_POLL)
+        } else {
+            VOLUME_POLL
+        };
+        // A little early is fine: it goes along with a poll of the state.
+        self.volume
+            .last_poll
+            .is_none_or(|t| t.elapsed() + pace / 10 >= pace)
+    }
+
+    /// Takes in what the renderer answered.
+    fn polled(&mut self, p: Polled) -> Result<PlaybackStatus> {
+        let (mut percent, mut muted) = (self.volume.percent, self.volume.muted);
+        match p.volume {
+            Some(Ok(v)) => {
+                percent = Some(v);
+                self.volume.percent_failures = 0;
+            }
+            Some(Err(_)) => self.volume.percent_failures += 1,
+            None => {}
+        }
+        match p.muted {
+            Some(Ok(m)) => {
+                muted = Some(m);
+                self.volume.mute_failures = 0;
+            }
+            Some(Err(_)) => self.volume.mute_failures += 1,
+            None => {}
+        }
+        if (percent, muted) != (self.volume.percent, self.volume.muted) {
+            // It changed, and no event had told so.
+            self.volume.heard = 0;
+        }
+        self.set_level(percent, muted);
+        match p.status {
+            Ok(rs) => {
+                self.poll_failures = 0;
+                self.failing_since = None;
+                Ok(self.apply(rs))
+            }
+            Err(e) => {
+                self.poll_failures += 1;
+                self.failing_since.get_or_insert_with(Instant::now);
+                self.expected = None;
+                self.skipped = None;
+                if self.lost() {
+                    let mut s = self.current();
+                    s.state = PlaybackState::Unknown;
+                    s.last_error = Some(e.clone());
+                    self.publish(s);
+                }
+                Err(e)
+            }
         }
     }
 
     async fn on_event(&mut self, ev: RemoteEvent) {
         match ev {
             // Something else may be using the TV: only our own media's state matters here.
-            RemoteEvent::Transport { raw_state } => {
-                let s = self.current();
-                self.event_poll_due = s.media_url.is_some() && s.raw_transport_state != raw_state;
+            RemoteEvent::Transport { raw_state, state } => {
+                let mut s = self.current();
+                if s.media_url.is_none() || s.raw_transport_state == raw_state {
+                    return;
+                }
+                // Paused or playing on is shown at once; the poll that follows confirms it. The end
+                // is not: the app goes on to the next video when it sees it.
+                let flips = matches!(
+                    (s.state, state),
+                    (PlaybackState::Playing, PlaybackState::Paused)
+                        | (PlaybackState::Paused, PlaybackState::Playing)
+                );
+                if flips && self.expected.is_none() {
+                    s.position = self.place(&s);
+                    s.state = state;
+                    s.raw_transport_state = raw_state;
+                    self.publish(s);
+                }
+                self.event_poll_due = true;
             }
             RemoteEvent::Volume {
                 device_volume,
                 muted,
             } => {
+                self.volume.heard = self.volume.heard.saturating_add(1);
                 let percent = match device_volume {
                     Some(v) => Some(self.session.volume_percent(v).await),
                     None => self.volume.percent,
@@ -245,42 +481,13 @@ impl Actor {
             RemoteEvent::Coverage {
                 volume: true,
                 active,
-            } => self.volume.evented = active,
+            } => {
+                self.volume.evented = active;
+                self.volume.heard = 0;
+            }
             // Polling goes on either way: transport events carry no position.
             RemoteEvent::Coverage { volume: false, .. } => {}
         }
-    }
-
-    /// Asks for volume and mute if the renderer doesn't report them, each until it has failed
-    /// [`MAX_POLL_FAILURES`] times in a row.
-    async fn poll_volume(&mut self) {
-        let due = self
-            .volume
-            .last_poll
-            .is_none_or(|t| t.elapsed() >= VOLUME_POLL);
-        // Once even with events: a renderer need not send its state when a subscription starts.
-        if !due || (self.volume.evented && self.volume.last_poll.is_some()) {
-            return;
-        }
-        self.volume.last_poll = Some(Instant::now());
-        let (mut percent, mut muted) = (self.volume.percent, self.volume.muted);
-        if self.volume.percent_failures < MAX_POLL_FAILURES {
-            if let Ok(v) = self.session.volume().await {
-                percent = Some(v);
-                self.volume.percent_failures = 0;
-            } else {
-                self.volume.percent_failures += 1;
-            }
-        }
-        if self.volume.mute_failures < MAX_POLL_FAILURES {
-            if let Ok(m) = self.session.mute().await {
-                muted = Some(m);
-                self.volume.mute_failures = 0;
-            } else {
-                self.volume.mute_failures += 1;
-            }
-        }
-        self.set_level(percent, muted);
     }
 
     fn set_level(&mut self, percent: Option<u8>, muted: Option<bool>) {
@@ -325,6 +532,89 @@ impl Actor {
                 duration: next.duration,
             });
         }
+    }
+
+    /// Where the video is by now.
+    fn place(&self, s: &PlaybackStatus) -> Duration {
+        let run = if s.state == PlaybackState::Playing {
+            self.placed.elapsed().min(FOLLOW_TIME)
+        } else {
+            Duration::ZERO
+        };
+        let at = s.position + run;
+        s.duration.map_or(at, |d| at.min(d))
+    }
+
+    /// A skip in a file. The new place is shown at once; the renderer gets it as soon as it can.
+    fn want_skip(&mut self, to: Duration, reply: oneshot::Sender<Result<Reply>>) {
+        let mut s = self.current();
+        let from = match (self.skip.take(), &self.skipped) {
+            // The one before it was never sent: this one counts instead.
+            (Some(older), before) => {
+                let _ = older.reply.send(Ok(Reply::Unit));
+                before.as_ref().map_or(s.position, |b| b.from)
+            }
+            (None, Some(before)) => before.to,
+            (None, None) => self.place(&s),
+        };
+        let now = Instant::now();
+        s.position = to;
+        self.publish(s);
+        self.placed = now;
+        self.skipped = Some(Skipped { from, to, at: now });
+        self.skip = Some(Skip {
+            to,
+            until: now + SKIP_PATIENCE,
+            next_try: now,
+            tries: 0,
+            reply,
+        });
+    }
+
+    async fn try_skip(&mut self) {
+        let Some(mut skip) = self.skip.take() else {
+            return;
+        };
+        let cancel = self.cancel.clone();
+        let sent = tokio::select! {
+            biased;
+            () = cancel.cancelled() => Err(CoreError::OperationCancelled),
+            () = skip.reply.closed() => Err(CoreError::OperationCancelled),
+            r = self.session.seek(skip.to) => r,
+        };
+        let refused = match &sent {
+            Err(CoreError::InvalidState { .. }) => true,
+            Err(CoreError::SoapFault { upnp_code, .. }) => *upnp_code == Some(701),
+            _ => false,
+        };
+        // Busy with the skip before it, or not started yet: nothing is wrong, it needs a moment.
+        // A skip sent to an LG that is still loading can leave it stuck (quirk Q05).
+        if refused && Instant::now() < skip.until {
+            skip.tries += 1;
+            let busy = self
+                .poll()
+                .await
+                .is_ok_and(|s| s.state == PlaybackState::Loading || skip.tries < 3);
+            if busy {
+                skip.next_try = Instant::now() + SKIP_RETRY;
+                self.skip = Some(skip);
+                return;
+            }
+        }
+        let error = sent.as_ref().err().cloned();
+        if error.is_some() {
+            // After a failed seek the renderer may be latched (Q05). Re-query, don't assume.
+            self.skipped = None;
+            let _ = self.poll().await;
+        } else if let Some(s) = &mut self.skipped {
+            s.at = Instant::now();
+            self.last_poll = None;
+        }
+        self.emit(EngineEvent::OperationCompleted {
+            operation: Operation::Seek,
+            error,
+        });
+        let _ = skip.reply.send(sent.map(|()| Reply::Unit));
     }
 
     /// Lets a skip in a relayed video settle: of several in a row only the last is carried out.
@@ -382,17 +672,8 @@ impl Actor {
             Command::Play => self.transport(Operation::Play).await,
             Command::Pause => self.transport(Operation::Pause).await,
             Command::Stop => self.transport(Operation::Stop).await,
-            Command::Seek(pos) if self.vod.is_some() => self.skip_to(pos).await,
-            Command::Seek(pos) => {
-                let r = self.session.seek(pos).await;
-                // After a failed seek the renderer may be latched (Q05). Re-query, don't assume.
-                let _ = self.poll().await;
-                r.map(|()| Reply::Unit)
-            }
-            Command::Refresh => {
-                self.poll_failures = 0;
-                self.poll().await.map(Reply::Status)
-            }
+            Command::Seek(pos) => self.skip_to(pos).await,
+            Command::Refresh => self.poll().await.map(Reply::Status),
             Command::SetVolume(v) => {
                 self.session.set_volume(v).await?;
                 self.set_level(Some(v), self.volume.muted);
@@ -475,10 +756,45 @@ impl Actor {
             self.publish(s);
             return self.skip_to(from).await;
         }
-        let r = match op {
-            Operation::Play => self.session.play().await,
-            Operation::Pause => self.session.pause().await,
-            _ => self.session.stop().await,
+        let before = self.current();
+        let wanted = match op {
+            Operation::Play => PlaybackState::Playing,
+            Operation::Pause => PlaybackState::Paused,
+            _ => PlaybackState::Stopped,
+        };
+        let running = matches!(before.state, PlaybackState::Playing | PlaybackState::Paused);
+        if running && op != Operation::Stop {
+            let mut s = before.clone();
+            s.position = self.place(&before);
+            s.state = wanted;
+            s.raw_transport_state.clear();
+            self.publish(s);
+            self.placed = Instant::now();
+            self.expected = Some(Expected {
+                state: wanted,
+                until: Instant::now() + FOLLOW_TIME,
+            });
+        }
+        let asked = Instant::now();
+        let r = loop {
+            let r = match op {
+                Operation::Play => self.session.play().await,
+                Operation::Pause => self.session.pause().await,
+                _ => self.session.stop().await,
+            };
+            // Busy with a skip, for example: it takes the command in a moment.
+            let busy = matches!(
+                &r,
+                Err(CoreError::SoapFault {
+                    upnp_code: Some(701),
+                    ..
+                })
+            );
+            if busy && self.expected.is_some() && asked.elapsed() < FOLLOW_TIME {
+                tokio::time::sleep(SKIP_RETRY).await;
+                continue;
+            }
+            break r;
         };
         if r.is_ok() {
             if op == Operation::Stop {
@@ -487,9 +803,16 @@ impl Actor {
                 vod.paused = op == Operation::Pause;
             }
         }
-        self.poll_failures = 0;
-        // The renderer is the source of truth: re-query instead of assuming the new state.
-        let _ = self.poll().await;
+        if let (Ok(()), Some(e)) = (&r, &mut self.expected) {
+            // The polls that follow confirm it, or say what is really the case.
+            e.until = Instant::now() + FOLLOW_TIME;
+            self.last_poll = None;
+        } else {
+            if self.expected.take().is_some() {
+                self.publish(before);
+            }
+            let _ = self.poll().await;
+        }
         r.map(|()| Reply::Unit)
     }
 
@@ -518,6 +841,12 @@ impl Actor {
         self.loading_since = Some(Instant::now());
         self.stall_reported = false;
         self.poll_failures = 0;
+        self.failing_since = None;
+        self.expected = None;
+        self.skipped = None;
+        if let Some(skip) = self.skip.take() {
+            let _ = skip.reply.send(Err(CoreError::OperationCancelled));
+        }
 
         if !media.live {
             if let Some(name) = self.session.own_name(media.url.mime_type()).await {
@@ -560,24 +889,38 @@ impl Actor {
         Ok(())
     }
 
+    /// Asks for the state and waits for the answer.
     async fn poll(&mut self) -> Result<PlaybackStatus> {
-        self.event_poll_due = false;
-        let answer = self.session.status().await;
-        self.last_poll = Some(Instant::now());
-        match answer {
-            Ok(rs) => {
-                self.poll_failures = 0;
-                Ok(self.apply(rs))
-            }
-            Err(e) => {
-                self.poll_failures += 1;
-                if self.poll_failures >= MAX_POLL_FAILURES {
-                    let mut s = self.current();
-                    s.state = PlaybackState::Unknown;
-                    s.last_error = Some(e.clone());
-                    self.publish(s);
+        let p = self.ask(false).await;
+        self.polled(p)
+    }
+
+    /// Passes over what the renderer says about the time before the last command.
+    fn look_ahead(&mut self, rs: &mut RemoteStatus) {
+        if let Some(e) = &self.expected {
+            let behind = matches!(
+                rs.state,
+                PlaybackState::Playing | PlaybackState::Paused | PlaybackState::Loading
+            );
+            if rs.state != e.state && behind && Instant::now() < e.until {
+                rs.state = e.state;
+                rs.raw_state.clear();
+                if let Some(vod) = &mut self.vod {
+                    vod.paused = e.state == PlaybackState::Paused;
                 }
-                Err(e)
+            } else {
+                self.expected = None;
+            }
+        }
+        if let Some(s) = &self.skipped {
+            let from = s.from + s.at.elapsed();
+            let old = rs.state == PlaybackState::Loading
+                || rs.position.abs_diff(from) < rs.position.abs_diff(s.to)
+                || rs.position.is_zero();
+            if self.skip.is_some() || (old && s.at.elapsed() < FOLLOW_TIME) {
+                rs.position = s.to;
+            } else {
+                self.skipped = None;
             }
         }
     }
@@ -622,6 +965,8 @@ impl Actor {
             self.emit(EngineEvent::CastFailed { error: err });
             return s;
         }
+        self.look_ahead(&mut rs);
+        self.placed = Instant::now();
         let mut s = self.current();
         s.state = rs.state;
         s.raw_transport_state.clone_from(&rs.raw_state);
@@ -667,6 +1012,21 @@ async fn next_request(
     }
 }
 
+async fn until(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at.into()).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The answer to the poll under way; never completes while there is none.
+async fn answer(poll: &mut Option<BoxFuture<'static, Polled>>) -> Polled {
+    match poll {
+        Some(p) => p.await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The next renderer event; never completes for a renderer without events.
 async fn next_event(remote: &mut Option<mpsc::Receiver<RemoteEvent>>) -> Option<RemoteEvent> {
     match remote {
@@ -678,7 +1038,7 @@ async fn next_event(remote: &mut Option<mpsc::Receiver<RemoteEvent>>) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cast::{BoxFuture, Protocol};
+    use crate::cast::Protocol;
     use crate::relay::Fetch;
     use crate::serve::MediaServer;
     use crate::ts::fixtures::{pictures, segment};
@@ -893,6 +1253,7 @@ mod tests {
                 ActorConfig {
                     poll_interval: secs(2),
                     paused_poll_interval: secs(5),
+                    attentive_poll_interval: secs(1),
                     observed: Arc::new(Notify::new()),
                     stall_threshold: secs(30),
                     media: Some(server),
@@ -1041,5 +1402,284 @@ mod tests {
         );
         assert!(a.is_ok() && b.is_ok());
         assert_eq!(rig.tv.last_start(), secs(60));
+    }
+
+    /// A TV that plays a file and takes its time.
+    #[derive(Default)]
+    struct SlowTv {
+        info: Option<RendererInfo>,
+        now: Mutex<Now>,
+    }
+
+    struct Now {
+        state: PlaybackState,
+        position: Duration,
+        volume: u8,
+        /// Loading, and refusing commands, until then.
+        busy: Option<Instant>,
+        refuses_pause: bool,
+        /// It does what it is told only this much later.
+        slow: Duration,
+        gone: bool,
+        seeks: Vec<Duration>,
+    }
+
+    impl Default for Now {
+        fn default() -> Self {
+            Self {
+                state: PlaybackState::Playing,
+                position: secs(100),
+                volume: 10,
+                busy: None,
+                refuses_pause: false,
+                slow: Duration::ZERO,
+                gone: false,
+                seeks: Vec::new(),
+            }
+        }
+    }
+
+    fn not_now() -> CoreError {
+        CoreError::SoapFault {
+            action: "x".into(),
+            upnp_code: Some(701),
+            description: "Transition not available".into(),
+        }
+    }
+
+    impl SlowTv {
+        fn is_busy(&self) -> bool {
+            let now = self.now.lock().unwrap();
+            now.busy.is_some_and(|t| Instant::now() < t)
+        }
+
+        fn change<T>(&self, f: impl FnOnce(&mut Now) -> T) -> T {
+            f(&mut self.now.lock().unwrap())
+        }
+    }
+
+    impl RendererSession for SlowTv {
+        fn info(&self) -> &RendererInfo {
+            self.info.as_ref().unwrap()
+        }
+        fn load<'a>(&'a self, _media: &'a MediaRequest) -> BoxFuture<'a, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn play(&self) -> BoxFuture<'_, Result<()>> {
+            self.change(|n| n.state = PlaybackState::Playing);
+            Box::pin(async { Ok(()) })
+        }
+        fn pause(&self) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async {
+                if self.is_busy() {
+                    return Err(not_now());
+                }
+                let slow = self.change(|n| n.slow);
+                tokio::time::sleep(slow).await;
+                if self.change(|n| n.refuses_pause) {
+                    return Err(CoreError::protocol("no"));
+                }
+                self.change(|n| n.state = PlaybackState::Paused);
+                Ok(())
+            })
+        }
+        fn stop(&self) -> BoxFuture<'_, Result<()>> {
+            self.change(|n| n.state = PlaybackState::Stopped);
+            Box::pin(async { Ok(()) })
+        }
+        fn seek(&self, to: Duration) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async move {
+                if self.is_busy() {
+                    return Err(CoreError::InvalidState {
+                        detail: "loading".into(),
+                    });
+                }
+                self.change(|n| {
+                    n.seeks.push(to);
+                    n.position = to;
+                    n.busy = Some(Instant::now() + Duration::from_millis(400));
+                });
+                Ok(())
+            })
+        }
+        fn status(&self) -> BoxFuture<'_, Result<RemoteStatus>> {
+            let busy = self.is_busy();
+            let answer = self.change(|n| {
+                if n.gone {
+                    return Err(CoreError::protocol("gone"));
+                }
+                Ok(RemoteStatus {
+                    state: if busy {
+                        PlaybackState::Loading
+                    } else {
+                        n.state
+                    },
+                    raw_state: String::new(),
+                    position: n.position,
+                    duration: Some(secs(600)),
+                    track_uri: None,
+                })
+            });
+            Box::pin(async move { answer })
+        }
+        fn set_volume(&self, _volume: u8) -> BoxFuture<'_, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn volume(&self) -> BoxFuture<'_, Result<u8>> {
+            let v = self.change(|n| n.volume);
+            Box::pin(async move { Ok(v) })
+        }
+        fn media_support<'a>(&'a self, _mime: &'a str) -> BoxFuture<'a, MediaSupport> {
+            Box::pin(async { MediaSupport::Unknown })
+        }
+    }
+
+    struct FileRig {
+        tv: Arc<SlowTv>,
+        handle: Arc<SessionHandle>,
+        status: Arc<watch::Sender<PlaybackStatus>>,
+        _events: broadcast::Receiver<EngineEvent>,
+    }
+
+    impl FileRig {
+        async fn casting() -> Self {
+            let tv = Arc::new(SlowTv {
+                info: Some(RendererInfo {
+                    id: "tv".into(),
+                    protocol: Protocol::Dlna,
+                    name: "TV".into(),
+                    manufacturer: String::new(),
+                    model: String::new(),
+                    address: Ipv4Addr::LOCALHOST,
+                }),
+                ..SlowTv::default()
+            });
+            let status = Arc::new(watch::Sender::new(PlaybackStatus::default()));
+            let (events, _events) = broadcast::channel(256);
+            let handle = spawn(
+                &tokio::runtime::Handle::current(),
+                tv.clone(),
+                status.clone(),
+                events,
+                ActorConfig {
+                    poll_interval: Duration::from_millis(100),
+                    paused_poll_interval: Duration::from_millis(100),
+                    attentive_poll_interval: Duration::from_millis(100),
+                    observed: Arc::new(Notify::new()),
+                    stall_threshold: secs(30),
+                    media: None,
+                },
+                CancellationToken::new(),
+            );
+            let rig = Self {
+                tv,
+                handle: Arc::new(handle),
+                status,
+                _events,
+            };
+            let url = crate::media::ValidatedMediaUrl::parse("http://192.168.1.2/a.mp4").unwrap();
+            rig.send(Command::Load(Box::new(MediaRequest {
+                url,
+                title: None,
+                byte_seekable: true,
+                live: false,
+                vod: None,
+                origin: None,
+                subtitle: None,
+            })))
+            .await
+            .unwrap();
+            rig
+        }
+
+        async fn send(&self, cmd: Command) -> Result<Reply> {
+            let (reply, answer) = oneshot::channel();
+            assert!(self.handle.tx.send(Request { cmd, reply }).await.is_ok());
+            answer.await.unwrap()
+        }
+
+        fn now(&self) -> PlaybackStatus {
+            self.status.borrow().clone()
+        }
+
+        async fn until(&self, what: impl Fn(&PlaybackStatus) -> bool) {
+            let mut rx = self.status.subscribe();
+            tokio::time::timeout(secs(8), rx.wait_for(|s| what(s)))
+                .await
+                .expect("in time")
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_pause_shows_before_the_tv_answers_and_is_taken_back_if_it_refuses() {
+        let rig = FileRig::casting().await;
+        rig.tv.change(|n| {
+            n.slow = Duration::from_millis(400);
+            n.refuses_pause = true;
+        });
+        let t = Instant::now();
+        let (r, ()) = tokio::join!(rig.send(Command::Pause), async {
+            rig.until(|s| s.state == PlaybackState::Paused).await;
+            assert!(
+                t.elapsed() < Duration::from_millis(200),
+                "{:?}",
+                t.elapsed()
+            );
+        });
+        assert!(r.is_err());
+        assert_eq!(rig.now().state, PlaybackState::Playing);
+    }
+
+    #[tokio::test]
+    async fn a_tv_that_says_yes_and_does_nothing_is_shown_as_it_is() {
+        let rig = FileRig::casting().await;
+        rig.send(Command::Pause).await.unwrap();
+        rig.tv.change(|n| n.state = PlaybackState::Playing);
+        assert_eq!(rig.now().state, PlaybackState::Paused);
+        rig.until(|s| s.state == PlaybackState::Playing).await;
+    }
+
+    #[tokio::test]
+    async fn skips_wait_for_a_busy_tv_and_only_the_newest_is_made() {
+        let rig = FileRig::casting().await;
+        rig.send(Command::Seek(secs(110))).await.unwrap();
+        let (a, b, c) = tokio::join!(
+            rig.send(Command::Seek(secs(120))),
+            rig.send(Command::Seek(secs(130))),
+            rig.send(Command::Seek(secs(140))),
+        );
+        assert!(a.is_ok() && b.is_ok() && c.is_ok());
+        assert_eq!(rig.tv.change(|n| n.seeks.clone()), [secs(110), secs(140)]);
+        assert_eq!(rig.now().position, secs(140));
+        // A pause right after a skip waits as well.
+        rig.send(Command::Pause).await.unwrap();
+        assert_eq!(rig.tv.change(|n| n.state), PlaybackState::Paused);
+    }
+
+    #[tokio::test]
+    async fn the_place_before_a_skip_is_not_shown_again() {
+        let rig = FileRig::casting().await;
+        rig.send(Command::Seek(secs(300))).await.unwrap();
+        // The TV still tells the old place for a moment.
+        rig.tv.change(|n| {
+            n.position = secs(101);
+            n.busy = None;
+        });
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(rig.now().position, secs(300));
+        rig.tv.change(|n| n.position = secs(298));
+        rig.until(|s| s.position == secs(298)).await;
+    }
+
+    #[tokio::test]
+    async fn a_tv_that_was_away_is_found_again_without_a_command() {
+        let rig = FileRig::casting().await;
+        rig.tv.change(|n| n.gone = true);
+        rig.until(|s| s.last_error.is_some()).await;
+        assert_eq!(rig.now().state, PlaybackState::Unknown);
+        rig.tv.change(|n| n.gone = false);
+        rig.until(|s| s.state == PlaybackState::Playing).await;
+        assert!(rig.now().last_error.is_none());
     }
 }

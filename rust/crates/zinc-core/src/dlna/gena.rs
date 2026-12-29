@@ -506,7 +506,10 @@ fn remote_events(service: Service, c: LastChange) -> Vec<RemoteEvent> {
     match service {
         Service::AvTransport => c
             .transport_state
-            .map(|raw_state| RemoteEvent::Transport { raw_state })
+            .map(|raw_state| RemoteEvent::Transport {
+                state: super::actions::map_transport_state(&raw_state),
+                raw_state,
+            })
             .into_iter()
             .collect(),
         Service::RenderingControl if c.volume.is_some() || c.muted.is_some() => {
@@ -829,6 +832,7 @@ mod tests {
         );
         let ev = RemoteEvent::Transport {
             raw_state: "PLAYING".into(),
+            state: crate::cast::PlaybackState::Playing,
         };
         assert_eq!(rx.recv().await, Some(ev.clone()));
         // The same event again, then an older one: answered, not repeated.
