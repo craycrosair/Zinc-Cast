@@ -443,6 +443,28 @@ class ScreensTest {
         }
     }
 
+    /** On its side too, no key of the dial is cut off by the sheet. */
+    @Test fun theWholeDialShowsSideways() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            s.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            waitFor("landscape") { on(s) { it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE } }
+            lateinit var sheet: RemoteSheet
+            val status = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "content://media/external/video/media/1", "Film", 65_000u, 3_600_000u, null)
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {})
+                sheet.show()
+                sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, audio = "Japanese", subtitles = "Off"))
+            }
+            waitFor("the whole dial") {
+                on(s) {
+                    val seen = android.graphics.Rect()
+                    sheet.dial.height > 0 && sheet.dial.getLocalVisibleRect(seen) && seen.height() == sheet.dial.height && seen.width() == sheet.dial.width
+                }
+            }
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
     /** The TV bar steps through channels; a film keeps pause and stop. */
     @Test fun theTvBarHasTheButtonsForWhatPlays() {
         ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
