@@ -174,13 +174,16 @@ const sync = () => {
 };
 
 const openRemote = () => {
-  if (!S.now) return; dock(); const was = app.classList.contains('remoting'); app.classList.add('remoting'); R.inert = false; $('#rc').width = 0;
+  if (!S.now) return; dock(); const was = app.classList.contains('remoting'); app.classList.add('remoting'); $('#rc').width = 0;
   if (!was && !S.calm) { const a = app.getBoundingClientRect(), k = $('#knob .metal').getBoundingClientRect(); R.style.transition = 'none'; R.style.transform = 'none'; const c = $('#core .metal').getBoundingClientRect(); R.style.transform = ''; void R.offsetHeight; R.style.transition = '';
     const g = document.createElement('span'); g.className = 'metal'; Object.assign(g.style, { position: 'absolute', zIndex: 15, left: c.left - a.left + 'px', top: c.top - a.top + 'px', width: c.width + 'px', height: c.height + 'px' }); app.append(g); $('#core .metal').style.opacity = 0;
     const s = k.width / c.width; g.animate([{ transform: `translate(${k.left + k.width / 2 - c.left - c.width / 2}px,${k.top + k.height / 2 - c.top - c.height / 2}px) scale(${s})` }, { transform: 'none' }], { duration: 430, easing: 'cubic-bezier(.2,.85,.25,1)' }).onfinish = () => { g.remove(); $('#core .metal').style.opacity = ''; }; }
   R.classList.add('on'); sync();
 };
-const closeRemote = () => { R.classList.remove('on'); R.inert = true; app.classList.remove('remoting'); dock(); if (S.screen === 'home') render(); };
+// What lies underneath can't be reached, by a finger, a key or TalkBack
+const shade = () => { const sh = $('#sheet').classList.contains('on'), rem = app.classList.contains('remoting'), pl = app.classList.contains('playing'); view.inert = $('#dock').inert = sh || rem || pl; R.inert = sh || !rem; $('#player').inert = sh || !pl; $('#sheet').inert = !sh; };
+new MutationObserver(shade).observe(app, { attributes: true, attributeFilter: ['class'] });
+const closeRemote = () => { R.classList.remove('on'); app.classList.remove('remoting'); dock(); if (S.screen === 'home') render(); };
 
 // ---------------------------------------------------------------- telling the TV, and hearing from it
 const buzz = (n = 8) => { try { navigator.vibrate?.(n); } catch {} };
@@ -212,17 +215,17 @@ const choose = (it) => sheet(it.t, `<div class="two"><button class="pill tv" dat
 
 // Taps from Home, beside what the app needs today (counted in its code)
 const TODAY = { v: 4, w: 3, k: 6, m: 4, p: 4 }; let cT;
-const goal = (it) => { const t = TODAY[it.id[0]]; if (!t || !S.taps || !S.counting) return; S.counting = false; const e = $('#count'); e.textContent = `${S.taps} ${S.taps === 1 ? 'tap' : 'taps'} from Home. Today: ${t}.`; e.classList.add('on'); clearTimeout(cT); cT = setTimeout(() => e.classList.remove('on'), 4200); S.taps = 0; };
+const goal = (it) => { if (S.screen === 'home' && !it.live) S.counting = false; const t = TODAY[it.id[0]]; if (!t || !S.taps || !S.counting) return; S.counting = false; const e = $('#count'); e.textContent = `${S.taps} ${S.taps === 1 ? 'tap' : 'taps'} from Home. Today: ${t}.`; e.classList.add('on'); clearTimeout(cT); cT = setTimeout(() => e.classList.remove('on'), 4200); S.taps = 0; };
 
 // ---------------------------------------------------------------- player on this phone
 const PL = $('#player');
-const watch = (it, at) => { phone = { it, pos: at || 0, playing: true, scrub: null }; app.classList.add('playing'); PL.inert = false; PL.classList.remove('bare');
+const watch = (it, at) => { phone = { it, pos: at || 0, playing: true, scrub: null }; app.classList.add('playing'); PL.classList.remove('bare');
   PL.innerHTML = `<div class="film"><canvas></canvas><span class="shot" style="position:absolute;inset:0;display:block;pointer-events:none"><span class="cap"></span></span></div><div class="ui zinc"><div class="rt" style="padding:8px"><button class="ib" data-a="pclose" aria-label="Close">${I('down')}</button><b class="cut" style="flex:1">${esc(it.t)}</b><button class="pill tv press" data-a="totv">${I('tv')}TV</button></div>
   <div class="ctl"><div class="mid"><button class="ib" data-a="pskip:-10" aria-label="Back 10 seconds">${I('back10')}</button><button data-a="ptoggle" id="pcore"><span class="metal"></span></button><button class="ib" data-a="pskip:10" aria-label="Forward 10 seconds">${I('fwd10')}</button></div>
   <div class="time" id="ptime" role="slider" tabindex="0" aria-label="Place in the video"><span class="tr"><i></i></span><span class="th"></span><span class="pv"><canvas width="352" height="198"></canvas><b class="num"></b></span></div><div class="tt num"><span id="pa"></span><span id="pb"></span></div>
   <div class="foot" style="grid-template-columns:repeat(4,1fr);margin-top:6px"><button data-a="subs">${I('subs')}Subtitles</button><button data-a="audio">${I('audio')}Audio</button><button data-a="say:Turns the picture">${I('rotate')}Turn</button><button data-a="pmore">${I('more')}More</button></div></div></div>`;
   PL.classList.add('on'); goal(it); bindTime($('#ptime'), () => phone, (v) => { phone.pos = v; }); wake(); };
-const unwatch = () => { if (phone && phone.it.dur) phone.it.at = phone.pos; phone = null; PL.classList.remove('on'); PL.inert = true; app.classList.remove('playing'); render(); };
+const unwatch = () => { if (phone && phone.it.dur) phone.it.at = phone.pos; phone = null; PL.classList.remove('on'); app.classList.remove('playing'); render(); };
 let bareT; const wake = () => { PL.classList.remove('bare'); clearTimeout(bareT); bareT = setTimeout(() => phone?.playing && phone.scrub == null && !$('#sheet').classList.contains('on') && PL.classList.add('bare'), 3800); };
 let tapT = 0; PL.addEventListener('pointerup', (e) => { if (e.target.closest('button,.time')) return wake(); const now = e.timeStamp, b = PL.getBoundingClientRect(), x = (e.clientX - b.left) / b.width; if (now - tapT < 300 && phone) { phone.pos = clamp(phone.pos + (x < 0.4 ? -S.step : x > 0.6 ? S.step : 0), 0, phone.it.dur || 1e9); buzz(); tapT = 0; } else { tapT = now; PL.classList.contains('bare') ? wake() : PL.classList.add('bare'); } });
 
@@ -258,8 +261,8 @@ bindTime($('#rtime'), () => S.now, seekTv);
 
 // ---------------------------------------------------------------- sheets
 const SH = $('#sheet'); let back;
-const sheet = (t, html) => { $('#toast').classList.remove('on'); if (!SH.classList.contains('on')) back = document.activeElement; SH.innerHTML = `<div class="grab"></div><h2>${esc(t)}</h2>${html}`; SH.setAttribute('aria-label', t); SH.scrollTop = 0; SH.inert = false; SH.classList.add('on'); $('#scrim').classList.add('on'); hydrate(SH); };
-const shut = () => { if (!SH.classList.contains('on')) return; SH.classList.remove('on'); SH.inert = true; $('#scrim').classList.remove('on'); back?.focus?.({ preventScroll: true }); if (phone) wake(); };
+const sheet = (t, html) => { $('#toast').classList.remove('on'); if (!SH.classList.contains('on')) back = document.activeElement; SH.innerHTML = `<div class="grab"></div><h2>${esc(t)}</h2>${html}`; SH.setAttribute('aria-label', t); SH.scrollTop = 0; SH.classList.add('on'); shade(); $('#scrim').classList.add('on'); hydrate(SH); };
+const shut = () => { if (!SH.classList.contains('on')) return; SH.classList.remove('on'); shade(); $('#scrim').classList.remove('on'); back?.focus?.({ preventScroll: true }); if (phone) wake(); };
 $('#scrim').addEventListener('click', shut);
 { let y0 = null; SH.addEventListener('pointerdown', (e) => { y0 = SH.scrollTop < 2 && e.clientY - SH.getBoundingClientRect().top < 74 ? e.clientY : null; }); SH.addEventListener('pointermove', (e) => { if (y0 != null && e.clientY > y0) { SH.style.transition = 'none'; SH.style.transform = `translateY(${e.clientY - y0}px)`; } }); const up = (e) => { if (y0 == null) return; const y = e.clientY - y0; y0 = null; SH.style.transition = SH.style.transform = ''; if (y > 70) shut(); }; SH.addEventListener('pointerup', up); SH.addEventListener('pointercancel', up); }
 const opt = (a, ic, t, s = '', cls = '', end = '') => `<button class="opt ${cls}${ic ? '' : ' plain'}" data-a="${a}">${ic ? I(ic) : ''}<span><b>${esc(t)}</b>${s ? `<span class="sub">${esc(s)}</span>` : ''}</span>${end}</button>`;
@@ -279,7 +282,7 @@ const lab = () => `<h2>Try it like your own phone</h2><p class="sub" style="marg
 <h3 style="padding-top:12px">What if</h3>${[['slow', 'The TV answers slowly', 'See what shows while it waits'], ['lost', 'The TV drops out', 'Start a video first'], ['left', 'Left hand', 'Mirrors the remote']].map(([k, t, s]) => `<button class="opt" style="grid-template-columns:1fr auto;padding-left:14px" role="switch" aria-checked="${!!S[k]}" data-a="switch:${k}"><span><b>${t}</b><span class="sub">${s}</span></span><span class="sw"></span></button>`).join('')}
 <div class="two"><button class="pill quiet" data-a="theme:${document.body.classList.contains('light') ? 'dark' : 'light'}">${document.body.classList.contains('light') ? 'Dark look' : 'Light look'}</button><button class="pill quiet" data-a="labreset">Begin again</button></div>`;
 const drawLab = () => { $('#lab').innerHTML = lab(); if (SH.classList.contains('on') && SH.dataset.lab) { SH.innerHTML = '<div class="grab"></div>' + lab(); } };
-$('#labbtn').addEventListener('click', () => { sheet('', ''); SH.dataset.lab = 1; SH.innerHTML = '<div class="grab"></div>' + lab(); });
+$('#labbtn').addEventListener('click', () => { sheet('Preview', ''); SH.dataset.lab = 1; SH.innerHTML = '<div class="grab"></div>' + lab(); });
 
 const theme = () => { const v = root.dataset.theme, sys = matchMedia('(prefers-color-scheme:light)').matches; const light = S.theme === 'light' || (S.theme === 'auto' && (v ? v === 'light' : sys)); document.body.classList.toggle('light', light); document.body.style.colorScheme = light ? 'light' : 'dark'; };
 new MutationObserver(theme).observe(root, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:light)').addEventListener('change', theme);
@@ -288,9 +291,9 @@ const modes = () => { document.body.classList.toggle('calm', S.calm); app.classL
 // ---------------------------------------------------------------- everything you can press
 const A = {
   go: (n) => { if (app.classList.contains('remoting')) closeRemote(); go(n); }, knob: () => (S.now ? openRemote() : where()), where, remote: openRemote, close: closeRemote,
-  play: (id) => play(find(id)), more: (id) => more(find(id)), resume: (id) => start(find(id), find(id).at), over: (id) => start(find(id), 0),
+  play: (id) => play(find(id)), more: (id) => more(find(id)), resume: (id) => { S.counting = false; start(find(id), find(id).at); }, over: (id) => { S.counting = false; start(find(id), 0); },
   from: (id, at) => { shut(); start(find(id), +at); }, ontv: (id) => { shut(); if (!S.tv) return where(); const it = find(id); it.at > 20 && it.at < it.dur - 20 && S.tapPlays ? ask(it) : cast(it, 0); }, onphone: (id) => { shut(); const it = find(id); watch(it, it.at < it.dur - 20 ? it.at : 0); },
-  tv: (id) => { if (!id) { if (S.now) { A.here(); shut(); return; } S.tv = null; shut(); dock(); render(); say('Plays on this phone now'); return; } if (id === S.tv) return shut(); S.busy = id; where(); setTimeout(() => { S.busy = null; S.tv = id; buzz(14); shut(); dock(); render(); mirror(); say(`${tvName()} is ready. A tap plays there.`); }, S.slow ? 2400 : 800); },
+  tv: (id) => { if (!id) { if (S.now) { A.here(); return; } S.tv = null; shut(); dock(); render(); say('Plays on this phone now'); return; } if (id === S.tv) return shut(); S.busy = id; where(); setTimeout(() => { S.busy = null; S.tv = id; buzz(14); shut(); dock(); render(); mirror(); say(`${tvName()} is ready. A tap plays there.`); }, S.slow ? 2400 : 800); },
   toggle: () => S.now && tell(S.now.playing ? 'Pausing' : 'Starting', () => { S.now.playing = !S.now.playing; }),
   skip: (d) => { const n = S.now; if (!n) return; if (n.it.live) return A.chan(d); if (n.it.photo) return cast(P[(P.indexOf(n.it) + +d + P.length) % P.length], 0); seekTv(clamp(n.pos + d * S.step, 0, n.it.dur)); },
   chan: (d) => { const l = C.filter((c) => c.fav), i = l.indexOf(S.now.it); const c = l[(i + +d + l.length) % l.length]; S.last = S.now.it.id; S.now = { it: c, pos: 0, playing: true, starting: true }; buzz(); dock(); mark(); setTimeout(() => { if (S.now?.it === c) { S.now.starting = false; mirror(); dock(); } }, S.slow ? 2600 : 700); },
@@ -310,7 +313,7 @@ const A = {
   libmore: () => sheet('Videos', opt('findopen', 'search', 'Search') + opt('sort', 'sort', 'Sort by', 'Newest') + opt('queue', 'list', 'Queue', S.queue.length ? S.queue.length + ' waiting' : 'Empty')),
   report: () => sheet('This cast', '<p class="sub">Sample numbers</p>' + [['First picture', '1.8 s'], ['Last skip', '0.9 s'], ['Stops to load', 'None'], ['TV answers in', '0.3 s']].map(([a, b]) => `<div class="opt" style="grid-template-columns:1fr auto;padding-left:14px"><b>${a}</b><b class="num">${b}</b></div>`).join('')),
   stop: () => { const k = S.now; if (!k) return; if (k.it.dur) k.it.at = k.pos; S.now = null; mirror(); closeRemote(); dock(); mark(); render(); say('Stopped. Your place is kept.', () => { S.now = k; mirror(); dock(); mark(); render(); }); },
-  here: () => { const n = S.now; if (!n) return; S.now = null; S.lost = false; mirror(); closeRemote(); drawLab(); dock(); watch(n.it, n.pos); }, totv: () => { const p = phone; if (!S.tv) { S.tv = 'tv1'; } p.it.at = p.pos; phone = null; PL.classList.remove('on'); PL.inert = true; app.classList.remove('playing'); cast(p.it, p.pos); },
+  here: () => { const n = S.now; if (!n) return; shut(); S.now = null; S.lost = false; mirror(); closeRemote(); drawLab(); dock(); watch(n.it, n.pos); }, totv: () => { const p = phone; if (!S.tv) { S.tv = 'tv1'; } p.it.at = p.pos; phone = null; PL.classList.remove('on'); app.classList.remove('playing'); cast(p.it, p.pos); },
   pclose: unwatch, ptoggle: () => { phone.playing = !phone.playing; wake(); }, pskip: (d) => { phone.pos = clamp(phone.pos + +d, 0, phone.it.dur || 1e9); buzz(); },
   speed: () => sheet('Speed', [0.5, 1, 1.25, 1.5, 2].map((x) => opt('setspeed:' + x, 'speed', x + '×', x === 1 ? 'Normal' : '', S.rate === x ? 'zon' : '')).join('')), setspeed: (x) => { S.rate = +x; shut(); },
   pmore: () => sheet('More', opt('speed', 'speed', 'Speed', S.rate === 1 ? 'Normal' : S.rate + '×') + opt('say:Fit, fill or stretch', 'fit', 'Picture size', 'Fit') + opt('say:Locks the screen against touches', 'lock', 'Lock the screen') + opt('say:Set point A, then point B', 'refresh', 'Repeat a part') + opt('say:Swipe the left edge to change it', 'brightness', 'Brightness') + opt('sleep', 'clock', 'Sleep timer') + opt('say:Automatic or one you pick', 'gear', 'Decoder', 'Automatic')),

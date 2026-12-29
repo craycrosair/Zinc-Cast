@@ -77,8 +77,8 @@ svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor;
 #dock > * { pointer-events: auto; }
 #ctx { display: grid; gap: 8px; padding-bottom: 20px; }
 .strip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 6px 6px 8px; border-radius: 20px; background: var(--plate2); box-shadow: inset 0 1px 0 var(--edge), 0 8px 24px rgba(0, 0, 0, .28); animation: rise .34s var(--ease); }
-.strip .pic { width: 76px; height: 46px; border-radius: 11px; aspect-ratio: auto; flex: none; }
-.strip .t { flex: 1; display: grid; }
+.strip .pic { width: 78px; height: 48px; border-radius: 11px; aspect-ratio: auto; flex: none; }
+.strip .t { flex: 1; display: grid; align-content: center; min-height: 48px; }
 .strip .t b { font-weight: 600; }
 .strip .state { color: var(--hot2); font-size: 13px; }
 .field { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 6px 0 16px; border-radius: 26px; background: var(--plate2); box-shadow: inset 0 1px 0 var(--edge), 0 8px 24px rgba(0, 0, 0, .22); color: var(--ink2); }
@@ -278,5 +278,5 @@ svg.i-more { stroke-width: 3; }
   #remote { display: grid; grid-template-columns: minmax(0, 1fr) min(400px, 48%); grid-template-rows: auto 1fr auto auto auto; column-gap: 24px; padding: 4px 24px 8px; }
   #remote > * { grid-column: 1; } #remote > .deck { grid-column: 2; grid-row: 1 / -1; align-self: center; margin: 0; } #dial { width: min(66vh, 230px); }
   .left #remote { direction: rtl; } .left #remote > * { direction: ltr; } .shot { min-height: 60px; } .rn { min-height: 52px; padding-top: 6px; }
-  #hero { height: 78vh; min-height: 0; } #hero h1 { font-size: 30px; } #player .film { top: 50%; height: 100%; } #player .mid { margin: 0; } #sheet { left: 12%; right: 12%; } #dock { padding-inline: 14%; }
+  #hero { height: calc(100% - 96px); min-height: 0; } #hero h1 { font-size: 30px; } #player .film { top: 50%; height: 100%; } #player .mid { margin: 0; } #sheet { left: 12%; right: 12%; } #dock { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; align-items: end; padding-inline: 18px; } #ctx { padding-bottom: 10px; grid-template-columns: minmax(0, 1fr); } #hero .words { bottom: 10px; } .screen { padding-bottom: 104px; } #count, .remoting #count, .playing #count { left: 27%; }
 }
