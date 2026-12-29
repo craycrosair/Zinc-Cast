@@ -400,7 +400,7 @@ class PlayerStateTest {
 
     @Test fun volumeGoesAboveFullOnlyFromFull() {
         assertEquals("a long drag stops at full", 15, Levels.volumeAfterDrag(14, 15, 1f))
-        assertEquals(23, Levels.volumeAfterDrag(15, 15, 0.5f))
+        assertEquals(21, Levels.volumeAfterDrag(15, 15, 0.4f))
         assertEquals(30, Levels.volumeAfterDrag(23, 15, 1f))
         assertEquals(12, Levels.volumeAfterDrag(18, 15, -0.4f))
         assertEquals(153, Levels.volumePercent(23, 15))

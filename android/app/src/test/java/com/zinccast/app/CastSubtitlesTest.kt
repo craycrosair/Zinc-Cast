@@ -26,29 +26,30 @@ class CastSubtitlesTest {
 
     @Test fun aPhoneVideoTakesItsChosenFileToAChromecast() {
         for (f in files.filter { it.format != Format.TTML }) {
-            assertEquals(Decision.Send(f), CastSubtitles.decide(imported(f.id), files, chromecast = true))
+            assertEquals(Decision.Send(f), CastSubtitles.decide(imported(f.id), files))
         }
     }
 
     @Test fun nothingIsSaidWithoutAChosenFile() {
         for (choice in listOf(null, SubtitleChoice.Off, SubtitleChoice.Embedded("en", "English"), imported("deleted"))) {
-            for (chromecast in listOf(true, false)) {
-                assertEquals(Decision.Nothing, CastSubtitles.decide(choice, files, chromecast))
-            }
+            assertEquals(Decision.Nothing, CastSubtitles.decide(choice, files))
         }
     }
 
-    @Test fun aDlnaTvGetsTheHonestMessage() {
-        for (f in files) {
-            assertEquals(
-                Decision.Tell("This TV can't show subtitle files from Zinc Cast."),
-                CastSubtitles.decide(imported(f.id), files, chromecast = false),
-            )
-        }
+    @Test fun aDlnaTvGetsTheFileWithTheVideo() = runBlocking {
+        val never: suspend (String?, ByteArray, Long) -> List<String> = { _, _, _ -> throw AssertionError("served alone") }
+        val r = source(attach = never).prepare(video, chromecast = false, servedUrl = null)
+        assertEquals("text of a", r.file?.data?.let { String(it) })
+        assertEquals(-750L, r.file?.offsetMs)
+        assertNull(r.note)
+        assertTrue(r.tracks.isEmpty())
+        val t = source(imported("t"), never).prepare(video, chromecast = false, servedUrl = null)
+        assertEquals(CastSubtitles.FORMAT_UNSUPPORTED, t.note)
+        assertNull(t.file)
     }
 
     @Test fun whatTheServerCantHandOverIsSaid() {
-        assertEquals(Decision.Tell(CastSubtitles.FORMAT_UNSUPPORTED), CastSubtitles.decide(imported("t"), files, chromecast = true))
+        assertEquals(Decision.Tell(CastSubtitles.FORMAT_UNSUPPORTED), CastSubtitles.decide(imported("t"), files))
     }
 
     @Test fun theTrackKeepsTheFilesNameAndLanguage() {
@@ -90,7 +91,7 @@ class CastSubtitlesTest {
         val never: suspend (String?, ByteArray, Long) -> List<String> = { _, _, _ -> throw AssertionError("served") }
         with(source(attach = never)) {
             assertNull(prepare("content://media/external/video/media/8", chromecast = true, servedUrl = "http://x/v").note)
-            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, prepare(video, chromecast = false, servedUrl = null).note)
+            assertNull(prepare("content://media/external/video/media/8", chromecast = false, servedUrl = null).file)
         }
         with(source(SubtitleChoice.Off, never).prepare(video, chromecast = true, servedUrl = "http://x/v")) {
             assertNull(note); assertTrue(tracks.isEmpty())

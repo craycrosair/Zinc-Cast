@@ -102,6 +102,32 @@ class ZincPrefs(context: Context) : AdChoices {
         get() = sp.getBoolean(K_STILL_START, false)
         set(v) { sp.edit { putBoolean(K_STILL_START, v) } }
 
+    /** Whether films with a sound that the TV [id] can't play are converted for it; null until chosen. */
+    fun convertsSoundFor(id: String): Boolean? = when (id) {
+        in sp.getStringSet(K_SOUND_CONVERT, null).orEmpty() -> true
+        in sp.getStringSet(K_SOUND_AS_IS, null).orEmpty() -> false
+        else -> null
+    }
+
+    fun setConvertsSoundFor(id: String, convert: Boolean) = sp.edit {
+        fun set(key: String, has: Boolean) = putStringSet(key, sp.getStringSet(key, null).orEmpty().let { if (has) it + id else it - id })
+        set(K_SOUND_CONVERT, convert)
+        set(K_SOUND_AS_IS, !convert)
+    }
+
+    /** The person's own key for OpenSubtitles.com; null without one. Never logged, not in backups. */
+    var openSubtitlesKey: String?
+        get() = sp.getString(K_OPEN_SUBTITLES, null)
+        set(v) = sp.edit { if (v == null) remove(K_OPEN_SUBTITLES) else putString(K_OPEN_SUBTITLES, v) }
+
+    /** True the first time it is asked for the TV [id]. */
+    fun firstSubtitlesFor(id: String): Boolean {
+        val known = sp.getStringSet(K_SUBTITLE_TVS, null).orEmpty()
+        if (id in known) return false
+        sp.edit { putStringSet(K_SUBTITLE_TVS, known + id) }
+        return true
+    }
+
     fun addListener(l: () -> Unit) { listeners += l }
 
     private fun put(key: String, v: Boolean) {
@@ -136,6 +162,15 @@ class ZincPrefs(context: Context) : AdChoices {
         private const val K_MUSIC_TRACK_SORT = "music_track_sort"
         private const val K_MUSIC_ALBUM_SORT = "music_album_sort"
         private const val K_MUSIC_ARTIST_SORT = "music_artist_sort"
+        // TVs are known by an identifier of their own, which means nothing on another phone: not backed up.
+        private const val K_SOUND_CONVERT = "tv_sound_convert"
+        private const val K_SOUND_AS_IS = "tv_sound_as_is"
+        private const val K_SUBTITLE_TVS = "tv_subtitles_sent"
+        private const val K_OPEN_SUBTITLES = "opensubtitles_key"
+
+        /** What can be a key at all; it goes into a request's header, so nothing else may get there. */
+        fun isKey(text: String): Boolean = text.length in 8..200 && text.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "-_.=+/" }
+
         private const val K_PHOTO_INTERVAL = "photo_interval"
         private const val K_PHOTO_SHUFFLE = "photo_shuffle"
 

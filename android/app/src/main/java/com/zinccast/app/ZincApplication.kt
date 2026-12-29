@@ -52,6 +52,9 @@ class ZincApplication : Application() {
     private var engineRef: ZincEngine? = null
     private var bootDeferred: Deferred<ZincEngine>? = null
 
+    /** Work that goes on without a screen: a film that is converted while a TV plays it. */
+    internal fun launchInApp(work: suspend CoroutineScope.() -> Unit) = appScope.launch(block = work)
+
     /** The engine. Only valid after [boot] has completed ([isEngineReady]). */
     val engine: ZincEngine
         get() = engineRef ?: error("ZincEngine accessed before boot completed")

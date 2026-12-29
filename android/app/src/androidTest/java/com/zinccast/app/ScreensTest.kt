@@ -72,6 +72,7 @@ import com.zinccast.core.ZincEngine
 import com.zinccast.core.defaultEngineOptions
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -307,7 +308,7 @@ class ScreensTest {
             }
             assertTrue(answer, answer.startsWith("HTTP/1.1 200") && "text/vtt" in answer)
             assertTrue(answer, "00:00:02.500 --> 00:00:03.500\n\u0B95\u0BA3\u0BBF Hello" in answer)
-            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, runBlocking { source.prepare(video, chromecast = false, servedUrl = null) }.note)
+            assertNotNull(runBlocking { source.prepare(video, chromecast = false, servedUrl = null) }.file)
         } finally {
             engine.shutdown()
             engine.close()

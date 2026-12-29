@@ -259,6 +259,14 @@ object ZincPlayers {
         override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
     }
 
+    /** Reads the containers the app plays; finds its way in Matroska files without an index. */
+    fun extractors() = MatroskaSeeking.extractorsFactory(
+        DefaultExtractorsFactory()
+            .setTsExtractorFlags(STREAM_FLAGS)
+            .setTsExtractorTimestampSearchBytes(TS_CLOCK_SEARCH_BYTES)
+            .setConstantBitrateSeekingEnabled(true),
+    )
+
     fun build(
         context: Context,
         options: Options = Options(),
@@ -281,13 +289,7 @@ object ZincPlayers {
             }
         }
         val upstream: DataSource.Factory = DefaultDataSource.Factory(context, withHeaders)
-        val extractors = MatroskaSeeking.extractorsFactory(
-            DefaultExtractorsFactory()
-                .setTsExtractorFlags(STREAM_FLAGS)
-                .setTsExtractorTimestampSearchBytes(TS_CLOCK_SEARCH_BYTES)
-                .setConstantBitrateSeekingEnabled(true),
-        )
-        val sources = ZincMediaSourceFactory(upstream, DefaultMediaSourceFactory(upstream, extractors))
+        val sources = ZincMediaSourceFactory(upstream, DefaultMediaSourceFactory(upstream, extractors()))
             .setLoadErrorHandlingPolicy(ZincLoadErrorPolicy())
         val renderers = ZincRenderersFactory(context, subtitleOffset)
             .setEnableDecoderFallback(true)
@@ -356,7 +358,8 @@ object ZincPlayers {
         return t.indices.map { MatroskaIndex.Chapter(t[it] * 1000, n.getOrElse(it) { "" }) }
     }
 
-    private suspend fun indexLocalMatroska(context: Context, uri: Uri): MatroskaIndex.Layout? = withContext(Dispatchers.IO) {
+    /** Prepares seeking in a Matroska file on this phone that has no index of its own. */
+    suspend fun indexLocalMatroska(context: Context, uri: Uri): MatroskaIndex.Layout? = withContext(Dispatchers.IO) {
         withTimeoutOrNull(4_000) {
             runCatching {
                 context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->

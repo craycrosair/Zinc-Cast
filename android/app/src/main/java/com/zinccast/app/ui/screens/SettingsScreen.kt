@@ -79,10 +79,18 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         seekValue.text = PlayerGestures.SeekInterval.label(playerSettings.doubleTapSeekSeconds)
     }
 
+    private val subtitleKey = Zui.text(context, ZType.LABEL, R.color.zinc_accent_text, "", 1).apply {
+        setPadding(Zui.dp(context, 8), 0, Zui.dp(context, 12), 0)
+    }
+
+    private fun showSubtitleKey() {
+        subtitleKey.text = if (prefs.openSubtitlesKey == null) "Not set" else "Set"
+    }
+
     /** The player's own menu can change the interval while this screen waits behind it. */
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (isVisible) { showSeekInterval(); showAdLists() }
+        if (isVisible) { showSeekInterval(); showSubtitleKey(); showAdLists() }
     }
 
     fun showEngineVersion(v: String) { engineLine.text = "Engine $v" }
@@ -130,7 +138,12 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
                     showSeekInterval()
                 }.show()
             }.apply { background = null },
+            Zui.listRow(context, R.drawable.ic_zinc_search, "Online subtitles",
+                "Your OpenSubtitles key, for the search in a video's subtitle menu.", trailing = subtitleKey) {
+                com.zinccast.app.ui.sheets.openSubtitlesKeyDialog(context, prefs) { showSubtitleKey() }
+            }.apply { background = null },
         ))
+        showSubtitleKey()
         showSeekInterval()
 
         inner.addView(section("Privacy"))

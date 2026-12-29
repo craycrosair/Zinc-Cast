@@ -99,6 +99,13 @@ object TrackOptions {
         return id.substring(idx + IMPORTED_ID_PREFIX.length).ifEmpty { null }
     }
 
+    /** Whether two language codes mean the same language: "hin", "hi" and "hi-IN" do. */
+    fun sameLanguage(a: String?, b: String?): Boolean {
+        fun main(code: String?) = androidx.media3.common.util.Util.normalizeLanguageCode(code?.trim()?.replace('_', '-'))?.substringBefore('-')
+        val one = main(a)
+        return !one.isNullOrEmpty() && one != "und" && one == main(b)
+    }
+
     fun languageLabel(lang: String?): String {
         val trimmed = lang?.trim()
         if (trimmed.isNullOrEmpty() || trimmed.equals("und", ignoreCase = true)) {

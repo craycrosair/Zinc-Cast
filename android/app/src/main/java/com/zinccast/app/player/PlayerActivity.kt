@@ -82,6 +82,7 @@ import com.zinccast.app.core.queue.QueueLoad
 import com.zinccast.app.core.queue.QueueOps
 import com.zinccast.app.core.queue.QueueResult
 import com.zinccast.app.core.queue.QueueStore
+import com.zinccast.app.ui.sheets.SubtitleSearchSheet
 import com.zinccast.app.zinc
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1956,6 +1957,7 @@ class PlayerActivity : AppCompatActivity() {
                     c.subtitleOffset.ms
                 },
                 onStyle = { showSubtitleStyleSheet() },
+                onSearchOnline = { searchSubtitles(key) },
                 onFindSidecar = if (canImport && isPhoneFile(request?.url)) {
                     { findSidecarSubtitles(key) }
                 } else {
@@ -1997,11 +1999,24 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun importSubtitle(key: String, uri: Uri) {
+    private fun searchSubtitles(key: String) {
+        val phone = resources.configuration.locales.let { all -> (0 until all.size()).map { all[it].toLanguageTag() } }
+        val languages = (listOfNotNull(memory.preferredTextLanguage) + phone).filter { OpenSubtitles.code(it) != null }
+            .distinctBy { OpenSubtitles.code(it) }.take(3)
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1"
+        SubtitleSearchSheet(this, request?.title.orEmpty(), OpenSubtitles(version), zinc.prefs, languages) { file, found ->
+            addSubtitle(key) { subtitleLib.add(file.data, found.name, found.language, key, System.currentTimeMillis()) }
+            if (file.remaining != null && file.remaining <= 3) showHud("${file.remaining} more downloads today", -1)
+        }.tracked().show()
+    }
+
+    private fun importSubtitle(key: String, uri: Uri) =
+        addSubtitle(key) { subtitleLib.import(contentResolver, uri, key, System.currentTimeMillis()) }
+
+    /** Files a subtitle file with [add] (worker thread) and shows it on the video that plays. */
+    private fun addSubtitle(key: String, add: () -> SubtitleLibrary.ImportOutcome) {
         lifecycleScope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                subtitleLib.import(contentResolver, uri, key, System.currentTimeMillis())
-            }
+            val outcome = withContext(Dispatchers.IO) { add() }
             if (!isActive || currentKey != key) return@launch
             when (outcome) {
                 is SubtitleLibrary.ImportOutcome.Added -> {

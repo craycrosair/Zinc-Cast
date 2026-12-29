@@ -36,6 +36,8 @@ class SubtitleSheet(
     onStyle: (() -> Unit)? = null,
     /** Stage B: looks for matching files in a user-granted folder; null for items that are not phone files. */
     onFindSidecar: (() -> Unit)? = null,
+    /** Opens the search on OpenSubtitles. */
+    onSearchOnline: () -> Unit = {},
 ) : ZincSheet(context, "Subtitles") {
 
     init {
@@ -114,6 +116,14 @@ class SubtitleSheet(
                     dismiss()
                 }.apply {
                     layoutParams = Zui.lp().apply { topMargin = Zui.dp(ctx, Zui.S1) }
+                },
+            )
+            body.addView(
+                Zui.secondaryButton(ctx, "Search online…", R.drawable.ic_zinc_search) {
+                    dismiss()
+                    onSearchOnline()
+                }.apply {
+                    layoutParams = Zui.lp().apply { topMargin = Zui.dp(ctx, Zui.S2) }
                 },
             )
             if (onFindSidecar != null) {

@@ -72,11 +72,22 @@ class PageVideoSheet(
     private val onCast: (DetectedSource) -> Unit, private val onPhone: (DetectedSource) -> Unit,
     /** A subtitle file of the page was tapped; null = none. Answered with [showSubtitle]. */
     private val onSubtitle: (PageSubtitle?) -> Unit = {},
+    /** Asked to choose language and quality of the page's video ([showChoices]). */
+    private val onChoices: () -> Unit = {},
 ) : ZincSheet(context, "Cast video", subtitleFor(detection)) {
 
     private class Row(val source: DetectedSource, val provider: String, val inPage: Boolean, val status: TextView, val cast: View, val phone: View)
     private val rows = mutableListOf<Row>()
     private val subtitles by lazy { Zui.vbox(context) }
+    private val choices by lazy {
+        Zui.ghostButton(context, "", R.drawable.ic_zinc_list) { onChoices() }.apply { visibility = View.GONE }
+    }
+
+    /** Offers the languages and qualities of the page's video on the TV; [summary] is the choice now. */
+    fun showChoices(summary: String) {
+        choices.text = "Language and quality · $summary"
+        choices.visibility = View.VISIBLE
+    }
 
     init {
         val player = detection.player
@@ -90,13 +101,13 @@ class PageVideoSheet(
                 "Start the video in the page, then tap Cast again so Zinc Cast can find its stream.", null, R.color.zinc_accent))
         } else {
             addSource(player.source, player.provider, primary = true)
+            body.addView(choices, Zui.lp(-2, Zui.dp(context, 48)))
             if (detection.subtitles.isNotEmpty()) {
                 body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, "Subtitles from this page").margins(top = 12, bottom = 8))
                 body.addView(subtitles)
                 showSubtitle(null, null)
                 body.addView(Zui.text(context, ZType.META, R.color.zinc_text_tertiary,
-                    if (tv != null && !chromecast) "They show on this phone and on a Chromecast. This TV can't show them."
-                    else "They show on this phone and on a Chromecast, not on other TVs.").margins(top = 4))
+                    "They show on this phone and on a Chromecast. Of other TVs, some show them and some can't.").margins(top = 4))
             }
         }
         if (detection.others.isNotEmpty()) {
