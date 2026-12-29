@@ -193,7 +193,7 @@ class PlayerActivity : AppCompatActivity() {
     private val abTick = object : Runnable {
         override fun run() {
             val p = controller?.player ?: return
-            abLoop.check(p.currentPosition)?.let { p.seekTo(it) }
+            abLoop.check(p.currentPosition)?.let { p.seekExactly(it) }
             if (abLoop.active && p.isPlaying) main.postDelayed(this, AbLoop.tickMs(p.playbackParameters.speed))
         }
     }
@@ -487,7 +487,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun initController() {
         if (controller != null) return
-        val c = PlaybackController(this, lifecycleScope)
+        val c = PlaybackController(this, lifecycleScope, ZincPlayers.Options.forPlaying(request?.url))
         controller = c
         c.player.volume = if (muted) 0f else 1f
         c.player.setPlaybackSpeed(playbackSpeed)
@@ -1096,7 +1096,7 @@ class PlayerActivity : AppCompatActivity() {
             controller?.let { itemInTransition(it) } == false
         ) {
             // A-B repeat with B at the very end: the item ended before the tick saw B.
-            abLoop.restartAtEnd()?.let { controller?.player?.seekTo(it); return }
+            abLoop.restartAtEnd()?.let { controller?.player?.seekExactly(it); return }
         }
         if (s.phase == PlaybackController.Phase.ENDED && !s.isLive && handledMemoryEndedSession != s.session &&
             controller?.let { itemInTransition(it) } == false
@@ -1513,6 +1513,8 @@ class PlayerActivity : AppCompatActivity() {
                 val showTop = !locked && (controlsVisible || errorBox.visibility == View.VISIBLE)
                 topBar.visibility = if (showTop) View.VISIBLE else View.GONE
                 if (!controlsVisible) { panelMode = null; panel.visibility = View.GONE }
+                main.removeCallbacks(preparePreviews)
+                if (controlsVisible && !locked) main.postDelayed(preparePreviews, 700)
                 hideMedia3Buttons()
                 updateControlStripVisibility()
                 if (controlsVisible && !locked) root.post { updateControlStripPosition(root) }
@@ -1860,6 +1862,14 @@ class PlayerActivity : AppCompatActivity() {
     /** The picture above the finger while the time bar is dragged, or a finger is drawn across the video. */
     private val seekPreview by lazy {
         SeekPreview(this, lifecycleScope) { request?.takeUnless { controller?.state?.value?.isLive == true } }
+    }
+
+    /** The controls are looked at, so the time bar may be dragged next. */
+    private val preparePreviews = Runnable {
+        val p = controller?.player ?: return@Runnable
+        if (!controlsVisible || request == null || p.playbackState != Player.STATE_READY) return@Runnable
+        // A second 4K decoder beside the one that plays is too much for many phones.
+        if (!p.isPlaying || maxOf(p.videoSize.width, p.videoSize.height) <= 1_920) seekPreview.prepare()
     }
 
     private fun previewAt(positionMs: Long) {

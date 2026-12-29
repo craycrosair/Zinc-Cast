@@ -179,7 +179,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -191,7 +190,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.coroutineContext
 
 /**
  * Zinc Cast's single activity. Owns layout, insets, the startup hand-off and the casting flows.
@@ -327,6 +325,9 @@ class MainActivity : AppCompatActivity() {
     private var castJob: Job? = null
     private val phoneFilms by lazy {
         com.zinccast.app.cast.PhoneFilms(applicationContext, PlaybackMemory.shared(this), SubtitleLibrary(File(filesDir, "subtitles")))
+    }
+    private val sender by lazy {
+        com.zinccast.app.cast.PhoneSender(app, phoneFilms) { runOnUiThread { trackNote = it } }
     }
     private var connectingTv: String? = null
     private val pendingCasts = PendingCasts()
@@ -666,6 +667,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 render()
+                launch { watchTvClosely() }
                 followTvClock()
             }
         }
@@ -1756,10 +1758,10 @@ class MainActivity : AppCompatActivity() {
 
     private val listening = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var started = false
-    private val tvQueue = com.zinccast.app.cast.TvQueue()
+    private val tvQueue get() = app.tvQueue
     /** Asked to cast from a queue; it counts once the cast really begins (the user may still say no). */
     private var queueAsk: QueueItem? = null
-    private val tvSleep = com.zinccast.app.player.SleepTimer()
+    private val tvSleep get() = app.tvSleep
     private var tvSleepJob: Job? = null
 
     private fun updateListening() {
@@ -1886,11 +1888,24 @@ class MainActivity : AppCompatActivity() {
         next = upcomingOnTv()?.let { Zui.readableName(it.title) },
         sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
+    /**
+     * While the app is in front, the TV is asked about once a second, so what its own remote does
+     * shows here at once. The engine keeps that up for half a minute after each time it is told to.
+     */
+    private suspend fun watchTvClosely() {
+        while (true) {
+            if (dlnaIsTarget() && isCasting() && !lost) {
+                try { engine.refreshStatus() } catch (_: ZincException) { /* the engine says so itself once it is lasting */ }
+            }
+            delay(20_000)
+        }
+    }
+
     /** Moves the time on the remote, the Dock and Home with the picture on the TV. */
     private suspend fun followTvClock() {
         tvPlays.collectLatest { plays ->
             while (plays) {
-                delay(500)
+                delay(250)
                 if (lost || castStatus().state != PlaybackState.PLAYING) continue
                 showTvPosition(castStatus().durationMs?.toLong())
             }
@@ -2542,7 +2557,7 @@ class MainActivity : AppCompatActivity() {
                             if (chromecast.isConnected) ChromecastMedia.PHONE_FILE_UNREACHABLE else ChromecastMedia.SESSION_LOST
                         )
                         try {
-                            shareFromPhone(url, title, audio, peerAddress = peer, patches = if (phoneVideo) phoneFilms.patches(url, sent = false) else emptyList())
+                            sender.share(url, title, audio, peerAddress = peer, patches = if (phoneVideo) phoneFilms.patches(url, sent = false) else emptyList())
                         } catch (e: ZincException.InvalidEndpoint) {
                             // The engine's LAN policy refused the Chromecast's address (not a private network).
                             Log.w(TAG, "Chromecast share refused: ${errorCode(e)}")
@@ -2594,7 +2609,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     val subs = if (isPhoto || audio || plain) null else subtitlesFor(url, chromecast = false, servedUrl = null)
                     subs?.note?.let { subtitleNote = it }
-                    var film = if (sound == SoundPlan.CONVERT) openFilm(url) else null // nothing may wait between here and castFilm
+                    var film = if (sound == SoundPlan.CONVERT) sender.openFilm(url) else null // nothing may wait between here and castFilm
                     if (sound == SoundPlan.CONVERT && film == null) {
                         filmSound = null
                         subtitleNote = "The sound couldn't be converted, so the film is sent as it is."
@@ -2602,7 +2617,7 @@ class MainActivity : AppCompatActivity() {
                     val phoneFile = film == null && (url.startsWith("content://") || isCastCopyUrl(url))
                     val target = if (phoneFile) {
                         val patches = if (phoneVideo) phoneFilms.patches(url, sent = subs?.file != null) else emptyList()
-                        shareFromPhone(url, title, audio, patches = patches).first
+                        sender.share(url, title, audio, patches = patches).first
                     } else {
                         if (engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this@MainActivity) }
                         url
@@ -2612,7 +2627,7 @@ class MainActivity : AppCompatActivity() {
                     var cast = false
                     try {
                         suspend fun send(file: CastSubtitleSource.ForTv?): Boolean {
-                            film?.let { return castFilm(it, url, title, startAtMs, file) }
+                            film?.let { return sender.castFilm(it, url, title, startAtMs, file) }
                             // A channel's headers: the engine relays/proxies it with them, or refuses it.
                             // A video relayed by this phone begins right where it was left (#t=).
                             val from = if (!phoneFile && !isPhoto && startAtMs > 5_000 && '#' !in target) "$target#t=${startAtMs / 1000}" else target
@@ -2629,7 +2644,7 @@ class MainActivity : AppCompatActivity() {
                         } catch (e: ZincException.UnsupportedMedia) {
                             // Perhaps only the subtitle file is no good: the video goes without it.
                             if (file == null) throw e
-                            film?.let { film = openFilm(url) ?: throw e }
+                            film?.let { film = sender.openFilm(url) ?: throw e }
                             subtitleNote = CastSubtitles.UNREADABLE
                             send(null)
                         }
@@ -2643,8 +2658,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     // Phone files and live channels (relayed through this phone) both need the phone
                     // to keep serving the TV with the screen off.
-                    if (phoneFile || engine.isSharing()) {
+                    // So does a queue: its next item is cast from here.
+                    if (phoneFile || engine.isSharing() || tvQueue.item != null) {
                         LocalCastService.start(this@MainActivity, servedUrl = target.takeIf { phoneFile })
+                        adviseOnBatteryLimit()
                     }
                     if (!isPhoto && !phoneFile && film == null) lookForChoices(url, streamHeaders)
                 }
@@ -2713,6 +2730,19 @@ class MainActivity : AppCompatActivity() {
     /** The film on the TV, if its sound is one that TVs play as silence. */
     private var filmSound: FilmSoundNow? = null
 
+    private var advisedOnBattery = false
+
+    /** With "Restricted" battery use, Android stops the phone's part of a cast soon after the screen goes off. */
+    private fun adviseOnBatteryLimit() {
+        if (advisedOnBattery || android.os.Build.VERSION.SDK_INT < 28) return
+        if (getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted != true) return
+        advisedOnBattery = true
+        Snackbar.make(root, "Battery use is restricted for Zinc Cast, so the TV may stop when the screen is off.", 10_000)
+            .setAction("Change") {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null))) }
+            }.setAnchorView(anchorForSnack()).show()
+    }
+
     /** Finds out whether the TV will play the film at [url] with sound, and what to do if not. */
     private suspend fun planSound(url: String, title: String, r: CastTarget, mayAsk: Boolean): SoundPlan {
         filmSound = null
@@ -2773,14 +2803,6 @@ class MainActivity : AppCompatActivity() {
         executeCast(url, title, r, at)
     }
 
-    private suspend fun openFilm(url: String): com.zinccast.app.cast.FilmConverter? {
-        val memory = PlaybackMemory.shared(this)
-        withContext(Dispatchers.IO) { memory.load() }
-        val languages = listOfNotNull(memory.get(PlaybackKeys.of(url))?.audioLanguage) + memory.preferredAudioLanguages()
-        // The same film as Media3 sees it: counted among the sounds that this phone converts.
-        val nth = phoneFilms.sound(url)?.let { chosen -> phoneFilms.of(url)?.sounds?.filter { com.zinccast.app.player.SoftSound.supports(it.mime) }?.indexOf(chosen) }
-        return com.zinccast.app.cast.FilmConverter.open(this, url, languages, 0, nth?.takeIf { it >= 0 })
-    }
 
     // ---------------------------------------------------------------- subtitles and sound from the remote
 
@@ -2974,22 +2996,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Casts [film]; the app goes on converting it for as long as the TV asks, also without this screen. */
-    private suspend fun castFilm(film: com.zinccast.app.cast.FilmConverter, url: String, title: String, startAtMs: Long, subtitles: CastSubtitleSource.ForTv?): Boolean {
-        val converted = try {
-            film.film()
-        } catch (e: ZincException) {
-            film.release()
-            throw e
-        }
-        app.launchInApp { try { film.serve(converted) } finally { converted.destroy() } }
-        var cast = false
-        try {
-            return engine.castConverted(converted, title, url, startAtMs.toULong(), subtitles?.data, subtitles?.offsetMs ?: 0).also { cast = true }
-        } finally {
-            if (!cast) runCatching { converted.end() }
-        }
-    }
 
     // ---------------------------------------------------------------- language and quality of a web video
 
@@ -3148,79 +3154,6 @@ class MainActivity : AppCompatActivity() {
     private fun isCastCopyUrl(url: String): Boolean =
         url.startsWith("file://", ignoreCase = true)
 
-    /**
-     * Opens a phone file (or sanitized cast-copy JPEG in `cacheDir/cast/`) and shares it through
-     * the engine's local media server: with the selected DLNA TV, or with the receiver at
-     * [peerAddress] (a Chromecast, Batch C2). The descriptor's ownership moves to the engine (it
-     * closes it when the share ends). Returns the served URL and the file's MIME type, if known.
-     */
-    private suspend fun shareFromPhone(
-        contentUri: String,
-        title: String,
-        isAudio: Boolean = false,
-        peerAddress: String? = null,
-        /** What to change in the file on its way, so that a TV plays the chosen sound. */
-        patches: List<com.zinccast.app.cast.FilmTracks.Patch> = emptyList(),
-    ): Pair<String, String?> {
-        val uri = android.net.Uri.parse(contentUri)
-        // Owns the descriptor from detachFd on (DL-23, ADR-0002): adopted synchronously, so a
-        // cancellation at any later point can't leak it. A share takes it exactly once; discard()
-        // is idempotent and only closes a descriptor no share took.
-        val owned = java.util.concurrent.atomic.AtomicReference<OwnedFile?>(null)
-        try {
-            val mime = withContext(Dispatchers.IO) {
-                val (pfd, resolvedMime) = if (uri.scheme.equals("file", ignoreCase = true)) {
-                    val castDir = File(cacheDir, "cast").canonicalFile
-                    val targetFile = uri.path?.let { File(it).canonicalFile }
-                        ?: throw SecurityException("Invalid cast file URI")
-                    val castPrefix = castDir.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
-                    if (!targetFile.path.startsWith(castPrefix) || !targetFile.isFile) {
-                        throw SecurityException("Cast file outside cacheDir/cast")
-                    }
-                    ParcelFileDescriptor.open(targetFile, ParcelFileDescriptor.MODE_READ_ONLY) to PHOTO_CAST_MIME
-                } else {
-                    // Resolve the type first: nothing that can throw may run between open and detachFd.
-                    val type = contentResolver.getType(uri)
-                    val opened = contentResolver.openFileDescriptor(uri, "r")
-                        ?: throw ZincException.UnsupportedMedia(if (isAudio) "This file can't be opened." else "This video can't be opened.")
-                    val file = if (patches.isEmpty()) opened else try {
-                        com.zinccast.app.cast.PatchedFile.open(this@MainActivity, opened, patches)
-                    } catch (e: java.io.IOException) {
-                        Log.w(TAG, "tracks not chosen: ${e.javaClass.simpleName}")
-                        runOnUiThread { trackNote = "This phone couldn't pass on your choice, so the TV picks the sound and subtitles." }
-                        contentResolver.openFileDescriptor(uri, "r") ?: throw ZincException.UnsupportedMedia("This video can't be opened.")
-                    }
-                    file to type
-                }
-                val detached = pfd.detachFd()
-                // No suspension point between detachFd and adopt: Rust owns it from here.
-                val file = try {
-                    OwnedFile.adopt(detached)
-                } catch (t: Throwable) {
-                    runCatching { ParcelFileDescriptor.adoptFd(detached).close() }
-                    throw t
-                }
-                if (!owned.compareAndSet(null, file)) {
-                    file.discard(); file.destroy()
-                    throw CancellationException("Duplicate fd in shareFromPhone")
-                }
-                resolvedMime
-            }
-            coroutineContext.ensureActive()
-            val file = owned.get() ?: throw CancellationException("Missing fd in shareFromPhone")
-            val served = if (peerAddress == null) {
-                engine.shareFile(file, mime, title)
-            } else {
-                engine.shareFileTo(file, mime, title, peerAddress)
-            }
-            shares.record(served, contentUri)
-            return served to mime
-        } finally {
-            // Closes the descriptor only if no share took it (refused, cancelled, failed), then
-            // frees the handle; the share itself keeps the taken file open until it ends.
-            owned.getAndSet(null)?.let { f -> runCatching { f.discard() }; f.destroy() }
-        }
-    }
 
     private fun castPhotoItem(item: QueueItem) {
         if (PhotoSlideshow.state.value.target == SlideTarget.TV) {
@@ -3340,8 +3273,8 @@ class MainActivity : AppCompatActivity() {
 
     /** DLNA renderers reject Seek while TRANSITIONING; wait (≤ 10 s) for PLAYING, then seek. */
     private suspend fun resumeAt(ms: Long) {
-        val playing = withTimeoutOrNull(10_000) {
-            while (castStatus().state != PlaybackState.PLAYING) delay(300)
+        val playing = withTimeoutOrNull(15_000) {
+            while (castStatus().state != PlaybackState.PLAYING) delay(50)
             true
         }
         try {
@@ -4455,7 +4388,6 @@ class MainActivity : AppCompatActivity() {
 
         const val TAG = "ZincMain"
         const val SCAN_MS = 6_000
-        const val PHOTO_CAST_MIME = "image/jpeg"
         const val STATE_SCREEN = "zinc.screen"
         /** Opening the app again while it still runs: Android's start window fades into Home. */
         private const val START_WINDOW_FADE_MS = 160L

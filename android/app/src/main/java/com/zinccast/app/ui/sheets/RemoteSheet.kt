@@ -115,6 +115,7 @@ class RemoteSheet(
     private var model: RemoteModel? = null
     private var dragging = false
     private var volumeDragging = false
+    private var previewsFor: String? = null
     /** Volume, mute and capabilities of the current target; null until it is known. */
     private var session: RemoteSessionState? = null
 
@@ -298,6 +299,7 @@ class RemoteSheet(
     fun bind(m: RemoteModel) {
         model = m
         val st = m.status
+        if (st.mediaUrl != previewsFor && (st.durationMs ?: 0uL) > 0uL) { previewsFor = st.mediaUrl; body.post { preview?.prepare() } }
         titleView.text = m.tv
         title.text = st.mediaTitle ?: st.mediaUrl?.let { com.zinccast.app.core.Input.mediaTitle(it) } ?: "Nothing playing"
         meta.text = st.mediaUrl?.let {

@@ -129,6 +129,7 @@ class PhoneShares(private val backend: Backend) {
  * or loading) for [graceMs] — Undo and "Play again" still work in that window — the watched share
  * is revoked through [PhoneShares.revokeIfCurrent], so a newer share is never ended. While a cast
  * is in flight the verdict waits ([retryMs] steps); [onDone] runs once the share is ended or gone.
+ * A TV that stopped answering gets [lostGraceMs].
  */
 @MainThread
 class ShareIdleWatch(
@@ -136,11 +137,14 @@ class ShareIdleWatch(
     private val shares: PhoneShares,
     private val graceMs: Long,
     private val retryMs: Long,
+    /** For a TV that stopped answering, which is not the same as one that stopped playing. */
+    private val lostGraceMs: Long = graceMs,
     private val onDone: () -> Unit,
 ) {
     private var generation = Long.MIN_VALUE
     private var watched: String? = null
     private var idleJob: Job? = null
+    private var isLost = false
 
     /** The served URL being watched (null = a live relay or nothing). */
     val watchedUrl: String? get() = watched
@@ -157,17 +161,29 @@ class ShareIdleWatch(
     fun onState(state: PlaybackState) {
         when (state) {
             PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.LOADING -> cancel()
-            else -> if (idleJob == null) idleJob = scope.launch {
-                delay(graceMs)
-                while (true) {
-                    val r = shares.revokeIfCurrent(watched)
-                    if (r == PhoneShares.Revoke.REVOKED) break
-                    if (r == PhoneShares.Revoke.NOT_CURRENT && !shares.castInFlight) break
-                    delay(retryMs)
-                }
-                idleJob = null
-                onDone()
+            else -> {
+                val lost = state == PlaybackState.UNKNOWN
+                if (idleJob != null && lost == isLost) return
+                // It answers again and has stopped: now the short time counts. Lost after it had stopped: still that.
+                if (idleJob != null && lost) return
+                cancel()
+                isLost = lost
+                end(if (lost) lostGraceMs else graceMs)
             }
+        }
+    }
+
+    private fun end(after: Long) {
+        idleJob = scope.launch {
+            delay(after)
+            while (true) {
+                val r = shares.revokeIfCurrent(watched)
+                if (r == PhoneShares.Revoke.REVOKED) break
+                if (r == PhoneShares.Revoke.NOT_CURRENT && !shares.castInFlight) break
+                delay(retryMs)
+            }
+            idleJob = null
+            onDone()
         }
     }
 

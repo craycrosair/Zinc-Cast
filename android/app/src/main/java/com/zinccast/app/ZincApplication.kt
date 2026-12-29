@@ -70,6 +70,10 @@ class ZincApplication : Application() {
     /** Remembers how far a TV is in a video. */
     val tvPlaces by lazy { com.zinccast.app.media.TvPlaces(this) }
 
+    /** The queue and the sleep timer of the TV outlive the main screen ([com.zinccast.app.cast.TvAlone]). */
+    val tvQueue = com.zinccast.app.cast.TvQueue()
+    val tvSleep = com.zinccast.app.player.SleepTimer()
+
     lateinit var prefs: ZincPrefs
         private set
     /** Ad blocking in the Browser. The lists can be downloaded again, so they stay out of backups. */

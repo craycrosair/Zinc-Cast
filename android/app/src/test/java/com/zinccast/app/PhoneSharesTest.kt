@@ -161,6 +161,25 @@ class PhoneSharesTest {
         assertEquals(0, w.done)
     }
 
+    @Test fun aTvThatStoppedAnsweringGetsMoreTime() = runTest {
+        val server = FakeServer(); val shares = PhoneShares(server)
+        shared(server, shares, a, uriA)
+        var done = 0
+        val watch = ShareIdleWatch(this, shares, graceMs = 60_000, retryMs = 2_000, lostGraceMs = 900_000) { done++ }
+        watch.watch(1, a)
+        watch.onState(PlaybackState.UNKNOWN)
+        advanceTimeBy(600_000); runCurrent()
+        assertEquals("still there after ten minutes", 0, server.stops)
+        // It answers again, and has stopped: from now on the usual minute.
+        watch.onState(PlaybackState.STOPPED)
+        advanceTimeBy(59_000); runCurrent()
+        assertEquals(0, server.stops)
+        watch.onState(PlaybackState.UNKNOWN) // lost once more: that doesn't give it more time
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(1, server.stops)
+        assertEquals(1, done)
+    }
+
     @Test fun aNewCastGenerationRestartsTheTimerButTheSameOneDoesNot() = runTest {
         val server = FakeServer(); val shares = PhoneShares(server)
         shared(server, shares, a, uriA)
