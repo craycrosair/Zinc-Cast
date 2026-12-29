@@ -10,8 +10,8 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
 - The memory of a video says whether it was watched to the end (`ItemMemory.finished`), so "Continue watching" can tell it
   from one that was only opened. What was remembered before stays.
-- Casting: the next video no longer stops by itself a few seconds after it starts, when Android's own media controls still send
-  a "stop" for the one before (its notification had just gone). The notification stays up while the TV gets a video.
+- Casting: a video no longer stops by itself on the TV a few seconds after it starts. Android's own media controls sent a
+  "stop" that nobody had asked for (seen on Android 15); it is ignored now. Stop in the notification and the app works as before.
 - Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
   its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
   in the middle (30 seconds or more in) asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was
