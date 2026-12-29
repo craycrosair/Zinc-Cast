@@ -49,6 +49,9 @@ for n in range(ROUNDS):
             if "OK (1 test)" not in out:
                 print(out[-3000:])
                 print(adb("logcat", "-d", "-b", "crash").stdout[-3000:], flush=True)
+            print("    " + "; ".join(f"{what} {value}" for _, what, value in got), flush=True)
+            print("    " + " / ".join(adb("logcat", "-d", "-v", "time", "-s", "ZincPreview").stdout.splitlines()[1:][-8:]), flush=True)
+            adb("logcat", "-c")
             for where, what, value in got:
                 seen.setdefault((where, what), {}).setdefault(label, []).append(int(value))
 

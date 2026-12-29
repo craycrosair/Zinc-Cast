@@ -111,10 +111,15 @@ class SpeedTest {
         pictureAt = 0
         val start = SystemClock.elapsedRealtime()
         skip()
-        val from = on { player(it).currentPosition }
+        // A skip may land a little beside the place it was asked for, so going on is counted from where it landed.
+        var landed = -1L
         var playing = 0L
         waitFor(15_000) {
-            if (playing == 0L && on { player(it).let { p -> p.isPlaying && p.currentPosition > from + 60 } }) playing = SystemClock.elapsedRealtime()
+            if (playing == 0L && pictureAt != 0L) {
+                val at = on { player(it).let { p -> if (p.isPlaying) p.currentPosition else -1L } }
+                if (at >= 0 && (landed < 0 || at < landed)) landed = at
+                else if (at > landed + 60) playing = SystemClock.elapsedRealtime()
+            }
             pictureAt != 0L && playing != 0L
         }
         pictureAfter = if (pictureAt == 0L) 99_999 else pictureAt - start
