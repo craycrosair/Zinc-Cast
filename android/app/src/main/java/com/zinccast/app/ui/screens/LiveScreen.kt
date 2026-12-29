@@ -743,6 +743,7 @@ class LiveScreen(context: Context) : FrameLayout(context) {
             record = record,
             onBack = { handleBack() },
             onChannel = { c, list -> onLiveChannel?.invoke(c, list) },
+            onChannelMore = { c, list -> (onChannelMore ?: onLiveChannel)?.invoke(c, list) },
             onRefresh = { loader.refresh() },
             onCancelLoad = { loader.cancel() },
             onImportAgain = { onImportAgain?.invoke(record) },

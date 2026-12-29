@@ -57,6 +57,11 @@ class ZincPrefs(context: Context) : AdChoices {
         get() = sp.getBoolean(K_TAP_PLAYS, true)
         set(v) = put(K_TAP_PLAYS, v)
 
+    /** The remote's circle was turned once: its hint isn't shown any more. */
+    var dialTurned: Boolean
+        get() = sp.getBoolean(K_DIAL, false)
+        set(v) = put(K_DIAL, v)
+
     /** Block ads and trackers in the Browser. On unless switched off, as in Brave. */
     override var blockAds: Boolean
         get() = sp.getBoolean(K_BLOCK_ADS, true)
@@ -161,6 +166,7 @@ class ZincPrefs(context: Context) : AdChoices {
         private const val K_COACH = "coachmark_done"
         private const val K_DESKTOP = "desktop_site"
         private const val K_TAP_PLAYS = "tapPlays"
+        private const val K_DIAL = "dialTurned"
         private const val K_BLOCK_ADS = "block_ads"
         private const val K_SITES_WITH_ADS = "sites_with_ads"
         private const val K_CLIP = "dismissed_clip"

@@ -26,6 +26,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
 import android.provider.OpenableColumns
 import com.zinccast.app.core.AdRules
+import com.zinccast.app.core.ContinueWatching
+import com.zinccast.app.core.FavoriteHash
+import com.zinccast.app.core.PhoneVideos
+import com.zinccast.app.core.TvNames
+import com.zinccast.app.core.VideoSeries
 import com.zinccast.app.core.BrowserText
 import com.zinccast.app.core.CacheMeta
 import com.zinccast.app.core.CacheValidators
@@ -439,6 +444,10 @@ class MainActivity : AppCompatActivity() {
                 updateBackEnabled()
                 return
             }
+            if (!nav.isOpen && navigation.current == Screen.HOME && homeSlot.value?.closeSearch() == true) {
+                updateBackEnabled()
+                return
+            }
             if (!nav.isOpen && navigation.current == Screen.MUSIC && music.handleBack()) {
                 updateBackEnabled()
                 return
@@ -631,7 +640,7 @@ class MainActivity : AppCompatActivity() {
             screen = navigation.current,
             browserCanGoBack = browserSlot.value?.canGoBack() == true,
             liveCanGoBack = liveSlot.value?.isShowingSubPage == true,
-        )
+        ) || (navigation.current == Screen.HOME && homeSlot.value?.isSearching == true)
     }
 
     private fun onReady() {
@@ -677,6 +686,7 @@ class MainActivity : AppCompatActivity() {
             listening.collectLatest { on -> if (on) engine.events().collect { handle(it) } }
         }
         startDiscovery() // unawaited, after the critical path (boot-loader contract)
+        refreshChannels(afterMs = 800) // playlists can be long: the first screen goes first
     }
 
     // ================================================================ layout
@@ -701,7 +711,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
 
         rail = NavRailView(this)
-        root.addView(rail, FrameLayout.LayoutParams(Zui.dp(this, 96), -1, Gravity.START))
+        root.addView(rail, FrameLayout.LayoutParams(Zui.dp(this, RailMetrics.WIDTH_DP), -1, Gravity.START))
 
         stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -752,6 +762,7 @@ class MainActivity : AppCompatActivity() {
         nav = QuarterDonutNavView(this)
         nav.backdrop = content
         nav.blurAllowed = blurAllowed // never record a web page into the ring's blur (R-01 / F-10)
+        nav.beside = stack
         root.addView(nav, FrameLayout.LayoutParams(-1, -1))
         boot = BootLoaderView(this)
         root.addView(boot, FrameLayout.LayoutParams(-1, -1))
@@ -771,7 +782,7 @@ class MainActivity : AppCompatActivity() {
         rail.visibility = if (railMode && !viewerOpen) View.VISIBLE else View.GONE
         nav.visibility = if (railMode) View.GONE else View.VISIBLE
         if (railMode) { nav.cancelGesture(); nav.close(announce = false); nav.dismissCoach() }
-        val start = if (railMode) Zui.dp(this, 96) else 0
+        val start = railWidth()
         railStart = start
         (stack.layoutParams as FrameLayout.LayoutParams).marginStart = start
         ViewCompat.requestApplyInsets(root)
@@ -794,6 +805,9 @@ class MainActivity : AppCompatActivity() {
         miniPlayer.requestLayout()
     }
 
+    /** What the rail takes from the screen's start: its own width and a camera cutout beside it; 0 without a rail. */
+    private fun railWidth() = if (isRailMode()) Zui.dp(this, RailMetrics.WIDTH_DP) + insetStart else 0
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyMode()
@@ -806,6 +820,11 @@ class MainActivity : AppCompatActivity() {
             insetTop = bars.top; insetStart = bars.left; insetEnd = bars.right; insetBarsBottom = bars.bottom
             imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             insetBottom = if (imeVisible) ime.bottom else bars.bottom
+            railWidth().let { w ->
+                if (w > 0 && rail.layoutParams.width != w) rail.layoutParams = rail.layoutParams.apply { width = w }
+                railStart = w
+                (stack.layoutParams as FrameLayout.LayoutParams).marginStart = w
+            }
             applyTopInsets()
             stack.setPadding(Zui.dp(this, Zui.S3), 0, Zui.dp(this, Zui.S3) + bars.right, bars.bottom + Zui.dp(this, Zui.S3))
             placeBanner()
@@ -835,7 +854,7 @@ class MainActivity : AppCompatActivity() {
         val lp = banner.layoutParams as FrameLayout.LayoutParams
         val top = insetTop + Zui.dp(this, 8)
         val railW = if (::rail.isInitialized && rail.visibility == View.VISIBLE) {
-            rail.width.takeIf { it > 0 } ?: Zui.dp(this, 96)
+            railWidth()
         } else {
             0
         }
@@ -1139,6 +1158,24 @@ class MainActivity : AppCompatActivity() {
         home.onEditShortcuts = { editShortcuts() }
         home.onResumeOnTv = ::resumeOnTv
         home.onFeaturedVisibilityChanged = { render() }
+        home.onSearching = { updateBackEnabled() }
+        home.onContinue = ::tapItem
+        home.onContinueMore = ::moreOf
+        home.onChannel = { c -> tapChannel(c, app.liveShelf.shown.favourites.map { it.channel }) }
+        home.onAllChannels = { navigation.navigateTo(Screen.LIVE) }
+        home.hits.source = object : com.zinccast.app.ui.components.SearchHits.Source {
+            override suspend fun videos() = PhoneVideos.load(this@MainActivity)?.videos.orEmpty()
+            override suspend fun songs() = searchableSongs()
+            override suspend fun channels(): Sequence<List<LiveChannel>> { app.liveReady.await(); return app.liveShelf.lists() }
+            override fun shortcuts() = app.stores.shortcuts
+        }
+        home.hits.onVideo = ::tapVideo
+        home.hits.onSong = { t -> com.zinccast.app.media.MusicPlayback.playTracks(this, listOf(t), 0, false) }
+        home.hits.onChannel = { c -> tapChannel(c, listOf(c)) }
+        home.hits.onShortcut = { openInBrowser(it) }
+        home.hits.onWeb = { words -> Input.classify(words)?.let(::handleInput) }
+        home.featured.onResume = ::goOn
+        home.featured.onAsk = ::tapItem
         home.featured.onOpenRemote = { openRemote() }
         home.featured.onTogglePlay = { togglePlay() }
         home.featured.onReconnect = { reconnect() }
@@ -1158,6 +1195,14 @@ class MainActivity : AppCompatActivity() {
         browser.onAddShortcut = { AddShortcutSheet(this, null, null) { app.stores.addShortcut(it) }.show() }
         browser.onVisited = { title, url -> app.stores.recordVisit(title, url) }
         browser.desktopMode = app.prefs.desktopSite
+        browser.onCastNow = { d ->
+            val source = d.active
+            when {
+                source == null || !app.prefs.tapPlays -> openPageVideo(d)
+                isCasting() && stableUrl(castStatus().mediaUrl) == source.url -> openRemote()
+                else -> castMedia(source.url, d.pageTitle ?: browser.currentTitle ?: Input.mediaTitle(source.url), quick = true)
+            }
+        }
         browser.onCastButton = { d ->
             when {
                 d.active != null -> openPageVideo(d) // a stream was identified: cast that, never the article URL
@@ -1218,6 +1263,17 @@ class MainActivity : AppCompatActivity() {
                 sp.edit().putBoolean("asked_videos", true).apply()
                 askVideos.launch(perm)
             }
+        }
+        library.onPlay = ::tapVideo
+        library.onPlayAll = { series, from ->
+            playFolder(series.from(from).map { it.video }, onTv = activeTarget() != null) { reason ->
+                snack(if (reason == QueueResult.Reason.QUEUE_FULL) "Queue is full (2,000 videos)" else "Couldn't load your Videos queue")
+            }
+        }
+        library.nextUp = { series ->
+            val memory = PlaybackMemory.shared(this)
+            series.episodes.mapNotNull { e -> memory.get(PlaybackKeys.of(e.video.uri))?.takeIf { it.finished }?.let { e to it.updatedAt } }
+                .maxByOrNull { it.second }?.let { series.next(it.first) }
         }
         library.onVideo = { v ->
             val store = (application as ZincApplication).queues.store(QueueKind.VIDEOS)
@@ -1370,6 +1426,7 @@ class MainActivity : AppCompatActivity() {
                         loaderCollectors.remove(rec.id)?.cancel()
                         synchronized(lastFailureTitles) { lastFailureTitles.remove(rec.id) }
                         live.playlistRemoved(rec.id)
+                        app.stores.forgetChannelsOf(rec.id)
                         refreshLive()
                         snack("Playlist removed")
                     }
@@ -1476,7 +1533,9 @@ class MainActivity : AppCompatActivity() {
                 live.bindNotices(notices)
             }
         }
-        live.onLiveChannel = { c, list -> openLiveChannel(c, list) }
+        live.onLiveChannel = ::tapChannel
+        live.onChannelMore = ::openLiveChannel
+        live.searchChannels = { words -> app.liveShelf.search(words) }
         live.onBackStateChanged = { updateBackEnabled() }
     }
 
@@ -1560,7 +1619,7 @@ class MainActivity : AppCompatActivity() {
         }
         settings.onTransparencyChanged = {
             dock.refreshGlass(); miniPlayer.refreshGlass()
-            browserSlot.ifBuilt { it.refreshGlass() }; homeSlot.ifBuilt { it.search.refreshGlass() }
+            browserSlot.ifBuilt { it.refreshGlass() }; homeSlot.ifBuilt { it.refreshGlass() }
         }
         settings.onAppearanceChanged = { mode ->
             // AppCompat recreates the activity; the engine, casting session and stores live in the Application.
@@ -1649,6 +1708,7 @@ class MainActivity : AppCompatActivity() {
             music.refresh()
         }
         if (s == Screen.PHOTOS) photos.refresh()
+        if (s == Screen.HOME) refreshContinue()
         if (ready) render()
         updateBackEnabled()
     }
@@ -1656,6 +1716,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindData() {
         val st = app.stores
         home.bindShortcuts(st.shortcuts)
+        refreshContinue()
         browserSlot.ifBuilt { it.bindNewTab(st.shortcuts, st.history) } // else when built
         if (ready) render()
     }
@@ -1888,6 +1949,8 @@ class MainActivity : AppCompatActivity() {
         subtitles = tvVideo()?.let(phoneFilms::shown)?.subtitles,
         changing = changingTracks, note = trackNote,
         next = upcomingOnTv()?.let { Zui.readableName(it.title) },
+        channel = channelOnTv(st)?.let { c -> app.tvChannels.let { RemoteModel.OnTv(c.name, onNow(c), it.canStep, it.lastChannel?.name) } },
+        picture = stableUrl(st.mediaUrl)?.takeIf { it.startsWith("content://media/") },
         sleep = tvSleep.takeIf { it.choice != com.zinccast.app.player.SleepTimer.Choice.Off }?.status(android.os.SystemClock.elapsedRealtime()))
 
     /**
@@ -1943,24 +2006,25 @@ class MainActivity : AppCompatActivity() {
         val dockState = when {
             connectingTv != null -> DockState.Connecting(connectingTv!!)
             castFailure != null -> DockState.Failed(castFailure!!.first, castFailure!!.second, lastCastRequest != null || lastCastPhoto != null)
-            lost && sel != null -> DockState.Lost(sel.name)
-            casting -> DockState.Casting(title, sel!!.name, st.state == PlaybackState.PLAYING, buffering, progress,
+            lost && sel != null -> DockState.Lost(TvNames.short(sel.name))
+            casting -> DockState.Casting(title, TvNames.short(sel!!.name), st.state == PlaybackState.PLAYING, buffering, progress,
                 asChip = navigation.current == Screen.HOME && home.isFeaturedVisible)
-            sel != null -> DockState.Connected(sel.name)
+            sel != null -> DockState.Connected(TvNames.short(sel.name))
             scanJob?.isActive == true -> DockState.Looking
             else -> DockState.NoTv
         }
         dock.render(dockState)
         applyBottomPlan()
         home.featured.render(when {
-            lost && sel != null && st.mediaUrl != null -> Featured.Lost(title, sel.name)
-            casting -> Featured.Casting(title, sel!!.name, position, dur, st.state == PlaybackState.PLAYING, buffering)
-            else -> app.stores.resumeCandidate()?.let { Featured.Resume(it) } ?: Featured.Welcome
+            lost && sel != null && st.mediaUrl != null -> Featured.Lost(title, TvNames.short(sel.name))
+            casting -> Featured.Casting(title, TvNames.short(sel!!.name), position, dur, st.state == PlaybackState.PLAYING, buffering, stableUrl(st.mediaUrl))
+            else -> resumeItem()?.let { Featured.Resume(it) } ?: Featured.Welcome
         })
-        val featuredUrl = (home.featured.state as? Featured.Resume)?.record?.url ?: stableUrl(st.mediaUrl)
+        val featuredUrl = (home.featured.state as? Featured.Resume)?.item?.uri ?: stableUrl(st.mediaUrl)
         // Pending destinations catch up when they are built (each slot's screenBuilt).
         librarySlot.ifBuilt { it.setCasting(if (casting) stableUrl(st.mediaUrl) else null, sel?.name) }
-        home.bindHistory(app.stores.casts.filter { it.isUnfinished }, featuredUrl)
+        home.bindContinue(continueItems ?: app.stores.casts.filter { it.isUnfinished }.map { Featured.itemOf(it) }, featuredUrl)
+        liveSlot.ifBuilt { it.setCasting(if (casting) channelOnTv(st)?.streamUrl else null) }
         browserSlot.ifBuilt { it.setCasting(casting, sel?.name) }
         photosSlot.ifBuilt { it.setTvAvailable(sel?.name) }
         photoViewerSlot.ifBuilt { it.setTvAvailable(sel?.name) }
@@ -2390,7 +2454,12 @@ class MainActivity : AppCompatActivity() {
         fromSlideshow: Boolean = false,
         castResult: CompletableDeferred<Boolean>? = null,
         phoneAction: (() -> Unit)? = null,
+        /** One tap plays it: what the TV shows gives way without a question, and can be brought back. */
+        quick: Boolean = false,
+        /** Brings back what the TV shows now, if the caller had to note it before. */
+        undo: (() -> Unit)? = null,
     ) {
+        channelSwitcher.cancel(); steppedTo = null
         if (refuseRestricted(url)) {
             castResult?.complete(false)
             return
@@ -2430,6 +2499,15 @@ class MainActivity : AppCompatActivity() {
         val beginAt = if (isPhoto || audio || url == liveChannelUrl) startAtMs ?: 0 else startAtMs
         fun cast() = askWhereToBegin(url, title, sel, beginAt) { at -> executeCast(url, title, sel, at, audio, isPhoto, photoItem, castResult) }
         val st = castStatus()
+        if (quick && isCasting() && st.mediaUrl != null && stableUrl(st.mediaUrl) != url) {
+            val back = undo ?: whatPlays(st)
+            askWhereToBegin(url, title, sel, beginAt) { at ->
+                executeCast(url, title, sel, at, audio, isPhoto, photoItem, castResult)
+                if (back != null) Snackbar.make(root, "“${Zui.readableName(title)}” plays instead", 6000).setAction("Undo") { back() }
+                    .setAnchorView(anchorForSnack()).show()
+            }
+            return
+        }
         val skipReplacePrompt = fromSlideshow || (isPhoto && lastCastPhoto != null && isLocal(st.mediaUrl))
         if (!skipReplacePrompt && isCasting() && st.mediaUrl != null && stableUrl(st.mediaUrl) != url) {
             // ZC-UX-003: a second cast replaces the first only after an explicit confirmation.
@@ -2463,7 +2541,7 @@ class MainActivity : AppCompatActivity() {
             if (activeTarget()?.id != tv.id) return@launch // disconnected or changed meanwhile; the app says so itself
             when (val begin = place?.let { Beginning.of(it.positionMs, it.durationMs, byHand = true) }) {
                 is Beginning.Ask -> {
-                    val sheet = com.zinccast.app.ui.sheets.ResumeSheet(this@MainActivity, begin.question, Zui.readableName(title)) { resume ->
+                    val sheet = com.zinccast.app.ui.sheets.ResumeSheet(this@MainActivity, begin.question, Zui.readableName(title), url) { resume ->
                         resumeQuestion = null
                         if (resume == null || activeTarget()?.id != tv.id) return@ResumeSheet
                         queueAsk = asked
@@ -2506,6 +2584,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         noteQueue(url)
+        app.tvChannels.casting(url)
+        app.tvChannels.current?.let(::noteChannel)
         val plain = withoutSubtitles == url
         withoutSubtitles = null
         subtitlesSentFor = null
@@ -3343,6 +3423,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopWithUndo(from: String) {
         Log.i(TAG, "casting stopped from the $from")
+        channelSwitcher.cancel(); steppedTo = null
         endTrackChange()
         tvQueue.clear()
         endTvSleep()
@@ -3455,7 +3536,15 @@ class MainActivity : AppCompatActivity() {
             onSound = { changeSound() },
             onSubtitles = { chooseTvSubtitles() },
             onAudio = { chooseTvAudio() },
+            onChannel = { by -> stepChannel(when (by) { 0 -> app.tvChannels.last(); 1 -> app.tvChannels.next(); else -> app.tvChannels.previous() }) },
+            onChannels = {
+                app.tvChannels.let { t ->
+                    com.zinccast.app.ui.sheets.ChannelListSheet(this, t.list, t.current, ::onNow) { c -> t.picked(c, t.list, emptyList()); stepChannel(c) }.show()
+                }
+            },
             preview = com.zinccast.app.player.SeekPreview(this, lifecycleScope) { previewSource() },
+            knowsTurning = app.prefs.dialTurned,
+            onTurned = { app.prefs.dialTurned = true },
         )
         remoteSheet = sheet
         if (trackChange == null) trackNote = null
@@ -3686,6 +3775,7 @@ class MainActivity : AppCompatActivity() {
             done = { (rows, notices) ->
                 live.bindPlaylists(rows, canAdd = rows.size < MAX_PLAYLISTS)
                 live.bindNotices(notices)
+                refreshChannels()
             }
         )
     }
@@ -4122,19 +4212,200 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ================================================================ one tap plays
+
+    /** A tap plays on the TV that is connected, else on this phone. It asks where to begin if that isn't clear. */
+    private fun playHere(uri: String, title: String, mime: String?, startAtMs: Long? = null) {
+        when {
+            isCasting() && stableUrl(castStatus().mediaUrl) == uri -> openRemote()
+            activeTarget() != null -> castMedia(uri, title, startAtMs, quick = true)
+            else -> playOnPhone(uri, title, mime, startAtMs = startAtMs)
+        }
+    }
+
+    private fun tapVideo(v: com.zinccast.app.model.LocalVideo) {
+        if (app.prefs.tapPlays) playHere(v.uri, v.title, v.mime) else library.onVideo?.invoke(v)
+    }
+
+    /** "Continue watching" was tapped. */
+    private fun tapItem(item: ContinueWatching.Item) {
+        val cast = item.cast
+        when {
+            !app.prefs.tapPlays -> moreOf(item)
+            cast?.needsHeaders == true -> goOn(item, onTv = activeTarget() != null)
+            else -> playHere(item.uri, item.title, item.video?.mime, if (item.isNext) 0 else null)
+        }
+    }
+
+    /** It was held: everything that can be done with it. */
+    private fun moreOf(item: ContinueWatching.Item) {
+        val video = item.video
+        if (video != null) library.onVideo?.invoke(video)
+        else MediaLinkSheet(this, item.uri, selectedName(), onCast = { goOn(item, onTv = true) }, onPhone = { goOn(item, onTv = false) },
+            onOpenInBrowser = { openInBrowser(item.uri) }).show()
+    }
+
+    /** A button said where, and that it goes on: nothing is asked. */
+    private fun goOn(item: ContinueWatching.Item, onTv: Boolean) {
+        val cast = item.cast
+        when {
+            cast?.needsHeaders == true && onTv -> resumeOnTv(cast)
+            cast?.needsHeaders == true -> withChannelHeaders(cast) { h -> playOnPhone(cast.url, cast.title, headers = h, startAtMs = item.positionMs) }
+            onTv -> castMedia(item.uri, item.title, item.positionMs, quick = true)
+            else -> playOnPhone(item.uri, item.title, item.video?.mime, startAtMs = item.positionMs)
+        }
+    }
+
+    /** Brings back what [st] shows, after something else was played over it; null for a photo. */
+    private fun whatPlays(st: com.zinccast.core.PlaybackStatus): (() -> Unit)? {
+        val url = stableUrl(st.mediaUrl) ?: return null
+        if (lastCastPhoto != null) return null
+        val title = st.mediaTitle ?: Input.mediaTitle(url)
+        val at = tvClock.position(); val audio = lastCastIsAudio
+        val channel = app.tvChannels.current?.takeIf { it.streamUrl == url }; val list = app.tvChannels.list
+        val headers = liveChannelHeaders.takeIf { url == liveChannelUrl }
+        saveProgress(force = true)
+        return {
+            if (channel != null) channelToTv(channel, list, quick = true)
+            else {
+                if (headers != null) { liveChannelUrl = url; liveChannelHeaders = headers }
+                castMedia(url, title, at, isAudio = audio, quick = true)
+            }
+        }
+    }
+
+    private var continueItems: List<ContinueWatching.Item>? = null
+    private var continueJob: Job? = null
+
+    /** The newest of them, if it isn't older than two days: Home's featured card. */
+    private fun resumeItem(): ContinueWatching.Item? {
+        val items = continueItems ?: return app.stores.resumeCandidate()?.let { Featured.itemOf(it) }
+        return items.firstOrNull()?.takeIf { System.currentTimeMillis() - it.at <= 48L * 3600_000L }
+    }
+
+    /** Reads again what was watched on this phone and on TVs. */
+    private fun refreshContinue() {
+        if (!ready) return
+        continueJob?.cancel()
+        continueJob = lifecycleScope.launch {
+            val shelf = PhoneVideos.load(this@MainActivity)
+            val memory = PlaybackMemory.shared(this@MainActivity)
+            withContext(Dispatchers.IO) { memory.load() }
+            val casts = app.stores.casts
+            val channels = app.stores.recentChannels.mapTo(HashSet()) { it.key }
+            val items = withContext(Dispatchers.Default) {
+                fun isChannel(url: String) = channels.isNotEmpty() && FavoriteHash.of(url) in channels
+                val found = ContinueWatching.of(shelf?.videos, shelf?.library ?: VideoSeries.Library(emptyList(), emptyList()), { uri ->
+                    memory.get(PlaybackKeys.of(uri))?.let { m ->
+                        ContinueWatching.Watched(if (m.finished) m.durationMs else m.positionMs, m.durationMs, m.updatedAt)
+                    }
+                }, casts, ::isChannel)
+                // A film from a playlist that needs its headers: only the app itself can go on with it.
+                (found + casts.filter { it.needsHeaders && it.isUnfinished && !isChannel(it.url) }.map { Featured.itemOf(it) }).sortedByDescending { it.at }
+            }
+            if (items != continueItems) { continueItems = items; render() }
+        }
+    }
+
+    private var songs: List<com.zinccast.app.core.LocalTrack> = emptyList()
+    private var songsAt = 0L
+
+    private suspend fun searchableSongs(): List<com.zinccast.app.core.LocalTrack> {
+        if (!MusicMedia.hasPermission(this)) return emptyList()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (songsAt == 0L || now - songsAt > 60_000) {
+            songs = withContext(Dispatchers.IO) { runCatching { MusicMedia.scan(applicationContext) }.getOrDefault(songs) }
+            songsAt = now
+        }
+        return songs
+    }
+
+    // ================================================================ channels
+
+    private var channelsJob: Job? = null
+
+    /** Favourites and recent channels of all playlists, for Home and Live TV. */
+    private fun refreshChannels(afterMs: Long = 0) {
+        channelsJob?.cancel()
+        channelsJob = lifecycleScope.launch {
+            delay(afterMs)
+            app.liveReady.await()
+            val found = app.liveShelf.mine()
+            homeSlot.ifBuilt { it.bindChannels(found.favourites.map { m -> m.channel }, ::onNow) }
+            liveSlot.ifBuilt { it.bindMine(found, ::onNow) }
+        }
+    }
+
+    /** What the guide says is on now. */
+    private fun onNow(c: LiveChannel): String? = app.guides.state.value.guide?.at(c, System.currentTimeMillis())?.first?.title
+
+    private fun noteChannel(c: LiveChannel) {
+        lifecycleScope.launch {
+            val playlist = app.liveShelf.playlistOf(c) ?: return@launch
+            app.stores.recordChannel(com.zinccast.app.core.RecentChannel(playlist, FavoriteHash.of(c.streamUrl), System.currentTimeMillis()))
+            refreshChannels()
+        }
+    }
+
+    private fun tapChannel(c: LiveChannel, list: List<LiveChannel>) {
+        when {
+            !ready -> Unit
+            !app.prefs.tapPlays -> openLiveChannel(c, list)
+            isCasting() && channelOnTv(castStatus())?.streamUrl == c.streamUrl -> openRemote()
+            activeTarget() != null -> channelToTv(c, list, quick = true)
+            else -> channelToPhone(c, list)
+        }
+    }
+
+    private fun channelToTv(c: LiveChannel, list: List<LiveChannel>, quick: Boolean) {
+        // Next and Previous stay near: a list can hold a million.
+        val at = list.indexOfFirst { it.streamUrl == c.streamUrl }
+        val near = if (at < 0) listOf(c) else list.subList((at - CHANNELS_NEAR).coerceAtLeast(0), (at + CHANNELS_NEAR).coerceAtMost(list.size))
+        val back = if (quick && isCasting()) whatPlays(castStatus()) else null
+        app.tvChannels.picked(c, near, app.liveShelf.shown.favourites.map { it.channel })
+        val plan = ChannelHandoff.plan(c)
+        liveChannelUrl = plan.url; liveChannelHeaders = plan.headers
+        castMedia(plan.url, plan.title, quick = quick, undo = back)
+    }
+
+    private fun channelToPhone(c: LiveChannel, list: List<LiveChannel>) {
+        val plan = ChannelHandoff.plan(c)
+        noteChannel(c)
+        playOnPhone(plan.url, plan.title,
+            queue = PlayerActivity.queueOf(list.filterNot { RestrictedSites.isRestricted(it.streamUrl) }, c), headers = plan.headers)
+    }
+
+    /** Gone to with the remote, not sent to the TV yet: more presses may follow. */
+    private var steppedTo: LiveChannel? = null
+    private val channelSwitcher by lazy {
+        com.zinccast.app.cast.ChannelSwitcher(lifecycleScope) { c ->
+            steppedTo = null
+            val tv = activeTarget() ?: return@ChannelSwitcher
+            val plan = ChannelHandoff.plan(c)
+            liveChannelUrl = plan.url; liveChannelHeaders = plan.headers
+            executeCast(plan.url, plan.title, tv, 0)
+        }
+    }
+
+    private fun stepChannel(c: LiveChannel?) {
+        if (c == null) return
+        steppedTo = c
+        channelSwitcher.to(c)
+        render()
+    }
+
+    /** The channel on the TV, or about to go there. */
+    private fun channelOnTv(st: com.zinccast.core.PlaybackStatus): LiveChannel? = app.tvChannels.current?.takeIf {
+        it === steppedTo || it.streamUrl == lastCastRequest?.first || it.streamUrl == stableUrl(st.mediaUrl)
+    }
+
     /** Channel → the existing cast flow (TV) or the phone's player. The stream URL is passed unchanged. */
     private fun openLiveChannel(c: LiveChannel, list: List<LiveChannel> = listOf(c)) {
         if (!ready) return
         val plan = ChannelHandoff.plan(c)
         LiveChannelSheet(this, plan, c.group, selectedName(),
-            onTv = { liveChannelUrl = plan.url; liveChannelHeaders = plan.headers; castMedia(plan.url, plan.title) },
-            onPhone = {
-                playOnPhone(
-                    plan.url, plan.title,
-                    queue = PlayerActivity.queueOf(list.filterNot { RestrictedSites.isRestricted(it.streamUrl) }, c),
-                    headers = plan.headers,
-                )
-            },
+            onTv = { channelToTv(c, list, quick = false) },
+            onPhone = { channelToPhone(c, list) },
             programmes = app.guides.state.value.guide?.at(c, System.currentTimeMillis())?.let { (onNow, next) ->
                 val clock = android.text.format.DateFormat.getTimeFormat(this)
                 listOfNotNull(onNow?.let { "Now: ${it.title}, until ${clock.format(it.endMs)}" }, next?.let { "${clock.format(it.startMs)}: ${it.title}" })
@@ -4297,7 +4568,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         browserSlot.ifBuilt { it.onHostResume() }
-        if (ready) freshenResume()
+        if (ready) { freshenResume(); refreshContinue() }
         if (::navigation.isInitialized && navigation.current == Screen.VIDEOS) { library.refresh(); showWatched() } // returning from app settings or the player
         if (::navigation.isInitialized && navigation.current == Screen.MUSIC) {
             val hasPerm = MusicMedia.hasPermission(this)
@@ -4386,6 +4657,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        /** How far from a channel Next and Previous reach in a long list, each way. */
+        const val CHANNELS_NEAR = 300
         // Process-lifetime, like the engine and the Cast session (survive Activity recreation).
         /** Set when the user picks a Chromecast: the engine's DLNA selection (no deselect API) is ignored until a DLNA TV is picked again. */
         var dlnaSuppressed = false

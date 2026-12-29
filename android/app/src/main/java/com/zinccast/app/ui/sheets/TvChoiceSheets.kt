@@ -6,6 +6,8 @@ import com.zinccast.app.R
 import com.zinccast.app.cast.StreamWish
 import com.zinccast.app.player.SubtitleSheet
 import com.zinccast.app.player.WrapLayout
+import com.zinccast.app.ui.components.Fold
+import com.zinccast.app.ui.components.TrackList
 import com.zinccast.app.ui.kit.ZType
 import com.zinccast.app.ui.kit.ZincSheet
 import com.zinccast.app.ui.kit.Zui
@@ -90,10 +92,12 @@ class StreamChoiceSheet(
         rows.addChoice(name, meta, on, group) { choose(); fillRows() }
 }
 
-private fun LinearLayout.addChoice(name: String, meta: String?, on: Boolean, group: String, choose: () -> Unit) {
+private fun LinearLayout.addChoice(name: String, meta: String?, on: Boolean, group: String, choose: () -> Unit) = addView(choice(context, name, meta, on, group, choose))
+
+private fun choice(context: Context, name: String, meta: String?, on: Boolean, group: String, choose: () -> Unit): android.view.View {
     val row = Zui.listRow(context, if (on) R.drawable.ic_zinc_check else null, name, meta, iconTint = R.color.zinc_accent) { choose() }
     row.contentDescription = if (on) "$group: $name, selected" else "$group: $name"
-    addView(row, Zui.lp().apply { bottomMargin = Zui.dp(context, 6) })
+    return row.margins(bottom = 6)
 }
 
 /** One line to choose; [id] is the caller's own. */
@@ -103,7 +107,9 @@ data class TvTrackRow<T>(val id: T, val title: String, val detail: String?, val 
 class TvAudioSheet<T>(context: Context, tv: String, rows: List<TvTrackRow<T>>, note: String?, onPick: (T) -> Unit) :
     ZincSheet(context, "Audio", "On $tv") {
     init {
-        for (r in rows) body.addChoice(r.title, r.detail, r.selected, "Audio") { dismiss(); if (!r.selected) onPick(r.id) }
+        body.addView(TrackList(context, rows, { it.title }, { it.detail }, { it.selected }) { r ->
+            choice(context, r.title, r.detail, r.selected, "Audio") { dismiss(); if (!r.selected) onPick(r.id) }
+        })
         note?.let { body.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, it).margins(top = 8)) }
     }
 }
@@ -138,27 +144,31 @@ class TvSubtitleSheet<T>(
     init {
         body.addChoice("Off", null, now.off, "Subtitles") { dismiss(); if (!now.off) onOff() }
         if (now.inside.isNotEmpty()) heading("In this video")
-        for (r in now.inside) body.addChoice(r.title, r.detail, r.selected, "Subtitles") { dismiss(); if (!r.selected) onInside(r.id) }
+        if (now.inside.isNotEmpty()) body.addView(TrackList(context, now.inside, { it.title }, { it.detail }, { it.selected }) { r ->
+            choice(context, r.title, r.detail, r.selected, "Subtitles") { dismiss(); if (!r.selected) onInside(r.id) }
+        })
         if (now.files.isNotEmpty()) heading("Added files")
         for (r in now.files) body.addChoice(r.title, r.detail, r.selected, "Subtitles") { dismiss(); if (!r.selected) onFile(r.id) }
         now.note?.let { body.addView(Zui.text(context, ZType.META, R.color.zinc_text_secondary, it).margins(top = 6, bottom = 6)) }
-        body.addView(Zui.secondaryButton(context, "Choose a subtitle file…", R.drawable.ic_zinc_file) { dismiss(); onImport() },
+        val help = Zui.vbox(context)
+        now.offsetMs?.let { timing(help, it) }
+        help.addView(Zui.secondaryButton(context, "Choose a subtitle file…", R.drawable.ic_zinc_file) { dismiss(); onImport() },
             Zui.lp(h = Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 10) })
-        body.addView(Zui.secondaryButton(context, "Search online…", R.drawable.ic_zinc_search) { dismiss(); onSearch() },
+        help.addView(Zui.secondaryButton(context, "Search online…", R.drawable.ic_zinc_search) { dismiss(); onSearch() },
             Zui.lp(h = Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 8) })
-        now.offsetMs?.let(::timing)
+        body.addView(Fold(context, "Missing, or not in time?", "Add a file, search online, move the timing", help, open = now.inside.isEmpty() && now.files.isEmpty()))
     }
 
     private fun heading(text: String) = body.addView(Zui.text(context, ZType.EYEBROW, R.color.zinc_text_secondary, text).margins(top = 12, bottom = 8))
 
-    private fun timing(before: Long) {
+    private fun timing(into: LinearLayout, before: Long) {
         var ms = before
         val value = Zui.text(context, ZType.BODY_STRONG, value = SubtitleSheet.formatOffset(ms)).apply {
             fontFeatureSettings = "tnum"
             accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val apply = Zui.primaryButton(context, "Use this timing", R.drawable.ic_zinc_check) { dismiss(); onOffset(ms) }.apply { visibility = android.view.View.GONE }
-        body.addView(Zui.sectionHeader(context, "Timing").apply { addView(value) }.margins(top = 16, bottom = 4))
+        into.addView(Zui.sectionHeader(context, "Timing").apply { addView(value) }.margins(top = 16, bottom = 4))
         val steps = WrapLayout(context, Zui.dp(context, 8))
         for ((label, by, says) in listOf(
             Triple("\u22120.5 s", -500L, "Subtitles 0.5 seconds earlier"), Triple("\u22120.1 s", -100L, "Subtitles 0.1 seconds earlier"),
@@ -168,8 +178,8 @@ class TvSubtitleSheet<T>(
             value.text = SubtitleSheet.formatOffset(ms)
             apply.visibility = if (ms != before) android.view.View.VISIBLE else android.view.View.GONE
         }.apply { contentDescription = says })
-        body.addView(steps, Zui.lp())
-        body.addView(apply, Zui.lp(h = Zui.dp(context, 52)).apply { topMargin = Zui.dp(context, 10) })
+        into.addView(steps, Zui.lp())
+        into.addView(apply, Zui.lp(h = Zui.dp(context, 52)).apply { topMargin = Zui.dp(context, 10) })
     }
 
     private companion object {

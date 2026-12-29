@@ -37,19 +37,20 @@ object VideoThumbs {
     /**
      * Shows the picture of [uri] in [view] now or when it is ready, unless the view shows another
      * by then. [uri] null clears it. The job ends with the view's lifecycle; cancel it when the view
-     * is used for something else.
+     * is used for something else. [onShown] gets the picture once it shows.
      */
-    fun into(view: ImageView, uri: String?): Job? {
+    fun into(view: ImageView, uri: String?, onShown: ((Bitmap) -> Unit)? = null): Job? {
         val known = uri?.let(kept::get)
         view.tag = uri
         view.setImageBitmap(known)
+        if (known != null) onShown?.invoke(known)
         if (known != null || uri == null || !uri.startsWith("content://media/") || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val owner = view.findViewTreeLifecycleOwner()
         if (owner == null) { // not on screen yet
             view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {
                     v.removeOnAttachStateChangeListener(this)
-                    if (view.tag == uri && view.findViewTreeLifecycleOwner() != null) into(view, uri)
+                    if (view.tag == uri && view.findViewTreeLifecycleOwner() != null) into(view, uri, onShown)
                 }
                 override fun onViewDetachedFromWindow(v: View) = Unit
             })
@@ -58,7 +59,7 @@ object VideoThumbs {
         return owner.lifecycleScope.launch {
             val picture = load(view.context, uri) ?: return@launch
             kept.put(uri, picture)
-            if (view.tag == uri) view.setImageBitmap(picture)
+            if (view.tag == uri) { view.setImageBitmap(picture); onShown?.invoke(picture) }
         }
     }
 

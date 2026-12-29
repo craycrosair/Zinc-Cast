@@ -223,4 +223,18 @@ class PlaybackMemoryTest {
         assertEquals(4L, here.get("d")!!.positionMs)
         assertEquals(0, here.merge("not json"))
     }
+
+    /** A video watched to its end begins anew, and says that the next episode is what comes. */
+    @Test fun theEndOfAVideoIsRemembered() {
+        val memory = PlaybackMemory(java.io.File.createTempFile("memory", ".json").apply { delete() })
+        memory.place("a", 1_190_000, 1_200_000, 5)
+        memory.place("b", 600_000, 1_200_000, 5)
+        assertTrue(memory.get("a")!!.let { it.finished && it.positionMs == 0L })
+        val again = PlaybackMemory(java.io.File.createTempFile("memory", ".json").apply { delete() })
+        assertEquals(2, again.merge(memory.snapshot()))
+        assertTrue(again.get("a")!!.finished)
+        assertFalse(again.get("b")!!.finished)
+        again.place("a", 60_000, 1_200_000, 6) // seen once more
+        assertFalse(again.get("a")!!.finished)
+    }
 }

@@ -114,6 +114,7 @@ class TvRemoteTest {
         // Later by half a second: the ones inside, which can't be moved, are out of the way.
         waitFor("the timing") { button("Subtitles: Spanish. Change") && !text("Changing the subtitles") }
         press("Subtitles: Spanish. Change")
+        press("Missing, or not in time?")
         press("Subtitles 0.5 seconds later")
         press("Use this timing")
         val later = nextLoad(4)

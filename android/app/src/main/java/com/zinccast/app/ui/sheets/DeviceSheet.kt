@@ -235,7 +235,7 @@ class DeviceSheet(
         val ctx = ctx
         val input = EditText(ctx).apply {
             Zui.style(this, ZType.BODY)
-            hint = "http://192.168.1.20:1234/description.xml"
+            hint = "192.168.1.20"
             setHintTextColor(ctx.getColor(R.color.zinc_text_tertiary))
             setTextColor(ctx.getColor(R.color.zinc_text_primary))
             inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_URI
@@ -244,7 +244,7 @@ class DeviceSheet(
         val box = FrameLayout(ctx).apply { setPadding(Zui.dp(ctx, 24), Zui.dp(ctx, 8), Zui.dp(ctx, 24), 0); addView(input) }
         MaterialAlertDialogBuilder(ctx)
             .setTitle("Add a TV by address")
-            .setMessage("For networks that block discovery. Enter the TV's device description link (LAN address only).")
+            .setMessage("For networks that block discovery. The TV shows its address in its network settings. The link of its device description works too.")
             .setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Add") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onAddByAddress) }

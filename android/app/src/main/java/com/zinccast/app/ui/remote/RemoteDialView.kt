@@ -371,6 +371,7 @@ class RemoteDialView(context: Context) : View(context) {
             node.className = "android.widget.Button"
             node.isEnabled = works(z)
             node.isFocusable = true
+            node.isClickable = works(z)
             if (works(z)) node.addAction(AccessibilityActionCompat.ACTION_CLICK)
             node.setBoundsInParent(bounds[id])
         }

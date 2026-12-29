@@ -21,11 +21,14 @@ class Stores(context: Context) {
     @Volatile var shortcuts: List<Shortcut> = emptyList(); private set
     @Volatile var history: List<Visit> = emptyList(); private set
     @Volatile var casts: List<CastRecord> = emptyList(); private set
+    /** Live TV channels watched lately, on the phone or a TV. */
+    @Volatile var recentChannels: List<RecentChannel> = emptyList(); private set
 
     fun warmUp() {
         shortcuts = readShortcuts().let { if (sp.getBoolean(K_OWN_SHORTCUTS, false)) it else it - EXAMPLES }
         history = readArray(K_HISTORY) { Visit(it.getString("t"), it.getString("u"), it.getLong("a")) }
         casts = readArray(K_CASTS, ::castOf)
+        recentChannels = RecentChannels.decode(sp.getString(K_RECENT, null))
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -69,6 +72,15 @@ class Stores(context: Context) {
     }
     private fun saveCasts() {
         sp.edit().putString(K_CASTS, JSONArray(casts.map(::castJson)).toString()).apply(); changed()
+    }
+
+    fun recordChannel(c: RecentChannel) = saveChannels(RecentChannels.add(recentChannels, c))
+    /** [playlistId] was removed. */
+    fun forgetChannelsOf(playlistId: String) = saveChannels(RecentChannels.without(recentChannels, playlistId))
+    private fun saveChannels(list: List<RecentChannel>) {
+        if (list == recentChannels) return
+        recentChannels = list
+        sp.edit().putString(K_RECENT, RecentChannels.encode(list)).apply(); changed()
     }
 
     // ------------------------------------------------------------------ backup
@@ -128,7 +140,7 @@ class Stores(context: Context) {
      * wipes cast history. Main thread only; performs no disk write.
      */
     fun clearBrowsingData() {
-        history = emptyList(); casts = emptyList()
+        history = emptyList(); casts = emptyList(); recentChannels = emptyList()
         changed()
     }
 
@@ -138,7 +150,7 @@ class Stores(context: Context) {
      * worker thread.
      */
     fun commitClearedBrowsingData(): Boolean =
-        sp.edit().remove(K_HISTORY).remove(K_CASTS).commit()
+        sp.edit().remove(K_HISTORY).remove(K_CASTS).remove(K_RECENT).commit()
 
     /** Whether a browsing-data clear started and has not yet completed durably. */
     val isClearPending: Boolean
@@ -163,6 +175,7 @@ class Stores(context: Context) {
         private const val K_OWN_SHORTCUTS = "ownShortcuts"
         private const val K_HISTORY = "history"
         private const val K_CASTS = "casts"
+        private const val K_RECENT = "recentChannels"
         private const val K_CLEAR_PENDING = "clearPending"
         private const val MAX_HISTORY = 50
         private const val MAX_CASTS = 20

@@ -49,6 +49,8 @@ class HomeScreen(context: Context) : FrameLayout(context) {
     var onContinueMore: ((ContinueWatching.Item) -> Unit)? = null
     var onChannel: ((LiveChannel) -> Unit)? = null
     var onAllChannels: (() -> Unit)? = null
+    /** The results of the search came or went: Back has something to do, or not. */
+    var onSearching: (() -> Unit)? = null
     var onFeaturedVisibilityChanged: ((Boolean) -> Unit)? = null
 
     val search = SmartSearchView(context)
@@ -174,6 +176,7 @@ class HomeScreen(context: Context) : FrameLayout(context) {
         columns.visibility = if (searching) GONE else VISIBLE
         if (searching) scroll.scrollTo(0, 0)
         checkFeaturedVisible()
+        onSearching?.invoke()
     }
 
     val isSearching: Boolean get() = columns.visibility != VISIBLE

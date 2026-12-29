@@ -357,9 +357,12 @@ class RestrictedSitesTest {
 
     @Test fun g4_openLiveChannelFiltersRestricted() {
         val src = readSrc("java/com/zinccast/app/MainActivity.kt")
-        val openLiveBody = body(src, "private fun openLiveChannel(")
-        assertTrue("openLiveChannel body must contain filterNot", openLiveBody.contains("filterNot"))
-        assertTrue("openLiveChannel body must contain RestrictedSites.isRestricted", openLiveBody.contains("RestrictedSites.isRestricted"))
+        // Every way to the phone's player goes through here; the TV's list is filtered in TvChannels.
+        val toPhone = body(src, "private fun channelToPhone(")
+        assertTrue("channelToPhone must contain filterNot", toPhone.contains("filterNot"))
+        assertTrue("channelToPhone must contain RestrictedSites.isRestricted", toPhone.contains("RestrictedSites.isRestricted"))
+        assertEquals("one place gives the player a list of channels", 1, src.split("PlayerActivity.queueOf(").size - 1)
+        assertTrue(body(readSrc("java/com/zinccast/app/cast/TvChannels.kt"), "fun picked(").contains("RestrictedSites.isRestricted"))
     }
 
     @Test fun a1_pauseAllMediaOnHostPauseAndVisibilityChanged() {

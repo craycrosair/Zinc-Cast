@@ -155,10 +155,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var ccPill: TextView
     private lateinit var audioPill: TextView
     private lateinit var speedPill: TextView
-    private lateinit var muteButton: ImageButton
-    private lateinit var rotateButton: ImageButton
-    private lateinit var lockButton: ImageButton
-    private lateinit var aspectPill: TextView
+    private lateinit var muteButton: TextView
+    private lateinit var rotateButton: TextView
     private lateinit var abPill: TextView
     private lateinit var unlockPill: TextView
     private lateinit var gestureFrame: GestureFrame
@@ -657,7 +655,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun ask(q: ResumeQuestion) {
         if (isFinishing || isDestroyed) return
         question = q
-        val sheet = ResumeSheet(this, q, titleView.text?.toString()) { resume ->
+        val sheet = ResumeSheet(this, q, titleView.text?.toString(), request?.url) { resume ->
             question = null
             val c = controller
             val r = request
@@ -718,10 +716,11 @@ class PlayerActivity : AppCompatActivity() {
         val opened = !p.currentTracks.isEmpty && pendingAudioLanguage == null && pendingAudioId == null && pendingSubtitle == null
         val sound = if (opened) TrackOptions.audio(p.currentTracks).firstOrNull { it.selected } else null
         val text = if (opened) TrackOptions.text(p.currentTracks).firstOrNull { it.selected } else null
+        val finished = c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)
         memory.put(
             key,
             ItemMemory(
-                positionMs = if (c.state.value.phase == PlaybackController.Phase.ENDED || ResumePolicy.isFinished(pos, dur)) 0 else pos,
+                positionMs = if (finished) 0 else pos,
                 durationMs = dur,
                 audioLanguage = if (sound != null) sound.language else old?.audioLanguage,
                 subtitle = if (opened) currentSubtitleChoice() else old?.subtitle,
@@ -729,6 +728,7 @@ class PlayerActivity : AppCompatActivity() {
                 updatedAt = System.currentTimeMillis(),
                 audioId = if (sound != null) sound.id else old?.audioId,
                 textId = if (opened) text?.id else old?.textId,
+                finished = finished,
             ),
         )
         persistMemory()
@@ -1177,7 +1177,8 @@ class PlayerActivity : AppCompatActivity() {
         val hasText = tracks != null && TrackOptions.text(tracks).isNotEmpty()
         ccPill.visibility = if (!live || hasText) View.VISIBLE else View.GONE
         // Live streams play at real time (Media3 also tunes live speed itself); the chosen speed returns for files.
-        speedPill.visibility = if (live) View.GONE else View.VISIBLE
+        speedPill.visibility = if (live || SpeedSteps.same(playbackSpeed, 1f)) View.GONE else View.VISIBLE
+        inkStrip(ccPill, on = tracks != null && c?.isTextDisabled() == false && TrackOptions.text(tracks).any { it.selected })
         val wanted = if (live) 1f else heldSpeed ?: playbackSpeed
         if (c != null && c.player.playbackParameters.speed != wanted) c.player.setPlaybackSpeed(wanted)
     }
@@ -1274,10 +1275,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun updateMuteButton() {
         if (!::muteButton.isInitialized) return
-        muteButton.setImageResource(if (muted) R.drawable.ic_zinc_mute else R.drawable.ic_zinc_volume)
-        val desc = if (muted) "Unmute" else "Mute"
-        muteButton.contentDescription = desc
-        muteButton.tooltipText = desc
+        muteButton.visibility = if (muted) View.VISIBLE else View.GONE
     }
 
     private fun togglePanel(mode: PanelMode) {
@@ -1546,7 +1544,7 @@ class PlayerActivity : AppCompatActivity() {
         root.addView(seekFeedback, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         seekPreview.attachTo(root)
 
-        // Top bar: back, title, chapters, brightness, volume, cast, more.
+        // Top bar: back, title, chapters, cast. Brightness and volume are a swipe, or behind More.
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1567,11 +1565,8 @@ class PlayerActivity : AppCompatActivity() {
         topBar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         chaptersButton = iconButton(R.drawable.ic_zinc_list, "Chapters") { showChapters() }.apply { visibility = View.GONE }
         topBar.addView(chaptersButton)
-        topBar.addView(iconButton(R.drawable.ic_zinc_brightness, "Brightness") { togglePanel(PanelMode.BRIGHTNESS) })
-        topBar.addView(iconButton(R.drawable.ic_zinc_volume, "Volume") { togglePanel(PanelMode.VOLUME) })
         castButton = iconButton(R.drawable.ic_zinc_cast, "Cast to TV") { castToTv() }
         topBar.addView(castButton)
-        topBar.addView(iconButton(R.drawable.ic_zinc_more, "More options") { showMoreSheet() })
         root.addView(topBar, FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         // Status chip + notice + resume chip, under the top bar.
@@ -1709,35 +1704,23 @@ class PlayerActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        ccPill = stripPill("CC", "Subtitles") { showSubtitleSheet() }
-        audioPill = stripPill("Audio", "Audio tracks") { showAudioSheet() }.apply {
-            visibility = View.GONE
-        }
-        speedPill = stripPill("1\u00D7", "Playback speed, 1 times") { showSpeedSheet() }
-        updateSpeedPill(playbackSpeed)
-        aspectPill = stripPill(AspectMode.FIT.label, "Picture size") { showAspectSheet() }
-        abPill = stripPill("A\u2013B", "A-B repeat on. Tap to stop") {
+        // Four things to reach for, each with its name; the rest is behind More.
+        ccPill = stripButton(R.drawable.ic_zinc_subtitles, "Subtitles", "Subtitles") { showSubtitleSheet() }
+        audioPill = stripButton(R.drawable.ic_zinc_music, "Audio", "Audio tracks") { showAudioSheet() }.apply { visibility = View.GONE }
+        rotateButton = stripButton(R.drawable.ic_zinc_rotate, "Turn", "Rotate to landscape") { toggleOrientationLock() }
+        updateRotateButton()
+        // These three only while they change what is seen or heard.
+        speedPill = stripButton(R.drawable.ic_zinc_clock, "1\u00D7", "Playback speed, 1 times") { showSpeedSheet() }.apply { visibility = View.GONE }
+        abPill = stripButton(R.drawable.ic_zinc_refresh, "A\u2013B", "A-B repeat on. Tap to stop") {
             abLoop.clear(); updateAbPill(); updateAbTicker(); showHud("A-B repeat off", -1)
         }.apply { visibility = View.GONE }
-        pillsRow.addView(ccPill)
-        pillsRow.addView(audioPill)
-        pillsRow.addView(speedPill)
-        pillsRow.addView(aspectPill)
-        pillsRow.addView(abPill)
-        updateAspectPill()
-        val pillsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(pillsRow)
-        }
-        controlStrip.addView(pillsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        muteButton = iconButton(R.drawable.ic_zinc_volume, "Mute") { setMuted(!muted) }
+        muteButton = stripButton(R.drawable.ic_zinc_mute, "Muted", "Unmute") { setMuted(false) }.apply { visibility = View.GONE }
         updateMuteButton()
-        controlStrip.addView(muteButton)
-        rotateButton = iconButton(R.drawable.ic_zinc_rotate, "Rotate to landscape") { toggleOrientationLock() }
-        updateRotateButton()
-        controlStrip.addView(rotateButton)
-        lockButton = iconButton(R.drawable.ic_zinc_lock, "Lock screen") { setLocked(true) }
-        controlStrip.addView(lockButton)
+        updateSpeedPill(playbackSpeed)
+        val more = stripButton(R.drawable.ic_zinc_more, "More", "More options") { showMoreSheet() }
+        listOf(ccPill, audioPill, speedPill, abPill, muteButton, rotateButton, more).forEach {
+            controlStrip.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
         root.addView(
             controlStrip,
             FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
@@ -1923,24 +1906,25 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun stripPill(label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
+    private fun stripButton(icon: Int, label: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         contentDescription = desc
-        com.zinccast.app.ui.kit.Zui.style(this, com.zinccast.app.ui.kit.ZType.LABEL)
-        setTextColor(ContextCompat.getColor(context, R.color.zinc_on_media))
+        com.zinccast.app.ui.kit.Zui.style(this, com.zinccast.app.ui.kit.ZType.META)
         gravity = Gravity.CENTER
-        minHeight = dp(48)
-        minimumHeight = dp(48)
-        background = android.graphics.drawable.InsetDrawable(
-            com.zinccast.app.ui.kit.GlassDrawable(context, ContextCompat.getColor(context, R.color.zinc_media_scrim), 18f, rim = false),
-            0, dp(4), 0, dp(4),
-        )
-        setPadding(dp(14), 0, dp(14), 0)
-        com.zinccast.app.ui.kit.Zui.pressable(this, 18f)
+        maxLines = 1
+        minHeight = dp(56)
+        compoundDrawablePadding = dp(4)
+        setPadding(dp(2), dp(6), dp(2), dp(6))
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
+        inkStrip(this, on = false)
+        com.zinccast.app.ui.kit.Zui.pressable(this, 16f)
         setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
-            marginEnd = dp(6)
-        }
+    }
+
+    private fun inkStrip(b: TextView, on: Boolean) {
+        val color = ContextCompat.getColor(this, if (on) R.color.zinc_brand_ember else R.color.zinc_on_media)
+        b.setTextColor(color)
+        b.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
     }
 
     private fun formatSpeedNumber(speed: Float): String {
@@ -1956,6 +1940,7 @@ class PlayerActivity : AppCompatActivity() {
         val num = formatSpeedNumber(speed)
         speedPill.text = "$num\u00D7"
         speedPill.contentDescription = "Playback speed, $num times"
+        updateAudioButton()
     }
 
     private fun <T : android.app.Dialog> T.tracked(): T {
@@ -2146,11 +2131,15 @@ class PlayerActivity : AppCompatActivity() {
             else -> "Tap at A, then at B"
         }
         val items = buildList {
+            if (seekable) add(MoreItem(R.drawable.ic_zinc_fwd10, "Playback speed", "${formatSpeedNumber(playbackSpeed)}\u00D7") { showSpeedSheet() })
+            add(MoreItem(R.drawable.ic_zinc_videos, "Picture size", VideoFrameMath.label(aspectMode, zoom)) { showAspectSheet() })
+            add(MoreItem(R.drawable.ic_zinc_brightness, "Brightness", "Or swipe up and down on the left") { togglePanel(PanelMode.BRIGHTNESS) })
+            add(MoreItem(R.drawable.ic_zinc_volume, "Volume", "Or swipe up and down on the right") { togglePanel(PanelMode.VOLUME) })
+            add(MoreItem(R.drawable.ic_zinc_lock, "Lock the screen", "So that no touch counts") { setLocked(true) })
             add(MoreItem(R.drawable.ic_zinc_clock, "Sleep timer", sleepTimer.status(SystemClock.elapsedRealtime())) { showSleepSheet() })
             if (seekable) add(MoreItem(R.drawable.ic_zinc_refresh, "A-B repeat", abMeta) { markAb() })
             add(MoreItem(R.drawable.ic_zinc_fwd10, "Double-tap seek interval",
                 PlayerGestures.SeekInterval.label(settings.doubleTapSeekSeconds)) { showSeekIntervalSheet() })
-            add(MoreItem(R.drawable.ic_zinc_videos, "Picture size", VideoFrameMath.label(aspectMode, zoom)) { showAspectSheet() })
             if (pipSupported()) {
                 add(MoreItem(R.drawable.ic_zinc_tv, "Picture-in-picture on Home", if (settings.pipOnHome) "On" else "Off") {
                     settings.pipOnHome = !settings.pipOnHome
@@ -2908,7 +2897,6 @@ class PlayerActivity : AppCompatActivity() {
         if (clamped != zoom) {
             zoom = clamped
             applyVideoFrame()
-            updateAspectPill()
         }
         if (announce) showHud("Zoom ${(zoom * 100f).roundToInt()} %", -1)
         return zoom
@@ -2917,15 +2905,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun setAspect(mode: AspectMode) {
         aspectMode = mode
         applyVideoFrame()
-        updateAspectPill()
         showHud(VideoFrameMath.label(aspectMode, zoom), -1)
-    }
-
-    private fun updateAspectPill() {
-        if (!::aspectPill.isInitialized) return
-        val label = VideoFrameMath.label(aspectMode, zoom)
-        aspectPill.text = label
-        aspectPill.contentDescription = "Picture size, $label"
     }
 
     private fun showAspectSheet() {

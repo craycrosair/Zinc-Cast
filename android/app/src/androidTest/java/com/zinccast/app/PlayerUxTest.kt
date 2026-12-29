@@ -233,6 +233,7 @@ class PlayerUxTest {
             waitFor("Settings to open") {
                 sync { all(root()).firstOrNull { it.isShown && it.contentDescription == "Settings" }?.performClick() }
                 Thread.sleep(300)
+                sync { all(root()).firstOrNull { it is TextView && it.isShown && it.text.toString() == "More settings" }?.let { clickable(it).performClick() } }
                 sync { all(root()).any { it is TextView && it.isShown && it.text.toString() == "Double-tap seek interval" } }
             }
             assertTrue(sync { all(root()).any { it is TextView && it.isShown && it.text.toString() == "15 seconds" } })

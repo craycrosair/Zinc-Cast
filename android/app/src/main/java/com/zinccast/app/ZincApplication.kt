@@ -73,6 +73,8 @@ class ZincApplication : Application() {
     /** The queue and the sleep timer of the TV outlive the main screen ([com.zinccast.app.cast.TvAlone]). */
     val tvQueue = com.zinccast.app.cast.TvQueue()
     val tvSleep = com.zinccast.app.player.SleepTimer()
+    /** The channels that Next and Previous go through on the TV. */
+    val tvChannels = com.zinccast.app.cast.TvChannels()
 
     lateinit var prefs: ZincPrefs
         private set
@@ -110,6 +112,9 @@ class ZincApplication : Application() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val liveWriter = Dispatchers.IO.limitedParallelism(1)
+
+    /** Favourites, recent channels and the search over all playlists. */
+    val liveShelf by lazy { com.zinccast.app.core.LiveShelf({ live }, { stores.recentChannels }, { com.zinccast.app.core.PlaylistSource(it.id, it.title, it.url ?: "file-import:${it.id}") }, liveWriter) }
 
     val liveReady = CompletableDeferred<MigrationOutcome>()
 

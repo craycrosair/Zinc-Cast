@@ -150,8 +150,27 @@ open class ZincSheet(
             w.attributes = w.attributes.apply { blurBehindRadius = Zui.dp(ctx, GlassMaterial.SHEET.blurDp.toInt()) }
             w.setDimAmount(0.4f)
         }
-        root.background = sheetBackground(ctx, translucent = blur)
         usingBlur = blur
+        light()
+    }
+
+    /** The colour that lights the sheet from behind its picture (the film on the TV); null for none. */
+    protected var glow: Int? = null
+        set(value) { if (field != value) { field = value; light() } }
+
+    private fun light() {
+        val color = glow
+        val reach = Zui.dp(ctx, 330).toFloat()
+        root.background = (if (color == null) sheetBackground(ctx, usingBlur) else android.graphics.drawable.LayerDrawable(arrayOf(
+            sheetBackground(ctx, usingBlur),
+            android.graphics.drawable.GradientDrawable().apply {
+                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = reach
+                setGradientCenter(0.5f, 0.16f)
+                colors = intArrayOf((color and 0xFFFFFF) or (GLOW_ALPHA shl 24), color and 0xFFFFFF)
+                cornerRadius = Zui.dp(ctx, 1) * Zui.R_SHEET
+            },
+        )))
     }
 
     /** True when this sheet is drawn over a live window blur (diagnostics). */
@@ -160,6 +179,7 @@ open class ZincSheet(
 
     private companion object {
         const val FLOAT_DP = 8
+        const val GLOW_ALPHA = 0x4D // 30 %: text on it keeps its contrast
         fun sheetBackground(c: Context, translucent: Boolean) =
             ZincGlass.background(c, GlassMaterial.SHEET, Zui.R_SHEET, translucent)
     }

@@ -67,6 +67,7 @@ import com.zinccast.app.ui.screens.ChannelsPage
 import com.zinccast.app.ui.screens.PhotosScreen
 import com.zinccast.app.ui.sheets.LocalVideoSheet
 import com.zinccast.app.ui.sheets.PageVideoSheet
+import com.zinccast.app.ui.remote.DialGeometry
 import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
 import com.zinccast.app.ui.sheets.SoundAnswer
@@ -208,22 +209,30 @@ class ScreensTest {
     @Test fun theRemoteShowsATvsVolumeAndItsMuteOnlyIfItHasOne() {
         ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
             val asked = ArrayList<Boolean>()
+            val volumes = ArrayList<Int>()
             lateinit var sheet: RemoteSheet
-            s.onActivity { a -> sheet = RemoteSheet(a, {}, {}, {}, {}, {}, { asked += it }, {}, {}, {}, { _, _ -> }, {}); sheet.show() }
-            fun button(name: String) = on(s) { shownButton(sheet, name) }
+            s.onActivity { a -> sheet = RemoteSheet(a, {}, {}, {}, {}, { volumes += it }, { asked += it }, {}, {}, {}, { _, _ -> }, {}); sheet.show() }
+            s.onActivity { sheet.bind(RemoteModel("TV", onTv(3_600_000), stalled = false, lost = false)) }
+            waitFor("the keys") { on(s) { key(sheet, "Volume up") } != null }
+            assertEquals("no volume to change yet", false, on(s) { key(sheet, "Volume up") })
+            on(s) { press(sheet, "More") }
+            waitFor("More") { on(s) { sheet.more?.let { shownText(it, "Switch TV") } } == true }
+            fun button(name: String) = on(s) { shownButton(sheet.more!!, name)?.takeIf { it.isClickable } }
             fun bind(muted: Boolean?) = s.onActivity {
                 sheet.bindTv(RemoteSessionState(connection = SessionState.CONNECTED, volumePercent = 35, muted = muted))
             }
             assertEquals(null, button("Mute the TV"))
             bind(muted = false)
             waitFor("the mute button") { button("Mute the TV") != null }
-            on(s) { shownButton(sheet, "Mute the TV")!!.performClick() }
+            on(s) { shownButton(sheet.more!!, "Mute the TV")!!.performClick() }
             bind(muted = true)
             waitFor("the unmute button") { button("Unmute the TV") != null }
-            on(s) { shownButton(sheet, "Unmute the TV")!!.performClick() }
+            on(s) { shownButton(sheet.more!!, "Unmute the TV")!!.performClick() }
             assertEquals(listOf(true, false), asked)
             bind(muted = null)
             assertEquals(null, button("Mute the TV")); assertEquals(null, button("Unmute the TV"))
+            on(s) { sheet.more!!.dismiss(); assertEquals(true, key(sheet, "Volume up")); press(sheet, "Volume up"); press(sheet, "Volume up") }
+            assertEquals("the second press counts from the first", listOf(36, 37), volumes)
             s.onActivity { sheet.dismiss() }
         }
     }
@@ -240,19 +249,71 @@ class ScreensTest {
                 sheet.show()
                 sheet.bind(RemoteModel("TV", status(3_600_000), stalled = false, lost = false, next = "Part 2", sleep = "23 min left"))
             }
-            waitFor("the skip buttons") { on(s) { shownButton(sheet, "Forward 10 seconds") } != null }
+            waitFor("the skip keys") { on(s) { key(sheet, "Forward 10 seconds") } == true }
+            on(s) { press(sheet, "More") }
+            waitFor("the sleep timer") { on(s) { sheet.more?.let { shownText(it, "Sleep timer \u00B7 23 min left") } } == true }
             on(s) {
-                assertTrue(shownText(sheet, "1:05") && shownText(sheet, "Sleep timer \u00B7 23 min left"))
-                shownButton(sheet, "Forward 10 seconds")!!.performClick()
-                shownButton(sheet, "Back 10 seconds")!!.performClick()
+                sheet.more!!.dismiss()
+                assertTrue(shownText(sheet, "1:05"))
+                press(sheet, "Forward 10 seconds")
+                press(sheet, "Back 10 seconds")
                 shownButton(sheet, "Play next in the queue: Part 2")!!.performClick()
                 sheet.showPosition(66_000) // between two answers of the TV
                 assertTrue(shownText(sheet, "1:06"))
                 sheet.bind(RemoteModel("TV", status(null), stalled = false, lost = false))
-                assertEquals("nothing to skip in without a length", null, shownButton(sheet, "Forward 10 seconds"))
+                assertEquals("nothing to skip in without a length", false, key(sheet, "Forward 10 seconds"))
             }
             assertEquals(listOf("skip 10000", "skip -10000", "next"), asked)
             s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    /** A channel turns the skip keys into channel keys; turning the dial moves through a film. */
+    @Test fun theRemoteChangesChannelsAndTurnsThroughAFilm() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val asked = ArrayList<String>()
+            lateinit var sheet: RemoteSheet
+            s.onActivity { a ->
+                sheet = RemoteSheet(a, {}, {}, { asked += "seek" }, {}, {}, {}, {}, {}, {}, { _, _ -> }, {},
+                    onChannel = { asked += "$it" }, onChannels = { asked += "list" }, onTurned = { asked += "turned" })
+                sheet.show()
+                sheet.bind(RemoteModel("TV", onTv(null), stalled = false, lost = false, channel = RemoteModel.OnTv("News One", "Evening news", canStep = true, last = "Sports 2")))
+            }
+            waitFor("the channel keys") { on(s) { key(sheet, "Next channel") } == true }
+            on(s) {
+                assertTrue(shownText(sheet, "News One") && shownText(sheet, "Evening news"))
+                listOf("Next channel", "Previous channel", "Back to Sports 2", "Channels").forEach { press(sheet, it) }
+                sheet.bind(RemoteModel("TV", onTv(3_600_000), stalled = false, lost = false))
+                assertEquals(null, key(sheet, "Next channel"))
+            }
+            assertEquals(listOf("1", "-1", "0", "list"), asked)
+            asked.clear()
+            on(s) { // a quarter turn round the outer ring
+                val r = sheet.dial.width * 0.42f; val c = sheet.dial.width / 2f; val t = android.os.SystemClock.uptimeMillis()
+                fun touch(action: Int, deg: Int) = Math.toRadians(deg.toDouble()).let { android.view.MotionEvent.obtain(t, t + deg, action, c + r * Math.cos(it).toFloat(), c + r * Math.sin(it).toFloat(), 0) }.let { sheet.dial.dispatchTouchEvent(it); it.recycle() }
+                touch(android.view.MotionEvent.ACTION_DOWN, 20)
+                for (d in 25..110 step 5) touch(android.view.MotionEvent.ACTION_MOVE, d)
+                touch(android.view.MotionEvent.ACTION_UP, 110)
+                assertTrue("later than before: turned clockwise", !shownText(sheet, "1:05"))
+            }
+            assertEquals(listOf("turned", "seek"), asked)
+            s.onActivity { sheet.dismiss() }
+        }
+    }
+
+    private fun onTv(durationMs: Long?) = PlaybackStatus("tv", PlaybackState.PLAYING, "PLAYING", "https://films.example/f.m3u8", "Film", 65_000u, durationMs?.toULong(), null)
+
+    /** Whether the dial's key [name] does something; null if there is none. */
+    private fun key(sheet: RemoteSheet, name: String): Boolean? = node(sheet, name)?.second
+
+    private fun press(sheet: RemoteSheet, name: String) =
+        assertTrue(name, sheet.dial.accessibilityNodeProvider!!.performAction(node(sheet, name)!!.first, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+
+    private fun node(sheet: RemoteSheet, name: String): Pair<Int, Boolean>? {
+        if (sheet.dial.width == 0) return null
+        val provider = sheet.dial.accessibilityNodeProvider ?: return null
+        return DialGeometry.Zone.entries.firstNotNullOfOrNull { z ->
+            provider.createAccessibilityNodeInfo(z.ordinal)?.takeIf { it.contentDescription == name }?.let { z.ordinal to it.isEnabled }
         }
     }
 
@@ -308,15 +369,19 @@ class ScreensTest {
                 sheet.show()
                 sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, stream = "Hindi \u00B7 720p"))
             }
-            waitFor("the language") { on(s) { shownText(sheet, "Language and quality \u00B7 Hindi \u00B7 720p") } }
+            // One tap on the remote, where a web video has nothing else to choose there.
+            waitFor("the language") { on(s) { key(sheet, "Language and quality: Hindi \u00B7 720p. Change") } == true }
+            on(s) { press(sheet, "Language and quality: Hindi \u00B7 720p. Change"); press(sheet, "More") }
+            waitFor("More") { on(s) { sheet.more?.let { shownText(it, "Language and quality \u00B7 Hindi \u00B7 720p") } } == true }
             on(s) {
-                assertTrue(!shownText(sheet, "Sound \u00B7"))
-                tapText(sheet, "Language and quality \u00B7 Hindi \u00B7 720p")
+                val more = sheet.more!!
+                assertTrue(!shownText(more, "Sound \u00B7"))
+                tapText(more, "Language and quality \u00B7 Hindi \u00B7 720p")
                 sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, sound = "converted from DTS"))
-                assertTrue(!shownText(sheet, "Language and quality"))
-                tapText(sheet, "Sound \u00B7 converted from DTS")
+                assertTrue(!shownText(more, "Language and quality"))
+                tapText(more, "Sound \u00B7 converted from DTS")
             }
-            assertEquals(listOf("stream", "sound"), asked)
+            assertEquals(listOf("stream", "stream", "sound"), asked)
             s.onActivity { sheet.dismiss() }
         }
     }
@@ -331,13 +396,12 @@ class ScreensTest {
                 sheet = RemoteSheet(a, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, onSubtitles = { asked += "subtitles" }, onAudio = { asked += "audio" })
                 sheet.show()
                 sheet.bind(RemoteModel("TV", status, stalled = false, lost = false))
-                assertEquals(null, shownButton(sheet, "Subtitles: Off. Change"))
                 sheet.bind(RemoteModel("TV", status, stalled = false, lost = false, audio = "Japanese", subtitles = "Off"))
             }
-            waitFor("both") { on(s) { shownButton(sheet, "Subtitles: Off. Change") != null && shownButton(sheet, "Audio: Japanese. Change") != null } }
+            waitFor("both") { on(s) { key(sheet, "Subtitles: Off. Change") == true && key(sheet, "Audio: Japanese. Change") == true } }
             on(s) {
-                shownButton(sheet, "Subtitles: Off. Change")!!.performClick()
-                shownButton(sheet, "Audio: Japanese. Change")!!.performClick()
+                press(sheet, "Subtitles: Off. Change")
+                press(sheet, "Audio: Japanese. Change")
                 sheet.bind(RemoteModel("TV", status.copy(state = PlaybackState.STOPPED, positionMs = 0u), stalled = false, lost = false, audio = "English", subtitles = "Off", changing = "Changing the audio"))
                 assertTrue(shownText(sheet, "Changing the audio\u2026") && !shownText(sheet, "Finished on"))
                 sheet.showPosition(0)

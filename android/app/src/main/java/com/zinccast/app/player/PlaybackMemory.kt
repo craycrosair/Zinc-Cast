@@ -116,6 +116,8 @@ data class ItemMemory(
     val audioId: String? = null,
     /** The same for a subtitle track inside the file. */
     val textId: String? = null,
+    /** Watched to its end: the next episode is what comes. */
+    val finished: Boolean = false,
 ) {
     companion object {
         /** [audioId] of a video whose sound the TV was asked to pick by itself. */
@@ -230,9 +232,10 @@ class PlaybackMemory(
      */
     fun place(key: String, positionMs: Long, durationMs: Long, now: Long) {
         synchronized(lock) {
-            val at = if (ResumePolicy.isFinished(positionMs, durationMs)) 0 else positionMs
-            put(key, items[key]?.copy(positionMs = at, durationMs = durationMs, updatedAt = now)
-                ?: ItemMemory(at, durationMs, null, null, 0, now))
+            val finished = ResumePolicy.isFinished(positionMs, durationMs)
+            val at = if (finished) 0 else positionMs
+            put(key, items[key]?.copy(positionMs = at, durationMs = durationMs, updatedAt = now, finished = finished)
+                ?: ItemMemory(at, durationMs, null, null, 0, now, finished = finished))
         }
     }
 
@@ -374,6 +377,7 @@ class PlaybackMemory(
             sb.append(",\"t\":").append(mem.updatedAt)
             mem.audioId?.let { sb.append(",\"ai\":"); appendJsonString(sb, it) }
             mem.textId?.let { sb.append(",\"si\":"); appendJsonString(sb, it) }
+            if (mem.finished) sb.append(",\"f\":true")
             sb.append('}')
         }
         sb.append("}}")
@@ -436,6 +440,7 @@ class PlaybackMemory(
                     updatedAt = t,
                     audioId = (obj["ai"] as? String)?.takeIf { it.isNotBlank() },
                     textId = (obj["si"] as? String)?.takeIf { it.isNotBlank() },
+                    finished = obj["f"] == true,
                 )
             }
         }
