@@ -155,6 +155,30 @@ print(f"the end of the first episode comes in {left:.0f} s")
 if wait_for("the next episode", int(left) + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING"):
     print("the next episode began by itself")
     phase("the next episode, its sound converted", 45)
+# A website's stream, which the phone passes on to the TV as it comes.
+try:
+    sh("dumpsys", "deviceidle", "unforce")
+    sh("input", "keyevent", "KEYCODE_WAKEUP")
+    sh("wm", "dismiss-keyguard")
+    given = int(status()["film"])
+    sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/x-mpegURL", "-d",
+       "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
+    time.sleep(6)
+    if not maybe_tap("^Cast to TV$", 2):
+        sh("input", "tap", "270", "300")
+        tap("^Cast to TV$", 10)
+    maybe_tap("^Start over$", 3)
+    if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
+        phase("a website's stream, the app in front", 20)
+        sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
+        phase("a website's stream, another app in front", 45)
+        sh("input", "keyevent", "KEYCODE_SLEEP")
+        print(sh("dumpsys", "deviceidle", "force-idle", "deep").strip())
+        phase("a website's stream, screen off, asleep", 90)
+    else:
+        print([x for x, _ in screen()])
+except LookupError as e:
+    print("the website's stream was not tried:", str(e)[:600])
 print("--- the TV's own notes")
 print("\n".join(x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.startswith("status")))
 print("--- the app's log")
