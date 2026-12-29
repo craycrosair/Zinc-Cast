@@ -66,6 +66,19 @@ class ContinueWatchingTest {
         assertTrue("nothing after the last", of(casts = listOf(cast(e3.uri, length, at = 7))).isEmpty())
     }
 
+    @Test fun theNextEpisodeFollowsOneFinishedOnThePhone() {
+        // The phone's store begins a finished video again from the start.
+        val item = of(mapOf(e1.uri to Watched(0, length, 5, finished = true))).single()
+        assertEquals(e2.uri, item.uri)
+        assertTrue(item.isNext)
+        assertTrue("no next for a film", of(mapOf(film.uri to Watched(0, length, 5, finished = true))).isEmpty())
+    }
+
+    @Test fun aCastThatHasOnlyJustBegunDoesNotHideThePlaceOnThePhone() {
+        val phone = mapOf(film.uri to Watched(600_000, length, 5))
+        assertEquals(600_000L, of(phone, listOf(cast(film.uri, 0, at = 6, duration = null))).single().positionMs)
+    }
+
     @Test fun whatHasNoPlaceToGoOnIsLeftOut() {
         val casts = listOf(
             cast("https://live.example/a.m3u8", 90_000, 1, duration = null),
