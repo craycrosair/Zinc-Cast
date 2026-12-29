@@ -318,9 +318,10 @@ class RemoteSheet(
         if (!dragging) seek.progress = (f * 1000).toInt()
         tNow.text = Zui.formatTime(ms)
         bigTime.text = Zui.formatTime(ms)
-        bigTime.visibility = View.VISIBLE
         dial.progress = f
-        preview?.show(ms, seek, f)
+        // Over the film's picture, clear of its name; without a card the time stands on the picture itself.
+        preview?.show(ms, seek, f, title)
+        bigTime.visibility = if (preview?.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
     }
 
     private fun endScrub(to: Long?) {

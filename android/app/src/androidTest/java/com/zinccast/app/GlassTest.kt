@@ -92,12 +92,11 @@ class GlassTest {
         instr.runOnMainSync {
             val ctx = instr.targetContext
             GlassBudget.reset(ZincGlass.Level.LIQUID)
-            var now = 1_000_000_000L
-            repeat(100) { now += 16_000_000L; GlassBudget.drew(ctx, now) }
+            repeat(100) { GlassBudget.took(ctx, 16_000_000L) }
             assertEquals(ZincGlass.Level.LIQUID, GlassBudget.limit(ctx))
-            repeat(50) { now += 60_000_000L; GlassBudget.drew(ctx, now) }
+            repeat(50) { GlassBudget.took(ctx, 60_000_000L) }
             assertEquals(ZincGlass.Level.FROSTED, GlassBudget.limit(ctx))
-            repeat(100) { now += 60_000_000L; GlassBudget.drew(ctx, now) }
+            repeat(20) { GlassBudget.took(ctx, 150_000_000L) } // hardly moving at all: seen sooner
             assertEquals(ZincGlass.Level.SOLID, GlassBudget.limit(ctx))
         }
     }

@@ -610,7 +610,9 @@ class QuarterDonutNavView @JvmOverloads constructor(
         val unsettled = stepEmphasis(reduced)
 
         // Scrim, plus a soft vignette pooled in the trigger's corner.
-        val scrimBottom = if (anchorTop.isNaN()) height.toFloat() else anchorTop
+        // Down to the screen's edge, also behind the system's own bar, unless controls stand below the band.
+        val toEdge = anchorTop.isNaN() || !anchorCenter.isNaN() || height - anchorTop < 48f * density
+        val scrimBottom = if (toEdge) height.toFloat() else anchorTop
         pScrim.alpha = (0x6A * openT).toInt()
         canvas.drawRect(0f, 0f, ring.width.toFloat(), scrimBottom, pScrim)
         if (!reduced) {

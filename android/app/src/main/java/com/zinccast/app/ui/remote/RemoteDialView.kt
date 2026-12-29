@@ -221,7 +221,7 @@ class RemoteDialView(context: Context) : View(context) {
         // Large text stays inside the wedge.
         val room = z.labelRoom * u
         val label = key.label
-        if (label != null) { val w = words.measureText(label); if (w > room) words.textSize *= (room / w).coerceAtLeast(0.7f) }
+        if (label != null) { val w = words.measureText(label); if (w > room) words.textSize *= (room / w * 0.98f).coerceAtLeast(0.7f) }
         val textH = if (label != null) words.descent() - words.ascent() else 0f
         val top = y - (size + (if (label != null) 2f * density + textH else 0f)) / 2f
         d.setTint(when { key.danger -> danger; key.on -> accentText; else -> ink })

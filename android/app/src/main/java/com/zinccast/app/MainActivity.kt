@@ -492,6 +492,7 @@ class MainActivity : AppCompatActivity() {
         }
         buildLayout()
         setContentView(root)
+        com.zinccast.app.ui.kit.GlassBudget.watch(this, window)
         applySystemBarAppearance()
         applyInsets()
         wireScreens()

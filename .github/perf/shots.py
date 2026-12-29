@@ -232,10 +232,17 @@ def many_tracks():
     adb("push", str(f), "/sdcard/Movies/The long road south.mkv", timeout=300)
 
 
+def paused():
+    maybe_tap("^Start over", 3)
+    time.sleep(6)
+    Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"
+    time.sleep(3)
+
+
 def home_film():
     """With the rail at the side there is no round menu."""
     tap("^Videos$")
-    tap("long road south", 20)
+    tap("^Birthday", 20)
     maybe_tap("^Start over", 3)
     time.sleep(6)
     Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"  # a time that runs leaves the screen reader no pause
@@ -341,6 +348,8 @@ try:
 except Exception as e:
     print("!! live", str(e)[:500])
 back()
+Tv.at, Tv.state = 13, "PAUSED_PLAYBACK"
+time.sleep(3)
 step("22-remote-channel", REMOTE, wait=2)
 step("23-channel-list", "^Channels$")
 back(3)
@@ -373,8 +382,8 @@ step("34-player-more", "^More options", wait=1)
 back(1)
 sh("input", "tap", "800", "360")  # goes on
 time.sleep(36)
-back(2)
-step("35-resume-question", lambda: hold("Street food"), "^Play on this phone", wait=4)
+back(1)
+step("35-resume-question", lambda: go("Videos"), lambda: hold("Street food"), "^Play on this phone", wait=4)
 back(2)
 sh("settings", "put", "system", "accelerometer_rotation", "0")
 sh("settings", "put", "system", "user_rotation", "1")
@@ -385,7 +394,7 @@ sh("settings", "put", "system", "user_rotation", "0")
 size(540, 960, 270)  # 320 x 569 dp
 fresh()
 step("42-small-home")
-step("43-small-remote", film, REMOTE, wait=3)
+step("43-small-remote", lambda: go("Videos"), "^Birthday", paused, wait=3) and step("43-small-remote", REMOTE, wait=3)
 back()
 step("44-small-videos", lambda: go("Videos"), wait=4)
 size(720, 1600, 280)

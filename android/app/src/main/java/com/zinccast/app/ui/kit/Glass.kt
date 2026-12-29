@@ -96,16 +96,16 @@ object ZincGlass {
 
 /**
  * Takes glass back a step for the rest of this run when it can't keep up: solid from the start on
- * phones Android calls low on memory, else one step whenever most of a second of moving glass came
- * late. Main thread only.
+ * phones Android calls low on memory, else one step whenever most of a second of pictures with moving
+ * glass took too long. Android itself says how long each took ([watch]). Main thread only.
  */
 object GlassBudget {
     private const val WINDOW = 45
-    private const val LATE_NS = 40_000_000L     // under 25 pictures a second
-    private const val PAUSE_NS = 200_000_000L   // nothing moved in between: no measure of speed
+    private const val LATE_NS = 40_000_000L      // under 25 pictures a second
+    private const val VERY_LATE_NS = 90_000_000L // under 11: soon enough seen
 
     private var limit: ZincGlass.Level? = null
-    private var last = 0L
+    private var glassAt = 0L
     private var frames = 0
     private var late = 0
 
@@ -118,14 +118,23 @@ object GlassBudget {
         (if (am.isLowRamDevice) ZincGlass.Level.SOLID else ZincGlass.Level.LIQUID).also { limit = it }
     }
 
-    /** A picture with moving glass was drawn at [now]. */
-    fun drew(ctx: Context, now: Long = System.nanoTime()) {
-        val gap = now - last
-        if (gap < 1_000_000L) return // another piece of glass in the same picture
-        last = now
-        if (gap > PAUSE_NS) { frames = 0; late = 0; return }
-        frames++
-        if (gap > LATE_NS) late++
+    /** Moving glass is being drawn into the picture of now. */
+    fun drew() { glassAt = android.os.SystemClock.uptimeMillis() }
+
+    /** From now on [window]'s pictures are timed; it ends with the window. */
+    fun watch(ctx: Context, window: android.view.Window) {
+        if (!ZincGlass.backdropSupported) return
+        window.addOnFrameMetricsAvailableListener({ _, m, _ ->
+            if (m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 0L &&
+                android.os.SystemClock.uptimeMillis() - glassAt < 400) took(ctx, m.getMetric(android.view.FrameMetrics.TOTAL_DURATION))
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
+    }
+
+    /** A picture with moving glass took [ns]. */
+    fun took(ctx: Context, ns: Long) {
+        val weight = if (ns > VERY_LATE_NS) 3 else 1
+        frames += weight
+        if (ns > LATE_NS) late += weight
         if (frames < WINDOW) return
         val slow = late * 2 > frames
         frames = 0; late = 0
@@ -137,7 +146,7 @@ object GlassBudget {
     }
 
     @androidx.annotation.VisibleForTesting
-    fun reset(to: ZincGlass.Level? = null) { limit = to; last = 0; frames = 0; late = 0; steps++ }
+    fun reset(to: ZincGlass.Level? = null) { limit = to; glassAt = 0; frames = 0; late = 0; steps++ }
 }
 
 /**
@@ -295,7 +304,7 @@ class GlassFrame(context: Context, material: GlassMaterial, var radiusDp: Float)
         if (isLiveBlur && isShown && src != null) {
             if (stepsSeen != GlassBudget.steps) refreshMode()
             val moved = moved()
-            if (src.isDirty || moved) { stale = true; invalidate(); GlassBudget.drew(context) }
+            if (src.isDirty || moved) { stale = true; invalidate(); GlassBudget.drew() }
         }
         true
     }
