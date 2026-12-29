@@ -5,11 +5,16 @@ name: checks
 on:
   push:
     branches: ["claude/**"]
-    paths-ignore: [".github/perf/variants.json", ".github/workflows/perf.yml"]
+    paths-ignore: [".github/perf/variants.json", ".github/perf/speed.json", ".github/workflows/perf.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push of the same branch takes over.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rust:

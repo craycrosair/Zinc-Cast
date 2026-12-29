@@ -1,0 +1,132 @@
+# Measures the phone player on versions of the app, in turn on one emulator: first picture, skips and
+# the picture above the finger (SpeedTest). Runs only when .github/perf/speed.json changes.
+name: speed
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/speed.json"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      plan: ${{ steps.p.outputs.plan }}
+      test: ${{ steps.p.outputs.test }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - id: p
+        run: |
+          echo "plan=$(jq -c --arg sha "$GITHUB_SHA" '.versions |= map(if .ref == "HEAD" then .ref = $sha else . end)' .github/perf/speed.json)" >> "$GITHUB_OUTPUT"
+          echo "test=$(sha256sum android/app/src/androidTest/java/com/zinccast/app/SpeedTest.kt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+  clips:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - id: clips
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/clips
+          key: speed-clips-${{ hashFiles('.github/perf/clips.sh') }}
+      - if: steps.clips.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          .github/perf/clips.sh "$RUNNER_TEMP/clips"
+
+  build:
+    needs: plan
+    strategy:
+      matrix:
+        version: ${{ fromJson(needs.plan.outputs.plan).versions }}
+    name: build-${{ matrix.version.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ matrix.version.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          path: now
+          persist-credentials: false
+      - id: apk
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/apks/${{ matrix.version.label }}
+          key: speed-apk-${{ matrix.version.label }}-${{ matrix.version.ref }}-${{ needs.plan.outputs.test }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-device-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Build
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          test=android/app/src/androidTest/java/com/zinccast/app/SpeedTest.kt
+          cp "now/$test" "$test"
+          scripts/build-native.sh x86_64
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh assembleDebug assembleDebugAndroidTest
+          to="$RUNNER_TEMP/apks/${{ matrix.version.label }}"; mkdir -p "$to"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$to/app.apk"
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$to/test.apk"
+
+  measure:
+    needs: [plan, clips, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      IMAGE: system-images;android-${{ fromJson(needs.plan.outputs.plan).image }};google_apis;x86_64
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: { path: "${{ runner.temp }}/clips", key: "speed-clips-${{ hashFiles('.github/perf/clips.sh') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: { path: "${{ runner.temp }}/apks/${{ fromJson(needs.plan.outputs.plan).versions[0].label }}", key: "speed-apk-${{ fromJson(needs.plan.outputs.plan).versions[0].label }}-${{ fromJson(needs.plan.outputs.plan).versions[0].ref }}-${{ needs.plan.outputs.test }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: fromJson(needs.plan.outputs.plan).versions[1] != null
+        with: { path: "${{ runner.temp }}/apks/${{ fromJson(needs.plan.outputs.plan).versions[1].label }}", key: "speed-apk-${{ fromJson(needs.plan.outputs.plan).versions[1].label }}-${{ fromJson(needs.plan.outputs.plan).versions[1].ref }}-${{ needs.plan.outputs.test }}", fail-on-cache-miss: true }
+      - name: Emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 -partition-size 8192 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 40
+      - name: Measure
+        shell: bash
+        run: |
+          python3 -u .github/perf/speed.py "$ANDROID_HOME/platform-tools/adb" "$RUNNER_TEMP/apks" "$RUNNER_TEMP/clips" \
+            "$(jq -r .rounds <<< "$PLAN")" "$(jq -r .tests <<< "$PLAN")" $(jq -r '.versions[].label' <<< "$PLAN") | tee "$RUNNER_TEMP/speed.log"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: grep '^|' "$RUNNER_TEMP/speed.log" >> "$GITHUB_STEP_SUMMARY" || true
