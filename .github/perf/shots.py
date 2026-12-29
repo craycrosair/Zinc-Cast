@@ -334,11 +334,18 @@ step("30-settings-more", "^More settings")
 fresh()
 step("31-remote-stop", REMOTE, "^Stop casting", wait=2)
 step("32-phone-player", lambda: go("Videos"), lambda: hold("Street food"), "^Play on this phone", wait=5)
-sh("input", "keyevent", "MEDIA_PAUSE")  # paused, the controls stay
-step("33-player-controls", lambda: maybe_tap("^Show player controls", 5), wait=1)
-step("34-player-more", lambda: maybe_tap("^Show player controls", 2), "^More options", wait=1)
+def middle():
+    """The controls appear and the button in the middle is pressed: paused, they stay."""
+    w, h = 1600, 720
+    sh(f"input tap {w // 2} {h // 2}; sleep 0.8; input tap {w // 2} {h // 2}")
+    time.sleep(2)
+
+
+middle()
+step("33-player-controls", wait=1)
+step("34-player-more", "^More options", wait=1)
 back(1)
-sh("input", "keyevent", "MEDIA_PLAY")
+sh("input", "tap", "800", "360")  # goes on
 time.sleep(36)
 back(2)
 step("35-resume-question", lambda: hold("Street food"), "^Play on this phone", wait=4)
