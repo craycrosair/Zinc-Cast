@@ -15,8 +15,7 @@ def flow():
     p.tap("#s-videos [data-a='play:v5']", 1.9); p.shot("05-remote"); print("taps", p.js("return document.querySelector('#count').textContent"))
     x, y = p.at("#dial"); r = p.js("return document.querySelector('#dial').clientWidth") * .4
     p.move([(x + r * math.cos(a), y + r * math.sin(a)) for a in [-.8 + i * .1 for i in range(0, 20)]]); p.shot("06-turn"); p.lift(); time.sleep(.7)
-    def z(k, w=.6): 
-        q = p.js("const b=document.querySelector('[data-z='+arguments[0]+']').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]", k); p.move([q]); p.lift(); time.sleep(w)
+    z = lambda k, w=.6: p.tap(f"[data-z={k}]", w)
     z("tl"); p.shot("07-subtitles"); p.tap("[data-a='subs:Malayalam']", 1); z("up", .15); p.shot("08-volume"); z("bl"); p.shot("09-more"); p.js("document.querySelector('#scrim').click()"); time.sleep(.4); p.tap("[data-a=close]"); p.shot("10-bar")
     menu(p, "live"); p.shot("11-live"); p.tap("#s-live [data-a='play:k2']", 1.4); p.shot("12-live-on"); p.tap("[data-a=remote]", 1); p.shot("13-remote-live"); p.end()
 def flow2():
