@@ -153,7 +153,10 @@ class TvRemoteTest {
 
     /** What was chosen and where it stopped outlive the cast and the app; the next cast asks where to begin. */
     @Test fun theNextCastAsksWhereToBeginAndKeepsWhatWasChosen() {
-        cast()
+        // From a list, not by the player's intent: the test library loses sight of a screen that got a new one.
+        castByHand()
+        nextLoad(1)
+        waitFor("it to play") { app.engine.playbackStatus().state == com.zinccast.core.PlaybackState.PLAYING }
         openRemote()
         waitFor("what plays now") { button("Audio: Chosen by the TV. Change") }
         press("Audio: Chosen by the TV. Change")
