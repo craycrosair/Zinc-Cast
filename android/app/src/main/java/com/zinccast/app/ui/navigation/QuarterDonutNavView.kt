@@ -45,6 +45,7 @@ import com.zinccast.app.ui.kit.GlassBackdrop
 import com.zinccast.app.ui.kit.GlassLens
 import com.zinccast.app.ui.kit.GlassMaterial
 import com.zinccast.app.ui.kit.GlassTouch
+import com.zinccast.app.ui.kit.Wedge
 import com.zinccast.app.ui.kit.ZincGlass
 import com.zinccast.app.ui.kit.Zui
 import com.zinccast.app.ui.kit.ZType
@@ -223,6 +224,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
     private val baseHotLineA = pHotLine.alpha
     private fun scaled(base: Int, a: Int) = base * a / 255
     private val sectorPath = Path()
+    private val wedge = Wedge()
     private val tmpPath = Path()
     private val rectIn = RectF()
     private val rectOut = RectF()
@@ -771,27 +773,7 @@ class QuarterDonutNavView @JvmOverloads constructor(
         }
 
         // Floating wedge with rounded corners on all four vertices.
-        val cOut = FILLET_OUT_DP * density
-        val cIn = FILLET_IN_DP * density
-        val dtOutDeg = Math.toDegrees((cOut / outR).toDouble()).toFloat()
-        val dtInDeg = Math.toDegrees((cIn / inR).toDouble()).toFloat()
-        val endDeg = startDeg + sweepDeg
-        val t1 = Math.toRadians(startDeg.toDouble())
-        val t2 = Math.toRadians(endDeg.toDouble())
-        fun px(r: Float, t: Double) = (cx + r * cos(t)).toFloat()
-        fun py(r: Float, t: Double) = (cy + r * sin(t)).toFloat()
-
-        sectorPath.arcTo(rectOut, startDeg + dtOutDeg, sweepDeg - 2f * dtOutDeg, true)
-        sectorPath.quadTo(px(outR, t2), py(outR, t2), px(outR - cOut, t2), py(outR - cOut, t2))
-        sectorPath.lineTo(px(inR + cIn, t2), py(inR + cIn, t2))
-        val tIn2 = Math.toRadians((endDeg - dtInDeg).toDouble())
-        sectorPath.quadTo(px(inR, t2), py(inR, t2), px(inR, tIn2), py(inR, tIn2))
-        sectorPath.arcTo(rectIn, endDeg - dtInDeg, -(sweepDeg - 2f * dtInDeg), false)
-        sectorPath.quadTo(px(inR, t1), py(inR, t1), px(inR + cIn, t1), py(inR + cIn, t1))
-        sectorPath.lineTo(px(outR - cOut, t1), py(outR - cOut, t1))
-        val tOut1 = Math.toRadians((startDeg + dtOutDeg).toDouble())
-        sectorPath.quadTo(px(outR, t1), py(outR, t1), px(outR, tOut1), py(outR, tOut1))
-        sectorPath.close()
+        sectorPath.set(wedge.build(cx, cy, inR, outR, startDeg, sweepDeg, FILLET_IN_DP * density, FILLET_OUT_DP * density))
     }
 
     private fun blend(from: Int, to: Int, t: Float): Int {
