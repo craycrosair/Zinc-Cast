@@ -123,6 +123,7 @@ class PlaybackController(
     }
 
     init {
+        player.setSeekParameters(ZincPlayers.NEARBY)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) = onStateChanged()
             override fun onIsPlayingChanged(isPlaying: Boolean) = onStateChanged()

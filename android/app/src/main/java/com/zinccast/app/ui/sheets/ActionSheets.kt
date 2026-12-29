@@ -316,7 +316,7 @@ class PageMenuSheet(
 fun confirmClearBrowsingData(context: Context, onConfirm: () -> Unit) {
     MaterialAlertDialogBuilder(context)
         .setTitle("Clear browsing data?")
-        .setMessage("This removes your history, cookies, site data, cache and the list of what you cast. Your shortcuts and playlist stay.")
+        .setMessage("This removes your history, cookies, site data, cache, the list of what you cast and where you stopped in each video. Your shortcuts and playlist stay.")
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Clear") { _, _ -> onConfirm() }
         .show()

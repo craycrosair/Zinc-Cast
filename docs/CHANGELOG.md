@@ -8,6 +8,33 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- TV remote: Play, Pause and a skip show at once and are taken back if the TV refuses. A command never waits for a status question.
+  Several quick skips become one, and a skip a TV refuses because it is loading is asked again until it can. While the app is in
+  front the TV is asked once a second, so what its own remote does shows within about a second also without events.
+- TV: website videos and channels are loaded ahead of the TV (32 MB at most), and what was just played is kept for a skip back. A
+  proxied file goes on where the site hung up. A TV that is paused for up to 45 minutes keeps its connection to a film.
+- TV in the background: the phone's processor and Wi-Fi stay awake while a TV plays from it, and may sleep after 15 minutes of
+  pause. A TV that stops answering gets 15 minutes instead of one. After the app was swiped away, the buttons in the notification,
+  the next video of a queue (its sound converted if needed) and the sleep timer go on (`TvAlone`, DLNA TVs). With battery use set
+  to "Restricted", the app says once that Android will stop it, and opens the setting.
+- After a short Wi-Fi drop the phone answers the TV again at the same address (`net/door.rs`). Android had closed the app's listening
+  socket with the connection; nothing reached the TV any more until the next cast, and one processor core ran at full load meanwhile.
+- Preview while dragging: every picture is kept, so the nearest one shows at once and the exact one follows. Of a video on the phone,
+  pictures from all over the film are fetched as soon as the controls or the TV remote are open.
+- The music bar at the bottom shows only while music plays or loads (`MusicBarRule`). After a pause it stays 8 seconds, so that a
+  short interruption doesn't make it come and go. A paused song, or the one from last time, waits at the top of the Music screen.
+- Player: a skip lands on a full picture up to 1.5 seconds away if there is one, because that shows at once; A-B repeat stays exact.
+  A web video keeps the last 25 seconds, so a skip back loads nothing.
+- Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
+  its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
+  in the middle (30 seconds or more in) asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was
+  left and says so. "Continue watching", going from phone to TV or back, and Undo go on without a question. A video seen to the end starts
+  again with the same sound and subtitles. Live channels have no place. "Clear browsing data" forgets all of it.
+- A file from another app is recognised by its name and size, a website's video by its link without the parts that expire.
+- TV remote: "Subtitles" and "Audio" for what plays on the TV (ADR-0006). Subtitles: off, the ones inside an MKV or MP4 from this
+  phone, added files, a file from the phone, the online search, and timing. Audio: the film's sounds by language and format, shown when there are two or more. A change
+  goes on from the same place; a TV that refuses it gets back what it played. An LG TV is told to show the subtitles it was given.
+- TV: a film goes out with the sound and subtitles last chosen for it on the phone, or in the language chosen last.
 - TV: the subtitle file chosen for a video goes along to a DLNA TV, as SRT and named in the ways LG and Samsung TVs look for, with
   the person's timing. No TV says whether it shows it; some can't. A file that a TV refuses is left out and the video still plays.
 - TV: before a phone film whose sound most TVs play as silence (DTS, DTS-HD, TrueHD) goes to a TV, the app asks. On a DLNA TV it can

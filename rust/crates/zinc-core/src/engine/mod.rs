@@ -52,6 +52,9 @@ pub struct EngineConfig {
     pub status_poll_interval: Duration,
     /// The same while media is paused.
     pub paused_poll_interval: Duration,
+    /// The longest interval for half a minute after each command or [`Engine::refresh_status`]:
+    /// somebody is watching.
+    pub attentive_poll_interval: Duration,
     /// How long a renderer may stay loading/transitioning before `PlaybackStalled` is emitted.
     pub stall_threshold: Duration,
     pub event_capacity: usize,
@@ -91,6 +94,7 @@ impl Default for EngineConfig {
             worker_threads: 2,
             status_poll_interval: Duration::from_secs(2),
             paused_poll_interval: Duration::from_secs(5),
+            attentive_poll_interval: Duration::from_secs(1),
             stall_threshold: Duration::from_secs(20),
             event_capacity: 256,
             shutdown_timeout: Duration::from_secs(2),
@@ -437,6 +441,7 @@ impl Engine {
                 ActorConfig {
                     poll_interval: inner.config.status_poll_interval,
                     paused_poll_interval: inner.config.paused_poll_interval,
+                    attentive_poll_interval: inner.config.attentive_poll_interval,
                     observed: inner.observed.clone(),
                     stall_threshold: inner.config.stall_threshold,
                     media: Some(inner.media.clone()),

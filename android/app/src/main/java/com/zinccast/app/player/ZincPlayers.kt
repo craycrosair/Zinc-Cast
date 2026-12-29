@@ -20,9 +20,11 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
@@ -140,7 +142,24 @@ object ZincPlayers {
     const val CONNECT_TIMEOUT_MS = 10_000
     const val READ_TIMEOUT_MS = 12_000
 
-    data class Options(val handleAudioFocus: Boolean = true)
+    data class Options(
+        val handleAudioFocus: Boolean = true,
+        /** Kept in memory behind the place that plays, so that a skip back needs nothing loaded again. */
+        val keptBehindMs: Int = 0,
+    ) {
+        companion object {
+            /** For the player on the screen. A file on this phone is read again faster than it is worth keeping. */
+            fun forPlaying(url: String?) = Options(keptBehindMs = if (url == null || PlayerLinks.isPhoneFile(url)) 0 else KEPT_BEHIND_MS)
+        }
+    }
+
+    const val KEPT_BEHIND_MS = 25_000
+
+    /**
+     * Where a skip lands: on a full picture close to the place that was asked for, if there is one,
+     * because that is shown at once; the exact place would have to be worked out from an earlier one.
+     */
+    val NEARBY = SeekParameters(1_500_000, 1_500_000)
 
     /** Headers for the item being played; read whenever Media3 opens a connection. */
     class HeaderHolder {
@@ -303,6 +322,7 @@ object ZincPlayers {
                 options.handleAudioFocus,
             )
             .setHandleAudioBecomingNoisy(true)
+            .apply { if (options.keptBehindMs > 0) setLoadControl(DefaultLoadControl.Builder().setBackBuffer(options.keptBehindMs, true).build()) }
             .apply(configure)
             .build()
     }
@@ -399,6 +419,14 @@ object ZincPlayers {
     }
 
     private const val SNIFF_BYTES = 2_048
+}
+
+/** To the very place, where [ZincPlayers.NEARBY] isn't good enough. */
+@OptIn(UnstableApi::class)
+fun ExoPlayer.seekExactly(positionMs: Long) {
+    setSeekParameters(SeekParameters.EXACT)
+    seekTo(positionMs)
+    setSeekParameters(ZincPlayers.NEARBY)
 }
 
 /** Stream type from URL, MIME or the first bytes. Pure; unit-tested. */

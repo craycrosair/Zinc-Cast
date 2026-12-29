@@ -2,10 +2,12 @@ package com.zinccast.app.ui.components
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -14,6 +16,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import com.zinccast.app.R
 import com.zinccast.app.core.ArtworkLoader
+import com.zinccast.app.media.MusicBarRule
 import com.zinccast.app.media.MusicLogic
 import com.zinccast.app.media.MusicPlayback
 import com.zinccast.app.media.MusicUiState
@@ -33,7 +36,7 @@ import kotlin.math.roundToInt
 
 /**
  * Compact persistent Music mini-player bar matching [CastDockView]'s frosted-glass bottom-bar style.
- * Visible whenever [MusicPlayback.state] phase is not [MusicUiState.Phase.IDLE].
+ * Visible while music plays, and a moment longer ([MusicBarRule]).
  */
 class MiniPlayerView(context: Context) : FrameLayout(context) {
 
@@ -64,6 +67,8 @@ class MiniPlayerView(context: Context) : FrameLayout(context) {
     private var currentState: MusicUiState = MusicPlayback.state.value
     private var stateObservedAtMs: Long = SystemClock.elapsedRealtime()
     private var aggregatedVisible = false
+    private val rule = MusicBarRule(SystemClock::elapsedRealtime, ::readingTime)
+    private val leave = Runnable { showOrLeave() }
 
     init {
         clipToPadding = false
@@ -192,6 +197,7 @@ class MiniPlayerView(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(leave)
         tickerJob?.cancel()
         tickerJob = null
         artJob?.cancel()
@@ -233,6 +239,17 @@ class MiniPlayerView(context: Context) : FrameLayout(context) {
         if (nextButton.visibility != target) nextButton.visibility = target
     }
 
+    /** Longer for people who asked Android for more time to act. */
+    private fun readingTime(ms: Long): Long = if (Build.VERSION.SDK_INT < 29) ms else
+        context.getSystemService(AccessibilityManager::class.java)
+            ?.getRecommendedTimeoutMillis(ms.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS)?.toLong() ?: ms
+
+    private fun showOrLeave() {
+        removeCallbacks(leave)
+        setShown(rule.shows(currentState.phase))
+        rule.leavesAt?.let { postDelayed(leave, (it - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 1) }
+    }
+
     private fun setShown(shown: Boolean) {
         val target = if (shown) VISIBLE else GONE
         if (visibility == target) return
@@ -245,7 +262,7 @@ class MiniPlayerView(context: Context) : FrameLayout(context) {
         stateObservedAtMs = SystemClock.elapsedRealtime()
 
         if (state.phase == MusicUiState.Phase.IDLE) {
-            setShown(false)
+            showOrLeave()
             tickerJob?.cancel()
             tickerJob = null
             artJob?.cancel()
@@ -256,7 +273,7 @@ class MiniPlayerView(context: Context) : FrameLayout(context) {
             return
         }
 
-        setShown(true)
+        showOrLeave()
 
         val displayTitle = state.item?.title?.let { Zui.readableName(it) } ?: "Music"
         titleView.text = displayTitle

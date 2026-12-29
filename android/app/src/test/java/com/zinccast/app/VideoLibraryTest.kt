@@ -277,10 +277,11 @@ class VideoLibraryTest {
         fun of(p: ItemMemory?, vararg t: CastRecord) =
             WatchProgress({ key -> p.takeIf { key == PlaybackKeys.of(v.uri) } }, t.toList()).of(v.uri, v.durationMs)
         assertNull(of(null))
-        assertEquals(WatchProgress.Place(hour / 4, 0.25f), of(phone(hour / 4, 5)))
-        assertEquals(WatchProgress.Place(hour / 2, 0.5f), of(phone(hour / 4, 5), tv(hour / 2, 9)))
-        assertEquals(WatchProgress.Place(hour / 4, 0.25f), of(phone(hour / 4, 9), tv(hour / 2, 5)))
+        assertEquals(WatchProgress.Place(hour / 4, 0.25f, hour), of(phone(hour / 4, 5)))
+        assertEquals(WatchProgress.Place(hour / 2, 0.5f, hour), of(phone(hour / 4, 5), tv(hour / 2, 9)))
+        assertEquals(WatchProgress.Place(hour / 4, 0.25f, hour), of(phone(hour / 4, 9), tv(hour / 2, 5)))
         assertEquals("the phone knows the length", 0.5f, of(null, tv(50_000, 9, length = null))!!.fraction)
+        assertEquals("just given to a TV", hour / 4, of(phone(hour / 4, 5), tv(0, 9, length = null))!!.positionMs)
         assertNull("just begun", of(phone(2_000, 9)))
         assertNull("seen to the end", of(null, tv(hour - 5_000, 9)))
     }

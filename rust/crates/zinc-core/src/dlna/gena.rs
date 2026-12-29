@@ -17,6 +17,7 @@
 use super::xmltext::TextBuf;
 use crate::cast::RemoteEvent;
 use crate::error::{CoreError, Result};
+use crate::net::door::Door;
 use crate::net::LanHttpClient;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
@@ -309,9 +310,11 @@ pub(crate) async fn run(
         let addr = listener
             .local_addr()
             .map_err(|e| CoreError::internal(format!("event listener address: {e}")))?;
-        Ok::<_, CoreError>((listener, addr, crate::serve::new_token()?))
+        let door = Door::new(listener)
+            .map_err(|e| CoreError::internal(format!("event listener address: {e}")))?;
+        Ok::<_, CoreError>((door, addr, crate::serve::new_token()?))
     };
-    let (listener, addr, token) = match bound.await {
+    let (door, addr, token) = match bound.await {
         Ok(b) => b,
         Err(e) => {
             log::info!("[gena] no event listener, polling only: {e}");
@@ -338,7 +341,7 @@ pub(crate) async fn run(
     }
     tokio::select! {
         () = cancel.cancelled() => {}
-        () = accept_loop(listener, IpAddr::V4(peer), slots, tx) => {}
+        () = accept_loop(door, IpAddr::V4(peer), slots, tx) => {}
     }
     // The subscription tasks see the same cancellation and say goodbye, within a time limit.
     while tasks.join_next().await.is_some() {}
@@ -441,7 +444,7 @@ fn coverage(service: Service, active: bool) -> RemoteEvent {
 // ------------------------------------------------------------------ listener
 
 async fn accept_loop(
-    listener: TcpListener,
+    mut door: Door,
     peer: IpAddr,
     slots: Arc<Vec<Slot>>,
     tx: mpsc::Sender<RemoteEvent>,
@@ -450,14 +453,9 @@ async fn accept_loop(
     // Connections end with this loop (dropped on cancellation).
     let mut open = tokio::task::JoinSet::new();
     loop {
-        let accepted = tokio::select! {
-            a = listener.accept() => a,
+        let (stream, from) = tokio::select! {
+            a = door.accept() => a,
             Some(_) = open.join_next() => continue,
-        };
-        let Ok((stream, from)) = accepted else {
-            // Out of file descriptors, for example: don't spin.
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            continue;
         };
         if from.ip() != peer {
             log::debug!("[gena] connection from {} refused", from.ip());
@@ -506,7 +504,10 @@ fn remote_events(service: Service, c: LastChange) -> Vec<RemoteEvent> {
     match service {
         Service::AvTransport => c
             .transport_state
-            .map(|raw_state| RemoteEvent::Transport { raw_state })
+            .map(|raw_state| RemoteEvent::Transport {
+                state: super::actions::map_transport_state(&raw_state),
+                raw_state,
+            })
             .into_iter()
             .collect(),
         Service::RenderingControl if c.volume.is_some() || c.muted.is_some() => {
@@ -801,7 +802,7 @@ mod tests {
             last_seq: std::sync::Mutex::new(None),
         }]);
         let (tx, rx) = mpsc::channel(16);
-        tokio::spawn(accept_loop(l, peer, slots.clone(), tx));
+        tokio::spawn(accept_loop(Door::new(l).unwrap(), peer, slots.clone(), tx));
         (addr, slots, rx)
     }
 
@@ -829,6 +830,7 @@ mod tests {
         );
         let ev = RemoteEvent::Transport {
             raw_state: "PLAYING".into(),
+            state: crate::cast::PlaybackState::Playing,
         };
         assert_eq!(rx.recv().await, Some(ev.clone()));
         // The same event again, then an older one: answered, not repeated.

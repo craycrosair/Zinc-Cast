@@ -5,6 +5,7 @@
 //! applies only to the Java/WebView stacks). All destination restrictions for traffic the
 //! core sends are enforced here.
 
+pub(crate) mod door;
 pub mod http;
 pub mod policy;
 pub mod public;

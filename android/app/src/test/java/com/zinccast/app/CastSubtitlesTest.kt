@@ -69,7 +69,7 @@ class CastSubtitlesTest {
     private fun source(choice: SubtitleChoice? = imported("a"), attach: suspend (String?, ByteArray, Long) -> List<String>): CastSubtitleSource {
         val memory = PlaybackMemory(File("unused"))
         memory.put(PlaybackKeys.of(video), ItemMemory(60_000, 600_000, null, choice, -750, 1))
-        return CastSubtitleSource(memory, filesOf(video, files), attach)
+        return CastSubtitleSource(memory, filesOf(video, files), attach = attach)
     }
 
     @Test fun theChosenFileAndItsOffsetReachTheServer() = runBlocking {

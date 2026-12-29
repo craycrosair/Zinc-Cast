@@ -1,9 +1,9 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-29 · Claude Code (**six improvements after comparing XPlayer and Web Video Caster**)
-**Work branch:** `claude/project-thread-w795rx`, from `claude/open-videos-from-other-apps-79rqyr` @ `e0789b7`, which holds all earlier work.
-`main` is unchanged; no pull request, no merge.
-**Next owner action:** try the joined build on a real phone and TV; then DL-35, the release key and the merge.
+**Updated:** 2026-12-29 · Claude Code (**speed, TV in step, casting in the background, music bar; joined with the TV remote's work**)
+**Work branch:** `claude/fast-playback-and-sync-1f4ndx`, from `claude/project-thread-w795rx` @ `e28d75a`, with
+`claude/remote-subtitles-audio-125ds8` joined. `main` is unchanged; no pull request, no merge.
+**Next owner action:** try it on a real phone and TV; then DL-35, the release key and the merge.
 
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
@@ -14,6 +14,13 @@
 ## Done on this branch
 | Work | Status |
 |---|---|
+| TV remote answers at once; the TV's own changes show within about a second; quick skips add up | Host-tested, measured with a scripted LG; TV-pending |
+| Website videos load ahead of the TV, short pauses of the site don't stop it, a paused TV keeps its place | Host-tested, measured; TV-pending |
+| Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | BACKGROUND |
+| Preview pictures and skips in the phone player (`PictureStrip`, `NEARBY`) | SPEED |
+| Music bar only while music plays; a waiting song on the Music screen (`MusicBarRule`) | MUSICBAR |
+| Subtitles and sound of a phone film changed from the TV remote (ADR-0006) | Host-tested, Emulator-verified with a scripted LG; TV-pending |
+| One memory of place, sound and subtitles for phone and TV; "Resume" or "Start over" | Host-tested, Emulator-verified; device- and TV-pending |
 | Subtitle files on a DLNA TV (2026-12-29) | Host-tested and Emulator-verified with scripted TVs; TV-pending |
 | Warning and conversion for DTS and TrueHD films on a DLNA TV (ADR-0005) | Emulator-verified (picture, pitch, subtitles of what the scripted TV got); device- and TV-pending |
 | Language and quality of a website video on a DLNA TV | Host-tested, sheet Emulator-verified; TV-pending |
@@ -34,10 +41,10 @@
 | Everything of `claude/project-thread-x6fs4g` (Back, player edges, seek interval, remote, GENA) | as before: Emulator-verified or host-tested; device- and TV-pending |
 
 ## Last verified run (GitHub Actions, ubuntu-24.04, JDK 21, Rust 1.100.0)
-Run 52501261181, `159c499`, the app as it is (only a test helper and documents changed after it).
-Rust 344 passed, 7 ignored · Android unit tests 871, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
-Emulator tests: formats and converted TV sound, screens and sheets, player, Browser, ad blocking, opening from another app and
-player edges (the last two on Android 15 and 11). `kali-build.yml`, run 52502179896: `scripts/build-app.sh` on a fresh Kali.
+Run 52546290617, `a5efa05`, the app as it is (only a test and documents changed after it; the TV remote tests: run 52549361980).
+Rust 345 passed, 7 ignored · Android unit tests 886, 0 failed, 2 skipped · lint 0 errors · unsigned release build succeeds.
+Emulator tests: TV remote, resume, formats and converted TV sound, screens and sheets, player, Browser, ad blocking, opening from another app and
+player edges (the last two on Android 15 and 11). `kali-build.yml`, run 52546805433: `scripts/build-app.sh` on a fresh Kali.
 DL-40 (a paused video stays black, rarely) is not fixed; see the register.
 Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
 

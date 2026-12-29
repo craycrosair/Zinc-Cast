@@ -69,7 +69,10 @@ pub struct RemoteStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteEvent {
     /// The transport state changed to (or was first reported as) this vendor state name.
-    Transport { raw_state: String },
+    Transport {
+        raw_state: String,
+        state: PlaybackState,
+    },
     /// Volume (on the device's own scale) or mute changed.
     Volume {
         device_volume: Option<u32>,

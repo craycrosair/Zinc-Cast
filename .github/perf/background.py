@@ -1,0 +1,197 @@
+"""A whole film on a TV while the phone does other things: another app in front, the screen off, asleep on
+battery, battery saver, little memory, a short Wi-Fi drop, the app swiped away, the next episode. The TV is
+pretend_tv in the emulator's own shell; it plays in real time and writes down every moment without a picture.
+
+Usage: background.py <adb> <apk> <pretend_tv>
+"""
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+from phone import ADB, adb, find, go_to, maybe_tap, screen, sh, small_screen, start, tap
+
+APK, TV = sys.argv[2:4]
+PKG = "com.zinccast.app.debug"
+LENGTH = 690
+results = []
+
+
+def film(name, seconds, *sound):
+    out = f"{tempfile.mkdtemp()}/{name}"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s=1280x720:r=25:d={seconds},noise=alls=20:allf=t",
+                    "-f", "lavfi", "-i", f"sine=f=330:r=48000:d={seconds}", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "3000k",
+                    "-maxrate", "3000k", "-bufsize", "6000k", "-g", "50", "-pix_fmt", "yuv420p", *sound, out], check=True)
+    adb("push", out, f"/sdcard/Movies/Series/{name}", timeout=300)
+
+
+def status():
+    lines = [x for x in sh("tail", "-n", "40", "/data/local/tmp/tv.log").splitlines() if x.startswith("status ")]
+    return dict(x.split("=") for x in lines[-1].split()[1:]) if lines else {}
+
+
+def used():
+    """Processor time of the app so far, in seconds."""
+    pid = sh("pidof", PKG).strip().split(" ")[0]
+    if not pid.isdigit():
+        return None
+    f = sh("cat", f"/proc/{pid}/stat").rsplit(")", 1)[-1].split()
+    return (int(f[11]) + int(f[12])) / 100
+
+
+def phase(what, seconds):
+    a, cpu, began = status(), used(), time.time()
+    time.sleep(seconds)
+    b, cpu2, took = status(), used(), time.time() - began
+    stops = int(b["stalls"]) - int(a["stalls"])
+    dark = float(b["stalled"]) - float(a["stalled"])
+    moved = float(b["at"]) - float(a["at"]) if a["film"] == b["film"] else -1
+    busy = "app gone" if cpu is None or cpu2 is None else f"{(cpu2 - cpu) / took * 100:.0f} %"
+    results.append((what, f"{took:.0f} s", stops, f"{dark:.1f} s", int(b["broken"]) - int(a["broken"]), f"{moved:.0f} s", busy, b["state"]))
+    print("| " + " | ".join(map(str, results[-1])) + " |", flush=True)
+    return b
+
+
+def wait_for(what, seconds, cond):
+    end = time.time() + seconds
+    while time.time() < end:
+        s = status()
+        if s and cond(s):
+            return True
+        time.sleep(1)
+    print(f"not seen within {seconds} s: {what}; the TV says {status()}", flush=True)
+    return False
+
+
+sdk = int(sh("getprop", "ro.build.version.sdk"))
+print("Android", sh("getprop", "ro.build.version.release").strip())
+small_screen()
+sh("mkdir", "-p", "/sdcard/Movies/Series")
+film("Episode 1.mp4", LENGTH, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
+film("Episode 2.mkv", 120, "-c:a", "ac3", "-b:a", "384k", "-ac", "6")  # a sound that TVs like the owner's play as silence
+sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", timeout=300)
+adb("push", TV, "/data/local/tmp/pretend_tv")
+sh("chmod", "755", "/data/local/tmp/pretend_tv")
+ip = re.search(r"inet (10\.[\d.]+)", sh("ip", "-4", "addr", "show", "wlan0"))[1]
+subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 {LENGTH},120 420000 > /data/local/tmp/tv.log 2>&1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print(adb("install", "-g", APK, timeout=300).strip().splitlines()[-1], "TV at", ip)
+
+start(PKG)
+find("Search or type URL", 90)
+time.sleep(4)
+maybe_tap("^Got it$", 5)
+for attempt in range(4):
+    tap("^Cast. |^Choose a TV")
+    if not maybe_tap("^Pretend TV", 2):
+        tap("TV not listed")
+        tap("^http://192")
+        sh("input", "text", f"http://{ip}:7000/desc.xml")
+        time.sleep(1)
+        maybe_tap("^Add$", 5) or maybe_tap("^ADD$", 1)
+        time.sleep(5)
+        maybe_tap("^Pretend TV.*Connect$", 5)
+    time.sleep(4)
+    seen = [x for x, _ in screen()]
+    if any(x.startswith("Pretend TV") for x in seen):
+        break
+    print("the TV isn't there yet:", seen[:14])
+    sh("input", "keyevent", "BACK")
+    time.sleep(1)
+sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
+go_to("Videos")
+maybe_tap("^Allow access$", 4)
+tap("^Episode 1")
+tap("videos from here on the TV$", 10)
+time.sleep(3)
+for word in ("^Start over$", "^Replace$"):
+    maybe_tap(word, 1)
+if not wait_for("the film to begin", 40, lambda s: s["film"] != "0" and s["state"] == "PLAYING"):
+    print([x for x, _ in screen()])
+    print(sh("logcat", "-d", "-t", "200"))
+    raise SystemExit(1)
+
+print("| what | for | stops | without a picture | broken connections | film moved | processor | TV |\n|---|---|---|---|---|---|---|---|")
+sh("logcat", "-c")
+phase("the app in front", 20)
+sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
+loads = [subprocess.Popen([ADB, "shell", "timeout 45 dd if=/dev/zero of=/dev/null"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(4)]
+phase("a heavy app in front", 45)
+sh("input", "keyevent", "KEYCODE_SLEEP")
+phase("screen off", 45)
+sh("dumpsys", "battery", "unplug")
+sh("dumpsys", "deviceidle", "enable")
+print(sh("dumpsys", "deviceidle", "force-idle", "deep").strip())
+phase("on battery, phone fully asleep (Doze)", 90)
+sh("settings", "put", "global", "low_power", "1")
+phase("and battery saver", 45)
+sh("am", "set-inactive", PKG, "true")
+sh("am", "set-standby-bucket", PKG, "restricted" if sdk >= 31 else "rare")
+phase("and the app marked as rarely used", 45)
+sh("settings", "put", "global", "low_power", "0")
+sh("dumpsys", "deviceidle", "unforce")
+sh("dumpsys", "battery", "set", "ac", "1")
+phase("charger in", 30)
+sh("am", "send-trim-memory", PKG, "COMPLETE" if sdk < 34 else "BACKGROUND")
+sh("am", "memory-factor", "set", "CRITICAL")
+phase("little memory left", 30)
+sh("am", "memory-factor", "reset")
+sh("dumpsys", "battery", "unplug")
+sh("input", "keyevent", "KEYCODE_WAKEUP")
+sh("wm", "dismiss-keyguard")
+tasks = sh("am", "stack", "list")
+task = re.search(rf"taskId=(\d+): {re.escape(PKG)}/", tasks)
+stack = re.findall(r"(?:Stack|RootTask) id=(\d+)[^\n]*(?:\n(?!(?:Stack|RootTask) id=)[^\n]*)*?" + re.escape(PKG), tasks)
+print("task", task and task[1], "stack", stack, sh("am", "stack", "remove", (stack or [task[1] if task else "0"])[0]).strip())
+time.sleep(2)
+print("the app's screen is", "still there" if f"{PKG}/com.zinccast.app.MainActivity" in sh("dumpsys", "activity", "activities") else "gone")
+sh("input", "keyevent", "KEYCODE_SLEEP")
+sh("dumpsys", "deviceidle", "force-idle", "deep")
+phase("the app swiped away, screen off, asleep", 45)
+sh("cmd", "media_session", "dispatch", "pause")
+paused = wait_for("a pause from the lock screen", 6, lambda s: s["state"] == "PAUSED_PLAYBACK")
+sh("cmd", "media_session", "dispatch", "play")
+going = wait_for("play from the lock screen", 6, lambda s: s["state"] == "PLAYING")
+print("lock screen buttons without the app's screen:", "work" if paused and going else "don't work")
+sh("svc", "wifi", "disable")
+time.sleep(6)
+sh("svc", "wifi", "enable")
+phase("Wi-Fi gone for 6 s", 45)
+left = LENGTH - float(status()["at"])
+print(f"the end of the first episode comes in {left:.0f} s")
+if wait_for("the next episode", int(left) + 45, lambda s: s["film"] == "2" and s["state"] == "PLAYING"):
+    print("the next episode began by itself")
+    phase("the next episode, its sound converted", 45)
+# A website's stream, which the phone passes on to the TV as it comes.
+try:
+    sh("dumpsys", "deviceidle", "unforce")
+    sh("input", "keyevent", "KEYCODE_WAKEUP")
+    sh("wm", "dismiss-keyguard")
+    given = int(status()["film"])
+    sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/x-mpegURL", "-d",
+       "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
+    time.sleep(12)
+    # The controls stay while the video is paused.
+    sh("cmd", "media_session", "dispatch", "pause")
+    for _ in range(4):
+        if maybe_tap("^Cast to TV$", 1) or maybe_tap("^Show player controls$", 1) and maybe_tap("^Cast to TV$", 1):
+            break
+    maybe_tap("^Start over$", 3)
+    if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
+        phase("a website's stream, the app in front", 20)
+        sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
+        phase("a website's stream, another app in front", 45)
+        sh("input", "keyevent", "KEYCODE_SLEEP")
+        print(sh("dumpsys", "deviceidle", "force-idle", "deep").strip())
+        phase("a website's stream, screen off, asleep", 90)
+    else:
+        print([x for x, _ in screen()])
+except LookupError as e:
+    print("the website's stream was not tried:", str(e)[:600])
+print("--- the TV's own notes")
+notes = [x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.startswith("status")]
+print("\n".join(x for x, before in zip(notes, [""] + notes) if x != before))
+print("--- the app's log")
+print("\n".join(x for x in sh("logcat", "-d", "-v", "time").splitlines()
+                if re.search(r"TvAlone|LocalCastService|ZincCast|zinc_core|ForegroundService|FATAL|Freez.*zinc|am_kill.*zinc", x))[-5000:])
+sh("pkill", "pretend_tv")

@@ -57,6 +57,8 @@ class PlayerUxTest {
     @Before fun setUp() {
         settings.doubleTapSeekSeconds = 10
         settings.backgroundAudio = false
+        // Each test begins as if the video had never been watched, so nothing asks where to begin.
+        com.zinccast.app.player.PlaybackMemory.shared(ctx).apply { load(); clear() }
         if (wav.length() != 44L + LENGTH_S * RATE) wav.outputStream().use { writeWav(it) }
     }
 
