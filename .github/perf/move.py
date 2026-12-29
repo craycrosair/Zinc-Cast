@@ -143,11 +143,16 @@ if not maybe_tap("^Zinc Cast backup", 8):
 time.sleep(4)
 picture("chosen")
 if not any(x == "Backup restored" for x in labels()):
-    # On the picture of the file, above its name.
+    # Android 11's file screen ignores a touch that lasts no time at all, as adb's is.
     print("still there:", labels()[:30], rows())
     x, y = find("^Zinc Cast backup", 5)
-    sh("input", "tap", str(x), str(y - 60))
+    sh("input", "swipe", str(x), str(y - 60), str(x), str(y - 60), "90")
     time.sleep(4)
+    if not any(x == "Backup restored" for x in labels()):
+        tap("^List view$")
+        x, y = find("^Zinc Cast backup", 5)
+        sh("input", "swipe", str(x), str(y), str(x), str(y), "90")
+        time.sleep(4)
     picture("chosen-2")
 print("the app's own words:", sh("logcat", "-d", "-s", "ZincBackup").strip()[-300:])
 find("^Backup restored$", 40)

@@ -233,6 +233,13 @@ try:
         except SystemExit:  # a screen that moves all the time can't be read: the film is wide, so its middle is here
             items = {"Show player controls": (568, 270)}
         if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
+            for _ in range(3):
+                try:
+                    print("after Cast:", [label for label, _ in screen()][:25])
+                except SystemExit as e:
+                    print("after Cast:", e)
+                if any(re.search("^Start over$|^Replace$", label) for label, _ in screen()):
+                    break
             break
         # A wide video turns the screen on its side: the middle is where the player says it is.
         x, y = items.get("Show player controls", (270, 600))
@@ -266,5 +273,5 @@ notes = [x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.st
 print("\n".join(x for x, before in zip(notes, [""] + notes) if x != before))
 print("--- the app's log")
 print("\n".join(x for x in sh("logcat", "-d", "-v", "time").splitlines()
-                if re.search(r"TvAlone|LocalCastService|ZincCast|zinc_core|ForegroundService|FATAL|Freez.*zinc|am_kill.*zinc", x))[-5000:])
+                if re.search(r" [A-Z]/Zinc|TvAlone|LocalCastService: |zinc_core|ForegroundService|FATAL|Freez.*zinc|am_kill.*zinc", x) and "MediaSession" not in x)[-9000:])
 sh("pkill", "pretend_tv")
