@@ -1,9 +1,9 @@
 {
-  "shots": "second part",
+  "shots": "glass and menu",
   "include": [
     {
-      "label": "audit",
-      "ref": "e28d75afa36a48d829da8cc11e6acc1bc6ae7e7a",
+      "label": "new",
+      "ref": "70aff32e11ca9ce360bb6ecf82892ee3e1e51833",
       "task": "assemblePersonal",
       "pkg": "com.zinccast.app.debug"
     }
