@@ -255,10 +255,19 @@ class TvRemoteTest {
     private fun button(name: String) = node { it.isClickable && it.contentDescription?.toString() == name } != null
     private fun text(part: String) = node { it.text?.contains(part) == true } != null
 
+    /** Its own words, or those of the line in it (a row reads out its lines). */
+    private fun says(n: AccessibilityNodeInfo, name: String): Boolean {
+        val own = n.contentDescription ?: n.text
+        if (own != null) return own.toString() == name
+        fun line(c: AccessibilityNodeInfo?): Boolean = c != null && !c.isClickable &&
+            (c.text?.toString() == name || (0 until c.childCount).any { line(c.getChild(it)) })
+        return (0 until n.childCount).any { line(n.getChild(it)) }
+    }
+
     /** Also what has to be scrolled to. */
     private fun press(name: String) {
         waitFor("'$name'") {
-            node { it.isClickable && (it.contentDescription ?: it.text)?.toString() == name }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true ||
+            node { it.isClickable && says(it, name) }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true ||
                 run { node { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); false }
         }
         instr.waitForIdleSync()
