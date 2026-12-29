@@ -700,14 +700,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_adfilter_should_block(
     ): Int
-    external fun uniffi_zinc_ffi_checksum_method_convertedfilm_close(
-    ): Int
-    external fun uniffi_zinc_ffi_checksum_method_convertedfilm_deliver(
-    ): Int
-    external fun uniffi_zinc_ffi_checksum_method_convertedfilm_fail(
-    ): Int
-    external fun uniffi_zinc_ffi_checksum_method_convertedfilm_next_request(
-    ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_is_closed(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_eventstream_next(
@@ -733,10 +725,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_method_zincengine_attach_subtitles(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_cast(
-    ): Int
-    external fun uniffi_zinc_ffi_checksum_method_zincengine_cast_converted(
-    ): Int
-    external fun uniffi_zinc_ffi_checksum_method_zincengine_cast_with(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers(
     ): Int
@@ -800,8 +788,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing(
     ): Int
-    external fun uniffi_zinc_ffi_checksum_method_zincengine_stream_choices(
-    ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_subscribe(
     ): Int
     external fun uniffi_zinc_ffi_checksum_method_zincengine_subscriber_count(
@@ -813,8 +799,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zinc_ffi_checksum_constructor_adfilter_from_lists(
     ): Int
     external fun uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved(
-    ): Int
-    external fun uniffi_zinc_ffi_checksum_constructor_convertedfilm_new(
     ): Int
     external fun uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt(
     ): Int
@@ -858,20 +842,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_method_adfilter_should_block(`ptr`: Long,`url`: RustBuffer.ByValue,`pageUrl`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_zinc_ffi_fn_clone_convertedfilm(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_zinc_ffi_fn_free_convertedfilm(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_zinc_ffi_fn_constructor_convertedfilm_new(`format`: RustBuffer.ByValue,`durationMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_zinc_ffi_fn_method_convertedfilm_close(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_zinc_ffi_fn_method_convertedfilm_deliver(`ptr`: Long,`request`: RustBuffer.ByValue,`pictures`: RustBuffer.ByValue,`pictureData`: RustBuffer.ByValue,`frames`: RustBuffer.ByValue,`frameData`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_zinc_ffi_fn_method_convertedfilm_fail(`ptr`: Long,`request`: RustBuffer.ByValue,`detail`: RustBuffer.ByValue,`lasting`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_zinc_ffi_fn_method_convertedfilm_next_request(`ptr`: Long,
-    ): Long
     external fun uniffi_zinc_ffi_fn_clone_eventstream(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_zinc_ffi_fn_free_eventstream(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -923,10 +893,6 @@ internal object UniffiLib {
     external fun uniffi_zinc_ffi_fn_method_zincengine_attach_subtitles(`ptr`: Long,`mediaUrl`: RustBuffer.ByValue,`files`: RustBuffer.ByValue,`offsetMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_zinc_ffi_fn_method_zincengine_cast(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_zinc_ffi_fn_method_zincengine_cast_converted(`ptr`: Long,`film`: Long,`title`: RustBuffer.ByValue,`origin`: RustBuffer.ByValue,`startMs`: Long,`subtitleFile`: RustBuffer.ByValue,`subtitleOffsetMs`: Long,
-    ): Long
-    external fun uniffi_zinc_ffi_fn_method_zincengine_cast_with(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`extras`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_cast_with_headers(`ptr`: Long,`url`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,
     ): Long
@@ -990,8 +956,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_zinc_ffi_fn_method_zincengine_stop_sharing(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_zinc_ffi_fn_method_zincengine_stream_choices(`ptr`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,
-    ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_subscribe(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_zinc_ffi_fn_method_zincengine_subscriber_count(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1151,18 +1115,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_adfilter_should_block() and 0xFFFF) != 34266) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_zinc_ffi_checksum_method_convertedfilm_close() and 0xFFFF) != 39283) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_zinc_ffi_checksum_method_convertedfilm_deliver() and 0xFFFF) != 19823) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_zinc_ffi_checksum_method_convertedfilm_fail() and 0xFFFF) != 30840) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_zinc_ffi_checksum_method_convertedfilm_next_request() and 0xFFFF) != 607) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_zinc_ffi_checksum_method_eventstream_is_closed() and 0xFFFF) != 51236) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1200,12 +1152,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast() and 0xFFFF) != 60564) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast_converted() and 0xFFFF) != 48100) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast_with() and 0xFFFF) != 45036) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_cast_with_headers() and 0xFFFF) != 60319) {
@@ -1301,9 +1247,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing() and 0xFFFF) != 22471) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_stream_choices() and 0xFFFF) != 63572) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_zinc_ffi_checksum_method_zincengine_subscribe() and 0xFFFF) != 57969) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1320,9 +1263,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved() and 0xFFFF) != 3052) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_zinc_ffi_checksum_constructor_convertedfilm_new() and 0xFFFF) != 28466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zinc_ffi_checksum_constructor_ownedfile_adopt() and 0xFFFF) != 37662) {
@@ -2147,366 +2087,6 @@ public object FfiConverterTypeAdFilter: FfiConverter<AdFilter, Long> {
     override fun allocationSize(value: AdFilter) = 8UL
 
     override fun write(value: AdFilter, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
- * A film on this phone whose sound the app converts while the TV plays it. The app pulls:
- * `next_request`, then `deliver` or `fail`, until `next_request` returns `null`/`nil`.
- */
-public interface ConvertedFilmInterface {
-    
-    /**
-     * Ends the film. Idempotent.
-     */
-    fun `close`()
-    
-    /**
-     * Answers a request. Samples are listed apart from their bytes, which saves the two sides
-     * a copy for each.
-     */
-    fun `deliver`(`request`: PieceRequest, `pictures`: List<FilmSample>, `pictureData`: kotlin.ByteArray, `frames`: List<FilmSample>, `frameData`: kotlin.ByteArray)
-    
-    /**
-     * Answers a request with a failure. `lasting`: the film can't be converted at all.
-     */
-    fun `fail`(`request`: PieceRequest, `detail`: kotlin.String, `lasting`: kotlin.Boolean)
-    
-    /**
-     * The part the TV needs next; `null`/`nil` once it needs no more, for good.
-     */
-    suspend fun `nextRequest`(): PieceRequest?
-    
-    companion object
-}
-
-/**
- * A film on this phone whose sound the app converts while the TV plays it. The app pulls:
- * `next_request`, then `deliver` or `fail`, until `next_request` returns `null`/`nil`.
- */
-open class ConvertedFilm: Disposable, AutoCloseable, ConvertedFilmInterface
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-    /**
-     * # Errors
-     * `UnsupportedMedia` for a sound format or length that can't be sent.
-     */
-    constructor(`format`: FilmFormat, `durationMs`: kotlin.ULong) :
-        this(UniffiWithHandle, 
-    uniffiRustCallWithError(ZincException) { _status ->
-    UniffiLib.uniffi_zinc_ffi_fn_constructor_convertedfilm_new(
-    
-        
-        FfiConverterTypeFilmFormat.lower(`format`),
-        FfiConverterULong.lower(`durationMs`),_status)
-}
-    )
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_zinc_ffi_fn_free_convertedfilm(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_zinc_ffi_fn_clone_convertedfilm(handle, status)
-        }
-    }
-
-    
-    /**
-     * Ends the film. Idempotent.
-     */override fun `close`()
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_zinc_ffi_fn_method_convertedfilm_close(
-        it,
-        _status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Answers a request. Samples are listed apart from their bytes, which saves the two sides
-     * a copy for each.
-     */override fun `deliver`(`request`: PieceRequest, `pictures`: List<FilmSample>, `pictureData`: kotlin.ByteArray, `frames`: List<FilmSample>, `frameData`: kotlin.ByteArray)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_zinc_ffi_fn_method_convertedfilm_deliver(
-        it,
-        
-        FfiConverterTypePieceRequest.lower(`request`),
-        FfiConverterSequenceTypeFilmSample.lower(`pictures`),
-        FfiConverterByteArray.lower(`pictureData`),
-        FfiConverterSequenceTypeFilmSample.lower(`frames`),
-        FfiConverterByteArray.lower(`frameData`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Answers a request with a failure. `lasting`: the film can't be converted at all.
-     */override fun `fail`(`request`: PieceRequest, `detail`: kotlin.String, `lasting`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_zinc_ffi_fn_method_convertedfilm_fail(
-        it,
-        
-        FfiConverterTypePieceRequest.lower(`request`),
-        FfiConverterString.lower(`detail`),
-        FfiConverterBoolean.lower(`lasting`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The part the TV needs next; `null`/`nil` once it needs no more, for good.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `nextRequest`() : PieceRequest? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_zinc_ffi_fn_method_convertedfilm_next_request(
-                uniffiHandle,
-                
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalTypePieceRequest.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConvertedFilm: FfiConverter<ConvertedFilm, Long> {
-    override fun lower(value: ConvertedFilm): Long {
-        return value.uniffiCloneHandle()
-    }
-
-    override fun lift(value: Long): ConvertedFilm {
-        return ConvertedFilm(UniffiWithHandle, value)
-    }
-
-    override fun read(buf: ByteBuffer): ConvertedFilm {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: ConvertedFilm) = 8UL
-
-    override fun write(value: ConvertedFilm, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -3889,26 +3469,6 @@ public interface ZincEngineInterface {
     suspend fun `cast`(`url`: kotlin.String, `title`: kotlin.String?)
     
     /**
-     * Casts `film`, whose sound the app converts. Start answering `ConvertedFilm::next_request`
-     * before calling this: a TV may not answer until it has something to show. The status
-     * reports `origin` as its media. Returns whether the TV was given the subtitles.
-     *
-     * # Errors
-     * `NoRendererSelected`, renderer errors, `UnsupportedMedia` for an unusable subtitle file.
-     */
-    suspend fun `castConverted`(`film`: ConvertedFilm, `title`: kotlin.String?, `origin`: kotlin.String, `startMs`: kotlin.ULong, `subtitleFile`: kotlin.ByteArray?, `subtitleOffsetMs`: kotlin.Long): kotlin.Boolean
-    
-    /**
-     * Casts with subtitles, headers and a choice of language and quality. Returns whether the
-     * TV was given the subtitles: not every source can carry them, and a TV may refuse them. One
-     * that accepts them may still not show them, and doesn't say so.
-     *
-     * # Errors
-     * The errors of `cast_with_headers`; `UnsupportedMedia` for an unusable subtitle file.
-     */
-    suspend fun `castWith`(`url`: kotlin.String, `title`: kotlin.String?, `extras`: CastExtras): kotlin.Boolean
-    
-    /**
      * Casts a playlist stream with the request headers it needs (DL-06): the phone fetches it
      * with them (public HLS through the relay, public https through the proxy). Empty headers
      * behave like `cast`.
@@ -4136,15 +3696,6 @@ public interface ZincEngineInterface {
     fun `stopSharing`()
     
     /**
-     * The languages and picture qualities a web stream offers; both lists are empty for a video
-     * that comes in one version.
-     *
-     * # Errors
-     * Download errors, `UnsupportedMedia`.
-     */
-    suspend fun `streamChoices`(`url`: kotlin.String, `headers`: StreamHeaders?): StreamChoices
-    
-    /**
      * Subscribes to events.
      */
     fun `subscribe`(): EventStream
@@ -4364,73 +3915,6 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
         // lift function
         { },
         
-        // Error FFI converter
-        ZincException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Casts `film`, whose sound the app converts. Start answering `ConvertedFilm::next_request`
-     * before calling this: a TV may not answer until it has something to show. The status
-     * reports `origin` as its media. Returns whether the TV was given the subtitles.
-     *
-     * # Errors
-     * `NoRendererSelected`, renderer errors, `UnsupportedMedia` for an unusable subtitle file.
-     */
-    @Throws(ZincException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `castConverted`(`film`: ConvertedFilm, `title`: kotlin.String?, `origin`: kotlin.String, `startMs`: kotlin.ULong, `subtitleFile`: kotlin.ByteArray?, `subtitleOffsetMs`: kotlin.Long) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_cast_converted(
-                uniffiHandle,
-                
-        FfiConverterTypeConvertedFilm.lower(`film`),
-        FfiConverterOptionalString.lower(`title`),
-        FfiConverterString.lower(`origin`),
-        FfiConverterULong.lower(`startMs`),
-        FfiConverterOptionalByteArray.lower(`subtitleFile`),
-        FfiConverterLong.lower(`subtitleOffsetMs`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        ZincException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Casts with subtitles, headers and a choice of language and quality. Returns whether the
-     * TV was given the subtitles: not every source can carry them, and a TV may refuse them. One
-     * that accepts them may still not show them, and doesn't say so.
-     *
-     * # Errors
-     * The errors of `cast_with_headers`; `UnsupportedMedia` for an unusable subtitle file.
-     */
-    @Throws(ZincException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `castWith`(`url`: kotlin.String, `title`: kotlin.String?, `extras`: CastExtras) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_cast_with(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`url`),
-        FfiConverterOptionalString.lower(`title`),
-        FfiConverterTypeCastExtras.lower(`extras`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
         // Error FFI converter
         ZincException.ErrorHandler,
     )
@@ -5199,36 +4683,6 @@ open class ZincEngine: Disposable, AutoCloseable, ZincEngineInterface
 
     
     /**
-     * The languages and picture qualities a web stream offers; both lists are empty for a video
-     * that comes in one version.
-     *
-     * # Errors
-     * Download errors, `UnsupportedMedia`.
-     */
-    @Throws(ZincException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `streamChoices`(`url`: kotlin.String, `headers`: StreamHeaders?) : StreamChoices {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_zinc_ffi_fn_method_zincengine_stream_choices(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`url`),
-        FfiConverterOptionalTypeStreamHeaders.lower(`headers`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_zinc_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_zinc_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeStreamChoices.lift(it) },
-        // Error FFI converter
-        ZincException.ErrorHandler,
-    )
-    }
-
-    
-    /**
      * Subscribes to events.
      */override fun `subscribe`(): EventStream {
             return FfiConverterTypeEventStream.lift(
@@ -5355,77 +4809,6 @@ public object FfiConverterTypeZincEngine: FfiConverter<ZincEngine, Long> {
 
 
 /**
- * How to cast something, beyond its address.
- */
-data class CastExtras (
-    /**
-     * Request headers the source needs.
-     */
-    var `headers`: StreamHeaders?
-    , 
-    /**
-     * A subtitle file (SRT, ASS/SSA or WebVTT, as raw bytes) for the TV to show.
-     */
-    var `subtitles`: kotlin.ByteArray?
-    , 
-    /**
-     * Moves the subtitles; positive = later.
-     */
-    var `subtitleOffsetMs`: kotlin.Long
-    , 
-    /**
-     * Language code or name of the sound (`StreamSound`), or the site's own choice.
-     */
-    var `sound`: kotlin.String?
-    , 
-    /**
-     * Highest bandwidth (`StreamQuality`), or what a home network carries well.
-     */
-    var `maxBandwidth`: kotlin.ULong?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCastExtras: FfiConverterRustBuffer<CastExtras> {
-    override fun read(buf: ByteBuffer): CastExtras {
-        return CastExtras(
-            FfiConverterOptionalTypeStreamHeaders.read(buf),
-            FfiConverterOptionalByteArray.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalULong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CastExtras) = (
-            FfiConverterOptionalTypeStreamHeaders.allocationSize(value.`headers`) +
-            FfiConverterOptionalByteArray.allocationSize(value.`subtitles`) +
-            FfiConverterLong.allocationSize(value.`subtitleOffsetMs`) +
-            FfiConverterOptionalString.allocationSize(value.`sound`) +
-            FfiConverterOptionalULong.allocationSize(value.`maxBandwidth`)
-    )
-
-    override fun write(value: CastExtras, buf: ByteBuffer) {
-            FfiConverterOptionalTypeStreamHeaders.write(value.`headers`, buf)
-            FfiConverterOptionalByteArray.write(value.`subtitles`, buf)
-            FfiConverterLong.write(value.`subtitleOffsetMs`, buf)
-            FfiConverterOptionalString.write(value.`sound`, buf)
-            FfiConverterOptionalULong.write(value.`maxBandwidth`, buf)
-    }
-}
-
-
-
-/**
  * Engine options.
  */
 data class EngineOptions (
@@ -5520,120 +4903,6 @@ public object FfiConverterTypeErrorInfo: FfiConverterRustBuffer<ErrorInfo> {
     override fun write(value: ErrorInfo, buf: ByteBuffer) {
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`message`, buf)
-    }
-}
-
-
-
-/**
- * What a film consists of whose sound the app converts to AAC.
- */
-data class FilmFormat (
-    /**
-     * H.265 pictures; otherwise H.264.
-     */
-    var `hevc`: kotlin.Boolean
-    , 
-    /**
-     * The decoder's settings (SPS, PPS, VPS), each after a start code.
-     */
-    var `parameterSets`: kotlin.ByteArray
-    , 
-    /**
-     * Sampling rate and channels of the converted sound.
-     */
-    var `sampleRate`: kotlin.UInt
-    , 
-    var `channels`: kotlin.UByte
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFilmFormat: FfiConverterRustBuffer<FilmFormat> {
-    override fun read(buf: ByteBuffer): FilmFormat {
-        return FilmFormat(
-            FfiConverterBoolean.read(buf),
-            FfiConverterByteArray.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUByte.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FilmFormat) = (
-            FfiConverterBoolean.allocationSize(value.`hevc`) +
-            FfiConverterByteArray.allocationSize(value.`parameterSets`) +
-            FfiConverterUInt.allocationSize(value.`sampleRate`) +
-            FfiConverterUByte.allocationSize(value.`channels`)
-    )
-
-    override fun write(value: FilmFormat, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`hevc`, buf)
-            FfiConverterByteArray.write(value.`parameterSets`, buf)
-            FfiConverterUInt.write(value.`sampleRate`, buf)
-            FfiConverterUByte.write(value.`channels`, buf)
-    }
-}
-
-
-
-/**
- * One picture (NAL units after start codes, in decoding order) or one plain AAC frame.
- */
-data class FilmSample (
-    var `ptsUs`: kotlin.Long
-    , 
-    var `dtsUs`: kotlin.Long
-    , 
-    var `key`: kotlin.Boolean
-    , 
-    /**
-     * Its bytes in the block of data; they follow those of the sample before it.
-     */
-    var `size`: kotlin.UInt
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFilmSample: FfiConverterRustBuffer<FilmSample> {
-    override fun read(buf: ByteBuffer): FilmSample {
-        return FilmSample(
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FilmSample) = (
-            FfiConverterLong.allocationSize(value.`ptsUs`) +
-            FfiConverterLong.allocationSize(value.`dtsUs`) +
-            FfiConverterBoolean.allocationSize(value.`key`) +
-            FfiConverterUInt.allocationSize(value.`size`)
-    )
-
-    override fun write(value: FilmSample, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`ptsUs`, buf)
-            FfiConverterLong.write(value.`dtsUs`, buf)
-            FfiConverterBoolean.write(value.`key`, buf)
-            FfiConverterUInt.write(value.`size`, buf)
     }
 }
 
@@ -5927,63 +5196,6 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterSequenceString.write(value.`hide`, buf)
             FfiConverterSequenceString.write(value.`exceptions`, buf)
             FfiConverterBoolean.write(value.`lookUp`, buf)
-    }
-}
-
-
-
-/**
- * The part of a film that is needed next.
- */
-data class PieceRequest (
-    var `piece`: kotlin.ULong
-    , 
-    /**
-     * The TV begins here: the piece has to reach back to the key frame at or before `from_us`.
-     */
-    var `first`: kotlin.Boolean
-    , 
-    /**
-     * What the piece holds, in microseconds of the film; `to_us` is not part of it.
-     */
-    var `fromUs`: kotlin.Long
-    , 
-    var `toUs`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePieceRequest: FfiConverterRustBuffer<PieceRequest> {
-    override fun read(buf: ByteBuffer): PieceRequest {
-        return PieceRequest(
-            FfiConverterULong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PieceRequest) = (
-            FfiConverterULong.allocationSize(value.`piece`) +
-            FfiConverterBoolean.allocationSize(value.`first`) +
-            FfiConverterLong.allocationSize(value.`fromUs`) +
-            FfiConverterLong.allocationSize(value.`toUs`)
-    )
-
-    override fun write(value: PieceRequest, buf: ByteBuffer) {
-            FfiConverterULong.write(value.`piece`, buf)
-            FfiConverterBoolean.write(value.`first`, buf)
-            FfiConverterLong.write(value.`fromUs`, buf)
-            FfiConverterLong.write(value.`toUs`, buf)
     }
 }
 
@@ -6387,47 +5599,6 @@ public object FfiConverterTypeRendererVolume: FfiConverterRustBuffer<RendererVol
 
 
 
-data class StreamChoices (
-    var `sounds`: List<StreamSound>
-    , 
-    /**
-     * Best first.
-     */
-    var `qualities`: List<StreamQuality>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStreamChoices: FfiConverterRustBuffer<StreamChoices> {
-    override fun read(buf: ByteBuffer): StreamChoices {
-        return StreamChoices(
-            FfiConverterSequenceTypeStreamSound.read(buf),
-            FfiConverterSequenceTypeStreamQuality.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: StreamChoices) = (
-            FfiConverterSequenceTypeStreamSound.allocationSize(value.`sounds`) +
-            FfiConverterSequenceTypeStreamQuality.allocationSize(value.`qualities`)
-    )
-
-    override fun write(value: StreamChoices, buf: ByteBuffer) {
-            FfiConverterSequenceTypeStreamSound.write(value.`sounds`, buf)
-            FfiConverterSequenceTypeStreamQuality.write(value.`qualities`, buf)
-    }
-}
-
-
-
 /**
  * Request headers a playlist stream needs (DL-06, ADR-0002). Only these three exist; values
  * are short visible ASCII, `referer` an http(s) URL, `origin` `scheme://host[:port]`.
@@ -6470,96 +5641,6 @@ public object FfiConverterTypeStreamHeaders: FfiConverterRustBuffer<StreamHeader
             FfiConverterOptionalString.write(value.`userAgent`, buf)
             FfiConverterOptionalString.write(value.`referer`, buf)
             FfiConverterOptionalString.write(value.`origin`, buf)
-    }
-}
-
-
-
-/**
- * One picture quality of a web stream.
- */
-data class StreamQuality (
-    /**
-     * Lines of the picture (1080, 720), if the stream says.
-     */
-    var `height`: kotlin.UInt?
-    , 
-    var `bandwidth`: kotlin.ULong
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStreamQuality: FfiConverterRustBuffer<StreamQuality> {
-    override fun read(buf: ByteBuffer): StreamQuality {
-        return StreamQuality(
-            FfiConverterOptionalUInt.read(buf),
-            FfiConverterULong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: StreamQuality) = (
-            FfiConverterOptionalUInt.allocationSize(value.`height`) +
-            FfiConverterULong.allocationSize(value.`bandwidth`)
-    )
-
-    override fun write(value: StreamQuality, buf: ByteBuffer) {
-            FfiConverterOptionalUInt.write(value.`height`, buf)
-            FfiConverterULong.write(value.`bandwidth`, buf)
-    }
-}
-
-
-
-/**
- * One language of a web stream's sound.
- */
-data class StreamSound (
-    var `language`: kotlin.String?
-    , 
-    var `name`: kotlin.String
-    , 
-    var `isDefault`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStreamSound: FfiConverterRustBuffer<StreamSound> {
-    override fun read(buf: ByteBuffer): StreamSound {
-        return StreamSound(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: StreamSound) = (
-            FfiConverterOptionalString.allocationSize(value.`language`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterBoolean.allocationSize(value.`isDefault`)
-    )
-
-    override fun write(value: StreamSound, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`language`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterBoolean.write(value.`isDefault`, buf)
     }
 }
 
@@ -8050,38 +7131,6 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
-public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
-    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterByteArray.read(buf)
-    }
-
-    override fun allocationSize(value: kotlin.ByteArray?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterByteArray.allocationSize(value)
-        }
-    }
-
-    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterByteArray.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeErrorInfo: FfiConverterRustBuffer<ErrorInfo?> {
     override fun read(buf: ByteBuffer): ErrorInfo? {
         if (buf.get().toInt() == 0) {
@@ -8104,38 +7153,6 @@ public object FfiConverterOptionalTypeErrorInfo: FfiConverterRustBuffer<ErrorInf
         } else {
             buf.put(1)
             FfiConverterTypeErrorInfo.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypePieceRequest: FfiConverterRustBuffer<PieceRequest?> {
-    override fun read(buf: ByteBuffer): PieceRequest? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePieceRequest.read(buf)
-    }
-
-    override fun allocationSize(value: PieceRequest?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePieceRequest.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PieceRequest?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePieceRequest.write(value, buf)
         }
     }
 }
@@ -8390,34 +7407,6 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeFilmSample: FfiConverterRustBuffer<List<FilmSample>> {
-    override fun read(buf: ByteBuffer): List<FilmSample> {
-        val len = buf.getInt()
-        return List<FilmSample>(len) {
-            FfiConverterTypeFilmSample.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FilmSample>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFilmSample.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FilmSample>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFilmSample.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeGuideChannel: FfiConverterRustBuffer<List<GuideChannel>> {
     override fun read(buf: ByteBuffer): List<GuideChannel> {
         val len = buf.getInt()
@@ -8548,62 +7537,6 @@ public object FfiConverterSequenceTypeRenderer: FfiConverterRustBuffer<List<Rend
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRenderer.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeStreamQuality: FfiConverterRustBuffer<List<StreamQuality>> {
-    override fun read(buf: ByteBuffer): List<StreamQuality> {
-        val len = buf.getInt()
-        return List<StreamQuality>(len) {
-            FfiConverterTypeStreamQuality.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<StreamQuality>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeStreamQuality.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<StreamQuality>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeStreamQuality.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeStreamSound: FfiConverterRustBuffer<List<StreamSound>> {
-    override fun read(buf: ByteBuffer): List<StreamSound> {
-        val len = buf.getInt()
-        return List<StreamSound>(len) {
-            FfiConverterTypeStreamSound.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<StreamSound>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeStreamSound.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<StreamSound>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeStreamSound.write(it, buf)
         }
     }
 }

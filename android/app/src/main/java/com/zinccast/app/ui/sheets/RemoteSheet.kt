@@ -32,10 +32,6 @@ data class RemoteModel(
     val next: String? = null,
     /** "23 min left", while a sleep timer runs. */
     val sleep: String? = null,
-    /** "Hindi · 720p", where a web video can be had in several languages or qualities. */
-    val stream: String? = null,
-    /** "converted from DTS", for a film whose sound the TV can't play by itself. */
-    val sound: String? = null,
 )
 
 /**
@@ -60,8 +56,6 @@ class RemoteSheet(
     /** Casts the queue's next item now. */
     private val onNext: () -> Unit = {},
     private val onSleepTimer: () -> Unit = {},
-    private val onStream: () -> Unit = {},
-    private val onSound: () -> Unit = {},
     /** The card with the picture at the place the time bar is dragged to. */
     private val preview: com.zinccast.app.player.SeekPreview? = null,
 ) : ZincSheet(context, "Remote") {
@@ -94,10 +88,6 @@ class RemoteSheet(
         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
     }
     private val sleep = Zui.ghostButton(context, "Sleep timer", R.drawable.ic_zinc_clock, R.color.zinc_text_secondary) { onSleepTimer() }
-    private val stream = Zui.ghostButton(context, "", R.drawable.ic_zinc_list, R.color.zinc_text_secondary) { onStream() }.apply {
-        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    private val sound = Zui.ghostButton(context, "", R.drawable.ic_zinc_music, R.color.zinc_text_secondary) { onSound() }
     private val actions = Zui.hbox(context)
     private var model: RemoteModel? = null
     private var dragging = false
@@ -193,7 +183,6 @@ class RemoteSheet(
         showMuteButton(null, "the TV")
 
         body.addView(next, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 12) })
-        for (b in listOf(stream, sound)) body.addView(b, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 4) })
         body.addView(sleep, Zui.lp(-1, Zui.dp(context, 48)).apply { topMargin = Zui.dp(context, 4) })
         actions.addView(Zui.secondaryButton(context, "Switch TV", R.drawable.ic_zinc_tv) { dismiss(); onSwitchTv() }, Zui.lp(0, Zui.dp(context, 48), 1f))
         actions.addView(Zui.secondaryButton(context, "Stop casting", R.drawable.ic_zinc_stop) { dismiss(); onStopCasting() }.apply {
@@ -304,10 +293,6 @@ class RemoteSheet(
         next.visibility = if (m.next != null && !m.lost) View.VISIBLE else View.GONE
         next.text = "Next: ${m.next}"
         next.contentDescription = "Play next in the queue: ${m.next}"
-        stream.visibility = if (m.stream != null && !m.lost) View.VISIBLE else View.GONE
-        stream.text = "Language and quality · ${m.stream}"
-        sound.visibility = if (m.sound != null && !m.lost) View.VISIBLE else View.GONE
-        sound.text = "Sound · ${m.sound}"
         sleep.visibility = if (finished || m.lost) View.GONE else View.VISIBLE
         sleep.text = m.sleep?.let { "Sleep timer · $it" } ?: "Sleep timer"
         transport.visibility = if (finished || m.lost) View.GONE else View.VISIBLE

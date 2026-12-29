@@ -283,41 +283,6 @@ RustBuffer uniffi_zinc_ffi_fn_method_adfilter_save(uint64_t ptr, RustCallStatus 
 int8_t uniffi_zinc_ffi_fn_method_adfilter_should_block(uint64_t ptr, RustBuffer url, RustBuffer page_url, RustBuffer kind, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_CONVERTEDFILM
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_CONVERTEDFILM
-uint64_t uniffi_zinc_ffi_fn_clone_convertedfilm(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_CONVERTEDFILM
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_FREE_CONVERTEDFILM
-void uniffi_zinc_ffi_fn_free_convertedfilm(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_CONVERTEDFILM_NEW
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CONSTRUCTOR_CONVERTEDFILM_NEW
-uint64_t uniffi_zinc_ffi_fn_constructor_convertedfilm_new(RustBuffer format, uint64_t duration_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_CLOSE
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_CLOSE
-void uniffi_zinc_ffi_fn_method_convertedfilm_close(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_DELIVER
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_DELIVER
-void uniffi_zinc_ffi_fn_method_convertedfilm_deliver(uint64_t ptr, RustBuffer request, RustBuffer pictures, RustBuffer picture_data, RustBuffer frames, RustBuffer frame_data, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_FAIL
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_FAIL
-void uniffi_zinc_ffi_fn_method_convertedfilm_fail(uint64_t ptr, RustBuffer request, RustBuffer detail, int8_t lasting, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_NEXT_REQUEST
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_CONVERTEDFILM_NEXT_REQUEST
-uint64_t uniffi_zinc_ffi_fn_method_convertedfilm_next_request(uint64_t ptr
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_EVENTSTREAM
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_CLONE_EVENTSTREAM
 uint64_t uniffi_zinc_ffi_fn_clone_eventstream(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -447,16 +412,6 @@ RustBuffer uniffi_zinc_ffi_fn_method_zincengine_attach_subtitles(uint64_t ptr, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST
 uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast(uint64_t ptr, RustBuffer url, RustBuffer title
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_CONVERTED
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_CONVERTED
-uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast_converted(uint64_t ptr, uint64_t film, RustBuffer title, RustBuffer origin, uint64_t start_ms, RustBuffer subtitle_file, int64_t subtitle_offset_ms
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_WITH
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_WITH
-uint64_t uniffi_zinc_ffi_fn_method_zincengine_cast_with(uint64_t ptr, RustBuffer url, RustBuffer title, RustBuffer extras
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_CAST_WITH_HEADERS
@@ -612,11 +567,6 @@ void uniffi_zinc_ffi_fn_method_zincengine_stop_discovery(uint64_t ptr, RustCallS
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP_SHARING
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STOP_SHARING
 void uniffi_zinc_ffi_fn_method_zincengine_stop_sharing(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STREAM_CHOICES
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_STREAM_CHOICES
-uint64_t uniffi_zinc_ffi_fn_method_zincengine_stream_choices(uint64_t ptr, RustBuffer url, RustBuffer headers
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_FN_METHOD_ZINCENGINE_SUBSCRIBE
@@ -969,30 +919,6 @@ uint16_t uniffi_zinc_ffi_checksum_method_adfilter_should_block(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_CLOSE
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_CLOSE
-uint16_t uniffi_zinc_ffi_checksum_method_convertedfilm_close(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_DELIVER
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_DELIVER
-uint16_t uniffi_zinc_ffi_checksum_method_convertedfilm_deliver(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_FAIL
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_FAIL
-uint16_t uniffi_zinc_ffi_checksum_method_convertedfilm_fail(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_NEXT_REQUEST
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_CONVERTEDFILM_NEXT_REQUEST
-uint16_t uniffi_zinc_ffi_checksum_method_convertedfilm_next_request(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_EVENTSTREAM_IS_CLOSED
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_EVENTSTREAM_IS_CLOSED
 uint16_t uniffi_zinc_ffi_checksum_method_eventstream_is_closed(void
@@ -1068,18 +994,6 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_attach_subtitles(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_cast(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST_CONVERTED
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST_CONVERTED
-uint16_t uniffi_zinc_ffi_checksum_method_zincengine_cast_converted(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST_WITH
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_CAST_WITH
-uint16_t uniffi_zinc_ffi_checksum_method_zincengine_cast_with(void
     
 );
 #endif
@@ -1269,12 +1183,6 @@ uint16_t uniffi_zinc_ffi_checksum_method_zincengine_stop_sharing(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_STREAM_CHOICES
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_STREAM_CHOICES
-uint16_t uniffi_zinc_ffi_checksum_method_zincengine_stream_choices(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SUBSCRIBE
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_METHOD_ZINCENGINE_SUBSCRIBE
 uint16_t uniffi_zinc_ffi_checksum_method_zincengine_subscribe(void
@@ -1308,12 +1216,6 @@ uint16_t uniffi_zinc_ffi_checksum_constructor_adfilter_from_lists(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_ADFILTER_FROM_SAVED
 #define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_ADFILTER_FROM_SAVED
 uint16_t uniffi_zinc_ffi_checksum_constructor_adfilter_from_saved(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_CONVERTEDFILM_NEW
-#define UNIFFI_FFIDEF_UNIFFI_ZINC_FFI_CHECKSUM_CONSTRUCTOR_CONVERTEDFILM_NEW
-uint16_t uniffi_zinc_ffi_checksum_constructor_convertedfilm_new(void
     
 );
 #endif

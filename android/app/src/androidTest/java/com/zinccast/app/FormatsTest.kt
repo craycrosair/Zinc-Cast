@@ -18,7 +18,6 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.zinccast.app.cast.FilmConverter
 import com.zinccast.app.debug.DesignGalleryActivity
 import com.zinccast.app.player.PlaybackController
 import com.zinccast.app.player.PlaybackFailure
@@ -26,15 +25,10 @@ import com.zinccast.app.player.PlaybackRequest
 import com.zinccast.app.player.SoftSound
 import com.zinccast.app.player.SubtitleOffset
 import com.zinccast.app.player.ZincRenderersFactory
-import com.zinccast.core.ZincEngine
-import com.zinccast.core.defaultEngineOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,121 +72,16 @@ class FormatsTest {
 
     @Test fun theAppsOwnDecodersAreInThisBuild() = assertTrue(SoftSound.available)
 
-    @Test fun dolbyDigital() { assertTone("ac3_500.mkv", 500, "FFmpeg ac3") }
-    @Test fun dolbyDigitalPlus() { assertTone("eac3_600.mp4", 600, "FFmpeg eac3") }
-    @Test fun dts() { assertTone("dts_700.mkv", 700, "FFmpeg dca") }
-    @Test fun dolbyTrueHd() { assertTone("truehd_800.mkv", 800, "FFmpeg truehd") }
-    @Test fun mpegLayerTwo() { assertTone("mp2_900.ts", 900) }
-    @Test fun appleLossless() { assertTone("alac_1000.m4a", 1000) }
-    @Test fun surroundSound() { assertTone("surround_1100.mkv", 1100, "FFmpeg ac3") }
+    @Test fun dolbyDigital() = assertTone("ac3_500.mkv", 500, "FFmpeg ac3")
+    @Test fun dolbyDigitalPlus() = assertTone("eac3_600.mp4", 600, "FFmpeg eac3")
+    @Test fun dts() = assertTone("dts_700.mkv", 700, "FFmpeg dca")
+    @Test fun dolbyTrueHd() = assertTone("truehd_800.mkv", 800, "FFmpeg truehd")
+    @Test fun mpegLayerTwo() = assertTone("mp2_900.ts", 900)
+    @Test fun appleLossless() = assertTone("alac_1000.m4a", 1000)
+    @Test fun surroundSound() = assertTone("surround_1100.mkv", 1100, "FFmpeg ac3")
 
-    // ------------------------------------------------------------------ sound for a TV
-
-    @Test fun aTvGetsTheSoundOfADtsFilm() = assertConverted("dts_700.mkv", 700, "DTS")
-    @Test fun aTvGetsTheSoundOfATrueHdFilm() = assertConverted("truehd_800.mkv", 800, "Dolby TrueHD")
-
-    @Test fun onlyFilmsThatATvPlaysSilentlyAreAskedAbout() = runBlocking {
-        for (file in listOf("ac3_500.mkv", "eac3_600.mp4", "mp2_900.ts")) assertNull(file, FilmConverter.look(ctx, copy(file))!!.silent)
-        assertNull("no film at all", FilmConverter.look(ctx, java.io.File(ctx.cacheDir, "missing.mkv").toURI().toString()))
-        assertNull(FilmConverter.open(ctx, copy("alac_1000.m4a"), emptyList(), 0))
-    }
-
-    /**
-     * The whole way: [file] is cast to a scripted TV, which gets it from the phone as a TV would, with the
-     * subtitles beside it. What arrived is played: it has its picture, and the tone comes from an ordinary
-     * sound that Android and TVs decode by themselves.
-     */
-    private fun assertConverted(file: String, hz: Int, name: String) = runBlocking {
-        val uri = copy(file)
-        val look = FilmConverter.look(ctx, uri)!!
-        assertEquals(name, look.silent)
-        assertTrue(look.convertible)
-        val engine = ZincEngine.withOptions(defaultEngineOptions().copy(allowLoopback = true))
-        val tv = Tv()
-        val got = java.io.File(ctx.cacheDir, "converted_$hz.ts")
-        try {
-            engine.selectRenderer(engine.addRenderer(tv.url).id)
-            val converter = FilmConverter.open(ctx, uri, emptyList(), 0)!!
-            val film = converter.film()
-            val serving = scope.launch(Dispatchers.Default) { try { converter.serve(film) } finally { film.destroy() } }
-            val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n".toByteArray()
-            assertTrue("the TV took the subtitles", engine.castConverted(film, "Film", uri, 0uL, srt, 500))
-            assertEquals(uri, engine.refreshStatus().mediaUrl)
-            got.writeBytes(fetch(tv.media!!))
-            val subtitles = String(fetch(Regex("http://[^<\"&]*\\.srt").find(tv.metadata!!)!!.value))
-            assertTrue(subtitles, "00:00:01,500 --> 00:00:02,500" in subtitles && "Hello" in subtitles)
-            engine.stop()
-            engine.stopSharing()
-            withTimeout(20_000) { serving.join() } // nothing is left running
-        } finally {
-            engine.shutdown(); engine.close(); tv.close()
-        }
-        val used = assertTone(got.name, hz, uri = got.toURI().toString())
-        assertFalse("decoded by $used", used!!.startsWith("FFmpeg"))
-        play(got.toURI().toString())
-        Unit
-    }
-
-    /** As a TV asks for it, in the plainest way there is. */
-    private fun fetch(address: String): ByteArray {
-        val u = java.net.URI(address)
-        val answer = Socket(u.host, u.port).use { s ->
-            s.soTimeout = 30_000
-            s.getOutputStream().write("GET ${u.rawPath} HTTP/1.0\r\nHost: ${u.host}:${u.port}\r\n\r\n".toByteArray())
-            s.getInputStream().readBytes()
-        }
-        val head = String(answer, 0, minOf(answer.size, 4_096), Charsets.ISO_8859_1)
-        assertTrue(head.take(300), head.startsWith("HTTP/1.") && head.substringAfter(' ').startsWith("200") && "chunked" !in head.substringBefore("\r\n\r\n"))
-        return answer.copyOfRange(head.indexOf("\r\n\r\n") + 4, answer.size)
-    }
-
-    /** A DLNA TV that says yes to everything and remembers what it was given. */
-    private class Tv : java.io.Closeable {
-        private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-        val url = "http://127.0.0.1:${socket.localPort}/desc.xml"
-        @Volatile var media: String? = null
-        @Volatile var metadata: String? = null
-        @Volatile private var state = "NO_MEDIA_PRESENT"
-
-        init {
-            thread(isDaemon = true) {
-                while (!socket.isClosed) {
-                    val s = runCatching { socket.accept() }.getOrNull() ?: break
-                    thread(isDaemon = true) { runCatching { s.use(::answer) } }
-                }
-            }
-        }
-
-        private fun answer(s: Socket) {
-            val r = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-            val lines = generateSequence { r.readLine()?.takeIf { it.isNotEmpty() } }.toList()
-            fun header(n: String) = lines.firstOrNull { it.startsWith("$n:", true) }?.substringAfter(':')?.trim()
-            val body = CharArray(header("Content-Length")?.toInt() ?: 0).also { b -> var n = 0; while (n < b.size) n += r.read(b, n, b.size - n).also { check(it > 0) } }.concatToString()
-            val action = header("SOAPACTION")?.trim('"')?.substringAfter('#')
-            fun field(n: String) = Regex("<$n[^>]*>(.*?)</$n>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1)
-                ?.replace("&lt;", "<")?.replace("&gt;", ">")?.replace("&quot;", "\"")?.replace("&amp;", "&")
-            val inner = when (action) {
-                "SetAVTransportURI" -> { media = field("CurrentURI"); metadata = field("CurrentURIMetaData"); state = "STOPPED"; "" }
-                "Play" -> { state = "PLAYING"; "" }
-                "Stop" -> { state = "STOPPED"; "" }
-                "GetTransportInfo" -> "<CurrentTransportState>$state</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>"
-                "GetPositionInfo" -> "<Track>1</Track><TrackDuration>00:00:02</TrackDuration><TrackURI></TrackURI><RelTime>00:00:01</RelTime>"
-                else -> ""
-            }
-            val xml = if (action == null) DESCRIPTION else
-                """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action}Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">$inner</u:${action}Response></s:Body></s:Envelope>"""
-            s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nConnection: close\r\nContent-Length: ${xml.length}\r\n\r\n$xml".toByteArray())
-        }
-
-        override fun close() = socket.close()
-
-        private companion object {
-            const val DESCRIPTION = """<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Test TV</friendlyName><manufacturer>Zinc</manufacturer><modelName>T</modelName><UDN>uuid:5a17ca57-0000-4000-8000-00000000c001</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/avt</controlURL><eventSubURL>/evt</eventSubURL></service></serviceList></device></root>"""
-        }
-    }
-
-    /** Plays [file] with the app's own renderers and measures the pitch that leaves the decoder, which is returned. */
-    private fun assertTone(file: String, hz: Int, decoder: String? = null, uri: String = copy(file)): String? {
+    /** Plays [file] with the app's own renderers and measures the pitch that leaves the decoder. */
+    private fun assertTone(file: String, hz: Int, decoder: String? = null) {
         val heard = Heard()
         var used: String? = null
         var error: Exception? = null
@@ -208,7 +97,7 @@ class FormatsTest {
                 override fun onPlayerError(e: AnalyticsListener.EventTime, x: androidx.media3.common.PlaybackException) { error = x }
             })
             player.setVideoSurface(surface)
-            player.setMediaItem(MediaItem.fromUri(uri))
+            player.setMediaItem(MediaItem.fromUri(copy(file)))
             player.prepare(); player.play()
         }
         try {
@@ -218,7 +107,6 @@ class FormatsTest {
             assertTrue("$file: ${heard.seconds} s of sound", heard.seconds > 1.5)
             val pitch = heard.pitch()
             assertTrue("$file: heard $pitch Hz from $used", abs(pitch - hz) < hz * 0.02)
-            return used
         } finally {
             main { player.release() }
         }
