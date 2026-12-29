@@ -256,15 +256,22 @@ step("05-video-more", lambda: hold("Mountain ride"), wait=2)
 step("06-devices", "^Cast to")
 if step("07-add-tv", "Add it by address"):
     try:
-        tap("^192.168.1.20", 5)
-        time.sleep(1)
-        text(f"http://10.0.2.2:{PORT}/d.xml")
-        time.sleep(1)
-        maybe_tap("^Add$|^ADD$|^Connect$", 5)
+        address = f"http://10.0.2.2:{PORT}/d.xml"
+        for turn_ in range(3):
+            text(address)  # the field has the focus from the start
+            time.sleep(2)
+            seen = [label for label, _ in screen()]
+            print("typed:", seen)
+            if any("d.xml" in x for x in seen):
+                break
+            maybe_tap("^192.168.1.20", 3)
+        shot("07b-address")
+        tap("^Add$|^ADD$", 10)
         time.sleep(10)
         Tv.at, Tv.state = 299, "PAUSED_PLAYBACK"
         time.sleep(4)
         shot("08-casting-dock")
+        print(sh("logcat", "-d", "-s", "ZincMain:I", "ZincCore:I")[-1500:])
     except Exception as e:
         print("!! add tv", e)
 fresh()

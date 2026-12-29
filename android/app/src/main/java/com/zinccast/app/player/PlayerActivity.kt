@@ -58,6 +58,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.children
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -606,7 +607,7 @@ class PlayerActivity : AppCompatActivity() {
         if (abLoop.active || abLoop.a != null) { abLoop.clear(); updateAbPill(); updateAbTicker() }
         titleView.text = r.title.orEmpty()
         if (r.title == null && PlayerLinks.isPhoneFile(r.url)) findName(r)
-        castButton.visibility = if (PlayerLinks.canCast(r.url) || fromOtherApp) View.VISIBLE else View.GONE
+        castButton.visibility = if (PlayerLinks.canCast(r.url) || PlayerLinks.isPhoneFile(r.url) || fromOtherApp) View.VISIBLE else View.GONE
         if (::audioPill.isInitialized) audioPill.visibility = View.GONE
         val explicitStart = startAtMs
         openingStartMs = startAtMs
@@ -1867,7 +1868,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun previewAt(positionMs: Long) {
         val duration = controller?.player?.duration?.takeIf { it > 0 } ?: return
         val bar = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress) ?: return
-        val above = controlStrip.takeIf { it.isShown } ?: bar
+        val above = controlStrip.takeIf { it.isShown && stripInRow != true } ?: bar
         seekPreview.show(positionMs, bar, positionMs.toFloat() / duration, above)
     }
 
@@ -1882,9 +1883,42 @@ class PlayerActivity : AppCompatActivity() {
         controlsShade = shade
     }
 
+    /** The strip's buttons stand beside the time, not above the time bar; null before the first layout. */
+    private var stripInRow: Boolean? = null
+
+    /** Beside the time: the icon in front of its name, each as wide as it needs. Else icon over name, sharing the width. */
+    private fun arrangeStrip(inRow: Boolean) = controlStrip.children.forEach { v ->
+        val b = v as TextView
+        val icon = b.compoundDrawablesRelative.let { it[0] ?: it[1] }
+        b.setCompoundDrawablesRelative(icon.takeIf { inRow }, icon.takeUnless { inRow }, null, null)
+        b.compoundDrawablePadding = dp(if (inRow) 6 else 4)
+        b.minHeight = dp(if (inRow) 48 else 56)
+        b.setPadding(dp(if (inRow) 12 else 2), dp(if (inRow) 0 else 6), dp(if (inRow) 12 else 2), dp(if (inRow) 0 else 6))
+        b.layoutParams = if (inRow) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
     private fun updateControlStripPosition(root: View) {
         if (!::controlStrip.isInitialized) return
         val lp = controlStrip.layoutParams as FrameLayout.LayoutParams
+        val row = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)
+        // A phone on its side has little height: there the buttons stand in the row of the time, if they fit.
+        val used = controlStrip.children.count { it.visibility == View.VISIBLE }
+        val inRow = row != null && row.height > 0 && root.width > root.height && root.height < dp(500) &&
+            root.width - leftInsetPx - rightInsetPx >= dp(150 + 64 + 104 * used)
+        if (inRow != stripInRow) { stripInRow = inRow; controlStrip.post { arrangeStrip(stripInRow == true) } }
+        if (inRow) {
+            val rootLoc = IntArray(2); val rowLoc = IntArray(2)
+            root.getLocationInWindow(rootLoc); row!!.getLocationInWindow(rowLoc)
+            val bottom = (root.height - (rowLoc[1] - rootLoc[1]) - row.height / 2 - dp(24)).coerceAtLeast(0)
+            val right = dp(64) + rightInsetPx
+            if (lp.width != ViewGroup.LayoutParams.WRAP_CONTENT || lp.bottomMargin != bottom || lp.rightMargin != right) {
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT; lp.gravity = Gravity.BOTTOM or Gravity.RIGHT
+                lp.bottomMargin = bottom; lp.leftMargin = 0; lp.rightMargin = right
+                controlStrip.post { controlStrip.layoutParams = lp }
+            }
+            return
+        }
         val progress = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)
         val bottomMargin = if (progress != null && progress.isShown && progress.height > 0 && root.height > 0) {
             val rootLoc = IntArray(2)
@@ -1898,7 +1932,8 @@ class PlayerActivity : AppCompatActivity() {
         }
         val left = dp(12) + leftInsetPx
         val right = dp(12) + rightInsetPx
-        if (lp.bottomMargin != bottomMargin || lp.leftMargin != left || lp.rightMargin != right) {
+        if (lp.width != MATCH || lp.bottomMargin != bottomMargin || lp.leftMargin != left || lp.rightMargin != right) {
+            lp.width = MATCH; lp.gravity = Gravity.BOTTOM
             lp.bottomMargin = bottomMargin
             lp.leftMargin = left
             lp.rightMargin = right

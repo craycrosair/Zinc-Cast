@@ -154,6 +154,14 @@ open class ZincSheet(
         light()
     }
 
+    /** Android blurs behind the topmost window only: under another one the sheet is solid, or the page would show through. */
+    private var covered = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (covered == hasFocus && isShowing) { covered = !hasFocus; if (usingBlur) light() }
+    }
+
     /** The colour that lights the sheet from behind its picture (the film on the TV); null for none. */
     protected var glow: Int? = null
         set(value) { if (field != value) { field = value; light() } }
@@ -161,8 +169,9 @@ open class ZincSheet(
     private fun light() {
         val color = glow
         val reach = Zui.dp(ctx, 330).toFloat()
-        root.background = (if (color == null) sheetBackground(ctx, usingBlur) else android.graphics.drawable.LayerDrawable(arrayOf(
-            sheetBackground(ctx, usingBlur),
+        val glass = usingBlur && !covered
+        root.background = (if (color == null) sheetBackground(ctx, glass) else android.graphics.drawable.LayerDrawable(arrayOf(
+            sheetBackground(ctx, glass),
             android.graphics.drawable.GradientDrawable().apply {
                 gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
                 gradientRadius = reach

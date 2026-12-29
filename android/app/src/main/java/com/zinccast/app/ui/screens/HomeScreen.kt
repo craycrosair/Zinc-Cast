@@ -261,8 +261,11 @@ class HomeScreen(context: Context) : FrameLayout(context) {
     }
 }
 
-/** Ambient glow behind Home's top area: brand plum + flame, ≤ 55 % (Imagery rule: one per screen). */
-private class HomeGlow(ctx: Context) : android.graphics.drawable.Drawable() {
+/**
+ * Ambient glow behind Home's top area: brand plum + flame, ≤ 55 % (Imagery rule: one per screen).
+ * [around]: drawn by the view Home stands in, so that it goes on behind the status bar without an edge.
+ */
+internal class HomeGlow(ctx: Context, private val around: View? = null) : android.graphics.drawable.Drawable() {
     private val base = ctx.getColor(R.color.zinc_surface_0)
     private val p = android.graphics.Paint()
     // The two glows depend only on the width: built once per width, not on every draw.
@@ -272,16 +275,20 @@ private class HomeGlow(ctx: Context) : android.graphics.drawable.Drawable() {
     override fun draw(c: android.graphics.Canvas) {
         val b = bounds
         c.drawColor(base)
-        val w = b.width().toFloat()
+        val left = around?.paddingLeft?.toFloat() ?: 0f
+        val top = around?.paddingTop?.toFloat() ?: 0f
+        val w = b.width() - left - (around?.paddingRight ?: 0)
+        c.translate(left, top)
         if (w != glowW) {
             glowW = w
             flame = android.graphics.RadialGradient(w * 0.85f, 0f, w * 0.9f, 0x2ECE3F1E, 0x00CE3F1E, android.graphics.Shader.TileMode.CLAMP)
             plum = android.graphics.RadialGradient(w * 0.1f, w * 0.15f, w * 0.8f, 0x26963259, 0x00963259, android.graphics.Shader.TileMode.CLAMP)
         }
         p.shader = flame
-        c.drawRect(0f, 0f, w, w * 1.1f, p)
+        c.drawRect(-left, -top, b.width() - left, w * 1.1f, p)
         p.shader = plum
-        c.drawRect(0f, 0f, w, w * 1.1f, p)
+        c.drawRect(-left, -top, b.width() - left, w * 1.1f, p)
+        c.translate(-left, -top)
     }
     override fun setAlpha(alpha: Int) = Unit
     override fun setColorFilter(cf: android.graphics.ColorFilter?) = Unit

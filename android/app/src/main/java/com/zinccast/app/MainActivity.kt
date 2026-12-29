@@ -772,6 +772,7 @@ class MainActivity : AppCompatActivity() {
             nav, rail, { browserSlot.value?.canGoBack() == true }, { browser.handleBack() }, ::onScreenChanged,
             liveCanGoBack = { liveSlot.value?.isShowingSubPage == true }, liveGoBack = { live.handleBack() },
         )
+        content.background = homeGlow.takeIf { navigation.current == Screen.HOME }
         applyMode()
         root.viewTreeObserver.addOnGlobalLayoutListener { updateAnchor() }
     }
@@ -1698,6 +1699,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val homeGlow by lazy { com.zinccast.app.ui.screens.HomeGlow(this, around = content) }
+
     private fun onScreenChanged(s: Screen) {
         updateChrome()
         if (s == Screen.VIDEOS) { library.refresh(); showWatched() }
@@ -1708,6 +1711,7 @@ class MainActivity : AppCompatActivity() {
             music.refresh()
         }
         if (s == Screen.PHOTOS) photos.refresh()
+        content.background = homeGlow.takeIf { s == Screen.HOME }
         if (s == Screen.HOME) refreshContinue()
         if (ready) render()
         updateBackEnabled()
@@ -2413,7 +2417,9 @@ class MainActivity : AppCompatActivity() {
                 tvMemory.added(r.id, location)
                 updateDeviceSheet(); selectRenderer(r)
             } catch (e: ZincException) {
-                snack(ErrorText.describe(errorCode(e), ErrorText.Action.ADD, null))
+                Log.i(TAG, "a TV by its address: ${errorCode(e)}")
+                val why = ErrorText.describe(errorCode(e), ErrorText.Action.ADD, null)
+                deviceSheet?.takeIf { it.isShowing }?.setAddressFailed(why) ?: snack(why)
             }
         }
     }
