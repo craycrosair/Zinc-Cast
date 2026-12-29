@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
@@ -17,13 +18,16 @@ import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.zinccast.app.player.PlayerActivity
 import com.zinccast.app.player.PlayerSettings
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +35,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Another app opens a video with Zinc Cast. The other app is the test package itself, which has its own
@@ -254,6 +260,32 @@ class OpenFromOtherAppTest {
         shell("input tap ${at!!.centerX()} ${at!!.centerY()}")
         waitFor("the same video again") { front === a }
         assertTrue("still playing", on { player(a).playWhenReady })
+    }
+
+    /**
+     * DL-41. A phone that is busy at the moment of Home doesn't let go of the picture in time: Media3
+     * then stops the player with a timeout. The sound goes on all the same.
+     */
+    @Test fun soundGoesOnWhenThePhoneIsSlowToLetGoOfThePicture() {
+        settings.backgroundAudio = true
+        send("video/files/Sounding.mp4", "video/mp4")
+        val a = playing()
+        var timeout: PlaybackException? = null
+        val free = CountDownLatch(1)
+        on {
+            val p = player(a) as ExoPlayer
+            p.addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) { if (timeout == null) timeout = error; free.countDown() }
+            })
+            Handler(p.playbackLooper).post { free.await(30, TimeUnit.SECONDS) }
+        }
+        shell("input keyevent KEYCODE_HOME")
+        waitFor("the player to run into it") { timeout != null }
+        assertEquals("${timeout?.cause}", PlaybackException.ERROR_CODE_TIMEOUT, timeout!!.errorCode)
+        waitFor("only its sound") { front == null && soundsOn(a) }
+        val at = on { player(a).currentPosition }
+        Thread.sleep(3_000)
+        assertTrue("it plays on", soundsOn(a) && on { player(a).currentPosition } > at + 1_500)
     }
 
     // ------------------------------------------------------------------ to the TV
