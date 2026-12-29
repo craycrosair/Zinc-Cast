@@ -8,7 +8,6 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1422320b57de88fa31bc1ffcecc2ef36cc10ed0b999d233ba9e300dd6ac32b47"
 dependencies = [
- "addr",
  "arrayvec",
  "base64",
  "bitflags",
@@ -31,7 +30,6 @@ version = "0.15.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a93b8a41dbe230ad5087cc721f8d41611de654542180586b315d9f4cf6b72bef"
 dependencies = [
- "psl",
  "psl-types",
 ]
 
@@ -2352,8 +2350,11 @@ name = "zinc-core"
 version = "0.4.0"
 dependencies = [
  "adblock",
+ "addr",
  "flate2",
  "log",
+ "psl",
+ "psl-types",
  "quick-xml",
  "rcgen",
  "reqwest",

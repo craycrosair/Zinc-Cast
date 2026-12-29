@@ -82,6 +82,7 @@ impl AdFilter {
     /// [`CoreError::UnsupportedMedia`] for a list over [`MAX_LIST_BYTES`] or without any rule
     /// (a login page or an error page instead of a list).
     pub fn from_lists(lists: &[String]) -> Result<Self> {
+        crate::suffixes::install();
         let mut set = FilterSet::new(false);
         for text in lists {
             check_list(text)?;
@@ -104,6 +105,7 @@ impl AdFilter {
     /// [`CoreError::UnsupportedMedia`] if it is damaged or from another version: build it again
     /// from the lists.
     pub fn from_saved(data: &[u8]) -> Result<Self> {
+        crate::suffixes::install();
         let mut engine = Engine::default();
         engine
             .deserialize(data)

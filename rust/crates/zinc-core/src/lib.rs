@@ -40,6 +40,7 @@ pub mod serve;
 pub mod source;
 pub mod stream_headers;
 pub mod subtitles;
+mod suffixes;
 pub mod ts;
 
 pub use cast::{PlaybackState, Protocol, RendererInfo};
