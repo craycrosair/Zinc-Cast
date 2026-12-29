@@ -1,5 +1,6 @@
 //! Converts SubRip (SRT), SubStation Alpha (ASS/SSA) and WebVTT subtitles into clean WebVTT for
-//! a TV, with the viewer's timing offset already in the cue times.
+//! a Chromecast, or clean SRT for a DLNA TV ([`Subtitles`]), with the viewer's timing offset
+//! already in the cue times.
 //!
 //! The input is untrusted (a file from anywhere), and the output is served to a device that may
 //! render it as HTML-like markup. So the output is rebuilt from parsed cues, never copied:
@@ -70,6 +71,7 @@ pub struct WebVtt {
     pub dropped: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Cue {
     start: i64,
     end: i64,
@@ -109,18 +111,7 @@ pub fn to_webvtt(
     format: Option<SubtitleFormat>,
     offset_ms: i64,
 ) -> Result<WebVtt, SubtitleError> {
-    if input.len() > MAX_INPUT_BYTES {
-        return Err(SubtitleError::InputTooLarge);
-    }
-    let text = decode(input).replace("\r\n", "\n").replace('\r', "\n");
-    let mut cues = match format.unwrap_or_else(|| detect(&text)) {
-        SubtitleFormat::Srt => parse_timed_blocks(&text, false)?,
-        SubtitleFormat::Vtt => parse_timed_blocks(&text, true)?,
-        SubtitleFormat::Ass => parse_ass(&text)?,
-    };
-    // WebVTT wants cues in order of their start; equal starts keep the file's order.
-    cues.kept.sort_by_key(|c| c.start);
-
+    let mut cues = read(input, format)?;
     let mut out = String::from("WEBVTT\n");
     let mut written = 0;
     for c in &cues.kept {
@@ -154,6 +145,92 @@ pub fn to_webvtt(
         cues: written,
         dropped: cues.dropped,
     })
+}
+
+/// The cues of a file in the order of their start; equal starts keep the file's order.
+fn read(input: &[u8], format: Option<SubtitleFormat>) -> Result<Cues, SubtitleError> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err(SubtitleError::InputTooLarge);
+    }
+    let text = decode(input).replace("\r\n", "\n").replace('\r', "\n");
+    let mut cues = match format.unwrap_or_else(|| detect(&text)) {
+        SubtitleFormat::Srt => parse_timed_blocks(&text, false)?,
+        SubtitleFormat::Vtt => parse_timed_blocks(&text, true)?,
+        SubtitleFormat::Ass => parse_ass(&text)?,
+    };
+    cues.kept.sort_by_key(|c| c.start);
+    Ok(cues)
+}
+
+/// The subtitles of a video for a DLNA TV, which reads SRT. They stay parsed because a relayed
+/// video begins anew after every skip, and then the TV counts from there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subtitles {
+    cues: Vec<Cue>,
+    offset_ms: i64,
+}
+
+impl Subtitles {
+    /// Reads `input` (SRT, ASS/SSA or WebVTT). `offset_ms` moves every cue (positive = later).
+    ///
+    /// # Errors
+    /// See [`SubtitleError`].
+    pub fn parse(input: &[u8], offset_ms: i64) -> Result<Self, SubtitleError> {
+        let cues = read(input, None)?.kept;
+        if cues.is_empty() {
+            return Err(SubtitleError::NoCues);
+        }
+        Ok(Self { cues, offset_ms })
+    }
+
+    /// The subtitles as SRT for a TV whose clock is at 0 where the video is at `begins_ms`. What
+    /// is over by then is left out. Begins with a byte order mark: without one, older TVs take
+    /// the text for the code page of their menu language.
+    #[must_use]
+    pub fn to_srt(&self, begins_ms: i64) -> String {
+        let mut out = String::from("\u{feff}");
+        let mut number = 0;
+        for c in &self.cues {
+            let move_by = self.offset_ms.saturating_sub(begins_ms);
+            let (start, end) = (
+                c.start.saturating_add(move_by),
+                c.end.saturating_add(move_by),
+            );
+            if end <= 0 || start >= MAX_TIME_MS {
+                continue;
+            }
+            number += 1;
+            let _ = write!(
+                out,
+                "{number}\r\n{} --> {}\r\n",
+                srt_time(start),
+                srt_time(end)
+            );
+            for line in srt_text(&c.text).lines() {
+                out.push_str(line);
+                out.push_str("\r\n");
+            }
+            out.push_str("\r\n");
+            if out.len() > MAX_OUTPUT_BYTES {
+                break;
+            }
+        }
+        out
+    }
+}
+
+fn srt_time(ms: i64) -> String {
+    let mut t = String::new();
+    write_time(&mut t, ms.clamp(0, MAX_TIME_MS));
+    t.replace('.', ",")
+}
+
+/// SRT knows no escapes, so `<` and `>` that are text become look-alikes that no TV takes for a
+/// tag. The balanced `<b>`, `<i>` and `<u>` stay.
+fn srt_text(cue: &str) -> String {
+    cue.replace("&lt;", "\u{2039}")
+        .replace("&gt;", "\u{203a}")
+        .replace("&amp;", "&")
 }
 
 /// UTF-8, or UTF-16 with a byte order mark, or (as old SRT files are) Latin-1.
@@ -513,6 +590,34 @@ mod tests {
 
     fn vtt(input: &str) -> String {
         to_webvtt(input.as_bytes(), None, 0).unwrap().text
+    }
+
+    #[test]
+    fn srt_for_a_tv() {
+        let s = Subtitles::parse(SRT.as_bytes(), 0).unwrap();
+        assert_eq!(
+            s.to_srt(0),
+            "\u{feff}1\r\n00:00:01,000 --> 00:00:02,500\r\nHello\r\nthere\r\n\r\n\
+             2\r\n00:01:00,000 --> 00:01:01,000\r\nBye\r\n\r\n"
+        );
+        // The video begins at 0:59.5 for the TV: the first cue is over, the second comes soon.
+        assert_eq!(
+            s.to_srt(59_500),
+            "\u{feff}1\r\n00:00:00,500 --> 00:00:01,500\r\nBye\r\n\r\n"
+        );
+        // A cue that is showing at that moment begins at once; the offset counts too.
+        let late = Subtitles::parse(SRT.as_bytes(), 1_000).unwrap();
+        assert!(late
+            .to_srt(61_500)
+            .contains("00:00:00,000 --> 00:00:00,500\r\nBye"));
+    }
+
+    #[test]
+    fn srt_has_no_foreign_markup() {
+        let input = "WEBVTT\n\n00:01.000 --> 00:02.000\n<c.x><i>1 &lt; 2 &amp; <script>x</script></i></c>\n";
+        let srt = Subtitles::parse(input.as_bytes(), 0).unwrap().to_srt(0);
+        assert!(srt.contains("<i>1 \u{2039} 2 & x</i>"), "{srt}");
+        assert!(Subtitles::parse(b"nothing here", 0).is_err());
     }
 
     const SRT: &str =

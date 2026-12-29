@@ -119,17 +119,21 @@ impl ValidatedMediaUrl {
         } else {
             "*"
         };
-        self.didl_lite_with(title, features, None)
+        self.didl_lite_with(title, features, None, None)
     }
 
     /// DIDL-Lite with an explicit `protocolInfo` fourth field (e.g. [`DLNA_LIVE_FEATURES`]) and,
     /// if known, the length of the resource, which a TV can't find out from a stream.
+    ///
+    /// `subtitle` is the address of an SRT file. There is no standard for it: LG reads the
+    /// `pv:` attributes and the extra resources, Samsung the `sec:` elements. Others ignore both.
     #[must_use]
     pub fn didl_lite_with(
         &self,
         title: Option<&str>,
         features: &str,
         duration: Option<std::time::Duration>,
+        subtitle: Option<&str>,
     ) -> String {
         let duration = duration.map_or_else(String::new, |d| {
             let s = d.as_secs();
@@ -144,13 +148,26 @@ impl ValidatedMediaUrl {
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .map_or_else(|| self.default_title(), ToString::to_string);
+        let (names, attributes, more) =
+            subtitle.map(escape_xml).map_or_else(Default::default, |s| {
+                (
+                    " xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\"",
+                    format!(" pv:subtitleFileUri=\"{s}\" pv:subtitleFileType=\"srt\""),
+                    format!(
+                        "<res protocolInfo=\"http-get:*:text/srt:*\">{s}</res>\
+                         <res protocolInfo=\"http-get:*:smi/caption:*\">{s}</res>\
+                         <sec:CaptionInfoEx sec:type=\"srt\">{s}</sec:CaptionInfoEx>\
+                         <sec:CaptionInfo sec:type=\"srt\">{s}</sec:CaptionInfo>"
+                    ),
+                )
+            });
         format!(
             "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" \
              xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
-             xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
+             xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"{names}>\
              <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
              <dc:title>{}</dc:title><upnp:class>{}</upnp:class>\
-             <res protocolInfo=\"http-get:*:{}:{}\"{}>{}</res></item></DIDL-Lite>",
+             <res protocolInfo=\"http-get:*:{}:{}\"{}{attributes}>{}</res>{more}</item></DIDL-Lite>",
             escape_xml(&title),
             self.upnp_class,
             self.mime_type,
@@ -519,6 +536,25 @@ mod tests {
             .unwrap()
             .described_as("video/x-mkv");
         assert!(v.didl_lite(None, true).contains("http-get:*:video/x-mkv:"));
+    }
+
+    #[test]
+    fn subtitles_are_named_the_way_tvs_look_for_them() {
+        let v = ValidatedMediaUrl::parse("http://192.168.1.5:80/media/a/film.mkv").unwrap();
+        assert!(!v.didl_lite(None, true).contains("sec:"));
+        let s = "http://192.168.1.5:80/media/a/subtitles.srt";
+        let d = v.didl_lite_with(None, "*", None, Some(s));
+        for part in [
+            "xmlns:sec=\"http://www.sec.co.kr/\"".to_string(),
+            "xmlns:pv=\"http://www.pv.com/pvns/\"".to_string(),
+            format!("pv:subtitleFileUri=\"{s}\" pv:subtitleFileType=\"srt\">http"),
+            format!("<res protocolInfo=\"http-get:*:text/srt:*\">{s}</res>"),
+            format!("<sec:CaptionInfoEx sec:type=\"srt\">{s}</sec:CaptionInfoEx>"),
+        ] {
+            assert!(d.contains(&part), "{part} in {d}");
+        }
+        // The film stays the first resource: some TVs play the first one they find.
+        assert!(d.find("video/x-matroska").unwrap() < d.find("text/srt").unwrap());
     }
 
     #[test]

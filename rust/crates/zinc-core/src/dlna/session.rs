@@ -134,6 +134,14 @@ impl DlnaSession {
                 media.title.as_deref(),
                 crate::media::DLNA_LIVE_FEATURES,
                 media.vod.map(|v| v.remaining()),
+                media.subtitle.as_deref(),
+            )
+        } else if media.byte_seekable && media.subtitle.is_some() {
+            media.url.didl_lite_with(
+                media.title.as_deref(),
+                crate::media::DLNA_BYTE_SEEK_FEATURES,
+                None,
+                media.subtitle.as_deref(),
             )
         } else {
             media

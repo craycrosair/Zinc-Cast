@@ -31,9 +31,13 @@
 //! answer cross-origin requests (`Access-Control-Allow-Origin: *`, and `OPTIONS` preflights): a
 //! Chromecast's player loads them from its own web page. The token and the renderer are checked
 //! before anything else, a preflight included, so a page elsewhere learns nothing.
+//!
+//! A DLNA TV gets one SRT file instead ([`MediaServer::attach_srt`], `/media/<token>/subtitles.srt`),
+//! made when it asks for it: its times count from where the stream it was given begins.
 
 use crate::error::{CoreError, Result};
-use crate::relay::{FeedMeter, FeedPlan, FeedTiming, Fetch, Resolved};
+use crate::relay::{Choice, FeedMeter, FeedPlan, FeedTiming, Fetch, Resolved};
+use crate::subtitles::Subtitles;
 use std::collections::HashMap;
 use std::fs::File;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -52,6 +56,8 @@ const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONNECTIONS: usize = 16;
 const CHUNK: usize = 64 * 1024;
+/// How long an SRT file waits for the stream it belongs to; less than a TV waits for a file.
+const SRT_PATIENCE: Duration = Duration::from_secs(4);
 /// Most subtitle tracks on one share.
 pub const MAX_SUBTITLE_TRACKS: usize = 8;
 
@@ -68,6 +74,7 @@ enum Source {
         fetcher: Arc<dyn Fetch>,
         /// The playlist of a finished video.
         vod: Option<Arc<Resolved>>,
+        choice: Choice,
         /// Delivery at the address given out last ([`live_name`] of its start).
         meter: Arc<FeedMeter>,
         start: Duration,
@@ -90,17 +97,49 @@ struct Asset {
     source: Source,
     /// Converted WebVTT documents ([`crate::subtitles`]).
     subtitles: Vec<Arc<[u8]>>,
+    /// Subtitles for a TV that wants an SRT file.
+    srt: Option<Arc<Subtitles>>,
     peer: IpAddr,
     expires: Instant,
 }
 
 /// What one request path names inside a share.
 enum Resource {
-    Media(Source),
+    /// The media, and the address of its SRT file for a TV that asks for it in a header.
+    Media(Source, Option<String>),
     Subtitle(Arc<[u8]>),
+    /// An SRT file for a stream that was asked to begin at a place. The meter knows where it
+    /// did begin, if it is the stream given out last.
+    Srt(Arc<Subtitles>, Duration, Option<Arc<FeedMeter>>),
 }
 
 impl Asset {
+    /// Where the stream behind the address given out last begins.
+    fn start(&self) -> Duration {
+        match &self.source {
+            Source::Live { start, .. } => *start,
+            Source::File { .. } | Source::Proxy { .. } => Duration::ZERO,
+        }
+    }
+
+    /// What the last part of a path names.
+    fn resource(&self, path: &str, address: impl Fn(&str) -> String) -> Option<Resource> {
+        if path.ends_with(SUBTITLE_SUFFIX) {
+            let i = subtitle_index(path)?;
+            return self.subtitles.get(i).cloned().map(Resource::Subtitle);
+        }
+        if let Some(at) = srt_start(path) {
+            let meter = match &self.source {
+                Source::Live { start, meter, .. } if *start == at => Some(Arc::clone(meter)),
+                _ => None,
+            };
+            return Some(Resource::Srt(self.srt.clone()?, at, meter));
+        }
+        let at = live_start(path).unwrap_or(self.start());
+        let srt = self.srt.as_ref().map(|_| address(&srt_name(at)));
+        Some(Resource::Media(self.source.clone(), srt))
+    }
+
     fn revoke(&self) {
         if let Source::Live { cancel, .. } | Source::Proxy { cancel, .. } = &self.source {
             cancel.cancel();
@@ -198,6 +237,7 @@ impl MediaServer {
                     mime: mime.to_string(),
                 },
                 subtitles: Vec::new(),
+                srt: None,
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
@@ -220,6 +260,7 @@ impl MediaServer {
         source: url::Url,
         fetcher: Arc<dyn Fetch>,
         vod: Option<Arc<Resolved>>,
+        choice: Choice,
         start: Duration,
         peer: Ipv4Addr,
         local: Ipv4Addr,
@@ -244,11 +285,13 @@ impl MediaServer {
                     source,
                     fetcher,
                     vod,
+                    choice,
                     meter: Arc::new(FeedMeter::starting_at(start)),
                     start,
                     cancel,
                 },
                 subtitles: Vec::new(),
+                srt: None,
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
@@ -336,6 +379,7 @@ impl MediaServer {
                     cancel,
                 },
                 subtitles: Vec::new(),
+                srt: None,
                 peer: IpAddr::V4(peer),
                 expires: Instant::now() + MAX_SHARE_LIFETIME,
             },
@@ -384,6 +428,40 @@ impl MediaServer {
         Ok((0..asset.subtitles.len())
             .map(|i| format!("http://{addr}/media/{token}/{SUBTITLE_PREFIX}{i}{SUBTITLE_SUFFIX}"))
             .collect())
+    }
+
+    /// Gives the share behind `media_url` an SRT file and returns its address. It must be a video.
+    ///
+    /// # Errors
+    /// [`CoreError::InvalidState`] if `media_url` is not an active share of this server.
+    pub fn attach_srt(&self, media_url: &url::Url, subtitles: Arc<Subtitles>) -> Result<String> {
+        self.with_share(media_url, |a| a.srt = Some(subtitles));
+        self.srt_url(media_url)
+            .ok_or_else(|| CoreError::InvalidState {
+                detail: "subtitles need an active share".into(),
+            })
+    }
+
+    /// The SRT file's address for the stream behind `media_url`, if it has one.
+    #[must_use]
+    pub fn srt_url(&self, media_url: &url::Url) -> Option<String> {
+        let name =
+            self.with_share(media_url, |a| a.srt.as_ref().map(|_| srt_name(a.start())))??;
+        let base = media_url.as_str().rsplit_once('/')?.0;
+        Some(format!("{base}/{name}"))
+    }
+
+    /// Takes the SRT file away again: the TV refused the video with it.
+    pub fn detach_srt(&self, media_url: &url::Url) {
+        self.with_share(media_url, |a| a.srt = None);
+    }
+
+    fn with_share<T>(&self, url: &url::Url, f: impl FnOnce(&mut Asset) -> T) -> Option<T> {
+        let mut st = lock(&self.state);
+        st.listening
+            .as_ref()
+            .filter(|l| !l.cancel.is_cancelled() && is_listener(url, l.addr))?;
+        st.assets.get_mut(token_from_path(url.path())?).map(f)
     }
 
     /// Revokes every share and closes the listener. Idempotent.
@@ -436,6 +514,7 @@ impl MediaServer {
         };
         is_listener(url, l.addr)
             && subtitle_index(url.path()).is_none()
+            && srt_start(url.path()).is_none()
             && token_from_path(url.path()).is_some_and(|t| {
                 st.assets
                     .get(t)
@@ -628,6 +707,8 @@ pub(crate) struct RequestHead {
     pub method: String,
     pub path: String,
     pub range: Option<String>,
+    /// `getCaptionInfo.sec`: a Samsung TV asks where the subtitles are.
+    pub captions: bool,
 }
 
 /// Parses an HTTP/1.x request head. `None` for anything malformed.
@@ -641,6 +722,7 @@ pub(crate) fn parse_head(head: &str) -> Option<RequestHead> {
         return None;
     }
     let mut range = None;
+    let mut captions = false;
     for line in lines {
         if line.is_empty() {
             break;
@@ -649,11 +731,13 @@ pub(crate) fn parse_head(head: &str) -> Option<RequestHead> {
         if name.trim().eq_ignore_ascii_case("range") {
             range = Some(value.trim().to_string());
         }
+        captions |= name.trim().eq_ignore_ascii_case("getCaptionInfo.sec");
     }
     Some(RequestHead {
         method,
         path,
         range,
+        captions,
     })
 }
 
@@ -726,19 +810,40 @@ fn live_name(start: Duration) -> String {
     }
 }
 
-/// The inverse of [`live_name`].
-fn live_start(path: &str) -> Option<Duration> {
-    let name = path.rsplit('/').next()?;
-    let ms = match name {
-        "live.ts" => 0,
-        _ => name
-            .strip_prefix("live-")?
-            .strip_suffix(".ts")?
-            .parse()
-            .ok()?,
+/// The name of the SRT file for a stream that begins at `start`: `subtitles.srt`,
+/// `subtitles-90000.srt` (ms). A TV may keep a file it knows, so each skip has its own name.
+fn srt_name(start: Duration) -> String {
+    match start.as_millis() {
+        0 => "subtitles.srt".into(),
+        ms => format!("subtitles-{ms}.srt"),
+    }
+}
+
+/// The start in the last part of `path`, if it is spelled as `name` does.
+fn start_in(
+    path: &str,
+    stem: &str,
+    ending: &str,
+    name: fn(Duration) -> String,
+) -> Option<Duration> {
+    let given = path.rsplit('/').next()?;
+    let middle = given.strip_prefix(stem)?.strip_suffix(ending)?;
+    let ms = match middle.strip_prefix('-') {
+        Some(ms) => ms.parse().ok()?,
+        None => 0,
     };
     let start = Duration::from_millis(ms);
-    (live_name(start) == name).then_some(start)
+    (name(start) == given).then_some(start)
+}
+
+/// The inverse of [`live_name`].
+fn live_start(path: &str) -> Option<Duration> {
+    start_in(path, "live", ".ts", live_name)
+}
+
+/// The inverse of [`srt_name`]. Shared media never has such a name, as with [`subtitle_index`].
+fn srt_start(path: &str) -> Option<Duration> {
+    start_in(path, "subtitles", ".srt", srt_name)
 }
 
 const SUBTITLE_PREFIX: &str = "subtitles-";
@@ -781,27 +886,41 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
                 a.revoke();
             }
         }
-        st.assets.get(t).filter(|a| a.peer == peer).and_then(|a| {
-            if req.path.ends_with(SUBTITLE_SUFFIX) {
-                let i = subtitle_index(&req.path)?;
-                a.subtitles.get(i).cloned().map(Resource::Subtitle)
-            } else {
-                Some(Resource::Media(a.source.clone()))
-            }
-        })
+        let addr = st.listening.as_ref()?.addr;
+        let address = |name: &str| format!("http://{addr}/media/{t}/{name}");
+        st.assets
+            .get(t)
+            .filter(|a| a.peer == peer)
+            .and_then(|a| a.resource(&req.path, address))
     });
     let Some(resource) = asset else {
         log::info!("media server: 404 for {peer} {}", req.method);
         let _ = respond_empty(&mut stream, 404, &[]).await;
         return;
     };
-    let source = match resource {
-        Resource::Media(source) => source,
+    let (source, srt) = match resource {
+        Resource::Media(source, srt) => (source, srt),
         Resource::Subtitle(vtt) => {
-            let _ = serve_subtitle(&mut stream, &req, &vtt).await;
+            let _ = serve_subtitle(&mut stream, &req, "text/vtt; charset=utf-8", &vtt).await;
+            return;
+        }
+        Resource::Srt(subtitles, start, meter) => {
+            log::info!("media server: subtitles for {peer} from {start:?}");
+            // The stream may begin a little before it was asked to. Known once it runs.
+            let begins = match meter.filter(|_| !start.is_zero()) {
+                Some(m) => m.began_for_certain(SRT_PATIENCE).await,
+                None => None,
+            }
+            .unwrap_or(start);
+            let begins = i64::try_from(begins.as_millis()).unwrap_or(i64::MAX);
+            let srt = subtitles.to_srt(begins);
+            let _ = serve_subtitle(&mut stream, &req, "text/srt", srt.as_bytes()).await;
             return;
         }
     };
+    let caption = srt
+        .filter(|_| req.captions)
+        .map(|url| ("CaptionInfo.sec", url));
     let is_head = match req.method.as_str() {
         "GET" => false,
         "HEAD" => true,
@@ -816,6 +935,7 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
             source,
             fetcher,
             vod,
+            choice,
             meter,
             start,
             cancel,
@@ -827,7 +947,11 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
             } else {
                 Arc::new(FeedMeter::starting_at(asked))
             };
-            let plan = FeedPlan { start: asked, vod };
+            let plan = FeedPlan {
+                start: asked,
+                vod,
+                choice,
+            };
             serve_live(
                 &mut stream,
                 peer,
@@ -837,6 +961,7 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
                 &*fetcher,
                 &meter,
                 &cancel,
+                caption,
             )
             .await;
             return;
@@ -858,7 +983,7 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
             };
             tokio::select! {
                 () = cancel.cancelled() => {},
-                () = serve_proxy(&mut stream, peer, is_head, req.range.as_deref(), &p) => {},
+                () = serve_proxy(&mut stream, peer, is_head, req.range.as_deref(), &p, caption) => {},
             }
             return;
         }
@@ -889,6 +1014,7 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
         ("Accept-Ranges", "bytes".to_string()),
         ("transferMode.dlna.org", transfer_mode.to_string()),
     ];
+    headers.extend(caption);
     if !is_image {
         headers.push(("contentFeatures.dlna.org", DLNA_FEATURES.to_string()));
     }
@@ -920,7 +1046,8 @@ async fn handle_connection(mut stream: TcpStream, peer: IpAddr, state: Arc<Mutex
 async fn serve_subtitle(
     stream: &mut TcpStream,
     req: &RequestHead,
-    vtt: &[u8],
+    mime: &str,
+    text: &[u8],
 ) -> std::io::Result<()> {
     let origin = ("Access-Control-Allow-Origin", "*".to_string());
     let is_head = match req.method.as_str() {
@@ -947,7 +1074,7 @@ async fn serve_subtitle(
             return respond_empty(stream, 405, &[allow]).await;
         }
     };
-    let size = vtt.len() as u64;
+    let size = text.len() as u64;
     let (status, start, end) = match parse_range(req.range.as_deref(), size) {
         RangeSpec::Full => (200, 0, size),
         RangeSpec::Partial(s, e) => (206, s, e + 1),
@@ -962,7 +1089,7 @@ async fn serve_subtitle(
             "Access-Control-Expose-Headers",
             "Content-Length, Content-Range".to_string(),
         ),
-        ("Content-Type", "text/vtt; charset=utf-8".to_string()),
+        ("Content-Type", mime.to_string()),
         ("X-Content-Type-Options", "nosniff".to_string()),
         ("Content-Length", (end - start).to_string()),
         ("Accept-Ranges", "bytes".to_string()),
@@ -977,7 +1104,7 @@ async fn serve_subtitle(
     let slice = usize::try_from(start)
         .ok()
         .zip(usize::try_from(end).ok())
-        .and_then(|(s, e)| vtt.get(s..e))
+        .and_then(|(s, e)| text.get(s..e))
         .unwrap_or_default();
     match tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(slice)).await {
         Ok(r) => r?,
@@ -998,13 +1125,14 @@ async fn serve_live(
     fetcher: &dyn Fetch,
     meter: &FeedMeter,
     cancel: &CancellationToken,
+    caption: Option<(&'static str, String)>,
 ) {
     log::info!(
         "media server: live {} 200 {peer}",
         if is_head { "HEAD" } else { "GET" }
     );
     // No Content-Length and no byte ranges: the body runs until the connection closes.
-    let headers = [
+    let mut headers = vec![
         ("Content-Type", "video/mp2t".to_string()),
         ("Cache-Control", "no-cache".to_string()),
         ("transferMode.dlna.org", "Streaming".to_string()),
@@ -1013,6 +1141,7 @@ async fn serve_live(
             crate::media::DLNA_LIVE_FEATURES.to_string(),
         ),
     ];
+    headers.extend(caption);
     if write_head(stream, 200, &headers).await.is_err() || is_head {
         return;
     }
@@ -1051,6 +1180,7 @@ async fn serve_proxy(
     is_head: bool,
     range: Option<&str>,
     p: &ProxyTarget<'_>,
+    caption: Option<(&'static str, String)>,
 ) {
     let is_image = p.mime.starts_with("image/");
     let seekable = !is_image && p.ranges && p.size.is_some();
@@ -1061,6 +1191,7 @@ async fn serve_proxy(
             transfer_mode_for(p.mime).to_string(),
         ),
     ];
+    headers.extend(caption);
     if !is_image {
         let features = if seekable {
             DLNA_FEATURES
@@ -1583,6 +1714,7 @@ mod tests {
                 url::Url::parse("https://cdn.example/live/index.m3u8").unwrap(),
                 Arc::new(TwoSegments),
                 None,
+                Choice::default(),
                 Duration::ZERO,
                 lo,
                 lo,
@@ -1615,6 +1747,64 @@ mod tests {
         let (head, _) = request(&addr, &format!("GET {path} HTTP/1.1\r\n\r\n")).await;
         assert!(head.starts_with("HTTP/1.1 404"), "{head}");
         server.stop();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_file_has_an_srt_for_its_tv() {
+        let server = MediaServer::new(CancellationToken::new(), true);
+        let lo = Ipv4Addr::LOCALHOST;
+        let url = server
+            .share(
+                &Handle::current(),
+                temp_file(b"abc"),
+                "video/mp4",
+                "a.mp4",
+                lo,
+                lo,
+            )
+            .await
+            .unwrap();
+        let film = url::Url::parse(&url).unwrap();
+        assert_eq!(server.srt_url(&film), None);
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+        let subtitles = Subtitles::parse(srt.as_bytes(), 500).unwrap();
+        let address = server.attach_srt(&film, Arc::new(subtitles)).unwrap();
+        let srt = url::Url::parse(&address).unwrap();
+        assert!(srt.path().ends_with("/subtitles.srt"));
+        assert!(server.serves(&film) && !server.serves(&srt));
+
+        let addr = format!("{}:{}", film.host_str().unwrap(), film.port().unwrap());
+        let (head, body) = request(&addr, &format!("GET {} HTTP/1.1\r\n\r\n", srt.path())).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        let body = String::from_utf8(body).unwrap();
+        assert!(body.contains("00:00:01,500 --> 00:00:02,500"), "{body}");
+
+        // A Samsung TV asks with a header; others aren't told.
+        for (ask, told) in [("getCaptionInfo.sec: 1\r\n", true), ("", false)] {
+            let head = format!("HEAD {} HTTP/1.1\r\n{ask}\r\n", film.path());
+            let (head, _) = request(&addr, &head).await;
+            assert_eq!(head.contains(&format!("CaptionInfo.sec: {address}")), told);
+        }
+
+        server.detach_srt(&film);
+        let (head, _) = request(&addr, &format!("GET {} HTTP/1.1\r\n\r\n", srt.path())).await;
+        assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+        let (head, _) = request(&addr, &format!("HEAD {} HTTP/1.1\r\n\r\n", film.path())).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+        server.stop();
+    }
+
+    #[test]
+    fn stream_names_have_one_spelling() {
+        let at = Duration::from_millis;
+        assert_eq!(live_start("/media/t/live.ts"), Some(at(0)));
+        assert_eq!(live_start("/media/t/live-90000.ts"), Some(at(90_000)));
+        assert_eq!(srt_start("/media/t/subtitles.srt"), Some(at(0)));
+        assert_eq!(srt_start("/media/t/subtitles-1500.srt"), Some(at(1500)));
+        for odd in ["live-0.ts", "live-+1.ts", "live-01.ts", "live.mp4", "x.ts"] {
+            assert_eq!(live_start(odd), None, "{odd}");
+        }
+        assert_eq!(srt_start("subtitles-0.vtt"), None);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

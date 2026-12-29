@@ -27,6 +27,9 @@ use crate::dlna::{DlnaBackend, DlnaConfig};
 use crate::error::{CoreError, Result};
 use crate::media::ValidatedMediaUrl;
 use crate::net::public::Validators;
+use crate::relay::{Choice, Choices, Resolved};
+use crate::stream_headers::StreamHeaders;
+use crate::subtitles::Subtitles;
 use session::{ActorConfig, Command, Reply, Request, SessionHandle};
 use std::future::Future;
 use std::net::Ipv4Addr;
@@ -146,6 +149,27 @@ impl Default for DiscoveryOptions {
             interval: Duration::from_secs(30),
         }
     }
+}
+
+/// How to cast something, beyond its address.
+#[derive(Debug, Clone, Default)]
+pub struct CastOptions {
+    /// Request headers the source needs (DL-06, ADR-0002). A DLNA TV can't send them, so the
+    /// phone fetches the source with them.
+    pub headers: StreamHeaders,
+    /// Subtitles for the TV to show, if it does that at all ([`crate::media`]).
+    pub subtitles: Option<Subtitles>,
+    /// Language and picture quality, for a stream that comes in several.
+    pub choice: Choice,
+}
+
+/// A link on its way to the TV.
+struct Link {
+    url: ValidatedMediaUrl,
+    title: Option<String>,
+    start: Duration,
+    subtitles: Option<Arc<Subtitles>>,
+    choice: Choice,
 }
 
 struct DiscoveryTask {
@@ -447,50 +471,165 @@ impl Engine {
     /// asks for a relayed video to begin there. Everything else begins at the start and is told
     /// to [`Self::seek`] once it plays; the position in [`Self::playback_status`] shows which.
     pub async fn cast(&self, url: String, title: Option<String>) -> Result<()> {
+        self.cast_with(url, title, CastOptions::default())
+            .await
+            .map(drop)
+    }
+
+    /// [`Self::cast`] with [`CastOptions`]. Returns whether the TV was given the subtitles; it may
+    /// ignore them all the same, and doesn't say so.
+    ///
+    /// # Errors
+    /// Those of [`Self::cast`], and [`CoreError::UnsupportedMedia`] for a source that needs
+    /// headers and can't be carried by the phone (it would fail on the TV).
+    pub async fn cast_with(
+        &self,
+        url: String,
+        title: Option<String>,
+        options: CastOptions,
+    ) -> Result<bool> {
+        let CastOptions {
+            headers,
+            subtitles,
+            choice,
+        } = options;
         let (url, start) = split_start(&url);
-        let url = ValidatedMediaUrl::parse(url)?;
-        let title = title
-            .map(|t| t.trim().to_string())
-            .filter(|t| !t.is_empty());
+        let mut link = Link {
+            url: ValidatedMediaUrl::parse(url)?,
+            title: clean_title(title),
+            start,
+            subtitles: subtitles.map(Arc::new),
+            choice,
+        };
+        let url = &link.url;
         // Only public sources are relayed (the relay never fetches from the LAN). HLS on the
         // LAN, e.g. a home media server, is handed to the TV directly as before.
         let public = crate::net::PublicPolicy::streams()
             .validate_url(url.as_str())
             .is_ok();
+        let client = || -> Result<_> {
+            let client = self.stream_client()?;
+            Ok(if headers.is_empty() {
+                client
+            } else {
+                client.with_request_headers(&headers)
+            })
+        };
         if url.is_hls() && public {
-            return self.cast_via_relay(url, title, start).await;
+            return self.cast_via_relay(link, client()?).await;
         }
         // Public https files go through the phone too: TVs such as the LG webOS TV can't fetch
         // https at all (UPnP 716). DASH is refused by the probe as a web page / unsupported.
         if public && url.url().scheme() == "https" {
-            return self.cast_via_proxy(url, title, start).await;
+            return self.cast_via_proxy(link, client()?).await;
         }
-        let mut byte_seekable = self.inner.media.serves(url.url());
-        if public && !byte_seekable {
+        if !headers.is_empty() {
+            return Err(CoreError::UnsupportedMedia {
+                detail: "this channel needs request headers the TV can't send".into(),
+            });
+        }
+        let ours = self.inner.media.serves(url.url());
+        let mut byte_seekable = ours;
+        if public && !ours {
             // A TV told nothing about a file believes it can't seek in it (LG webOS answers
             // `Seek` with 200 and plays on). Not being able to look doesn't stop the cast.
-            match self.probe_public(self.stream_client()?, &url).await {
+            match self.probe_public(client()?, url).await {
                 Ok(crate::source::Probed::Hls) => {
-                    return self.cast_via_relay(url, title, start).await
+                    return self.cast_via_relay(link, client()?).await
+                }
+                // Subtitles need a place on this phone next to the video.
+                Ok(crate::source::Probed::File(_)) if link.subtitles.is_some() => {
+                    return self.cast_via_proxy(link, client()?).await
                 }
                 Ok(crate::source::Probed::File(f)) => byte_seekable = f.seekable(),
                 Err(e) => log::info!("[engine] the source can't be looked at first: {e}"),
             }
         }
-        if !self.inner.media.serves(url.url()) {
+        if ours {
+            // Subtitles of the cast before this one go, too.
+            self.inner.media.detach_srt(url.url());
+        } else {
             // Something else replaces a live channel: end its relay.
             self.inner.media.stop_relays();
+            link.subtitles = None;
         }
-        self.command(Command::Load(Box::new(MediaRequest {
-            url,
-            title,
+        self.load(MediaRequest {
+            subtitle: self.subtitle_for(&link.url, link.subtitles),
+            url: link.url,
+            title: link.title,
             byte_seekable,
             live: false,
             vod: None,
             origin: None,
-        })))
+        })
         .await
-        .map(drop)
+    }
+
+    /// Puts `subtitles` next to the shared `url`.
+    fn subtitle_for(
+        &self,
+        url: &ValidatedMediaUrl,
+        subtitles: Option<Arc<Subtitles>>,
+    ) -> Option<String> {
+        self.inner.media.attach_srt(url.url(), subtitles?).ok()
+    }
+
+    /// Gives `media` to the TV; returns whether it has subtitles.
+    async fn load(&self, media: MediaRequest) -> Result<bool> {
+        let url = media.url.url().clone();
+        self.command(Command::Load(Box::new(media))).await?;
+        // They are taken away again if the TV refuses the video with them.
+        Ok(self.inner.media.srt_url(&url).is_some())
+    }
+
+    /// The languages and picture qualities of a public HLS stream; none for anything else.
+    ///
+    /// # Errors
+    /// Download errors, [`CoreError::UnsupportedMedia`], [`CoreError::ShutDown`].
+    pub async fn stream_choices(&self, url: String, headers: StreamHeaders) -> Result<Choices> {
+        let url = ValidatedMediaUrl::parse(split_start(&url).0)?;
+        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
+        let mut client = self.stream_client()?;
+        if !headers.is_empty() {
+            client = client.with_request_headers(&headers);
+        }
+        self.run(async move {
+            if !url.is_hls() {
+                let found = crate::source::probe(&client, &source).await?;
+                if !matches!(found, crate::source::Probed::Hls) {
+                    return Ok(Choices::default());
+                }
+            }
+            crate::relay::choices(&client, &source).await
+        })
+        .await
+    }
+
+    /// Casts a file whose sound the platform converts on the way ([`crate::converted`]). `origin`
+    /// is what the status reports as the `media_url`. The platform must already answer what
+    /// `film` asks for: many TVs answer only once they have something to show. Returns whether
+    /// the TV was given the subtitles.
+    ///
+    /// # Errors
+    /// [`CoreError::NoRendererSelected`], renderer errors.
+    pub async fn cast_converted(
+        &self,
+        film: &crate::converted::ConvertedFilm,
+        title: Option<String>,
+        origin: String,
+        start: Duration,
+        subtitles: Option<Subtitles>,
+    ) -> Result<bool> {
+        let (source, found) = film.source()?;
+        let link = Link {
+            url: ValidatedMediaUrl::parse(source.as_str())?,
+            title: clean_title(title),
+            start,
+            subtitles: subtitles.map(Arc::new),
+            choice: Choice::default(),
+        };
+        let fetcher = film.fetcher();
+        self.relay(link, source, found, fetcher, origin).await
     }
 
     /// Casts a playlist stream that needs request headers (DL-06, ADR-0002). A DLNA TV can't
@@ -505,29 +644,13 @@ impl Engine {
         &self,
         url: String,
         title: Option<String>,
-        headers: crate::stream_headers::StreamHeaders,
+        headers: StreamHeaders,
     ) -> Result<()> {
-        if headers.is_empty() {
-            return self.cast(url, title).await;
-        }
-        let (url, start) = split_start(&url);
-        let url = ValidatedMediaUrl::parse(url)?;
-        let title = title
-            .map(|t| t.trim().to_string())
-            .filter(|t| !t.is_empty());
-        let public = crate::net::PublicPolicy::streams()
-            .validate_url(url.as_str())
-            .is_ok();
-        let client = self.stream_client()?.with_request_headers(&headers);
-        if public && url.is_hls() {
-            return self.cast_via_relay_with(url, title, start, client).await;
-        }
-        if public && url.url().scheme() == "https" {
-            return self.cast_via_proxy_with(url, title, start, client).await;
-        }
-        Err(CoreError::UnsupportedMedia {
-            detail: "this channel needs request headers the TV can't send".into(),
-        })
+        let options = CastOptions {
+            headers,
+            ..CastOptions::default()
+        };
+        self.cast_with(url, title, options).await.map(drop)
     }
 
     /// Looks at what a public link delivers.
@@ -543,21 +666,33 @@ impl Engine {
 
     async fn cast_via_relay(
         &self,
-        url: ValidatedMediaUrl,
-        title: Option<String>,
-        start: Duration,
-    ) -> Result<()> {
-        let client = self.stream_client()?;
-        self.cast_via_relay_with(url, title, start, client).await
+        link: Link,
+        client: crate::net::PublicHttpClient,
+    ) -> Result<bool> {
+        self.ensure_running()?;
+        if self.selected_renderer().is_none() {
+            return Err(CoreError::NoRendererSelected);
+        }
+        let source = crate::net::PublicPolicy::streams().validate_url(link.url.as_str())?;
+        let fetcher: Arc<dyn crate::relay::Fetch> = Arc::new(client);
+        let found = {
+            let (fetcher, source, choice) = (fetcher.clone(), source.clone(), link.choice.clone());
+            self.run(async move { crate::relay::probe(&*fetcher, &source, &choice).await })
+                .await?
+        };
+        let origin = link.url.as_str().to_string();
+        self.relay(link, source, found, fetcher, origin).await
     }
 
-    async fn cast_via_relay_with(
+    /// Shares `source`, whose contents are `found`, as one stream and gives it to the TV.
+    async fn relay(
         &self,
-        url: ValidatedMediaUrl,
-        title: Option<String>,
-        start: Duration,
-        client: crate::net::PublicHttpClient,
-    ) -> Result<()> {
+        link: Link,
+        source: url::Url,
+        found: Resolved,
+        fetcher: Arc<dyn crate::relay::Fetch>,
+        origin: String,
+    ) -> Result<bool> {
         self.ensure_running()?;
         let renderer = self
             .selected_renderer()
@@ -567,13 +702,17 @@ impl Engine {
             Some(ip) => ip,
             None => crate::serve::local_address_towards(peer)?,
         };
-        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
-        let fetcher: Arc<dyn crate::relay::Fetch> = Arc::new(client);
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
+        let Link {
+            title,
+            start,
+            subtitles,
+            choice,
+            ..
+        } = link;
         let (relay_url, vod) = self
             .run(async move {
-                let found = crate::relay::probe(&*fetcher, &source).await?;
                 let vod = found.playlist.total_duration().map(|duration| VodSpan {
                     duration,
                     // So close to the end there is nothing left to watch.
@@ -586,23 +725,25 @@ impl Engine {
                 let start = vod.map_or(Duration::ZERO, |v| v.start);
                 let known = vod.map(|_| Arc::new(found));
                 let url = server
-                    .share_live(&handle, source, fetcher, known, start, peer, local)
+                    .share_live(&handle, source, fetcher, known, choice, start, peer, local)
                     .await?;
                 Ok((url, vod))
             })
             .await?;
         log::info!("[engine] casting through the relay ({vod:?})");
+        let url = ValidatedMediaUrl::parse(&relay_url)?;
         let result = self
-            .command(Command::Load(Box::new(MediaRequest {
-                url: ValidatedMediaUrl::parse(&relay_url)?,
+            .load(MediaRequest {
+                // A live channel has no place in a subtitle file.
+                subtitle: self.subtitle_for(&url, subtitles.filter(|_| vod.is_some())),
+                url,
                 title,
                 byte_seekable: false,
                 live: true,
                 vod,
-                origin: Some(url.as_str().to_string()),
-            })))
-            .await
-            .map(drop);
+                origin: Some(origin),
+            })
+            .await;
         if result.is_err() {
             self.inner.media.stop_relays();
         }
@@ -611,21 +752,9 @@ impl Engine {
 
     async fn cast_via_proxy(
         &self,
-        url: ValidatedMediaUrl,
-        title: Option<String>,
-        start: Duration,
-    ) -> Result<()> {
-        let client = self.stream_client()?;
-        self.cast_via_proxy_with(url, title, start, client).await
-    }
-
-    async fn cast_via_proxy_with(
-        &self,
-        url: ValidatedMediaUrl,
-        title: Option<String>,
-        start: Duration,
+        link: Link,
         client: crate::net::PublicHttpClient,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         self.ensure_running()?;
         let renderer = self
             .selected_renderer()
@@ -635,19 +764,20 @@ impl Engine {
             Some(ip) => ip,
             None => crate::serve::local_address_towards(peer)?,
         };
-        let source = crate::net::PublicPolicy::streams().validate_url(url.as_str())?;
+        let source = crate::net::PublicPolicy::streams().validate_url(link.url.as_str())?;
         if crate::source::kind_of(&source) == crate::source::SourceKind::Dash {
             return Err(CoreError::UnsupportedMedia {
                 detail: "DASH streams can't be sent to DLNA TVs".into(),
             });
         }
-        let crate::source::Probed::File(info) = self.probe_public(client.clone(), &url).await?
+        let crate::source::Probed::File(info) =
+            self.probe_public(client.clone(), &link.url).await?
         else {
-            return self.cast_via_relay_with(url, title, start, client).await;
+            return self.cast_via_relay(link, client).await;
         };
         let server = self.inner.media.clone();
         let handle = self.handle.clone();
-        let name = url.default_title();
+        let name = link.url.default_title();
         let (proxy_url, seekable) = self
             .run(async move {
                 let seekable = info.seekable();
@@ -658,17 +788,18 @@ impl Engine {
             })
             .await?;
         log::info!("[engine] casting a web video through the phone (seekable: {seekable})");
+        let url = ValidatedMediaUrl::parse(&proxy_url)?;
         let result = self
-            .command(Command::Load(Box::new(MediaRequest {
-                url: ValidatedMediaUrl::parse(&proxy_url)?,
-                title,
+            .load(MediaRequest {
+                subtitle: self.subtitle_for(&url, link.subtitles),
+                url,
+                title: link.title,
                 byte_seekable: seekable,
                 live: false,
                 vod: None,
-                origin: Some(url.as_str().to_string()),
-            })))
-            .await
-            .map(drop);
+                origin: Some(link.url.as_str().to_string()),
+            })
+            .await;
         if result.is_err() {
             self.inner.media.stop_relays();
         }
@@ -1245,6 +1376,12 @@ impl<T> Drop for AbortOnDrop<T> {
 
 /// A video asked to begin later than this before its end begins at the start.
 const MIN_REST: Duration = Duration::from_secs(5);
+
+fn clean_title(title: Option<String>) -> Option<String> {
+    title
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
 
 /// Splits a `#t=<seconds>` fragment off `url`.
 fn split_start(url: &str) -> (&str, Duration) {

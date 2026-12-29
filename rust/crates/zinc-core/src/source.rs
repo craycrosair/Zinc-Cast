@@ -220,7 +220,7 @@ async fn check_hls(
     base: MediaCheck,
     fail: impl Fn(CoreError) -> MediaCheck,
 ) -> MediaCheck {
-    match crate::relay::probe(client, url).await {
+    match crate::relay::probe(client, url, &Default::default()).await {
         Ok(found) => MediaCheck {
             mime: Some(crate::media::HLS_MIME.into()),
             // A finished video can be skipped in: see `crate::relay`.

@@ -19,11 +19,13 @@
 //!   show live channels.
 //! * [`mux`], [`fmp4`] and [`aes`]: what the relay needs to turn fMP4, separate sound and plainly
 //!   encrypted segments into one transport stream.
+//! * [`converted`]: a film whose sound the platform converts while the TV plays it.
 //! * [`ts`]: just enough MPEG-TS to begin a stream at a key frame.
 
 pub mod ads;
 pub mod aes;
 pub mod cast;
+pub mod converted;
 pub mod dlna;
 pub mod engine;
 pub mod error;

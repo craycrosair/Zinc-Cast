@@ -162,6 +162,201 @@ pub fn error_code(error: &ZincError) -> String {
 
 type FfiResult<T> = Result<T, ZincError>;
 
+fn subtitles(file: Option<Vec<u8>>, offset_ms: i64) -> FfiResult<Option<zc::subtitles::Subtitles>> {
+    file.map(|f| zc::subtitles::Subtitles::parse(&f, offset_ms).map_err(zc::CoreError::from))
+        .transpose()
+        .map_err(Into::into)
+}
+
+// ============================================================================ cast extras
+
+/// How to cast something, beyond its address.
+#[derive(Clone, Default, uniffi::Record)]
+pub struct CastExtras {
+    /// Request headers the source needs.
+    pub headers: Option<StreamHeaders>,
+    /// A subtitle file (SRT, ASS/SSA or WebVTT, as raw bytes) for the TV to show.
+    pub subtitles: Option<Vec<u8>>,
+    /// Moves the subtitles; positive = later.
+    pub subtitle_offset_ms: i64,
+    /// Language code or name of the sound (`StreamSound`), or the site's own choice.
+    pub sound: Option<String>,
+    /// Highest bandwidth (`StreamQuality`), or what a home network carries well.
+    pub max_bandwidth: Option<u64>,
+}
+
+/// One language of a web stream's sound.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StreamSound {
+    pub language: Option<String>,
+    pub name: String,
+    pub is_default: bool,
+}
+
+/// One picture quality of a web stream.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StreamQuality {
+    /// Lines of the picture (1080, 720), if the stream says.
+    pub height: Option<u32>,
+    pub bandwidth: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StreamChoices {
+    pub sounds: Vec<StreamSound>,
+    /// Best first.
+    pub qualities: Vec<StreamQuality>,
+}
+
+impl From<zc::relay::Choices> for StreamChoices {
+    fn from(c: zc::relay::Choices) -> Self {
+        Self {
+            sounds: c
+                .sounds
+                .into_iter()
+                .map(|s| StreamSound {
+                    language: s.language,
+                    name: s.name,
+                    is_default: s.default,
+                })
+                .collect(),
+            qualities: c
+                .qualities
+                .into_iter()
+                .map(|q| StreamQuality {
+                    height: q.height,
+                    bandwidth: q.bandwidth,
+                })
+                .collect(),
+        }
+    }
+}
+
+// ============================================================================ converted films
+
+/// What a film consists of whose sound the app converts to AAC.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FilmFormat {
+    /// H.265 pictures; otherwise H.264.
+    pub hevc: bool,
+    /// The decoder's settings (SPS, PPS, VPS), each after a start code.
+    pub parameter_sets: Vec<u8>,
+    /// Sampling rate and channels of the converted sound.
+    pub sample_rate: u32,
+    pub channels: u8,
+}
+
+/// One picture (NAL units after start codes, in decoding order) or one plain AAC frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct FilmSample {
+    pub pts_us: i64,
+    pub dts_us: i64,
+    pub key: bool,
+    /// Its bytes in the block of data; they follow those of the sample before it.
+    pub size: u32,
+}
+
+/// The part of a film that is needed next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PieceRequest {
+    pub piece: u64,
+    /// The TV begins here: the piece has to reach back to the key frame at or before `from_us`.
+    pub first: bool,
+    /// What the piece holds, in microseconds of the film; `to_us` is not part of it.
+    pub from_us: i64,
+    pub to_us: i64,
+}
+
+impl PieceRequest {
+    fn core(self) -> zc::converted::PieceRequest {
+        zc::converted::PieceRequest {
+            piece: self.piece,
+            first: self.first,
+        }
+    }
+}
+
+/// A film on this phone whose sound the app converts while the TV plays it. The app pulls:
+/// `next_request`, then `deliver` or `fail`, until `next_request` returns `null`/`nil`.
+#[derive(uniffi::Object)]
+pub struct ConvertedFilm {
+    inner: zc::converted::ConvertedFilm,
+}
+
+#[uniffi::export]
+impl ConvertedFilm {
+    /// # Errors
+    /// `UnsupportedMedia` for a sound format or length that can't be sent.
+    #[uniffi::constructor]
+    pub fn new(format: FilmFormat, duration_ms: u64) -> FfiResult<Arc<Self>> {
+        let format = zc::converted::FilmFormat {
+            video: if format.hevc {
+                zc::mux::VideoFormat::Hevc
+            } else {
+                zc::mux::VideoFormat::H264
+            },
+            parameter_sets: format.parameter_sets,
+            sample_rate: format.sample_rate,
+            channels: format.channels,
+        };
+        let inner = zc::converted::ConvertedFilm::new(format, Duration::from_millis(duration_ms))?;
+        Ok(Arc::new(Self { inner }))
+    }
+
+    /// The part the TV needs next; `null`/`nil` once it needs no more, for good.
+    pub async fn next_request(&self) -> Option<PieceRequest> {
+        let r = self.inner.next_request().await?;
+        let length = i64::try_from(zc::converted::PIECE.as_micros()).unwrap_or(i64::MAX);
+        let from_us = i64::try_from(r.piece)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(length);
+        Some(PieceRequest {
+            piece: r.piece,
+            first: r.first,
+            from_us,
+            to_us: from_us.saturating_add(length),
+        })
+    }
+
+    /// Answers a request. Samples are listed apart from their bytes, which saves the two sides
+    /// a copy for each.
+    pub fn deliver(
+        &self,
+        request: PieceRequest,
+        pictures: Vec<FilmSample>,
+        picture_data: Vec<u8>,
+        frames: Vec<FilmSample>,
+        frame_data: Vec<u8>,
+    ) {
+        let core = |samples: Vec<FilmSample>| -> Vec<_> {
+            samples
+                .into_iter()
+                .map(|s| zc::converted::Sample {
+                    pts_us: s.pts_us,
+                    dts_us: s.dts_us,
+                    key: s.key,
+                    size: usize::try_from(s.size).unwrap_or(usize::MAX),
+                })
+                .collect()
+        };
+        self.inner.deliver(
+            request.core(),
+            (&core(pictures), &picture_data),
+            (&core(frames), &frame_data),
+        );
+    }
+
+    /// Answers a request with a failure. `lasting`: the film can't be converted at all.
+    pub fn fail(&self, request: PieceRequest, detail: String, lasting: bool) {
+        self.inner.fail(request.core(), detail, lasting);
+    }
+
+    /// Ends the film. Idempotent.
+    pub fn close(&self) {
+        self.inner.close();
+    }
+}
+
 // ============================================================================ records
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -1071,6 +1266,73 @@ impl ZincEngine {
         Ok(self.inner.cast_with_headers(url, title, headers).await?)
     }
 
+    /// Casts with subtitles, headers and a choice of language and quality. Returns whether the
+    /// TV was given the subtitles: not every source can carry them, and a TV may refuse them. One
+    /// that accepts them may still not show them, and doesn't say so.
+    ///
+    /// # Errors
+    /// The errors of `cast_with_headers`; `UnsupportedMedia` for an unusable subtitle file.
+    pub async fn cast_with(
+        &self,
+        url: String,
+        title: Option<String>,
+        extras: CastExtras,
+    ) -> FfiResult<bool> {
+        let options = zc::engine::CastOptions {
+            headers: extras
+                .headers
+                .map(|h| h.validated())
+                .transpose()?
+                .unwrap_or_default(),
+            subtitles: subtitles(extras.subtitles, extras.subtitle_offset_ms)?,
+            choice: zc::relay::Choice {
+                sound: extras.sound,
+                max_bandwidth: extras.max_bandwidth,
+            },
+        };
+        Ok(self.inner.cast_with(url, title, options).await?)
+    }
+
+    /// The languages and picture qualities a web stream offers; both lists are empty for a video
+    /// that comes in one version.
+    ///
+    /// # Errors
+    /// Download errors, `UnsupportedMedia`.
+    pub async fn stream_choices(
+        &self,
+        url: String,
+        headers: Option<StreamHeaders>,
+    ) -> FfiResult<StreamChoices> {
+        let headers = headers
+            .map(|h| h.validated())
+            .transpose()?
+            .unwrap_or_default();
+        Ok(self.inner.stream_choices(url, headers).await?.into())
+    }
+
+    /// Casts `film`, whose sound the app converts. Start answering `ConvertedFilm::next_request`
+    /// before calling this: a TV may not answer until it has something to show. The status
+    /// reports `origin` as its media. Returns whether the TV was given the subtitles.
+    ///
+    /// # Errors
+    /// `NoRendererSelected`, renderer errors, `UnsupportedMedia` for an unusable subtitle file.
+    pub async fn cast_converted(
+        &self,
+        film: Arc<ConvertedFilm>,
+        title: Option<String>,
+        origin: String,
+        start_ms: u64,
+        subtitle_file: Option<Vec<u8>>,
+        subtitle_offset_ms: i64,
+    ) -> FfiResult<bool> {
+        let subtitles = subtitles(subtitle_file, subtitle_offset_ms)?;
+        let start = Duration::from_millis(start_ms);
+        Ok(self
+            .inner
+            .cast_converted(&film.inner, title, origin, start, subtitles)
+            .await?)
+    }
+
     /// Shares a file on this device with the selected TV and returns the URL to cast. The file
     /// is taken out of `file` (see [`OwnedFile`]); only the selected TV may fetch it; any
     /// previous share is revoked.
@@ -1872,6 +2134,45 @@ mod tests {
             "{r:?}"
         );
         e.shutdown();
+    }
+
+    #[test]
+    fn cast_extras_are_checked_before_anything_is_sent() {
+        let e = ZincEngine::new().unwrap();
+        let cast = |subtitles: &[u8]| {
+            futures_lite_block_on(e.cast_with(
+                "http://192.168.1.20/film.mp4".into(),
+                None,
+                CastExtras {
+                    subtitles: Some(subtitles.to_vec()),
+                    ..CastExtras::default()
+                },
+            ))
+        };
+        assert!(matches!(
+            cast(b"no subtitles in here"),
+            Err(ZincError::UnsupportedMedia { .. })
+        ));
+        assert!(matches!(
+            cast(b"1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+            Err(ZincError::NoRendererSelected)
+        ));
+        e.shutdown();
+    }
+
+    #[test]
+    fn a_converted_film_is_pulled() {
+        let format = FilmFormat {
+            hevc: true,
+            parameter_sets: vec![0, 0, 0, 1, 0x40],
+            sample_rate: 48_000,
+            channels: 2,
+        };
+        assert!(ConvertedFilm::new(format.clone(), 0).is_err());
+        let film = ConvertedFilm::new(format, 60_000).unwrap();
+        film.close();
+        film.close();
+        assert_eq!(futures_lite_block_on(film.next_request()), None);
     }
 
     #[test]

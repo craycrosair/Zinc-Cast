@@ -443,6 +443,11 @@ impl Actor {
             })?;
         log::info!("[session] skipping to {to:?} of {duration:?}");
         media.url = crate::media::ValidatedMediaUrl::parse(&url)?;
+        media.subtitle = self
+            .cfg
+            .media
+            .as_ref()
+            .and_then(|m| m.srt_url(media.url.url()));
         media.vod = Some(VodSpan {
             duration,
             start: to,
@@ -523,7 +528,17 @@ impl Actor {
                 media.url = media.url.described_as(name);
             }
         }
-        if let Err(e) = self.session.load(&media).await {
+        let mut loaded = self.session.load(&media).await;
+        // A TV that can't make sense of the subtitles may refuse the video with them.
+        if media.subtitle.is_some() && matches!(loaded, Err(CoreError::SoapFault { .. })) {
+            log::info!("[session] refused; trying without subtitles");
+            media.subtitle = None;
+            if let Some(server) = &self.cfg.media {
+                server.detach_srt(media.url.url());
+            }
+            loaded = self.session.load(&media).await;
+        }
+        if let Err(e) = loaded {
             let mut s = self.current();
             s.state = PlaybackState::Unknown;
             s.last_error = Some(e.clone());
@@ -711,6 +726,8 @@ mod tests {
         seeks: Mutex<u32>,
         /// First picture of each stream it read.
         first: Mutex<Vec<u8>>,
+        /// It answers a video with subtitles with an error.
+        refuses_subtitles: bool,
     }
 
     impl FakeTv {
@@ -742,6 +759,13 @@ mod tests {
 
         fn load<'a>(&'a self, media: &'a MediaRequest) -> BoxFuture<'a, Result<()>> {
             Box::pin(async move {
+                if self.refuses_subtitles && media.subtitle.is_some() {
+                    return Err(CoreError::SoapFault {
+                        action: "SetAVTransportURI".into(),
+                        upnp_code: Some(714),
+                        description: "Illegal MIME-type".into(),
+                    });
+                }
                 let u = media.url.url();
                 let addr = format!("{}:{}", u.host_str().unwrap(), u.port().unwrap());
                 let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
@@ -813,11 +837,17 @@ mod tests {
 
     impl Rig {
         async fn casting() -> Self {
+            Self::with_subtitles(None, false).await
+        }
+
+        async fn with_subtitles(srt: Option<&str>, refuses_subtitles: bool) -> Self {
             let cancel = CancellationToken::new();
             let server = MediaServer::new(cancel.clone(), true);
             let rt = tokio::runtime::Handle::current();
             let source = url::Url::parse("https://s.example/v/index.m3u8").unwrap();
-            let found = crate::relay::probe(&Video, &source).await.unwrap();
+            let found = crate::relay::probe(&Video, &source, &Default::default())
+                .await
+                .unwrap();
             let duration = found.playlist.total_duration().unwrap();
             let lo = Ipv4Addr::LOCALHOST;
             let url = server
@@ -826,6 +856,7 @@ mod tests {
                     source,
                     Arc::new(Video),
                     Some(Arc::new(found)),
+                    Default::default(),
                     Duration::ZERO,
                     lo,
                     lo,
@@ -846,6 +877,12 @@ mod tests {
                 loads: Mutex::default(),
                 seeks: Mutex::default(),
                 first: Mutex::default(),
+                refuses_subtitles,
+            });
+            let subtitle = srt.map(|srt| {
+                let s = crate::subtitles::Subtitles::parse(srt.as_bytes(), 0).unwrap();
+                let url = url::Url::parse(&url).unwrap();
+                server.attach_srt(&url, Arc::new(s)).unwrap()
             });
             let status = Arc::new(watch::Sender::new(PlaybackStatus::default()));
             let handle = spawn(
@@ -877,6 +914,7 @@ mod tests {
                     start: Duration::ZERO,
                 }),
                 origin: Some("https://s.example/v/index.m3u8".into()),
+                subtitle,
             };
             rig.send(Command::Load(Box::new(media))).await.unwrap();
             rig
@@ -918,6 +956,47 @@ mod tests {
         rig.tv.set(PlaybackState::Playing, secs(7));
         rig.send(Command::Refresh).await.unwrap();
         assert_eq!(rig.now().position, secs(130));
+    }
+
+    const SRT: &str = "1\n00:02:05,000 --> 00:02:06,000\nHello\n";
+
+    #[tokio::test]
+    async fn subtitles_move_with_a_skip() {
+        let rig = Rig::with_subtitles(Some(SRT), false).await;
+        rig.send(Command::Seek(Duration::from_millis(123_400)))
+            .await
+            .unwrap();
+        let given: Vec<_> = rig
+            .tv
+            .loads
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|m| m.subtitle.clone().unwrap())
+            .collect();
+        assert!(given[0].ends_with("/subtitles.srt"), "{given:?}");
+        assert!(given[1].ends_with("/subtitles-123400.srt"), "{given:?}");
+        // The stream begins at the key frame at 2:03, so the line is two seconds in.
+        let u = url::Url::parse(&given[1]).unwrap();
+        let addr = format!("{}:{}", u.host_str().unwrap(), u.port().unwrap());
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(format!("GET {} HTTP/1.1\r\n\r\n", u.path()).as_bytes())
+            .await
+            .unwrap();
+        let mut answer = String::new();
+        s.read_to_string(&mut answer).await.unwrap();
+        assert!(answer.contains("Content-Type: text/srt"), "{answer}");
+        assert!(answer.contains("00:00:02,000 --> 00:00:03,000"), "{answer}");
+    }
+
+    #[tokio::test]
+    async fn a_tv_that_refuses_subtitles_gets_the_video_without() {
+        let rig = Rig::with_subtitles(Some(SRT), true).await;
+        assert_eq!(rig.tv.loads(), 1);
+        rig.send(Command::Seek(secs(60))).await.unwrap();
+        assert_eq!(rig.tv.loads(), 2);
+        assert!(rig.tv.loads.lock().unwrap()[1].subtitle.is_none());
+        assert_eq!(rig.now().state, PlaybackState::Playing);
     }
 
     #[tokio::test]

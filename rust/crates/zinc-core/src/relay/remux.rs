@@ -39,6 +39,8 @@ struct Track<'a> {
     timing: FeedTiming,
     /// The sequence number to read next.
     next: Option<u64>,
+    /// A segment was read.
+    begun: bool,
     /// How many segments before the newest one a live stream begins.
     behind: u64,
     init: Option<(Arc<Part>, Arc<Init>)>,
@@ -68,6 +70,7 @@ impl<'a> Track<'a> {
             playlist,
             timing,
             next: None,
+            begun: false,
             behind,
             init: None,
             last_progress: Instant::now(),
@@ -104,8 +107,9 @@ impl<'a> Track<'a> {
             if let Some(i) = self.due() {
                 let seg = self.playlist.segments[i].clone();
                 self.next = Some(seg.seq + 1);
-                match self.load(&seg).await {
+                match self.load(&seg, !self.begun).await {
                     Ok(units) => {
+                        self.begun = true;
                         self.segment_failures = 0;
                         self.last_progress = Instant::now();
                         let begins = self.playlist.segments[..i].iter().map(|s| s.duration).sum();
@@ -158,7 +162,10 @@ impl<'a> Track<'a> {
         }
     }
 
-    async fn load(&mut self, seg: &Segment) -> Result<Units> {
+    async fn load(&mut self, seg: &Segment, first: bool) -> Result<Units> {
+        if let Some(made) = self.loader.f.made() {
+            return made.units(seg.seq, first).await;
+        }
         let again = if self.playlist.ended {
             SEGMENT_RESUMES
         } else {
@@ -350,8 +357,13 @@ async fn rewrite(
         let first = muxer.is_none();
         let mut began = None;
         if first {
-            let cut = trim(&mut v.units, start.saturating_sub(v.begins));
-            began = Some(v.begins + cut);
+            // Times in a made segment are those of the video, and it may begin before its place.
+            let begins = match v.units.video.first().filter(|_| loader.f.made().is_some()) {
+                Some(u) => Duration::from_millis(u64::try_from(u.pts / 90).unwrap_or(0)),
+                None => v.begins,
+            };
+            let cut = trim(&mut v.units, start.saturating_sub(begins));
+            began = Some(begins + cut);
             if let Some(s) = sound.as_mut().filter(|s| s.playlist.ended) {
                 s.begin_at(v.begins);
             }
@@ -484,7 +496,7 @@ fn interleave(muxer: &mut Muxer, video: &[Unit], sound: &[Unit]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{u, Mock, FAST};
-    use super::super::{feed, probe, FeedPlan};
+    use super::super::{feed, probe, Choice, FeedPlan};
     use super::*;
     use crate::fmp4::fixtures::{audio_init, fragment, picture, video_init};
     use crate::mux::{AudioFormat, VideoFormat};
@@ -549,7 +561,8 @@ mod tests {
         let src = u(MASTER);
         let plan = FeedPlan {
             start: Duration::from_secs(start),
-            vod: Some(Arc::new(probe(m, &src).await.unwrap())),
+            vod: Some(Arc::new(probe(m, &src, &Choice::default()).await.unwrap())),
+            choice: Choice::default(),
         };
         let meter = FeedMeter::starting_at(plan.start);
         let mut out = Vec::new();
@@ -606,7 +619,10 @@ mod tests {
     #[tokio::test]
     async fn protected_fmp4_is_refused_before_casting() {
         let m = cmaf().segment("https://s.example/v/v.mp4", &video_init(true));
-        let e = probe(&m, &u(MASTER)).await.unwrap_err().to_string();
+        let e = probe(&m, &u(MASTER), &Choice::default())
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(e.contains("DRM"), "{e}");
     }
 

@@ -96,6 +96,8 @@ pub struct MediaRequest {
     /// What the user asked to cast, when `url` is a relay for it. Reported as the status
     /// `media_url`, so the app sees the channel's own link rather than the relay address.
     pub origin: Option<String>,
+    /// Address of an SRT file for the TV to show with it.
+    pub subtitle: Option<String>,
 }
 
 /// The part of a finished video that a relayed stream carries.

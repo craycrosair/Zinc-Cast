@@ -359,7 +359,7 @@ impl Track {
 }
 
 /// Puts a frame's length into an ADTS header.
-fn adts_header(mut h: [u8; 7], frame: usize) -> Option<[u8; 7]> {
+pub(crate) fn adts_header(mut h: [u8; 7], frame: usize) -> Option<[u8; 7]> {
     let n = u16::try_from(frame + 7).ok().filter(|n| *n < 1 << 13)?;
     let [high, low] = (n << 3).to_be_bytes();
     h[3] |= high >> 6 & 0x03;
@@ -612,7 +612,7 @@ fn esds(body: &[u8]) -> Option<Kind> {
 
 /// The ADTS header for frames described by an `AudioSpecificConfig`. HE-AAC is sent as the plain
 /// AAC it is built on; decoders find the extension in the frames themselves.
-fn adts(asc: &[u8]) -> Option<[u8; 7]> {
+pub(crate) fn adts(asc: &[u8]) -> Option<[u8; 7]> {
     let bits = asc
         .iter()
         .chain(std::iter::repeat(&0))

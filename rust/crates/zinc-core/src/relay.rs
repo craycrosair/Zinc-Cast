@@ -41,6 +41,7 @@ mod remux;
 use crate::aes::CbcDecryptor;
 use crate::cast::BoxFuture;
 use crate::error::{redact_url, CoreError, Result};
+use crate::mux::Units;
 use crate::ts::Trimmer;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -73,6 +74,7 @@ pub const LIVE_EDGE_SEGMENTS: u64 = 3;
 pub const MAX_RELAY_BANDWIDTH: u64 = 12_000_000;
 
 const MAX_VARIANTS: usize = 256;
+const MAX_SOUNDS: usize = 32;
 const MAX_SEGMENTS: usize = 20_000;
 const MAX_SEGMENT_FAILURES: u32 = 6;
 const MAX_PLAYLIST_FAILURES: u32 = 5;
@@ -108,6 +110,18 @@ pub trait Fetch: Send + Sync + 'static {
             })
         })
     }
+
+    /// The source itself, if its segments aren't downloaded but made on this phone.
+    fn made(&self) -> Option<&dyn Made> {
+        None
+    }
+}
+
+/// A finished video whose segments are made on demand ([`crate::converted`]).
+pub trait Made: Send + Sync {
+    /// Pictures and sound of the segment `seq`, with their times in the video. When a feed
+    /// begins with it (`first`), it reaches back to the key frame at or before its beginning.
+    fn units(&self, seq: u64, first: bool) -> BoxFuture<'_, Result<Units>>;
 }
 
 /// A body read incrementally.
@@ -351,6 +365,8 @@ pub struct FeedMeter {
     began_ms: AtomicU64,
     /// Up to where in the video the TV has been given data, in milliseconds.
     sent_ms: AtomicU64,
+    /// `began_ms` is where the feed did begin, no longer only where it was asked to.
+    began_known: AtomicBool,
     /// The last segment of a finished video was delivered.
     complete: AtomicBool,
 }
@@ -372,6 +388,7 @@ impl FeedMeter {
             open: AtomicI64::new(0),
             began_ms: AtomicU64::new(0),
             sent_ms: AtomicU64::new(0),
+            began_known: AtomicBool::new(false),
             complete: AtomicBool::new(false),
         }
     }
@@ -410,8 +427,21 @@ impl FeedMeter {
         self.bytes() > 0 && self.open.load(Ordering::Relaxed) <= 0 && !self.complete()
     }
 
+    /// [`FeedMeter::began`] once it is certain, or `None` after `patience`.
+    pub async fn began_for_certain(&self, patience: Duration) -> Option<Duration> {
+        let asked = Instant::now();
+        while !self.began_known.load(Ordering::Acquire) {
+            if asked.elapsed() >= patience {
+                return None;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        Some(self.began())
+    }
+
     fn began_at(&self, at: Duration) {
         self.began_ms.store(millis(at), Ordering::Relaxed);
+        self.began_known.store(true, Ordering::Release);
     }
 
     fn sent_up_to(&self, at: Duration) {
@@ -468,19 +498,144 @@ fn millis(d: Duration) -> u64 {
 
 // ------------------------------------------------------------------------------- parsing
 
+/// One language of a stream's sound (`EXT-X-MEDIA` of the type `AUDIO`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sound {
+    /// `LANGUAGE`, as the playlist writes it.
+    pub language: Option<String>,
+    pub name: String,
+    /// The one the site plays unless another is chosen.
+    pub default: bool,
+    /// Its playlist, or `None` if it is in the video's own segments.
+    pub url: Option<Url>,
+}
+
+impl Sound {
+    /// Whether this is what a person means by `want`: a language code or the sound's name.
+    fn is(&self, want: &str) -> bool {
+        self.name.trim().eq_ignore_ascii_case(want.trim())
+            || self
+                .language
+                .as_deref()
+                .is_some_and(|l| same_language(l, want))
+    }
+}
+
+/// Whether two language codes name the same language: `hin`, `hi` and `hi-IN` do.
+fn same_language(a: &str, b: &str) -> bool {
+    let (a, b) = (main_language(a), main_language(b));
+    !a.is_empty() && a == b
+}
+
+/// The language of a code without its region, in two letters where there are two.
+fn main_language(code: &str) -> String {
+    /// Three-letter codes of languages that streams often name that way.
+    const SHORT: [(&str, &str); 40] = [
+        ("ara", "ar"),
+        ("asm", "as"),
+        ("ben", "bn"),
+        ("bul", "bg"),
+        ("ces", "cs"),
+        ("chi", "zh"),
+        ("cze", "cs"),
+        ("dan", "da"),
+        ("deu", "de"),
+        ("dut", "nl"),
+        ("ell", "el"),
+        ("eng", "en"),
+        ("fas", "fa"),
+        ("fin", "fi"),
+        ("fra", "fr"),
+        ("fre", "fr"),
+        ("ger", "de"),
+        ("guj", "gu"),
+        ("heb", "he"),
+        ("hin", "hi"),
+        ("hun", "hu"),
+        ("ind", "id"),
+        ("ita", "it"),
+        ("jpn", "ja"),
+        ("kan", "kn"),
+        ("kor", "ko"),
+        ("mal", "ml"),
+        ("mar", "mr"),
+        ("nld", "nl"),
+        ("pan", "pa"),
+        ("pol", "pl"),
+        ("por", "pt"),
+        ("rus", "ru"),
+        ("spa", "es"),
+        ("swe", "sv"),
+        ("tam", "ta"),
+        ("tel", "te"),
+        ("tur", "tr"),
+        ("urd", "ur"),
+        ("zho", "zh"),
+    ];
+    let main = code
+        .trim()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    SHORT
+        .iter()
+        .find(|s| s.0 == main)
+        .map_or(main, |s| s.1.to_string())
+}
+
+/// What the viewer wants from a stream that comes in several versions. Empty: the site's own
+/// language and the best picture that a home network carries well.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Choice {
+    /// A language code or the name of a [`Sound`]. A stream without it plays its usual one.
+    pub sound: Option<String>,
+    /// Highest bandwidth, instead of [`MAX_RELAY_BANDWIDTH`].
+    pub max_bandwidth: Option<u64>,
+}
+
+/// One picture quality of a stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Quality {
+    /// Lines of the picture (1080, 720), if the playlist says.
+    pub height: Option<u32>,
+    pub bandwidth: u64,
+}
+
+/// What there is to choose from in a stream; both empty for one that comes in one version.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub sounds: Vec<Sound>,
+    /// Best first.
+    pub qualities: Vec<Quality>,
+}
+
 /// One rendition listed by a master playlist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variant {
     pub url: Url,
     pub bandwidth: u64,
+    /// Lines of the picture (`RESOLUTION`).
+    pub height: Option<u32>,
     /// The rendition's sound is in a playlist of its own (`AUDIO` group with a `URI`), so its
     /// own segments carry none.
     pub audio: Option<Url>,
+    /// Every language of its sound.
+    pub sounds: Vec<Sound>,
     /// `CODECS`, in lower case; empty if it isn't given.
     pub codecs: String,
 }
 
 impl Variant {
+    /// This rendition with the sound `want`, if it has it.
+    fn speaking(&self, want: &str) -> Option<Self> {
+        let sound = self.sounds.iter().find(|s| s.is(want))?;
+        Some(Self {
+            audio: sound.url.clone(),
+            ..self.clone()
+        })
+    }
+
     /// A transport stream can't carry AV1 or VP9, and a TV can't show Dolby Vision's own formats.
     fn playable(&self) -> bool {
         !self.has(&["av01", "vp09", "vp9", "dvh1", "dvhe", "dva1", "dvav"])
@@ -703,9 +858,9 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
     }
 
     let mut variants = Vec::new();
-    // The sound of each `AUDIO` group: its playlist, or `None` if it is in the video's segments.
-    let mut sound: HashMap<String, (bool, Option<Url>)> = HashMap::new();
-    let mut pending_variant: Option<(u64, Option<String>, String)> = None;
+    // The languages of each `AUDIO` group.
+    let mut sound: HashMap<String, Vec<Sound>> = HashMap::new();
+    let mut pending_variant: Option<(u64, Option<String>, String, Option<u32>)> = None;
     let mut segments = Vec::new();
     let mut expect_segment: Option<Duration> = None;
     let mut seq: u64 = 0;
@@ -730,19 +885,25 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
                         bw,
                         attr(&a, "AUDIO").map(str::to_string),
                         attr(&a, "CODECS").unwrap_or_default().to_ascii_lowercase(),
+                        attr(&a, "RESOLUTION")
+                            .and_then(|r| r.split_once(['x', 'X']))
+                            .and_then(|(_, h)| h.trim().parse().ok())
+                            .filter(|h| *h > 0),
                     ));
                 }
                 "EXT-X-MEDIA" => {
                     let a = attributes(value);
                     let audio = attr(&a, "TYPE").is_some_and(|t| t.eq_ignore_ascii_case("AUDIO"));
                     if let Some(group) = attr(&a, "GROUP-ID").filter(|_| audio) {
-                        let default =
-                            attr(&a, "DEFAULT").is_some_and(|d| d.eq_ignore_ascii_case("YES"));
-                        let known = sound.get(group);
-                        // The default language, or else the first one.
-                        if known.is_none_or(|k| default && !k.0) {
-                            let url = attr(&a, "URI").map(|u| join(base, u)).transpose()?;
-                            sound.insert(group.to_string(), (default, url));
+                        let group = sound.entry(group.to_string()).or_default();
+                        if group.len() < MAX_SOUNDS {
+                            group.push(Sound {
+                                language: attr(&a, "LANGUAGE").map(short_text),
+                                name: short_text(attr(&a, "NAME").unwrap_or_default()),
+                                default: attr(&a, "DEFAULT")
+                                    .is_some_and(|d| d.eq_ignore_ascii_case("YES")),
+                                url: attr(&a, "URI").map(|u| join(base, u)).transpose()?,
+                            });
                         }
                     }
                 }
@@ -779,9 +940,9 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
             continue;
         }
         // A URI line.
-        if let Some((bandwidth, audio, codecs)) = pending_variant.take() {
+        if let Some((bandwidth, audio, codecs, height)) = pending_variant.take() {
             if variants.len() < MAX_VARIANTS {
-                variants.push((join(base, line)?, bandwidth, audio, codecs));
+                variants.push((join(base, line)?, bandwidth, audio, codecs, height));
             }
         } else if let Some(duration) = expect_segment.take() {
             if segments.len() >= MAX_SEGMENTS {
@@ -817,11 +978,20 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
         return Ok(Hls::Master(
             variants
                 .into_iter()
-                .map(|(url, bandwidth, audio, codecs)| Variant {
-                    url,
-                    bandwidth,
-                    audio: audio.and_then(|g| sound.get(&g)?.1.clone()),
-                    codecs,
+                .map(|(url, bandwidth, audio, codecs, height)| {
+                    let sounds = audio
+                        .and_then(|g| sound.get(&g).cloned())
+                        .unwrap_or_default();
+                    // The default language, or else the first one.
+                    let usual = sounds.iter().find(|s| s.default).or(sounds.first());
+                    Variant {
+                        url,
+                        bandwidth,
+                        height,
+                        audio: usual.and_then(|s| s.url.clone()),
+                        sounds,
+                        codecs,
+                    }
                 })
                 .collect(),
         ));
@@ -831,6 +1001,15 @@ pub fn parse(base: &Url, body: &[u8]) -> Result<Hls> {
         segments,
         ended,
     }))
+}
+
+/// A name or code from a playlist, short enough for a line on a screen.
+fn short_text(s: &str) -> String {
+    s.trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(60)
+        .collect()
 }
 
 /// The key of the part with the sequence number `seq`, which is its IV unless one is given.
@@ -854,39 +1033,90 @@ fn segment_duration(value: &str) -> Duration {
         .map_or(Duration::ZERO, Duration::from_secs_f64)
 }
 
-/// Picks the rendition for the TV: the highest bandwidth up to [`MAX_RELAY_BANDWIDTH`] (or the
-/// lowest if all are above it). One with its sound inside is preferred, because it is passed on
-/// untouched, and H.264, which every TV shows.
+/// Picks the rendition for the TV: the highest bandwidth up to the one in `choice` (or the lowest
+/// if all are above it), with the wanted sound if any has it. Otherwise one with its sound inside
+/// is preferred, because it is passed on untouched, and H.264, which every TV shows.
 ///
 /// # Errors
 /// [`CoreError::UnsupportedMedia`] if a TV can't play any of them.
-pub fn choose_variant(variants: &[Variant]) -> Result<&Variant> {
+pub fn choose_variant(variants: &[Variant], choice: &Choice) -> Result<Variant> {
     /// Keeps what `test` accepts, unless that is nothing.
-    fn prefer(from: Vec<&Variant>, test: impl Fn(&Variant) -> bool) -> Vec<&Variant> {
-        let kept: Vec<_> = from.iter().copied().filter(|v| test(v)).collect();
-        if kept.is_empty() {
-            from
-        } else {
-            kept
+    fn prefer(mut from: Vec<Variant>, test: impl Fn(&Variant) -> bool) -> Vec<Variant> {
+        if from.iter().any(&test) {
+            from.retain(test);
         }
+        from
     }
 
-    let mut left: Vec<&Variant> = variants.iter().filter(|v| v.playable()).collect();
+    let mut left: Vec<Variant> = variants.iter().filter(|v| v.playable()).cloned().collect();
     left = prefer(left, |v| !v.sound_only());
     left = prefer(left, |v| !v.has(&["hvc1", "hev1"]));
-    left = prefer(left, |v| v.audio.is_none());
+    let speaking: Vec<Variant> = choice
+        .sound
+        .iter()
+        .flat_map(|want| left.iter().filter_map(|v| v.speaking(want)))
+        .collect();
+    left = if speaking.is_empty() {
+        prefer(left, |v| v.audio.is_none())
+    } else {
+        speaking
+    };
+    let limit = choice.max_bandwidth.unwrap_or(MAX_RELAY_BANDWIDTH);
     let within = left
         .iter()
-        .filter(|v| v.bandwidth <= MAX_RELAY_BANDWIDTH)
+        .filter(|v| v.bandwidth <= limit)
         .max_by_key(|v| v.bandwidth);
     within
         .or_else(|| left.iter().min_by_key(|v| v.bandwidth))
-        .copied()
+        .cloned()
         .ok_or_else(|| {
             unsupported(
                 "this stream comes only in newer formats (AV1 or VP9), which the TV can't get",
             )
         })
+}
+
+/// What there is to choose from among `variants`.
+fn choices_of(variants: &[Variant]) -> Choices {
+    let mut out = Choices::default();
+    for v in variants.iter().filter(|v| v.playable() && !v.sound_only()) {
+        for s in &v.sounds {
+            let known = |k: &&mut Sound| k.name == s.name && k.language == s.language;
+            match out.sounds.iter_mut().find(known) {
+                Some(k) => k.default |= s.default,
+                None if out.sounds.len() < MAX_SOUNDS => out.sounds.push(s.clone()),
+                None => {}
+            }
+        }
+        let q = Quality {
+            height: v.height,
+            bandwidth: v.bandwidth,
+        };
+        // Several renditions with the same picture (other sound, other frame rate): the best one.
+        match out
+            .qualities
+            .iter_mut()
+            .find(|k| k.height.is_some() && k.height == q.height)
+        {
+            Some(k) => k.bandwidth = k.bandwidth.max(q.bandwidth),
+            None if !out.qualities.contains(&q) => out.qualities.push(q),
+            None => {}
+        }
+    }
+    out.qualities
+        .sort_by_key(|q| std::cmp::Reverse((q.height, q.bandwidth)));
+    out
+}
+
+/// Which languages and picture qualities `source` offers.
+///
+/// # Errors
+/// Download errors and [`CoreError::UnsupportedMedia`].
+pub async fn choices(f: &dyn Fetch, source: &Url) -> Result<Choices> {
+    Ok(match fetch_playlist(f, source).await? {
+        Hls::Master(variants) => choices_of(&variants),
+        Hls::Media(_) => Choices::default(),
+    })
 }
 
 /// A media playlist URL to poll, and its current contents.
@@ -921,7 +1151,7 @@ async fn fetch_media(f: &dyn Fetch, url: &Url) -> Result<MediaPlaylist> {
 ///
 /// # Errors
 /// Download errors and [`CoreError::UnsupportedMedia`].
-pub async fn resolve(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
+pub async fn resolve(f: &dyn Fetch, source: &Url, choice: &Choice) -> Result<Resolved> {
     match fetch_playlist(f, source).await? {
         Hls::Media(playlist) => Ok(Resolved {
             media_url: source.clone(),
@@ -929,7 +1159,7 @@ pub async fn resolve(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
             audio: None,
         }),
         Hls::Master(variants) => {
-            let Variant { url, audio, .. } = choose_variant(&variants)?.clone();
+            let Variant { url, audio, .. } = choose_variant(&variants, choice)?;
             let playlist = fetch_media(f, &url).await?;
             let audio = match audio {
                 Some(a) => {
@@ -953,8 +1183,8 @@ pub async fn resolve(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
 ///
 /// # Errors
 /// Download errors and [`CoreError::UnsupportedMedia`].
-pub async fn probe(f: &dyn Fetch, source: &Url) -> Result<Resolved> {
-    let r = resolve(f, source).await?;
+pub async fn probe(f: &dyn Fetch, source: &Url, choice: &Choice) -> Result<Resolved> {
+    let r = resolve(f, source, choice).await?;
     if r.playlist.ended && r.playlist.segments.is_empty() {
         return Err(unsupported("the HLS stream has no segments"));
     }
@@ -1013,6 +1243,8 @@ pub struct FeedPlan {
     pub start: Duration,
     /// The playlist of a finished video, if it is known already.
     pub vod: Option<Arc<Resolved>>,
+    /// For a stream that is looked at anew.
+    pub choice: Choice,
 }
 
 /// Why writing to the TV ended a feed.
@@ -1156,10 +1388,10 @@ where
     let known = plan.vod.as_deref().filter(|r| r.playlist.ended).cloned();
     let found = match known {
         Some(r) => r,
-        None => resolve(f, source).await?,
+        None => resolve(f, source, &plan.choice).await?,
     };
     let loader = Loader::new(f);
-    if found.needs_remux() {
+    if found.needs_remux() || f.made().is_some() {
         return remux::feed(&loader, found, plan.start, out, meter, timing).await;
     }
     let Resolved {
@@ -1270,7 +1502,9 @@ where
         return Ok(0);
     };
     let mut trimmer = (start > at).then(|| Trimmer::new(start - at));
-    meter.began_at(at);
+    if trimmer.is_none() {
+        meter.began_at(at);
+    }
     let mut failures = 0u32;
     for seg in &playlist.segments[index..] {
         let end = send_segment(loader, seg, &mut tv, SEGMENT_RESUMES, trimmer.as_mut()).await?;
@@ -1411,7 +1645,75 @@ pub(crate) mod tests {
         assert!(v[2].audio.is_none());
         assert_eq!(v[2].url.as_str(), "https://cdn.example/mid.m3u8?token=a,b");
         // Muxed audio wins over the higher-bandwidth rendition with a separate audio track.
-        assert_eq!(choose_variant(&v).unwrap().bandwidth, 2_500_000);
+        assert_eq!(usual(&v).unwrap().bandwidth, 2_500_000);
+        assert_eq!(
+            v.iter().map(|v| v.height).collect::<Vec<_>>(),
+            [Some(360), None, None]
+        );
+    }
+
+    fn usual(v: &[Variant]) -> Result<Variant> {
+        choose_variant(v, &Choice::default())
+    }
+
+    const LANGUAGES: &str = "#EXTM3U\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",LANGUAGE=\"eng\",NAME=\"English\",DEFAULT=YES,URI=\"en.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",LANGUAGE=\"hin\",NAME=\"Hindi\",URI=\"hi.m3u8\"\n\
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Commentary\",URI=\"co.m3u8\"\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=900000,AUDIO=\"a\",RESOLUTION=640x360\nlow.m3u8\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO=\"a\",RESOLUTION=1920x1080\nhigh.m3u8\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO=\"a\",RESOLUTION=1920x1080\nhigh2.m3u8\n\
+        #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nmid.m3u8\n";
+
+    #[test]
+    fn the_wanted_language_and_quality_are_chosen() {
+        let Hls::Master(v) = parse(&u("https://s.example/m.m3u8"), LANGUAGES.as_bytes()).unwrap()
+        else {
+            panic!("expected master")
+        };
+        let pick = |sound: Option<&str>, max_bandwidth| {
+            let choice = Choice {
+                sound: sound.map(Into::into),
+                max_bandwidth,
+            };
+            let v = choose_variant(&v, &choice).unwrap();
+            let sound = v.audio.map(|a| a.path().to_string());
+            (v.bandwidth, sound.unwrap_or_default())
+        };
+        // Nothing wanted, or a language it hasn't: the one with its sound inside, as before.
+        assert_eq!(pick(None, None), (2_000_000, String::new()));
+        assert_eq!(pick(Some("ta"), None), (2_000_000, String::new()));
+        assert_eq!(pick(Some("hi"), None), (5_000_000, "/hi.m3u8".into()));
+        assert_eq!(pick(Some("hi-IN"), None), (5_000_000, "/hi.m3u8".into()));
+        assert_eq!(
+            pick(Some("commentary"), None),
+            (5_000_000, "/co.m3u8".into())
+        );
+        assert_eq!(
+            pick(Some("eng"), Some(1_000_000)),
+            (900_000, "/en.m3u8".into())
+        );
+        assert_eq!(pick(None, Some(100)), (2_000_000, String::new()));
+
+        let c = choices_of(&v);
+        let names: Vec<_> = c.sounds.iter().map(|s| (&*s.name, s.default)).collect();
+        assert_eq!(
+            names,
+            [("English", true), ("Hindi", false), ("Commentary", false)]
+        );
+        let q: Vec<_> = c
+            .qualities
+            .iter()
+            .map(|q| (q.height, q.bandwidth))
+            .collect();
+        assert_eq!(
+            q,
+            [
+                (Some(1080), 5_000_000),
+                (Some(720), 2_000_000),
+                (Some(360), 900_000)
+            ]
+        );
     }
 
     #[test]
@@ -1419,26 +1721,25 @@ pub(crate) mod tests {
         let mk = |bw, sep: bool| Variant {
             url: u("https://s.example/x.m3u8"),
             bandwidth: bw,
+            height: None,
+            sounds: Vec::new(),
             audio: sep.then(|| u("https://s.example/a.m3u8")),
             codecs: String::new(),
         };
         assert_eq!(
-            choose_variant(&[mk(20_000_000, false), mk(8_000_000, false)])
+            usual(&[mk(20_000_000, false), mk(8_000_000, false)])
                 .unwrap()
                 .bandwidth,
             8_000_000
         );
         assert_eq!(
-            choose_variant(&[mk(30_000_000, false), mk(20_000_000, false)])
+            usual(&[mk(30_000_000, false), mk(20_000_000, false)])
                 .unwrap()
                 .bandwidth,
             20_000_000
         );
-        assert!(choose_variant(&[mk(9, true), mk(1, false)])
-            .unwrap()
-            .audio
-            .is_none());
-        assert!(choose_variant(&[mk(1, true)]).unwrap().audio.is_some());
+        assert!(usual(&[mk(9, true), mk(1, false)]).unwrap().audio.is_none());
+        assert!(usual(&[mk(1, true)]).unwrap().audio.is_some());
     }
 
     #[test]
@@ -1638,13 +1939,13 @@ pub(crate) mod tests {
         let a = "https://s.example/a.m3u8";
         let m = Mock::default().playlist(a, &["#EXTM3U\n#EXTINF:4,\nchunk.aac\n"]);
         assert!(matches!(
-            probe(&m, &u(a)).await,
+            probe(&m, &u(a), &Choice::default()).await,
             Err(CoreError::UnsupportedMedia { .. })
         ));
         let e = Mock::default().playlist(a, &["#EXTM3U\n#EXT-X-ENDLIST\n"]);
-        assert!(probe(&e, &u(a)).await.is_err());
+        assert!(probe(&e, &u(a), &Choice::default()).await.is_err());
         let ok = Mock::default().playlist(a, &[&media(5, 3, false)]);
-        assert!(probe(&ok, &u(a)).await.is_ok());
+        assert!(probe(&ok, &u(a), &Choice::default()).await.is_ok());
     }
 
     #[test]
@@ -1809,7 +2110,7 @@ pub(crate) mod tests {
         use crate::ts::fixtures::pictures;
         let m = video();
         let src = u("https://s.example/v/index.m3u8");
-        let found = probe(&m, &src).await.unwrap();
+        let found = probe(&m, &src, &Choice::default()).await.unwrap();
         assert_eq!(
             found.playlist.total_duration(),
             Some(Duration::from_millis(27_500))
@@ -1817,6 +2118,7 @@ pub(crate) mod tests {
         let plan = FeedPlan {
             start: Duration::from_millis(15_200),
             vod: Some(Arc::new(found)),
+            choice: Choice::default(),
         };
         let meter = FeedMeter::starting_at(plan.start);
         let mut out = Vec::new();
@@ -1846,6 +2148,7 @@ pub(crate) mod tests {
         let plan = FeedPlan {
             start: Duration::from_secs(4000),
             vod: None,
+            choice: Choice::default(),
         };
         let meter = FeedMeter::starting_at(plan.start);
         let mut out = Vec::new();
@@ -1963,7 +2266,7 @@ pub(crate) mod tests {
             m = m.segment(&format!("https://s.example/v/{name}.ts"), &secret);
         }
         let src = u("https://s.example/v/i.m3u8");
-        probe(&m, &src).await.unwrap();
+        probe(&m, &src, &Choice::default()).await.unwrap();
         let mut out = Vec::new();
         let plan = FeedPlan::default();
         feed(&m, &src, &plan, &mut out, &FeedMeter::new(), FAST)
@@ -1977,6 +2280,8 @@ pub(crate) mod tests {
         let v = |codecs: &str, bandwidth, audio: bool| Variant {
             url: u("https://s.example/v.m3u8"),
             bandwidth,
+            height: None,
+            sounds: Vec::new(),
             audio: audio.then(|| u("https://s.example/a.m3u8")),
             codecs: codecs.into(),
         };
@@ -1987,9 +2292,9 @@ pub(crate) mod tests {
             v("avc1.640028,mp4a.40.2", 7, true),
             v("avc1.640028,mp4a.40.2", 5, true),
         ];
-        assert_eq!(choose_variant(&all).unwrap().bandwidth, 7);
-        assert_eq!(choose_variant(&all[..3]).unwrap().bandwidth, 8);
-        assert_eq!(choose_variant(&all[..2]).unwrap().bandwidth, 100);
-        assert!(choose_variant(&all[1..2]).is_err());
+        assert_eq!(usual(&all).unwrap().bandwidth, 7);
+        assert_eq!(usual(&all[..3]).unwrap().bandwidth, 8);
+        assert_eq!(usual(&all[..2]).unwrap().bandwidth, 100);
+        assert!(usual(&all[1..2]).is_err());
     }
 }

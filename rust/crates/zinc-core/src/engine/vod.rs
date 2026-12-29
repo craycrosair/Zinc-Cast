@@ -166,6 +166,7 @@ mod tests {
             live: true,
             vod: None,
             origin: None,
+            subtitle: None,
         };
         Vod::new(media, secs(3600), secs(start), now)
     }
