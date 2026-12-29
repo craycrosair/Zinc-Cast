@@ -115,6 +115,8 @@ internal inline fun flickerLog(context: Context, message: () -> String) {
 class BrowserScreen(context: Context) : FrameLayout(context) {
 
     var onSearch: ((InputIntent) -> Unit)? = null
+    /** Cast the video found on the page at once; [onCastButton] shows everything that was found. */
+    var onCastNow: ((Detection) -> Unit)? = null
     var onCastButton: ((Detection) -> Unit)? = null
     /** A playable source was found (once per source per page: no repeated notices). */
     var onVideoFound: ((Detection) -> Unit)? = null
@@ -222,6 +224,8 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
     private val cancelButton: TextView
     private val castSlot = FrameLayout(context)
     private val castPill: TextView
+    /** Beside [castPill] when the page has more than one: how many, opens the list. */
+    private val castMore: TextView
     private val castIcon: ImageView
     private val progress: ProgressBar
     private var control: CastControl = CastControl.Hidden
@@ -324,14 +328,20 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         cancelButton = Zui.ghostButton(context, "Cancel", null, R.color.zinc_text_primary) { search.dismissKeyboard() }.apply {
             minHeight = Zui.dp(context, 48); visibility = GONE
         }
-        castPill = Zui.primaryButton(context, "Cast", R.drawable.ic_zinc_cast) { onCastButton?.invoke(tab.detection) }.apply {
+        castPill = Zui.primaryButton(context, "Cast", R.drawable.ic_zinc_cast) {
+            (onCastNow?.takeIf { control is CastControl.Ready } ?: onCastButton)?.invoke(tab.detection)
+        }.apply {
             minHeight = Zui.dp(context, 48); minimumHeight = Zui.dp(context, 48)
             setPadding(Zui.dp(context, 14), 0, Zui.dp(context, 16), 0)
             compoundDrawablePadding = Zui.dp(context, 6)
             visibility = GONE
         }
         castIcon = Zui.iconButton(context, R.drawable.ic_zinc_cast, "Cast") { runDetection(tab); onCastButton?.invoke(tab.detection) }.apply { visibility = GONE }
-        castSlot.addView(castPill, LayoutParams(-2, Zui.dp(context, 48), Gravity.CENTER_VERTICAL))
+        castMore = Zui.primaryButton(context, "") { onCastButton?.invoke(tab.detection) }.apply { setPadding(0, 0, 0, 0) }
+        castSlot.addView(Zui.hbox(context).apply {
+            addView(castPill, Zui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Zui.dp(context, 48)))
+            addView(castMore, Zui.lp(Zui.dp(context, 48), Zui.dp(context, 48)).apply { marginStart = Zui.dp(context, 2) })
+        }, LayoutParams(-2, Zui.dp(context, 48), Gravity.CENTER_VERTICAL))
         castSlot.addView(castIcon, LayoutParams(Zui.dp(context, 48), Zui.dp(context, 48), Gravity.CENTER_VERTICAL))
 
         search.onSubmit = { onSearch?.invoke(it) }
@@ -598,13 +608,20 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
         val c = CastControl.of(if (tab.atStart) NO_DETECTION else tab.detection, casting, tvName)
         val changed = c != control
         control = c
-        castPill.visibility = GONE; castIcon.visibility = GONE
+        castPill.visibility = GONE; castIcon.visibility = GONE; castMore.visibility = GONE
         when (c) {
             CastControl.Hidden -> Unit
             is CastControl.Ready -> {
                 castPill.visibility = VISIBLE
                 Zui.style(castPill, ZType.LABEL)
-                setPillBackground(Zui.cta(context, 20f))
+                val several = c.sources > 1 && onCastNow != null
+                setPillBackground(if (several) half(start = true) else Zui.cta(context, 20f))
+                if (several) {
+                    castMore.visibility = VISIBLE
+                    castMore.text = c.sources.toString()
+                    castMore.background = InsetDrawable(half(start = false), 0, Zui.dp(context, 4), 0, Zui.dp(context, 4))
+                    castMore.contentDescription = "${c.sources} videos found. Choose one"
+                }
                 castPill.setTextColor(context.getColor(R.color.zinc_text_on_accent))
                 castPill.compoundDrawablesRelative[0]?.setTint(context.getColor(R.color.zinc_text_on_accent))
                 castPill.text = if (width >= Zui.dp(context, 400)) "Cast video" else "Cast"
@@ -633,6 +650,13 @@ class BrowserScreen(context: Context) : FrameLayout(context) {
                 castPill.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
             }
         }
+    }
+
+    /** One half of the split button. */
+    private fun half(start: Boolean) = Zui.cta(context, 20f).apply {
+        val round = Zui.dpf(context, 20f); val flat = Zui.dpf(context, 4f)
+        val (l, r) = if (start) round to flat else flat to round
+        cornerRadii = floatArrayOf(l, l, r, r, r, r, l, l)
     }
 
     /** 40 dp visual pill inside a 48 dp touch target; keeps the pill's own padding. */

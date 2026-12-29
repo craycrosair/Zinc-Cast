@@ -22,8 +22,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Settings (from the gear on Home). Deliberately small — see
- * docs/ZINC_CAST_SETTINGS_SIMPLIFICATION.md for what was removed and why.
+ * Settings (from the gear on Home). Deliberately small (docs/ZINC_CAST_SETTINGS_SIMPLIFICATION.md):
+ * what people change is on top, the rest opens under "More settings".
  */
 class SettingsScreen(context: Context) : NestedScrollView(context) {
 
@@ -70,6 +70,16 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
 
     private var adListsWatch: Job? = null
 
+    private val more = Zui.vbox(context)
+    private val moreArrow = Zui.icon(context, R.drawable.ic_zinc_chevup, 18, R.color.zinc_text_tertiary).apply {
+        (layoutParams as MarginLayoutParams).marginEnd = Zui.dp(context, 14)
+        scaleY = -1f // points down while closed
+    }
+    private val moreRow = Zui.listRow(context, null, "More settings", "Movement, subtitles, privacy, backup, about", trailing = moreArrow) {
+        showMore(more.visibility != VISIBLE)
+        if (more.visibility == VISIBLE) post { smoothScrollBy(0, Zui.dp(context, 160)) }
+    }.apply { background = null }
+
     private val playerSettings = PlayerSettings(context)
     private val seekValue = Zui.text(context, ZType.LABEL, R.color.zinc_accent_text, "", 1).apply {
         setPadding(Zui.dp(context, 8), 0, Zui.dp(context, 12), 0)
@@ -108,29 +118,53 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         val inner = Zui.vbox(context).apply { setPadding(Zui.dp(context, 12), 0, 0, 0) }
         column.addView(inner)
 
-        inner.addView(section("Appearance"))
+        inner.addView(section("Playing"))
         inner.addView(group(
-            appearanceRow(),
-            switchRow("Reduce transparency", "Solid backgrounds instead of frosted glass.", prefs.reduceTransparency) {
-                prefs.reduceTransparency = it; onTransparencyChanged?.invoke()
+            switchRow("A tap plays at once", "On the TV when one is chosen. Off: it asks every time.", prefs.tapPlays) {
+                prefs.tapPlays = it
+            },
+            switchRow("Block ads", "Ads and trackers in the Browser. A page's menu can allow them on one site.", prefs.blockAds) {
+                prefs.blockAds = it
+                context.zinc.adBlock.ensure(retry = true)
+                showAdLists()
             },
         ))
 
-        inner.addView(section("Navigation and accessibility"))
+        inner.addView(section("Appearance"))
         inner.addView(group(
-            switchRow("Left-handed", "Navigation button bottom-left.", prefs.leftHanded) {
+            appearanceRow(),
+            switchRow("Left-handed", "Menu button bottom left.", prefs.leftHanded) {
                 prefs.leftHanded = it; onNavigationSettingsChanged?.invoke()
             },
-            switchRow("List navigation", "A list instead of the corner ring.", prefs.listNavigation) {
-                prefs.listNavigation = it; onNavigationSettingsChanged?.invoke()
+        ))
+
+        inner.addView(section("Everything else"))
+        inner.addView(group(moreRow))
+        fillMore()
+        inner.addView(more)
+        showMore(false)
+        addView(column)
+    }
+
+    // ---------------------------------------------------------------- one level down
+
+    /** What few people change; opened with [moreRow]. */
+    private fun fillMore() {
+        more.addView(section("Look and movement"))
+        more.addView(group(
+            switchRow("Reduce transparency", "Solid backgrounds instead of glass.", prefs.reduceTransparency) {
+                prefs.reduceTransparency = it; onTransparencyChanged?.invoke()
             },
             switchRow("Reduce motion", "Simple fades instead of movement.", prefs.reduceMotion) {
                 prefs.reduceMotion = it
             },
+            switchRow("List navigation", "A list instead of the round menu.", prefs.listNavigation) {
+                prefs.listNavigation = it; onNavigationSettingsChanged?.invoke()
+            },
         ))
 
-        inner.addView(section("Player"))
-        inner.addView(group(
+        more.addView(section("Player"))
+        more.addView(group(
             Zui.listRow(context, R.drawable.ic_zinc_fwd10, "Double-tap seek interval",
                 "How far a double-tap on a video skips.", trailing = seekValue) {
                 SeekIntervalSheet(context, playerSettings.doubleTapSeekSeconds) {
@@ -146,13 +180,8 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
         showSubtitleKey()
         showSeekInterval()
 
-        inner.addView(section("Privacy"))
-        inner.addView(group(
-            switchRow("Block ads", "Ads and trackers in the Browser. A page's menu can allow them on one site.", prefs.blockAds) {
-                prefs.blockAds = it
-                context.zinc.adBlock.ensure(retry = true)
-                showAdLists()
-            },
+        more.addView(section("Privacy"))
+        more.addView(group(
             adLists,
             Zui.listRow(context, R.drawable.ic_zinc_trash, "Clear browsing data",
                 "History, cookies and cache.") {
@@ -160,8 +189,8 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
             }.apply { background = null },
         ))
 
-        inner.addView(section("Backup"))
-        inner.addView(group(
+        more.addView(section("Backup"))
+        more.addView(group(
             Zui.listRow(context, R.drawable.ic_zinc_download, "Save a backup", "Playlists, favourites, shortcuts, positions and settings.") {
                 onSaveBackup?.invoke()
             }.apply { background = null },
@@ -170,9 +199,9 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
             }.apply { background = null },
         ))
 
-        inner.addView(section("About"))
+        more.addView(section("About"))
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-        inner.addView(group(
+        more.addView(group(
             // R-10: one short line; the compatibility details open on demand.
             Zui.listRow(context, R.drawable.ic_zinc_info, "Zinc Cast $version", "TVs and compatibility") {
                 showAbout(version)
@@ -180,7 +209,12 @@ class SettingsScreen(context: Context) : NestedScrollView(context) {
             Zui.listRow(context, R.drawable.ic_zinc_file, "Licences", "Open-source parts of this app") { showLicences() }.apply { background = null },
             engineLine,
         ))
-        addView(column)
+    }
+
+    private fun showMore(on: Boolean) {
+        more.visibility = if (on) VISIBLE else GONE
+        moreArrow.rotation = if (on) 180f else 0f
+        ViewCompat.setStateDescription(moreRow, if (on) "Open" else "Closed")
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

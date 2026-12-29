@@ -52,6 +52,11 @@ class ZincPrefs(context: Context) : AdChoices {
         get() = sp.getBoolean(K_DESKTOP, false)
         set(v) = put(K_DESKTOP, v)
 
+    /** A tap on a video, a channel or a song plays it at once, on the TV if one is chosen; off: it asks where. */
+    var tapPlays: Boolean
+        get() = sp.getBoolean(K_TAP_PLAYS, true)
+        set(v) = put(K_TAP_PLAYS, v)
+
     /** Block ads and trackers in the Browser. On unless switched off, as in Brave. */
     override var blockAds: Boolean
         get() = sp.getBoolean(K_BLOCK_ADS, true)
@@ -155,6 +160,7 @@ class ZincPrefs(context: Context) : AdChoices {
         private const val K_LIST = "list_navigation"
         private const val K_COACH = "coachmark_done"
         private const val K_DESKTOP = "desktop_site"
+        private const val K_TAP_PLAYS = "tapPlays"
         private const val K_BLOCK_ADS = "block_ads"
         private const val K_SITES_WITH_ADS = "sites_with_ads"
         private const val K_CLIP = "dismissed_clip"
@@ -177,7 +183,7 @@ class ZincPrefs(context: Context) : AdChoices {
         /** What a backup takes along, each with a value of its type. A new setting belongs here too. */
         internal val BACKED_UP: Map<String, Any> = mapOf(
             K_TRANSPARENCY to false, K_APPEARANCE to 0, K_LEFT to false, K_MOTION to false, K_LIST to false, K_COACH to false,
-            K_DESKTOP to false, K_BLOCK_ADS to true, K_SITES_WITH_ADS to emptySet<String>(), K_VIDEO_SORT to "", K_MUSIC_TRACK_SORT to "",
+            K_DESKTOP to false, K_BLOCK_ADS to true, K_TAP_PLAYS to true, K_SITES_WITH_ADS to emptySet<String>(), K_VIDEO_SORT to "", K_MUSIC_TRACK_SORT to "",
             K_MUSIC_ALBUM_SORT to "", K_MUSIC_ARTIST_SORT to "", K_PHOTO_INTERVAL to "", K_PHOTO_SHUFFLE to false,
         )
     }

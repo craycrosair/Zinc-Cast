@@ -45,7 +45,7 @@ enum class GlassMaterial(
     /** Sheets, menus, dialogs. #16171E @ 80 %, blur 40 (window blur). */
     SHEET(R.color.zinc_glass_sheet, R.color.zinc_glass_sheet_solid, 40f),
     /** Search and input controls. #14151B @ 80 % (proposed 70 %; raised for hint contrast), blur 24. */
-    FIELD(R.color.zinc_glass_field, R.color.zinc_glass_chrome_solid, 24f),
+    FIELD(R.color.zinc_glass_field, R.color.zinc_glass_chrome_solid, 24f, R.color.zinc_glass_liquid),
     /** Icon controls over artwork or video. #08080C @ 50 % (proposed 42 %; raised for 3:1 icons on white frames), blur 16. */
     CLEAR(R.color.zinc_glass_clear, R.color.zinc_media_scrim, 16f),
 }

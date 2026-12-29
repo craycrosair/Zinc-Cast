@@ -48,7 +48,7 @@ class NavRailView(context: Context) : ScrollView(context) {
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         val count = Destination.entries.size
         Destination.entries.forEachIndexed { i, d ->
-            val icon = Zui.icon(context, d.icon, 24)
+            val icon = Zui.icon(context, d.icon, 22)
             val label = Zui.text(context, ZType.MICRO, R.color.zinc_text_secondary, d.label).apply { gravity = Gravity.CENTER }
             val bar = View(context).apply {
                 background = Zui.rounded(context, context.getColor(R.color.zinc_accent), 2f)
@@ -56,15 +56,15 @@ class NavRailView(context: Context) : ScrollView(context) {
             }
             val item = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Zui.dp(context, RailMetrics.MAX_ITEM_DP)).apply {
-                    marginStart = Zui.dp(context, 12)
-                    marginEnd = Zui.dp(context, 12)
+                    marginStart = Zui.dp(context, 6)
+                    marginEnd = Zui.dp(context, 6)
                     bottomMargin = if (i == count - 1) 0 else Zui.dp(context, RailMetrics.GAP_DP)
                 }
                 addView(bar)
                 addView(Zui.vbox(context).apply {
                     gravity = Gravity.CENTER
                     layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                    addView(icon); addView(label.apply { setPadding(0, Zui.dp(context, 4), 0, 0) })
+                    addView(icon); addView(label.apply { setPadding(0, Zui.dp(context, 3), 0, 0) })
                 })
                 contentDescription = d.label
                 Zui.pressable(this, 12f)
@@ -109,7 +109,8 @@ class NavRailView(context: Context) : ScrollView(context) {
             }
             val itemPx = Zui.dp(context, layout.itemDp)
             val gapPx = Zui.dp(context, layout.gapDp)
-            val compact = layout.itemDp < 56
+            // Icon and name fit into 48 dp, but not at large text.
+            val compact = layout.itemDp < 56 && resources.configuration.fontScale >= 1.15f
             if (itemPx != lastItemPx || gapPx != lastGapPx || compact != lastCompact) {
                 lastItemPx = itemPx
                 lastGapPx = gapPx
