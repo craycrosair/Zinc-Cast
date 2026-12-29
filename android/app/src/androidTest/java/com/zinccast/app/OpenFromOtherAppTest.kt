@@ -268,7 +268,8 @@ class OpenFromOtherAppTest {
     /** The other app opens its file at [path]; returns the file's address. */
     private fun send(path: String, type: String, more: String = ""): Uri {
         val uri = Uri.parse("content://com.zinccast.sender.files/" + Uri.encode(path, "/"))
-        shell("am start --activity-clear-task --activity-new-task -n $sender --es uri $uri --es type $type --es to ${ctx.packageName} $more")
+        // An action of its own each time: Android only brings the task back for the same intent again.
+        started = shell("am start -a open.${SystemClock.elapsedRealtime()} -n $sender --es uri $uri --es type $type --es to ${ctx.packageName} $more")
         return uri
     }
 
@@ -282,6 +283,8 @@ class OpenFromOtherAppTest {
         }
         return a
     }
+
+    private var started = ""
 
     private fun back() { shell("input keyevent KEYCODE_BACK") }
 
@@ -311,6 +314,7 @@ class OpenFromOtherAppTest {
         val end = SystemClock.elapsedRealtime() + ms
         while (SystemClock.elapsedRealtime() < end) { if (cond()) return; Thread.sleep(100) }
         throw AssertionError("timed out waiting for $what on Android ${Build.VERSION.RELEASE}; in front: $front, alive: $alive, " +
+            "the other app: ${started.trim()}, " +
             "on the screen: ${(front ?: alive.lastOrNull())?.let { runCatching { texts(it) }.getOrNull() }}")
     }
 

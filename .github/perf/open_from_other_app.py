@@ -39,8 +39,9 @@ def picture(name):
 
 
 def send(name, kind="video", mime="video/mp4"):
-    sh("am", "start", "--activity-clear-task", "--activity-new-task", "-n", SENDER,
-       "--es", "uri", f"content://com.zinccast.sender.files/{kind}/files/{name}", "--es", "type", mime)
+    # An action of its own each time: Android only brings the task back for the same intent again.
+    print(sh("am", "start", "-a", f"open.{name}", "-n", SENDER,
+             "--es", "uri", f"content://com.zinccast.sender.files/{kind}/files/{name}", "--es", "type", mime).strip())
 
 
 def first_frame():
