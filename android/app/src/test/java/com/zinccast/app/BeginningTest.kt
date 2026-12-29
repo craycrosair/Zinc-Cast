@@ -56,7 +56,7 @@ class BeginningTest {
         assertEquals(ItemMemory(754_000, hour, "ja", SubtitleChoice.Embedded("en", "English"), 500, 2, "3", "5"), again.get(key))
 
         again.place(key, hour - 10_000, hour, 3)
-        assertEquals("seen to the end: from the start, as chosen", ItemMemory(0, hour, "ja", SubtitleChoice.Embedded("en", "English"), 500, 3, "3", "5"), again.get(key))
+        assertEquals("seen to the end: from the start, as chosen", ItemMemory(0, hour, "ja", SubtitleChoice.Embedded("en", "English"), 500, 3, "3", "5", finished = true), again.get(key))
 
         again.notePreferredAudioLanguage("ja")
         again.clear()
