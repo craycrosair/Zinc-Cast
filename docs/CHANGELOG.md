@@ -8,6 +8,10 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- TV remote: "Subtitles" and "Audio" for what plays on the TV (ADR-0006). Subtitles: off, the ones inside an MKV or MP4 from this
+  phone, added files, a file from the phone, the online search, and timing. Audio: the film's sounds by language and format. A change
+  goes on from the same place; a TV that refuses it gets back what it played. An LG TV is told to show the subtitles it was given.
+- TV: a film goes out with the sound and subtitles last chosen for it on the phone, or in the language chosen last.
 - TV: the subtitle file chosen for a video goes along to a DLNA TV, as SRT and named in the ways LG and Samsung TVs look for, with
   the person's timing. No TV says whether it shows it; some can't. A file that a TV refuses is left out and the video still plays.
 - TV: before a phone film whose sound most TVs play as silence (DTS, DTS-HD, TrueHD) goes to a TV, the app asks. On a DLNA TV it can

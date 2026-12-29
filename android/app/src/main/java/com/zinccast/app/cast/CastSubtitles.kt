@@ -60,13 +60,13 @@ object CastSubtitles {
 class CastSubtitleSource(
     private val memory: PlaybackMemory,
     private val files: Files,
+    /** The film's own subtitles, if some of those are chosen; they go the same way as a file. */
+    private val inside: suspend (url: String) -> PhoneFilms.Inside? = { null },
     /**
      * Serves the file, moved by the offset (positive = later), and returns its URLs: beside the
      * media at that URL, or alone (null) when the phone serves no media.
      */
     private val attach: suspend (servedUrl: String?, file: ByteArray, offsetMs: Long) -> List<String>,
-    /** The film's own subtitles, if some of those are chosen; they go the same way as a file. */
-    private val inside: suspend (url: String) -> PhoneFilms.Inside? = { null },
 ) {
     /** The imported files of a video, by the player's key for it. */
     interface Files {

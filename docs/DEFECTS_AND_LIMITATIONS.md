@@ -83,6 +83,9 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-57 | The search on OpenSubtitles needs an account and a key of the person's own, and the service limits the downloads per day. Written from its public API description and tested with scripted answers; the real service was never asked | needs a key |
 | LIM-59 | Converted TV sound is stereo, needs an H.264 or HEVC picture, and keeps the phone awake and on the Wi-Fi for the whole film; each skip starts a new stream. Battery use and speed on a real phone are unknown. A Chromecast gets no converted sound: it wants a file with a length | design, device |
 | LIM-60 | Language and quality can be chosen for HLS videos that this phone relays to a DLNA TV. A Chromecast and a TV that fetches the video itself choose on their own | design |
+| LIM-61 | Sounds and subtitles inside a video can be chosen for MKV, WebM and MP4/MOV films on this phone. Other files (AVI, TS) and website videos offer subtitle files only; a website video's languages are LIM-60. Subtitles that are pictures (PGS, VobSub) can't be sent as a file: the TV has to show them itself, a Chromecast can't | design |
+| LIM-62 | A change of sound, subtitles or timing loads the video again: a few seconds each time. Nothing in DLNA does it without | design, needs a TV |
+| LIM-63 | Taking subtitles out of a film without an index reads through the whole film, 20 seconds at most; then the TV has to show its own | design, device |
 | LIM-58 | Sound above full volume uses Android's loudness effect: a loud film can distort, and a phone may leave the effect out | device |
 ## Closed
 | ID | Closed by | Evidence |
