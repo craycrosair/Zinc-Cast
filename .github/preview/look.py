@@ -19,14 +19,14 @@ def rq(method, path, body=None):
 class Phone:
     def __init__(self, w, h, touch=True, dark=True):
         o = {"args": ["--headless=new", "--no-sandbox", "--hide-scrollbars", f"--window-size={w},{h}"] + ([] if dark else [])}
-        if touch: o["mobileEmulation"] = {"deviceMetrics": {"width": w, "height": h, "pixelRatio": 2, "touch": True, "mobile": True}}
+        if touch: o["mobileEmulation"] = {"deviceMetrics": {"width": w, "height": h, "pixelRatio": 1.25, "touch": True, "mobile": True}}
         self.s = "/session/" + rq("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "chrome", "goog:chromeOptions": o, "goog:loggingPrefs": {"browser": "ALL"}}}})["sessionId"]
         rq("POST", self.s + "/goog/cdp/execute", {"cmd": "Emulation.setEmulatedMedia", "params": {"features": [{"name": "prefers-color-scheme", "value": "dark" if dark else "light"}]}})
         rq("POST", self.s + "/url", {"url": "http://127.0.0.1:8777/index.html"}); time.sleep(2.5)
     def js(self, code, *a): return rq("POST", self.s + "/execute/sync", {"script": code, "args": list(a)})
     def shot(self, name):
-        p = out / f"{name}.png"; p.write_bytes(base64.b64decode(rq("GET", self.s + "/screenshot")))
-        subprocess.run(["convert", str(p), "-resize", "50%" if "wide" not in name else "70%", "-quality", "82", str(p.with_suffix(".jpg"))]); p.unlink()
+        d = rq("POST", self.s + "/goog/cdp/execute", {"cmd": "Page.captureScreenshot", "params": {"format": "jpeg", "quality": 80}})["data"]
+        (out / f"{name}.jpg").write_bytes(base64.b64decode(d))
         for e in rq("POST", self.s + "/se/log", {"type": "browser"}): print("LOG", name, e["level"], e["message"][:300])
         over = self.js("return [document.documentElement.scrollWidth, innerWidth]"); print(name, over, flush=True)
     def at(self, sel):
