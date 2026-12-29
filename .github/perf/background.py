@@ -263,6 +263,9 @@ try:
         if sdk < 33 and not maybe_tap("^Stop$", 5):
             maybe_tap("^Expand", 1)
             maybe_tap("^Stop$", 5) or print("in the notifications:", [x for x, _ in screen()][:40])
+        if sdk < 33 and not wait_for("a stop after the first touch", 8, lambda s: s["state"] == "STOPPED"):
+            print("after the touch:", [f"{label} {at}" for label, at in screen()][:60])
+            tap("^Stop$", 5) if any(label == "Stop" for label, _ in screen()) else None
         if sdk < 33: print("Stop in the notification:", "works" if wait_for("a stop", 8, lambda s: s["state"] == "STOPPED") else "doesn't work")
     else:
         print([x for x, _ in screen()])

@@ -143,16 +143,25 @@ if not maybe_tap("^Zinc Cast backup", 8):
 time.sleep(4)
 picture("chosen")
 if not any(x == "Backup restored" for x in labels()):
-    # Android 11's file screen ignores a touch that lasts no time at all, as adb's is.
+    # Android 11's file screen ignores adb's touches (they don't say that they are a finger's): the emulator's
+    # own touch screen, which counts in real pixels, and then the keyboard.
     print("still there:", labels()[:30], rows())
+    real = re.search(r"Physical size: (\d+)x", sh("wm", "size"))
+    k = int(real[1]) / 540 if real else 2
     x, y = find("^Zinc Cast backup", 5)
-    sh("input", "swipe", str(x), str(y - 60), str(x), str(y - 60), "90")
+    for what in ("1", "0"):
+        print("touch:", adb("emu", "event", "mouse", str(int(x * k)), str(int((y - 60) * k)), "0", what).strip())
+        time.sleep(0.1)
     time.sleep(4)
-    if not any(x == "Backup restored" for x in labels()):
-        tap("^List view$")
-        x, y = find("^Zinc Cast backup", 5)
-        sh("input", "swipe", str(x), str(y), str(x), str(y), "90")
-        time.sleep(4)
+    for keys in (["TAB"], ["TAB"], ["TAB"], ["DPAD_DOWN"], ["DPAD_DOWN"], ["TAB"], ["TAB"]):
+        if any(x == "Backup restored" for x in labels()):
+            print("chosen")
+            break
+        print("focus on:", re.findall(r'text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?focused="true"', sh("cat", "/sdcard/ui.xml")))
+        sh("input", "keyevent", *[f"KEYCODE_{key}" for key in keys])
+        if any("backup" in a + b for a, b in re.findall(r'text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?focused="true"', sh("cat", "/sdcard/ui.xml"))):
+            sh("input", "keyevent", "KEYCODE_ENTER")
+            time.sleep(3)
     picture("chosen-2")
 print("the app's own words:", sh("logcat", "-d", "-s", "ZincBackup").strip()[-300:])
 find("^Backup restored$", 40)
