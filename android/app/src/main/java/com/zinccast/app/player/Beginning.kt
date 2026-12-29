@@ -25,12 +25,15 @@ sealed interface Beginning {
     data class Ask(val question: ResumeQuestion) : Beginning
 
     companion object {
+        /** Someone who saw less than this only looked in: it begins at the beginning, without a question. */
+        const val SEEN_MS = 30_000L
+
         /**
          * For a video left at [positionMs]. [byHand]: someone opened this very video. One that comes by
          * itself (the next in a folder or queue) never waits for an answer.
          */
         fun of(positionMs: Long, durationMs: Long, byHand: Boolean): Beginning = when {
-            !ResumePolicy.shouldResume(positionMs, durationMs) -> Start
+            positionMs < SEEN_MS || !ResumePolicy.shouldResume(positionMs, durationMs) -> Start
             byHand -> Ask(ResumeQuestion(positionMs, durationMs))
             else -> GoOn(positionMs)
         }

@@ -22,7 +22,8 @@ class BeginningTest {
     @Test fun onlyAVideoLeftInTheMiddleAsks() {
         fun of(at: Long, length: Long = hour) = Beginning.of(at, length, byHand = true)
         assertEquals(Beginning.Start, of(0))
-        assertEquals("only looked in", Beginning.Start, of(5_000))
+        assertEquals("only looked in", Beginning.Start, of(29_999))
+        assertEquals(Beginning.Ask(ResumeQuestion(30_000, hour)), of(30_000))
         assertEquals(Beginning.Ask(ResumeQuestion(754_000, hour)), of(754_000))
         assertEquals("the closing credits", Beginning.Start, of(hour - 100_000))
         assertEquals("a clip of half a minute", Beginning.Start, of(12_000, 30_000))

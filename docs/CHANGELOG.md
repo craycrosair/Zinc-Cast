@@ -10,7 +10,7 @@ Status words follow AGENTS.md: nothing here is device-verified unless it says so
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
 - Every video is remembered in one place (`PlaybackMemory`), whether it plays on the phone or on a TV: where it stopped, its sound and
   its subtitles with their timing. Saved every 5 seconds while it plays, for the last 1,000 videos. Opened again, a video that was left
-  in the middle asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was
+  in the middle (30 seconds or more in) asks "Resume from 12:34" or "Start over". The next video of a folder or queue asks nothing: it goes on where it was
   left and says so. "Continue watching", going from phone to TV or back, and Undo go on without a question. A video seen to the end starts
   again with the same sound and subtitles. Live channels have no place. "Clear browsing data" forgets all of it.
 - A file from another app is recognised by its name and size, a website's video by its link without the parts that expire.
