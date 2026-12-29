@@ -104,6 +104,9 @@ for attempt in range(4):
     sh("input", "keyevent", "BACK")
     time.sleep(1)
 sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
+time.sleep(2)
+start(PKG)  # the list may have closed by itself, and then Back left the app
+time.sleep(2)
 go_to("Videos")
 maybe_tap("^Allow access$", 4)
 def play_series():
@@ -244,32 +247,41 @@ try:
     sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/x-mpegURL", "-d",
        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
     time.sleep(12)
-    # The controls stay while the video is paused: a tap for the controls, one on the pause button.
-    # How soon they come after a tap depends on how busy the emulator is.
-    for gap in (0.7, 1.0, 1.4, 1.8, 0.5, 1.2, 1.6, 2.2):
-        try:
-            items = dict(screen())
-        except SystemExit:  # a screen that moves all the time can't be read: the film is wide, so its middle is here
-            items = {"Show player controls": (568, 270)}
-        if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
-            if ONLY.startswith("gone"):
-                import base64
-                for n in range(6):
-                    print(f"picture after-{n}: " + base64.b64encode(adb("exec-out", "screencap", "-p", binary=True)).decode())
-                    time.sleep(0.5)
-            for _ in range(3):
-                try:
-                    print("after Cast:", [label for label, _ in screen()][:25])
-                except SystemExit as e:
-                    print("after Cast:", e)
-                if any(re.search("^Start over$|^Replace$", label) for label, _ in screen()):
-                    break
-            break
-        # A wide video turns the screen on its side: the middle is where the player says it is.
-        x, y = items.get("Show player controls", (270, 600))
-        print("on the screen:", list(items)[:12], "middle at", x, y)
-        sh(f"input tap {x} {y}; sleep {gap}; input tap {x} {y}")
-        time.sleep(2)
+    if ONLY.startswith("gone"):
+        import base64
+        # Cast is touched where it is: 32 dp from the edge, the player lies on its side.
+        for _ in range(8):
+            sh("input tap 600 250; sleep 0.7; input tap 1158 69")
+            time.sleep(1.5)
+            if "PlayerActivity" not in "".join(x for x in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x):
+                break
+            time.sleep(5)
+        print("cast touched at", sh("date", "+%T").strip())
+        for n in range(14):
+            print(f"picture after-{n}: " + base64.b64encode(adb("exec-out", "screencap", "-p", binary=True)).decode())
+            time.sleep(0.3)
+    else:
+        # The controls stay while the video is paused: a tap for the controls, one on the pause button.
+        # How soon they come after a tap depends on how busy the emulator is.
+        for gap in (0.7, 1.0, 1.4, 1.8, 0.5, 1.2, 1.6, 2.2):
+            try:
+                items = dict(screen())
+            except SystemExit:  # a screen that moves all the time can't be read: the film is wide, so its middle is here
+                items = {"Show player controls": (568, 270)}
+            if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
+                for _ in range(3):
+                    try:
+                        print("after Cast:", [label for label, _ in screen()][:25])
+                    except SystemExit as e:
+                        print("after Cast:", e)
+                    if any(re.search("^Start over$|^Replace$", label) for label, _ in screen()):
+                        break
+                break
+            # A wide video turns the screen on its side: the middle is where the player says it is.
+            x, y = items.get("Show player controls", (270, 600))
+            print("on the screen:", list(items)[:12], "middle at", x, y)
+            sh(f"input tap {x} {y}; sleep {gap}; input tap {x} {y}")
+            time.sleep(2)
     maybe_tap("^Start over$", 3)
     maybe_tap("^Replace$", 1)
     if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
@@ -302,7 +314,7 @@ if ONLY.startswith("gone"):
     time.sleep(60)
     pid = sh("pidof", PKG).strip()
     print("--- everything the app logged")
-    print(sh("logcat", "-d", "-v", "time", f"--pid={pid}")[-40000:])
+    print("\n".join(x for x in sh("logcat", "-d", "-v", "time", f"--pid={pid}").splitlines() if "EGL_emul" not in x)[-60000:])
 print("--- the app's log")
 print("\n".join(x for x in sh("logcat", "-d", "-v", "time").splitlines()
                 if re.search(r" [A-Z]/Zinc|TvAlone|LocalCastService: |zinc_core|ForegroundService|FATAL|Freez.*zinc|am_kill.*zinc", x) and "MediaSession" not in x)[-9000:])

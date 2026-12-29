@@ -15,13 +15,6 @@
    "apk": "small",
    "only": "gone-wifi",
    "nth": "-gone-wifi"
-  },
-  {
-   "job": "film",
-   "api": "30",
-   "apk": "small",
-   "only": "gone",
-   "nth": "-gone"
   }
  ]
 }
