@@ -324,27 +324,16 @@ impl Drop for ConvertedFilm {
 }
 
 impl Shared {
-    fn units(&self, pictures: (&[Sample], &[u8]), frames: (&[Sample], &[u8])) -> Option<Units> {
-        let split = |(samples, mut data): (&[Sample], &[u8]),
-                     write: &dyn Fn(&Sample, &[u8]) -> Option<Vec<u8>>| {
-            let mut out = Vec::with_capacity(samples.len());
-            for s in samples {
-                let (one, rest) = data.split_at_checked(s.size)?;
-                data = rest;
-                out.push(Unit {
-                    pts: ticks(s.pts_us),
-                    dts: ticks(s.dts_us.min(s.pts_us)),
-                    key: s.key,
-                    data: write(s, one)?,
-                });
-            }
-            data.is_empty().then_some(out)
-        };
+    fn units(
+        &self,
+        (pictures, picture_data): (&[Sample], &[u8]),
+        (frames, frame_data): (&[Sample], &[u8]),
+    ) -> Option<Units> {
         Some(Units {
             video_format: Some(self.video),
             audio_format: Some(AudioFormat::Aac),
-            video: split(pictures, &|s, d| Some(self.picture(s.key, d)))?,
-            audio: split(frames, &|_, d| {
+            video: split(pictures, picture_data, |s, d| Some(self.picture(s.key, d)))?,
+            audio: split(frames, frame_data, |_, d| {
                 let mut frame = fmp4::adts_header(self.adts, d.len())?.to_vec();
                 frame.extend_from_slice(d);
                 Some(frame)
@@ -362,6 +351,26 @@ impl Shared {
         let sets: &[u8] = if key { &self.parameter_sets } else { &[] };
         [self.video.delimiter(), sets, rest].concat()
     }
+}
+
+/// The samples in a block of data, each as `write` puts it; `None` if they don't fill it exactly.
+fn split(
+    samples: &[Sample],
+    mut data: &[u8],
+    write: impl Fn(&Sample, &[u8]) -> Option<Vec<u8>>,
+) -> Option<Vec<Unit>> {
+    let mut out = Vec::with_capacity(samples.len());
+    for s in samples {
+        let (one, rest) = data.split_at_checked(s.size)?;
+        data = rest;
+        out.push(Unit {
+            pts: ticks(s.pts_us),
+            dts: ticks(s.dts_us.min(s.pts_us)),
+            key: s.key,
+            data: write(s, one)?,
+        });
+    }
+    data.is_empty().then_some(out)
 }
 
 /// The first NAL unit after a start code, and what follows it (from the next start code on).

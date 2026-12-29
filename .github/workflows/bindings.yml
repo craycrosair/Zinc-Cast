@@ -1,0 +1,35 @@
+# TEMPORARY: the one bindings run the owner approved on 2026-12-29. Removed right after it.
+name: bindings
+
+on:
+  push:
+    branches: ["claude/project-thread-w795rx"]
+    paths: [".github/workflows/bindings.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: The code is in order first
+        working-directory: rust
+        run: |
+          rustup toolchain install
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - name: Generate
+        run: rust/scripts/gen-bindings.sh
+      - name: What changed
+        run: git status --short && git diff --stat
+      - name: Pack
+        run: tar -czf bindings.tgz android/app/src/generated/uniffi rust/bindings
+      - uses: 
+        with:
+          name: bindings
+          path: bindings.tgz
