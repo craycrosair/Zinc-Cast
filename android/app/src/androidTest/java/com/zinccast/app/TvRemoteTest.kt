@@ -270,7 +270,7 @@ class TvRemoteTest {
         while (SystemClock.elapsedRealtime() < end) { if (runCatching(cond).getOrDefault(false)) return; Thread.sleep(100) }
         val seen = ArrayList<String>()
         node { n -> (n.contentDescription ?: n.text)?.let { seen += it.toString() }; false }
-        val log = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v time -s ZincCast LocalCastService ZincCore")).use { String(it.readBytes()) }.lines().takeLast(25)
+        val log = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("logcat -d -v time --pid=${android.os.Process.myPid()} *:I")).use { String(it.readBytes()) }.lines().filter { "ZincPlayback" !in it }.takeLast(60)
         throw AssertionError("timed out waiting for $what; log=$log; loads=${tv.loads.size} seeks=${tv.seeks} actions=${tv.actions.takeLast(12)} on screen=$seen")
     }
 
