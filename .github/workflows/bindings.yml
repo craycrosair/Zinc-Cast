@@ -27,9 +27,6 @@ jobs:
         run: rust/scripts/gen-bindings.sh
       - name: What changed
         run: git status --short && git diff --stat
-      - name: Pack
-        run: tar -czf bindings.tgz android/app/src/generated/uniffi rust/bindings
-      - uses: 
-        with:
-          name: bindings
-          path: bindings.tgz
+      # No upload: the two folders are public source, short enough for the log.
+      - name: Hand over
+        run: tar -cJf - android/app/src/generated/uniffi rust/bindings | base64 -w 200 | sed 's/^/BINDINGS /'
