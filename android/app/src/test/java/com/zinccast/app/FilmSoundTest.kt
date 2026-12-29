@@ -3,7 +3,11 @@ package com.zinccast.app
 import com.zinccast.app.cast.DecodeTimes
 import com.zinccast.app.cast.FilmSound
 import com.zinccast.app.cast.SoundClock
+import com.zinccast.app.cast.StreamWish
 import com.zinccast.app.player.TrackOptions
+import com.zinccast.core.StreamChoices
+import com.zinccast.core.StreamQuality
+import com.zinccast.core.StreamSound
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,6 +79,28 @@ class FilmSoundTest {
         c.reset()
         assertEquals(0, c.place(9_000_000, 480))
         assertEquals(9_000_000L, c.timeOf(0))
+    }
+
+    private val hindi = StreamSound("hi", "Hindi", false)
+    private val english = StreamSound("eng", "English", true)
+    private val comments = StreamSound("en", "Director", false)
+    private val hd = StreamQuality(1080u, 5_000_000u)
+    private val sd = StreamQuality(480u, 900_000u)
+
+    @Test fun aWebVideosChoicesReadWell() {
+        val c = StreamChoices(listOf(english, hindi, comments), listOf(hd, sd))
+        assertTrue(StreamWish.offered(c))
+        assertFalse(StreamWish.offered(StreamChoices(listOf(english), listOf(hd))))
+        assertFalse(StreamWish.offered(null))
+        assertEquals("Hindi", StreamWish.label(hindi))
+        assertEquals("English · Director", StreamWish.label(comments))
+        assertEquals("1.5 Mbit/s", StreamWish.label(StreamQuality(null, 1_500_000u)))
+        assertEquals("English · Automatic quality", StreamWish.summary(c, StreamWish()))
+        assertEquals("Hindi · 480p", StreamWish.summary(c, StreamWish("hin", 900_000u)))
+        assertEquals("a language it hasn't", "English · Automatic quality", StreamWish.summary(c, StreamWish("ta")))
+        assertEquals("1080p", StreamWish.summary(StreamChoices(emptyList(), listOf(hd, sd)), StreamWish(null, 5_000_000u)))
+        assertEquals("English", StreamWish.soundOf(english))
+        assertEquals("hi", StreamWish.soundOf(hindi.copy(name = "")))
     }
 
     @Test fun languageCodesOfAllKindsMeet() {

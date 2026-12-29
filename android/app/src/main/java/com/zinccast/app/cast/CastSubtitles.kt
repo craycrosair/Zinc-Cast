@@ -15,11 +15,12 @@ import java.io.IOException
  * What happens to the subtitle file a person chose for a video when that video goes to a TV. Pure.
  *
  * The phone's media server hands a subtitle file over: beside a video it serves itself, or alone
- * when the Chromecast loads the video from the web. DLNA has no common way to do it, and the app
- * never guesses from a TV's name or from the video playing.
+ * when the Chromecast loads the video from the web. A DLNA TV gets the file with the video, named in
+ * the ways that LG and Samsung TVs look for. No TV says whether it shows them, and neither does the app.
  */
 object CastSubtitles {
-    const val DLNA_UNSUPPORTED = "This TV can't show subtitle files from Zinc Cast."
+    /** Said once for each TV. */
+    const val MAY_BE_IGNORED = "Subtitles sent. If they don't show, turn them on with the TV's own remote. Some TVs can't show them."
     const val FORMAT_UNSUPPORTED = "This kind of subtitle file (TTML) can't be sent to a TV."
     const val UNREADABLE = "This subtitle file can't be read."
     const val NOT_SENT = "The subtitle file couldn't be sent, so the video plays without it."
@@ -38,11 +39,10 @@ object CastSubtitles {
     /**
      * [choice] is what the player last showed for this video and [files] its files.
      */
-    fun decide(choice: SubtitleChoice?, files: List<ImportedSubtitle>, chromecast: Boolean): Decision {
+    fun decide(choice: SubtitleChoice?, files: List<ImportedSubtitle>): Decision {
         val id = (choice as? SubtitleChoice.Imported)?.id ?: return Decision.Nothing
         val file = files.firstOrNull { it.id == id } ?: return Decision.Nothing // deleted since
         return when {
-            !chromecast -> Decision.Tell(DLNA_UNSUPPORTED)
             file.format == SubtitleImport.Format.TTML -> Decision.Tell(FORMAT_UNSUPPORTED)
             else -> Decision.Send(file)
         }
@@ -78,17 +78,26 @@ class CastSubtitleSource(
         }
     }
 
-    class Result(val tracks: List<ChromecastMedia.SubtitleTrack> = emptyList(), val note: String? = null)
+    class Result(
+        /** For a Chromecast: where the phone serves them. */
+        val tracks: List<ChromecastMedia.SubtitleTrack> = emptyList(),
+        val note: String? = null,
+        /** For a DLNA TV: the file goes along with the video. */
+        val file: ForTv? = null,
+    )
+
+    class ForTv(val data: ByteArray, val offsetMs: Long)
 
     /** [servedUrl]: where the phone serves the video [url], null when the TV loads it from the web. */
     suspend fun prepare(url: String, chromecast: Boolean, servedUrl: String?): Result {
         val key = PlaybackKeys.of(url)
         val chosen = memory.get(key) ?: return Result()
         if (chosen.subtitle !is SubtitleChoice.Imported) return Result() // no need to list files
-        return when (val d = CastSubtitles.decide(chosen.subtitle, files.list(key), chromecast)) {
+        return when (val d = CastSubtitles.decide(chosen.subtitle, files.list(key))) {
             CastSubtitles.Decision.Nothing -> Result()
             is CastSubtitles.Decision.Tell -> Result(note = d.userMessage)
             is CastSubtitles.Decision.Send -> try {
+                if (!chromecast) return Result(file = ForTv(files.read(key, d.file), chosen.subtitleOffsetMs))
                 val served = attach(servedUrl, files.read(key, d.file), chosen.subtitleOffsetMs)
                 Result(tracks = served.map { CastSubtitles.track(d.file, it) })
             } catch (e: IOException) {

@@ -1,19 +1,24 @@
 # Zinc Cast — Progress (overwrite in place; ≤ 60 lines)
 
-**Updated:** 2026-12-23 · Claude Code (**the TV work and the sound, channels and ad blocking work joined on one branch**)
-**Work branch:** `claude/project-thread-caa60b`, from `claude/project-thread-x6fs4g` @ `f088a3e`, with `claude/more-formats-0ehc34` @ `2a2da43`
-merged into it at `91b7164`. `main` is unchanged; no pull request, no merge.
+**Updated:** 2026-12-29 · Claude Code (**six improvements after comparing XPlayer and Web Video Caster**)
+**Work branch:** `claude/project-thread-w795rx`, from `claude/open-videos-from-other-apps-79rqyr` @ `e0789b7`, which holds all earlier work.
+`main` is unchanged; no pull request, no merge.
 **Next owner action:** try the joined build on a real phone and TV; then DL-35, the release key and the merge.
 
 ## Current state
 - All six destinations implemented. Radio cancelled. AirPlay unsupported on Android.
 - Register: `docs/DEFECTS_AND_LIMITATIONS.md` · matrix: `docs/REQUIREMENTS_TRACEABILITY.md` · changes: `docs/CHANGELOG.md`.
 - Builds: `scripts/build-app.sh` (optimized for the owner's phone, from nothing, FFmpeg included, tried on a fresh Kali container). Release compiles unsigned in CI.
-- Bindings: regenerated once on this branch (`4bb8037`, only additions), with the owner's yes of 2026-12-23.
+- Bindings: regenerated on 2026-12-29 with the owner's yes, twice: the first result didn't build (ADR-0005).
 
 ## Done on this branch
 | Work | Status |
 |---|---|
+| Subtitle files on a DLNA TV (2026-12-29) | Host-tested and Emulator-verified with scripted TVs; TV-pending |
+| Warning and conversion for DTS and TrueHD films on a DLNA TV (ADR-0005) | Emulator-verified (picture, pitch, subtitles of what the scripted TV got); device- and TV-pending |
+| Language and quality of a website video on a DLNA TV | Host-tested, sheet Emulator-verified; TV-pending |
+| Folder plays through, watched line, hold for 2x, louder than full | Host-tested, hold Emulator-verified; device-pending |
+| Search on OpenSubtitles with the person's own key (ADR-0004) | Emulator-verified with scripted answers; the real service was never asked |
 | Own sound decoders: AC-3, E-AC-3, TrueHD, DTS, MP2, ALAC (ADR-0003) | Emulator-verified (pitch measured); device-pending |
 | http streams in the phone player only (ADR-0003) | Emulator-verified; device-pending |
 | Silent streams with half a codec list, broadcasts without clean restart pictures, reasons for not playing | Emulator-verified; device-pending |
@@ -40,7 +45,7 @@ Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
 1. A real phone, a real Chromecast, a real DLNA TV: nothing on this branch was tried on one.
 2. A sample of the owner's playlist was opened from a server in the USA (reliability doc §7.1); from India the country limits differ.
 3. FFmpeg's video decoders are a new question for the owner: MPEG-2 pictures are about 1 % of the channels, 10-bit H.264 none of the sample.
-4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-55, DL-40: see the register.
+4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-60, DL-40, DL-41: see the register.
 
 ## Working rules that changed
 - Checks run in `.github/workflows/checks.yml` on every push to `claude/**`: Rust, unit tests, lint, emulator tests,

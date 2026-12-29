@@ -25,6 +25,7 @@ import com.zinccast.app.cast.ChromecastManager
 import com.zinccast.app.cast.ChromecastManager.SessionState
 import com.zinccast.app.cast.ChromecastMedia
 import com.zinccast.app.cast.RemoteSessionState
+import com.zinccast.app.cast.StreamWish
 import com.zinccast.app.core.ActivePlayer
 import com.zinccast.app.core.Backup
 import com.zinccast.app.core.CacheMeta
@@ -66,14 +67,21 @@ import com.zinccast.app.ui.screens.PhotosScreen
 import com.zinccast.app.ui.sheets.PageVideoSheet
 import com.zinccast.app.ui.sheets.RemoteModel
 import com.zinccast.app.ui.sheets.RemoteSheet
+import com.zinccast.app.ui.sheets.SoundAnswer
+import com.zinccast.app.ui.sheets.StreamChoiceSheet
 import com.zinccast.app.ui.sheets.SubtitleSearchSheet
+import com.zinccast.app.ui.sheets.TvSoundSheet
 import com.zinccast.core.OwnedFile
 import com.zinccast.core.PlaybackState
 import com.zinccast.core.PlaybackStatus
+import com.zinccast.core.StreamChoices
+import com.zinccast.core.StreamQuality
+import com.zinccast.core.StreamSound
 import com.zinccast.core.ZincEngine
 import com.zinccast.core.defaultEngineOptions
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -265,6 +273,47 @@ class ScreensTest {
         }
     }
 
+    /** The question before a film that the TV would play silently, and what closing it means. */
+    @Test fun theTvSoundQuestionTakesEachAnswerOnce() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val answers = ArrayList<SoundAnswer?>()
+            lateinit var sheet: TvSoundSheet
+            fun ask(convertible: Boolean, chromecast: Boolean) =
+                s.onActivity { a -> sheet = TvSoundSheet(a, "DTS", "Living room", convertible, chromecast) { answers += it }; sheet.show() }
+            for ((label, answer) in listOf("Convert the sound" to SoundAnswer.CONVERT, "Send as it is" to SoundAnswer.AS_IT_IS, "Play on this phone" to SoundAnswer.PHONE)) {
+                ask(convertible = true, chromecast = false)
+                waitFor(label) { on(s) { shownText(sheet, label) } }
+                on(s) { tapText(sheet, label) }
+                waitFor("an answer to $label") { answers.lastOrNull() == answer }
+            }
+            ask(convertible = false, chromecast = true)
+            waitFor("the Chromecast's words") { on(s) { shownText(sheet, "A Chromecast can't play DTS") } }
+            assertTrue("no promise this phone can't keep", on(s) { !shownText(sheet, "Convert the sound") })
+            on(s) { sheet.dismiss() }
+            waitFor("no answer") { answers.size == 4 }
+            assertEquals(null, answers.last())
+        }
+    }
+
+    @Test fun languageAndQualityAreChosenTogether() {
+        ActivityScenario.launch(DesignGalleryActivity::class.java).use { s ->
+            val chosen = ArrayList<StreamWish>()
+            val choices = StreamChoices(
+                listOf(StreamSound("en", "English", true), StreamSound("hi", "Hindi", false)),
+                listOf(StreamQuality(1080u, 5_000_000uL), StreamQuality(480u, 900_000uL)),
+            )
+            lateinit var sheet: StreamChoiceSheet
+            s.onActivity { a -> sheet = StreamChoiceSheet(a, choices, StreamWish(), "Play on TV") { chosen += it }; sheet.show() }
+            waitFor("English as the site has it") { on(s) { shownButton(sheet, "Language: English, selected") } != null }
+            on(s) { shownButton(sheet, "Language: Hindi")!!.performClick() }
+            on(s) { shownButton(sheet, "Quality: 480p")!!.performClick() }
+            waitFor("both choices") { on(s) { shownButton(sheet, "Language: Hindi, selected") != null && shownButton(sheet, "Quality: 480p, selected") != null } }
+            assertTrue("nothing happens before the button", chosen.isEmpty())
+            on(s) { tapText(sheet, "Play on TV") }
+            assertEquals(listOf(StreamWish("Hindi", 900_000uL)), chosen)
+        }
+    }
+
     /** Without a key nothing can be sent; with one, only what the field shows; the file that comes back is used. */
     @Test fun subtitlesAreSearchedOnlineOnlyWhenAskedTo() {
         val prefs = (ctx.applicationContext as ZincApplication).prefs
@@ -381,7 +430,7 @@ class ScreensTest {
             }
             assertTrue(answer, answer.startsWith("HTTP/1.1 200") && "text/vtt" in answer)
             assertTrue(answer, "00:00:02.500 --> 00:00:03.500\n\u0B95\u0BA3\u0BBF Hello" in answer)
-            assertEquals(CastSubtitles.DLNA_UNSUPPORTED, runBlocking { source.prepare(video, chromecast = false, servedUrl = null) }.note)
+            assertNotNull(runBlocking { source.prepare(video, chromecast = false, servedUrl = null) }.file)
         } finally {
             engine.shutdown()
             engine.close()

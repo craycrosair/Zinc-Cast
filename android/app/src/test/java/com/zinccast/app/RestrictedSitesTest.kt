@@ -340,11 +340,15 @@ class RestrictedSitesTest {
 
     @Test fun g3_engineCastOccursOnlyInExecuteCast() {
         val src = readSrc("java/com/zinccast/app/MainActivity.kt")
-        val occurrences = Regex("""engine\.cast\(""").findAll(src).toList()
-        assertEquals("engine.cast( must occur exactly once in MainActivity.kt", 1, occurrences.size)
+        val occurrences = Regex("""engine\.cast(With|WithHeaders)?\(""").findAll(src).toList()
+        assertEquals("a link must be cast at exactly one place in MainActivity.kt", 1, occurrences.size)
 
         val execCastBody = body(src, "private fun executeCast(")
-        assertTrue("engine.cast( must occur inside executeCast", execCastBody.contains("engine.cast("))
+        assertTrue("engine.castWith( must occur inside executeCast", execCastBody.contains("engine.castWith("))
+        // Films from this phone, converted on the way: only from there as well.
+        assertEquals(1, Regex("""engine\.castConverted\(""").findAll(src).count())
+        assertEquals("its declaration and one call", 2, Regex("""\bcastFilm\(""").findAll(src).count())
+        assertTrue(execCastBody.contains("castFilm("))
     }
 
     @Test fun g4_openLiveChannelFiltersRestricted() {

@@ -8,6 +8,13 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- TV: the subtitle file chosen for a video goes along to a DLNA TV, as SRT and named in the ways LG and Samsung TVs look for, with
+  the person's timing. No TV says whether it shows it; some can't. A file that a TV refuses is left out and the video still plays.
+- TV: before a phone film whose sound most TVs play as silence (DTS, DTS-HD, TrueHD) goes to a TV, the app asks. On a DLNA TV it can
+  convert the sound to AAC stereo on the phone while the film plays; the picture is passed on as it is (ADR-0005). The answer is
+  kept for that TV and can be changed from the remote. Chromecast: the warning only.
+- TV: the language and picture quality of a website video on a DLNA TV can be chosen, on the page's video sheet and from the
+  remote. The language chosen last is used for the next video that has it.
 - Videos: a folder plays through from any of its videos, on the phone or the TV, in the order a person would read the names
   (episode 2 before episode 10). A queue that would be replaced is asked about first. A line on a video's picture shows how
   far it was watched, here or on a TV.

@@ -54,7 +54,8 @@ Everything here is host-verified or read from code; nothing was observed on a de
 - **Photos:** the phone sends a sanitized JPEG copy (≤ 1920 px, metadata removed) with a generic "Photo n" title.
 
 ## DLNA (for comparison)
-- Same media server, token, peer allowlist and lifetime rules. Discovery is SSDP on the LAN. A DLNA TV receives the
+- Same media server, token, peer allowlist and lifetime rules, also for a subtitle file that goes along with a video and for a film
+  whose sound is converted (2026-12-29). Discovery is SSDP on the LAN. A DLNA TV receives the
   title in DIDL-Lite metadata over unauthenticated UPnP SOAP.
 
 ## Permissions relevant to the form

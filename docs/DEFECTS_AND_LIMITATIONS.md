@@ -29,7 +29,7 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-02 | Packaged native libraries = **P-2d (2026-12-01)**, rebuilt from the current Rust (Batch D4: StreamHeaders/cast_with_headers, OwnedFile, DLNA volume range) to match the G3 regenerated bindings; validated on host only (61/61: ELF/ABI, 16 KB on 64-bit, 155 FFI exports, 47/47 UniFFI checksums), security-reviewed SAFE TO RUN, installed by the owner; never loaded on an Android device or emulator | D-11 / LDPlayer Round 1 |
 | LIM-03 | AirPlay unsupported on Android; never claimed | D-13 |
 | LIM-04 | Fire TV only via compatible DLNA receiver apps | D-13 |
-| LIM-05 | DLNA: no per-vendor profiles, LG quirk only. A DLNA TV gets no subtitle files: there is no common way to offer them, so the app says "This TV can't show subtitle files from Zinc Cast." for every one (F-17) | needs TV testing |
+| LIM-05 | DLNA: no per-vendor profiles, LG quirk only. A subtitle file goes along with a video (F-17), in the ways LG and Samsung TVs are known to look for; no TV says whether it shows it, and some ignore it. TTML files are not sent | needs TV testing |
 | LIM-06 | Restricted platforms (YouTube, Netflix, …) and DRM content are never detected or cast | D-5/D-6, by design |
 | LIM-07 | Browser detection limits: shadow-DOM media, Web Audio, frames without the reporter, timer throttling | WP-3 report |
 | LIM-08 | D2D/backup exclusion unverified on device; OEM transfer tools may ignore platform rules | WP-6, device |
@@ -81,6 +81,8 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-55 | A web video with a page's subtitles on a Chromecast needs a site that allows other players to read the video (CORS); otherwise it is sent again without them | receiver rule, needs a Chromecast |
 | LIM-56 | "Open with" is the other app's choice: one that plays videos inside itself (Telegram on a plain tap) reaches Zinc Cast only through its own "Open in…". A bare link without a type reaches a player only up to Android 11; from Android 12 on it goes to the web browser. Old `file://` addresses are refused: they could point at Zinc Cast's own files | Android rule, design |
 | LIM-57 | The search on OpenSubtitles needs an account and a key of the person's own, and the service limits the downloads per day. Written from its public API description and tested with scripted answers; the real service was never asked | needs a key |
+| LIM-59 | Converted TV sound is stereo, needs an H.264 or HEVC picture, and keeps the phone awake and on the Wi-Fi for the whole film; each skip starts a new stream. Battery use and speed on a real phone are unknown. A Chromecast gets no converted sound: it wants a file with a length | design, device |
+| LIM-60 | Language and quality can be chosen for HLS videos that this phone relays to a DLNA TV. A Chromecast and a TV that fetches the video itself choose on their own | design |
 | LIM-58 | Sound above full volume uses Android's loudness effect: a loud film can distort, and a phone may leave the effect out | device |
 ## Closed
 | ID | Closed by | Evidence |
