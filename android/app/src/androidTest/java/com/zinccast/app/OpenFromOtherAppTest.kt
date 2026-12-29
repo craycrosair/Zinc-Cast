@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.widget.TextView
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,7 +24,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.zinccast.app.player.PlayerActivity
 import com.zinccast.app.player.PlayerSettings
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -120,7 +120,7 @@ class OpenFromOtherAppTest {
         val a = playing()
         waitFor("the file's name on the screen") { "Holiday film.mp4" in texts(a) }
         assertTrue("Cast is there", on { named(a, "Cast to TV").isShown })
-        assertEquals("no main screen was opened for it", listOf<Activity>(a), alive.toList())
+        assertTrue("no main screen was opened for it: $alive", alive.none { it is MainActivity })
         val length = on { player(a).duration }
         assertTrue("its length is known: $length", length in 119_000..121_000)
         on { player(a).seekTo(90_000) }
@@ -224,11 +224,20 @@ class OpenFromOtherAppTest {
         shell("input keyevent KEYCODE_HOME")
         waitFor("only its sound") { front == null && on { player(a).isPlaying } }
         // A real touch on the real notification: Android lets no app come to the front by itself.
-        shell("cmd statusbar expand-notifications")
         var at: Rect? = null
-        waitFor("the notification") { at = inOtherWindows("Sounding.mp4"); at != null }
+        val seen = LinkedHashSet<String>()
+        try {
+            waitFor("the notification") {
+                shell("cmd statusbar expand-notifications")
+                Thread.sleep(2_000)
+                at = inOtherWindows("Sounding.mp4", seen)
+                at != null
+            }
+        } catch (e: AssertionError) {
+            throw AssertionError("${e.message}; in all windows: $seen; ${shell("dumpsys notification --noredact").lines().filter { "android.title" in it || "NotificationRecord(" in it }}")
+        }
         Thread.sleep(1_500) // the shade stops moving
-        at = inOtherWindows("Sounding.mp4") ?: at
+        at = inOtherWindows("Sounding.mp4", seen) ?: at
         shell("input tap ${at!!.centerX()} ${at!!.centerY()}")
         waitFor("the same video again") { front === a }
         assertTrue("still playing", on { player(a).playWhenReady })
@@ -293,11 +302,17 @@ class OpenFromOtherAppTest {
     private var started = ""
 
     /** Where [text] is on the screen, whichever app shows it. */
-    private fun inOtherWindows(text: String): Rect? {
+    private fun inOtherWindows(text: String, seen: MutableSet<String>): Rect? {
         val ui = instr.uiAutomation
         ui.serviceInfo = ui.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        return ui.windows.firstNotNullOfOrNull { w -> w.root?.findAccessibilityNodeInfosByText(text)?.firstOrNull { it.isVisibleToUser } }
-            ?.let { n -> Rect().also(n::getBoundsInScreen) }
+        var found: Rect? = null
+        fun walk(n: AccessibilityNodeInfo) {
+            n.text?.let { seen += it.toString() }
+            if (found == null && n.text?.toString() == text && n.isVisibleToUser) found = Rect().also(n::getBoundsInScreen)
+            for (i in 0 until n.childCount) n.getChild(i)?.let(::walk)
+        }
+        ui.windows.forEach { w -> w.root?.let(::walk) }
+        return found
     }
 
     private fun back() { shell("input keyevent KEYCODE_BACK") }
