@@ -1,5 +1,55 @@
 {
-  "include": [
-    { "label": "base", "abis": "arm64-v8a armeabi-v7a", "inspect": true, "change": "" }
-  ]
+ "include": [
+  {
+   "label": "arm64",
+   "inspect": "yes",
+   "keep": true,
+   "change": ""
+  },
+  {
+   "label": "rust-links",
+   "native": true,
+   "change": "sed -i 's|        cargo build --release|        \"CARGO_TARGET_${key^^}_RUSTFLAGS=-C link-arg=-Wl,--pack-dyn-relocs=android -C link-arg=-Wl,--build-id=none\" cargo build --release|' scripts/build-native.sh"
+  },
+  {
+   "label": "rust-links-icf",
+   "native": true,
+   "change": "sed -i 's|        cargo build --release|        \"CARGO_TARGET_${key^^}_RUSTFLAGS=-C link-arg=-Wl,--pack-dyn-relocs=android -C link-arg=-Wl,--build-id=none -C link-arg=-Wl,--icf=all\" cargo build --release|' scripts/build-native.sh"
+  },
+  {
+   "label": "rust-z",
+   "native": true,
+   "change": "sed -i 's/^lto = \"fat\"/lto = \"fat\"\\nopt-level = \"z\"/' rust/Cargo.toml"
+  },
+  {
+   "label": "rust-s",
+   "native": true,
+   "change": "sed -i 's/^lto = \"fat\"/lto = \"fat\"\\nopt-level = \"s\"/' rust/Cargo.toml"
+  },
+  {
+   "label": "rust-2",
+   "native": true,
+   "change": "sed -i 's/^lto = \"fat\"/lto = \"fat\"\\nopt-level = 2/' rust/Cargo.toml"
+  },
+  {
+   "label": "ff-sections",
+   "native": true,
+   "change": "sed -i \"s|--enable-swresample --enable-decoder|--extra-cflags='-ffunction-sections -fdata-sections' --enable-swresample --enable-decoder|\" scripts/build-native.sh"
+  },
+  {
+   "label": "ff-sections-Os",
+   "native": true,
+   "change": "sed -i \"s|--enable-swresample --enable-decoder|--extra-cflags='-ffunction-sections -fdata-sections' --optflags=-Os --enable-swresample --enable-decoder|\" scripts/build-native.sh"
+  },
+  {
+   "label": "ff-lto",
+   "native": true,
+   "change": "sed -i \"s|--enable-swresample --enable-decoder|--enable-lto --enable-swresample --enable-decoder|\" scripts/build-native.sh"
+  },
+  {
+   "label": "ff-small",
+   "native": true,
+   "change": "sed -i \"s|--enable-swresample --enable-decoder|--extra-cflags='-ffunction-sections -fdata-sections' --enable-small --enable-swresample --enable-decoder|\" scripts/build-native.sh"
+  }
+ ]
 }

@@ -53,13 +53,19 @@ jobs:
             { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
           echo "LLVM=$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
           scripts/build-native.sh ${{ matrix.abis || 'arm64-v8a' }}
+          for lib in android/app/src/main/jniLibs/*/libzinc_*.so; do
+            cp "$lib" "$RUNNER_TEMP/s.so"; "$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$RUNNER_TEMP/s.so"
+            echo "BUILT $lib $(stat -c %s "$RUNNER_TEMP/s.so") compressed $(gzip -9 -c "$RUNNER_TEMP/s.so" | wc -c)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: The app
+        if: ${{ !matrix.native }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           abis="${{ matrix.abis || 'arm64-v8a' }}"
           .github/scripts/gradle_ci.sh assemblePersonal -PzincAbis="${abis// /,}" ${{ matrix.args }} > "$RUNNER_TEMP/gradle.log" 2>&1 ||
             { tail -60 "$RUNNER_TEMP/gradle.log"; exit 1; }
       - name: What fills it
+        if: ${{ !matrix.native }}
         run: python3 -I .github/perf/size.py android/app/build/outputs/apk/personal/app-personal.apk "$LLVM" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A closer look
         if: matrix.inspect
@@ -79,10 +85,19 @@ jobs:
           grep -oE '^ +resource 0x[0-9a-f]+ [a-z]+/' "$RUNNER_TEMP/res.txt" | awk '{print $3}' | sort | uniq -c | sort -rn
           grep -oE '^ +\([a-zA-Z0-9+-]*\)' "$RUNNER_TEMP/res.txt" | sort | uniq -c | sort -rn | head -40
           grep -m 12 'resource 0x' "$RUNNER_TEMP/res.txt"
+          echo "=== drawables and strings kept"
+          grep -oE 'resource 0x[0-9a-f]+ (drawable|string|layout|style)/[^ ]+' "$RUNNER_TEMP/res.txt" | awk '{print $3}' | paste -sd' ' | fold -w 8000
+          echo "=== r8"; grep -E '^-' android/app/build/outputs/mapping/personal/configuration.txt | sort | uniq -c | sort -rn | head -150
           echo "=== seeds"; cut -d' ' -f1 android/app/build/outputs/mapping/personal/seeds.txt | cut -d: -f1 | sed 's/\$.*//' | sort | uniq -c | sort -rn | head -80
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: matrix.keep
+        with:
+          name: ${{ matrix.label }}
+          path: android/app/build/outputs/apk/personal/app-personal.apk
+          retention-days: 2
       # The Rust library again, with its names, to see which parts are big.
       - name: Inside the Rust library
-        if: matrix.inspect
+        if: matrix.inspect == 'rust'
         run: |
           cd rust
           bin="$LLVM"

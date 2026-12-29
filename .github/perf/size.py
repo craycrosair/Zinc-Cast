@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 apk = pathlib.Path(sys.argv[1])
 tools = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -51,6 +52,9 @@ with zipfile.ZipFile(apk) as z:
     rest = [e for e in entries if not e.filename.startswith("lib/") and not e.filename.endswith(".dex")]
     for e in sorted(rest, key=lambda e: -e.compress_size)[:25]:
         print(f"{e.compress_size:12} {e.file_size:10}  {'stored' if e.compress_type == 0 else 'packed'}  {e.filename}")
+    for e in entries:
+        if e.filename.startswith("lib/"):
+            print(f"NATIVE {e.filename} {e.file_size} compressed {len(zlib.compress(z.read(e), 9))}")
     if tools:
         with tempfile.TemporaryDirectory() as tmp:
             for e in entries:
