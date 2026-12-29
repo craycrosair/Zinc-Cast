@@ -1,9 +1,9 @@
 {
-  "shots": "the version handed over",
+  "shots": "the version handed over, once more",
   "include": [
     {
       "label": "new",
-      "ref": "a3564b494b515160fe887b9269f4877227973aab",
+      "ref": "3ab2835713356d56732fc20e37cdffbcea13fa0e",
       "task": "assemblePersonal",
       "pkg": "com.zinccast.app.debug"
     }
