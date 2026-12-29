@@ -22,6 +22,7 @@ jobs:
       - id: v
         run: echo "variants=$(jq -c . .github/perf/size.json)" >> "$GITHUB_OUTPUT"
 
+  # A variant is the commit "ref" (default: this one), then "change".
   build:
     needs: plan
     strategy:
@@ -34,6 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          path: now
           persist-credentials: false
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -66,7 +72,7 @@ jobs:
             { tail -60 "$RUNNER_TEMP/gradle.log"; exit 1; }
       - name: What fills it
         if: ${{ !matrix.native }}
-        run: python3 -I .github/perf/size.py android/app/build/outputs/apk/personal/app-personal.apk "$LLVM" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 -I now/.github/perf/size.py android/app/build/outputs/apk/personal/app-personal.apk "$LLVM" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A closer look
         if: matrix.inspect
         run: |
