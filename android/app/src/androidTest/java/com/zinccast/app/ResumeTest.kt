@@ -1,9 +1,11 @@
 package com.zinccast.app
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -119,18 +121,29 @@ class ResumeTest {
     }
 
     @Test fun theNextInAQueueGoesOnWithoutAQuestion() {
-        remember(two.url, 200_000)
-        val store = app.queues.store(QueueKind.VIDEOS)
-        runBlocking {
-            store.awaitLoaded()
-            store.updateAwait { q -> QueueOps.replaceAll(q, listOf(one, two).map { QueueItem(0, QueueKind.VIDEOS, it.url, it.name, "audio/wav", LENGTH_S * 1_000L, 0) }, 0) }
+        // A queue takes only files that the phone's library knows.
+        val (first, second) = listOf(one, two).map { f ->
+            ctx.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "resume_${SystemClock.elapsedRealtimeNanos()}.wav")
+                put(MediaStore.MediaColumns.MIME_TYPE, "audio/x-wav")
+            })!!.also { uri -> ctx.contentResolver.openOutputStream(uri)!!.use { out -> f.inputStream().use { it.copyTo(out) } } }.toString()
         }
-        scenario = ActivityScenario.launch(Intent(ctx, PlayerActivity::class.java).putExtra("com.zinccast.app.player.QUEUE_KIND", QueueKind.VIDEOS.name))
-        waitFor("the first") { on { player(it).isPlaying && player(it).currentMediaItem?.mediaId == one.url } }
-        on { player(it).seekTo(LENGTH_S * 1_000L - 1_500) }
-        waitFor("the second, where it was left") { on { player(it).isPlaying && player(it).currentMediaItem?.mediaId == two.url && player(it).currentPosition in 200_000..215_000 } }
-        assertTrue("says so", shown("Resumed at 3:20"))
-        assertFalse(shown("You stopped at 3:20 of 10:00."))
+        try {
+            remember(second, 200_000)
+            val store = app.queues.store(QueueKind.VIDEOS)
+            runBlocking {
+                store.awaitLoaded()
+                store.updateAwait { q -> QueueOps.replaceAll(q, listOf(first, second).map { QueueItem(0, QueueKind.VIDEOS, it, "Test", "audio/x-wav", LENGTH_S * 1_000L, 0) }, 0) }
+            }
+            scenario = ActivityScenario.launch(Intent(ctx, PlayerActivity::class.java).putExtra("com.zinccast.app.player.QUEUE_KIND", QueueKind.VIDEOS.name))
+            waitFor("the first") { on { player(it).isPlaying && player(it).currentMediaItem?.mediaId == first } }
+            on { player(it).seekTo(LENGTH_S * 1_000L - 1_500) }
+            waitFor("the second, where it was left") { on { player(it).isPlaying && player(it).currentMediaItem?.mediaId == second && player(it).currentPosition in 200_000..215_000 } }
+            assertTrue("says so", shown("Resumed at 3:20"))
+            assertFalse(shown("You stopped at 3:20 of 10:00."))
+        } finally {
+            for (u in listOf(first, second)) ctx.contentResolver.delete(Uri.parse(u), null, null)
+        }
     }
 
     /** The remote and the player mean the same track by the same number, in both kinds of file. */
