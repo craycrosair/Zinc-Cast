@@ -110,7 +110,8 @@ class ResumeTest {
         waitFor("the question") { shown("Start over") }
         click("Close")
         waitFor("the player to close") { scenario.state == Lifecycle.State.DESTROYED }
-        assertEquals(200_000L, onDisk(one.url)!!.positionMs)
+        // The disk still holds the place of the test before until the closed player has written this one.
+        waitFor("its place on the disk") { onDisk(one.url)?.positionMs == 200_000L }
     }
 
     @Test fun theQuestionComesBackWithTheScreen() {

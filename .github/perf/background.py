@@ -99,7 +99,7 @@ for attempt in range(4):
     seen = [x for x, _ in screen()]
     if any(x.startswith("Pretend TV") for x in seen):
         break
-    print("the TV isn't there yet:", seen[:14])
+    print("the TV isn't there yet:", seen[:40], "the TV:", sh("tail", "-3", "/data/local/tmp/tv.log"), sh("pidof", "pretend_tv"))
     sh("input", "keyevent", "BACK")
     time.sleep(1)
 sh("input", "keyevent", "BACK") if "Cast to a TV" in seen else None
@@ -211,11 +211,13 @@ try:
     # The controls stay while the video is paused: a tap for the controls, one on the pause button.
     # How soon they come after a tap depends on how busy the emulator is.
     for gap in (0.7, 1.0, 1.4, 1.8, 0.5, 1.2, 1.6, 2.2):
-        labels = [x for x, _ in screen()]
-        if "Cast to TV" in labels and maybe_tap("^Cast to TV$", 1):
+        items = dict(screen())
+        if "Cast to TV" in items and maybe_tap("^Cast to TV$", 1):
             break
-        print("on the screen:", labels[:12])
-        sh(f"input tap 270 600; sleep {gap}; input tap 270 600")
+        # A wide video turns the screen on its side: the middle is where the player says it is.
+        x, y = items.get("Show player controls", (270, 600))
+        print("on the screen:", list(items)[:12], "middle at", x, y)
+        sh(f"input tap {x} {y}; sleep {gap}; input tap {x} {y}")
         time.sleep(2)
     maybe_tap("^Start over$", 3)
     maybe_tap("^Replace$", 1)

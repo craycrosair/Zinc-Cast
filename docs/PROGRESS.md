@@ -16,9 +16,9 @@
 |---|---|
 | TV remote answers at once; the TV's own changes show within about a second; quick skips add up | Host-tested, measured with a scripted LG; TV-pending |
 | Website videos load ahead of the TV, short pauses of the site don't stop it, a paused TV keeps its place | Host-tested, measured; TV-pending |
-| Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | BACKGROUND |
-| Preview pictures and skips in the phone player (`PictureStrip`, `NEARBY`) | SPEED |
-| Music bar only while music plays; a waiting song on the Music screen (`MusicBarRule`) | MUSICBAR |
+| Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | Implemented, built. A film of 11 minutes sent to a pretend TV, old and new app side by side on emulators (`background.yml`): no stop with a heavy app in front, screen off, Doze, battery saver, rarely used, charger in, little memory and the app swiped away (both apps, Android 15 and 11); only the new app went on after a Wi-Fi drop, had working notification buttons after the swipe, and began the next episode by itself. An emulator does not sleep like a phone, so what the wake locks are worth is not shown |
+| Preview pictures and skips in the phone player (`PictureStrip`, `NEARBY`) | Implemented, built, tested on emulators; timed against the old app on one emulator, three rounds (`speed.yml`): RESULTSPEED |
+| Music bar only while music plays; a waiting song on the Music screen (`MusicBarRule`) | Implemented, built, tested (`MusicBarRuleTest`; `MusicBarTest` on Android 15) |
 | Subtitles and sound of a phone film changed from the TV remote (ADR-0006) | Host-tested, Emulator-verified with a scripted LG; TV-pending |
 | One memory of place, sound and subtitles for phone and TV; "Resume" or "Start over" | Host-tested, Emulator-verified; device- and TV-pending |
 | Subtitle files on a DLNA TV (2026-12-29) | Host-tested and Emulator-verified with scripted TVs; TV-pending |
@@ -52,7 +52,7 @@ Playlist sample: 339 of 431 channels played in the app (reliability doc §7.1).
 1. A real phone, a real Chromecast, a real DLNA TV: nothing on this branch was tried on one.
 2. A sample of the owner's playlist was opened from a server in the USA (reliability doc §7.1); from India the country limits differ.
 3. FFmpeg's video decoders are a new question for the owner: MPEG-2 pictures are about 1 % of the channels, 10-bit H.264 none of the sample.
-4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-60, DL-40, DL-41: see the register.
+4. DL-07, DL-08, DL-16, DL-21, DL-26, DL-32, DL-35, LIM-10, LIM-15, LIM-41, LIM-48 to LIM-60, DL-40: see the register.
 
 ## Working rules that changed
 - Checks run in `.github/workflows/checks.yml` on every push to `claude/**`: Rust, unit tests, lint, emulator tests,
