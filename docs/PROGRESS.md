@@ -14,7 +14,7 @@
 ## Done on this branch
 | Work | Status |
 |---|---|
-| New look: glass with a plain fallback, round menu and remote, tap to play with Undo, one search, series, Live TV on favourites | LOOKSTATE |
+| New look: glass with a plain fallback, round menu and remote, tap to play with Undo, one search, series, Live TV on favourites | Host-tested, Emulator-verified (Android 15 and 11, pictures of every screen); device- and TV-pending |
 | TV remote answers at once; the TV's own changes show within about a second; quick skips add up | Host-tested, measured with a scripted LG; TV-pending |
 | Website videos load ahead of the TV, short pauses of the site don't stop it, a paused TV keeps its place | Host-tested, measured; TV-pending |
 | Casting with other apps, screen off, on battery or charging, app swiped away (`AwakeForTv`, `TvAlone`) | BACKGROUND |
