@@ -80,6 +80,8 @@ three persistent queues (WP-11), Music + phone audio service (Batch A, 2026-11-2
 | LIM-54 | The sleep timer for a Chromecast that plays without the phone may fire late while the phone is in deep sleep | device |
 | LIM-55 | A web video with a page's subtitles on a Chromecast needs a site that allows other players to read the video (CORS); otherwise it is sent again without them | receiver rule, needs a Chromecast |
 | LIM-56 | "Open with" is the other app's choice: one that plays videos inside itself (Telegram on a plain tap) reaches Zinc Cast only through its own "Open in…". A bare link without a type reaches a player only up to Android 11; from Android 12 on it goes to the web browser. Old `file://` addresses are refused: they could point at Zinc Cast's own files | Android rule, design |
+| LIM-57 | The search on OpenSubtitles needs an account and a key of the person's own, and the service limits the downloads per day. Written from its public API description and tested with scripted answers; the real service was never asked | needs a key |
+| LIM-58 | Sound above full volume uses Android's loudness effect: a loud film can distort, and a phone may leave the effect out | device |
 ## Closed
 | ID | Closed by | Evidence |
 |---|---|---|

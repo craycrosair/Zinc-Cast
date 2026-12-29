@@ -12,6 +12,9 @@ Everything here is host-verified or read from code; nothing was observed on a de
   carry a password; the screen says so. No browsing history and no cookies.
 - Ad lists (2026-12-23): downloaded from easylist.to, which sees the phone's address and nothing else. Pages are checked on the phone.
 - TV guide (2026-12-23): fetched from the link in the playlist or the person's own; that server sees the phone's address.
+- OpenSubtitles (2026-12-29): only after the person adds a key of their own and presses Search. The service gets the words in the
+  field, the languages, the key, the app's name and version, and the phone's address. The key is in the app's own storage, is not
+  part of a backup file and is never logged. A downloaded file passes the same checks as a picked one.
 - http streams (2026-12-23): others on the network can see and change them; only the phone player opens them.
 
 ## Google Cast (Chromecast, D-13)

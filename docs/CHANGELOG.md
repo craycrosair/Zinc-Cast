@@ -8,6 +8,13 @@ MAJOR = first public release (1.0.0) and later breaking data/format changes. One
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
 ## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+- Videos: a folder plays through from any of its videos, on the phone or the TV, in the order a person would read the names
+  (episode 2 before episode 10). A queue that would be replaced is asked about first. A line on a video's picture shows how
+  far it was watched, here or on a TV.
+- Player: a finger held on the picture plays at twice the speed until it lifts. The volume goes above the phone's own full
+  volume, up to twice as loud (6 dB, Android's loudness effect).
+- Player: "Search online" in the subtitle menu looks on OpenSubtitles.com with the person's own key (Settings › Player). The words
+  are taken from the file's name, can be changed, and leave the phone only with a press of Search (ADR-0004).
 - "Open with": Android offers Zinc Cast when another app opens a video or a video stream (`OpenVideoActivity`). It plays at once
   in the phone player, in the other app's task, so Back returns there; the player has Cast. Files with a vague type are taken by
   their name. Opening never casts by itself (DL-20). A file that can't be read or isn't a video says so, without words about channels.

@@ -122,6 +122,7 @@ class OpenSubtitles(
         }
 
         /** The service's code for [language]: two letters, but for Portuguese and Chinese with their country. */
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         internal fun code(language: String): String? {
             val parts = language.trim().replace('_', '-').lowercase(Locale.ROOT).split('-')
             val main = androidx.media3.common.util.Util.normalizeLanguageCode(parts[0])?.takeIf { it.length == 2 } ?: return null
