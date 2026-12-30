@@ -1,0 +1,203 @@
+#EXTM3U
+#EXTINF:-1 group-title="Broken",status-400 0
+http://10.0.2.2:8912/status-400.m3u8
+#EXTINF:-1 group-title="Broken",status-401 1
+http://10.0.2.2:8912/status-401.m3u8
+#EXTINF:-1 group-title="Broken",status-403 2
+http://10.0.2.2:8912/status-403.m3u8
+#EXTINF:-1 group-title="Broken",status-404 3
+http://10.0.2.2:8912/status-404.m3u8
+#EXTINF:-1 group-title="Broken",status-410 4
+http://10.0.2.2:8912/status-410.m3u8
+#EXTINF:-1 group-title="Broken",status-429 5
+http://10.0.2.2:8912/status-429.m3u8
+#EXTINF:-1 group-title="Broken",status-451 6
+http://10.0.2.2:8912/status-451.m3u8
+#EXTINF:-1 group-title="Broken",status-500 7
+http://10.0.2.2:8912/status-500.m3u8
+#EXTINF:-1 group-title="Broken",status-503 8
+http://10.0.2.2:8912/status-503.m3u8
+#EXTINF:-1 group-title="Broken",status-204 9
+http://10.0.2.2:8912/status-204.m3u8
+#EXTINF:-1 group-title="Broken",status-304 10
+http://10.0.2.2:8912/status-304.m3u8
+#EXTINF:-1 group-title="Broken",status-999 11
+http://10.0.2.2:8912/status-999.m3u8
+#EXTINF:-1 group-title="Broken",loop1 12
+http://10.0.2.2:8912/loop1.m3u8
+#EXTINF:-1 group-title="Broken",same-loop 13
+http://10.0.2.2:8912/same-loop.m3u8
+#EXTINF:-1 group-title="Broken",page 14
+http://10.0.2.2:8912/page.m3u8
+#EXTINF:-1 group-title="Broken",empty 15
+http://10.0.2.2:8912/empty.m3u8
+#EXTINF:-1 group-title="Broken",head-only 16
+http://10.0.2.2:8912/head-only.m3u8
+#EXTINF:-1 group-title="Broken",no-variants 17
+http://10.0.2.2:8912/no-variants.m3u8
+#EXTINF:-1 group-title="Broken",bad-numbers 18
+http://10.0.2.2:8912/bad-numbers.m3u8
+#EXTINF:-1 group-title="Broken",bytes 19
+http://10.0.2.2:8912/bytes.m3u8
+#EXTINF:-1 group-title="Broken",cut 20
+http://10.0.2.2:8912/cut.m3u8
+#EXTINF:-1 group-title="Broken",variants-404 21
+http://10.0.2.2:8912/variants-404.m3u8
+#EXTINF:-1 group-title="Broken",variants-page 22
+http://10.0.2.2:8912/variants-page.m3u8
+#EXTINF:-1 group-title="Broken",variants-one 23
+http://10.0.2.2:8912/variants-one.m3u8
+#EXTINF:-1 group-title="Broken",audio-404 24
+http://10.0.2.2:8912/audio-404.m3u8
+#EXTINF:-1 group-title="Broken",pieces-404 25
+http://10.0.2.2:8912/pieces-404.m3u8
+#EXTINF:-1 group-title="Broken",pieces-page 26
+http://10.0.2.2:8912/pieces-page.m3u8
+#EXTINF:-1 group-title="Broken",pieces-empty 27
+http://10.0.2.2:8912/pieces-empty.m3u8
+#EXTINF:-1 group-title="Broken",pieces-hang 28
+http://10.0.2.2:8912/pieces-hang.m3u8
+#EXTINF:-1 group-title="Broken",key-404 29
+http://10.0.2.2:8912/key-404.m3u8
+#EXTINF:-1 group-title="Broken",key-short 30
+http://10.0.2.2:8912/key-short.m3u8
+#EXTINF:-1 group-title="Broken",key-wrong 31
+http://10.0.2.2:8912/key-wrong.m3u8
+#EXTINF:-1 group-title="Broken",drm 32
+http://10.0.2.2:8912/drm.m3u8
+#EXTINF:-1 group-title="Broken",drm-widevine 33
+http://10.0.2.2:8912/drm-widevine.m3u8
+#EXTINF:-1 group-title="Broken",map-404 34
+http://10.0.2.2:8912/map-404.m3u8
+#EXTINF:-1 group-title="Broken",stuck 35
+http://10.0.2.2:8912/stuck.m3u8
+#EXTINF:-1 group-title="Broken",jumps-back 36
+http://10.0.2.2:8912/jumps-back.m3u8
+#EXTINF:-1 group-title="Broken",stops-404 37
+http://10.0.2.2:8912/stops-404.m3u8
+#EXTINF:-1 group-title="Broken",stops-drop 38
+http://10.0.2.2:8912/stops-drop.m3u8
+#EXTINF:-1 group-title="Broken",stops-page 39
+http://10.0.2.2:8912/stops-page.m3u8
+#EXTINF:-1 group-title="Broken",stops-ended 40
+http://10.0.2.2:8912/stops-ended.m3u8
+#EXTINF:-1 group-title="Broken",becomes-mpeg2 41
+http://10.0.2.2:8912/becomes-mpeg2.m3u8
+#EXTINF:-1 group-title="Broken",becomes-noise 42
+http://10.0.2.2:8912/becomes-noise.m3u8
+#EXTINF:-1 group-title="Broken",hang 43
+http://10.0.2.2:8912/hang.m3u8
+#EXTINF:-1 group-title="Broken",drops 44
+http://10.0.2.2:8912/drops.m3u8
+#EXTINF:-1 group-title="Broken",to-nowhere 45
+http://10.0.2.2:8912/to-nowhere.m3u8
+#EXTINF:-1 group-title="Broken",to-secure 46
+http://10.0.2.2:8912/to-secure.m3u8
+#EXTINF:-1 group-title="Broken",to-phone 47
+http://10.0.2.2:8912/to-phone.m3u8
+#EXTINF:-1 group-title="Broken",to-rtmp 48
+http://10.0.2.2:8912/to-rtmp.m3u8
+#EXTINF:-1 group-title="Broken",to-nothing 49
+http://10.0.2.2:8912/to-nothing.m3u8
+#EXTINF:-1 group-title="Broken",to-strange 50
+http://10.0.2.2:8912/to-strange.m3u8
+#EXTINF:-1 group-title="Broken",no-end-list 51
+http://10.0.2.2:8912/no-end-list.m3u8
+#EXTINF:-1 group-title="Broken",lies 52
+http://10.0.2.2:8912/lies.m3u8
+#EXTINF:-1 group-title="Broken",bad-chunks 53
+http://10.0.2.2:8912/bad-chunks.m3u8
+#EXTINF:-1 group-title="Broken",old-server 54
+http://10.0.2.2:8912/old-server.m3u8
+#EXTINF:-1 group-title="Broken",mpeg2 55
+http://10.0.2.2:8912/mpeg2.m3u8
+#EXTINF:-1 group-title="Broken",hevc 56
+http://10.0.2.2:8912/hevc.m3u8
+#EXTINF:-1 group-title="Broken",ac3 57
+http://10.0.2.2:8912/ac3.m3u8
+#EXTINF:-1 group-title="Broken",high 58
+http://10.0.2.2:8912/high.m3u8
+#EXTINF:-1 group-title="Broken",noise 59
+http://10.0.2.2:8912/noise.m3u8
+#EXTINF:-1 group-title="Broken",torn-good 60
+http://10.0.2.2:8912/torn-good.m3u8
+#EXTINF:-1 group-title="Broken",torn-mpeg2 61
+http://10.0.2.2:8912/torn-mpeg2.m3u8
+#EXTINF:-1 group-title="Broken",torn-ac3 62
+http://10.0.2.2:8912/torn-ac3.m3u8
+#EXTINF:-1 group-title="Broken",page bare 63
+http://10.0.2.2:8912/page
+#EXTINF:-1 group-title="Broken",empty bare 64
+http://10.0.2.2:8912/empty
+#EXTINF:-1 group-title="Broken",raw bare 65
+http://10.0.2.2:8912/raw
+#EXTINF:-1 group-title="Broken",raw-noise bare 66
+http://10.0.2.2:8912/raw-noise
+#EXTINF:-1 group-title="Broken",raw-stops bare 67
+http://10.0.2.2:8912/raw-stops
+#EXTINF:-1 group-title="Broken",raw-page bare 68
+http://10.0.2.2:8912/raw-page
+#EXTINF:-1 group-title="Broken",no-end bare 69
+http://10.0.2.2:8912/no-end
+#EXTINF:-1 group-title="Broken",drops bare 70
+http://10.0.2.2:8912/drops
+#EXTINF:-1 group-title="Broken",hang bare 71
+http://10.0.2.2:8912/hang
+#EXTINF:-1 group-title="Broken",status-404 bare 72
+http://10.0.2.2:8912/status-404
+#EXTINF:-1 group-title="Broken",loop1 bare 73
+http://10.0.2.2:8912/loop1
+#EXTINF:-1 group-title="Broken",good bare 74
+http://10.0.2.2:8912/good
+#EXTINF:-1 group-title="Broken",mpd-page 75
+http://10.0.2.2:8912/mpd-page.mpd
+#EXTINF:-1 group-title="Broken",mpd-empty 76
+http://10.0.2.2:8912/mpd-empty.mpd
+#EXTINF:-1 group-title="Broken",mpd-404s 77
+http://10.0.2.2:8912/mpd-404s.mpd
+#EXTINF:-1 group-title="Broken",status-404 78
+http://10.0.2.2:8912/status-404.mpd
+#EXTINF:-1 group-title="Broken",smooth 79
+http://10.0.2.2:8912/smooth.ism/manifest
+#EXTINF:-1 group-title="Broken",smooth live 80
+http://10.0.2.2:8912/smooth.isml/Manifest
+#EXTINF:-1 group-title="Broken",smooth secure 81
+https://no-such-host.invalid/live.isml/manifest
+#EXTINF:-1 group-title="Broken",no host 82
+http://no-such-host.invalid/x.m3u8
+#EXTINF:-1 group-title="Broken",no host secure 83
+https://no-such-host.invalid/x.m3u8
+#EXTINF:-1 group-title="Broken",refused 84
+http://10.0.2.2:1/x.m3u8
+#EXTINF:-1 group-title="Broken",refused secure 85
+https://10.0.2.2:1/x.m3u8
+#EXTINF:-1 group-title="Broken",no route 86
+http://192.0.2.1/x.m3u8
+#EXTINF:-1 group-title="Broken",own certificate 87
+https://10.0.2.2:8913/good.m3u8
+#EXTINF:-1 group-title="Broken",not secure at all 88
+https://10.0.2.2:8912/good.m3u8
+#EXTINF:-1 group-title="Broken",wrong name 89
+https://wrong.host.badssl.com/x.m3u8
+#EXTINF:-1 group-title="Broken",strange signs 90
+http://10.0.2.2:8912/a b|c[1]{x}.m3u8
+#EXTINF:-1 group-title="Broken",bad port 91
+http://10.0.2.2:99999/x.m3u8
+#EXTINF:-1 group-title="Broken",no name 92
+http:///x.m3u8
+#EXTINF:-1 group-title="Broken",no name secure 93
+https:///x.m3u8
+#EXTINF:-1 group-title="Broken",bad address 94
+http://[bad/x.m3u8
+#EXTINF:-1 group-title="Broken",bad address secure 95
+https://[bad/x.m3u8
+#EXTINF:-1 group-title="Broken",percent 96
+http://10.0.2.2:8912/%zz%.m3u8
+#EXTINF:-1 group-title="Broken",underscore 97
+http://a_b.invalid/x.m3u8
+#EXTINF:-1 group-title="Broken",letters 98
+http://пример.invalid/канал.m3u8
+#EXTINF:-1 group-title="Broken",long 99
+http://10.0.2.2:8912/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.m3u8
+#EXTINF:-1 group-title="Broken",query 100
+http://10.0.2.2:8912/status-404.m3u8?token=a|b&c="d"#x

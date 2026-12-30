@@ -1,0 +1,67 @@
+#EXTM3U
+#EXTINF:-1 group-title="Broken",good tv
+http://44.128.0.5:8912/good.m3u8
+#EXTINF:-1 group-title="Broken",slow tv
+http://44.128.0.5:8912/slow.m3u8
+#EXTINF:-1 group-title="Broken",hang tv
+http://44.128.0.5:8912/hang.m3u8
+#EXTINF:-1 group-title="Broken",stops-404 tv
+http://44.128.0.5:8912/stops-404.m3u8
+#EXTINF:-1 group-title="Broken",stops-drop tv
+http://44.128.0.5:8912/stops-drop.m3u8
+#EXTINF:-1 group-title="Broken",stops-page tv
+http://44.128.0.5:8912/stops-page.m3u8
+#EXTINF:-1 group-title="Broken",stops-ended tv
+http://44.128.0.5:8912/stops-ended.m3u8
+#EXTINF:-1 group-title="Broken",stuck tv
+http://44.128.0.5:8912/stuck.m3u8
+#EXTINF:-1 group-title="Broken",becomes-mpeg2 tv
+http://44.128.0.5:8912/becomes-mpeg2.m3u8
+#EXTINF:-1 group-title="Broken",becomes-noise tv
+http://44.128.0.5:8912/becomes-noise.m3u8
+#EXTINF:-1 group-title="Broken",jumps-back tv
+http://44.128.0.5:8912/jumps-back.m3u8
+#EXTINF:-1 group-title="Broken",mpeg2 tv
+http://44.128.0.5:8912/mpeg2.m3u8
+#EXTINF:-1 group-title="Broken",hevc tv
+http://44.128.0.5:8912/hevc.m3u8
+#EXTINF:-1 group-title="Broken",ac3 tv
+http://44.128.0.5:8912/ac3.m3u8
+#EXTINF:-1 group-title="Broken",noise tv
+http://44.128.0.5:8912/noise.m3u8
+#EXTINF:-1 group-title="Broken",torn-good tv
+http://44.128.0.5:8912/torn-good.m3u8
+#EXTINF:-1 group-title="Broken",status-403 tv
+http://44.128.0.5:8912/status-403.m3u8
+#EXTINF:-1 group-title="Broken",status-404 tv
+http://44.128.0.5:8912/status-404.m3u8
+#EXTINF:-1 group-title="Broken",status-503 tv
+http://44.128.0.5:8912/status-503.m3u8
+#EXTINF:-1 group-title="Broken",page tv
+http://44.128.0.5:8912/page.m3u8
+#EXTINF:-1 group-title="Broken",empty tv
+http://44.128.0.5:8912/empty.m3u8
+#EXTINF:-1 group-title="Broken",head-only tv
+http://44.128.0.5:8912/head-only.m3u8
+#EXTINF:-1 group-title="Broken",variants-404 tv
+http://44.128.0.5:8912/variants-404.m3u8
+#EXTINF:-1 group-title="Broken",variants-one tv
+http://44.128.0.5:8912/variants-one.m3u8
+#EXTINF:-1 group-title="Broken",pieces-404 tv
+http://44.128.0.5:8912/pieces-404.m3u8
+#EXTINF:-1 group-title="Broken",pieces-page tv
+http://44.128.0.5:8912/pieces-page.m3u8
+#EXTINF:-1 group-title="Broken",key-404 tv
+http://44.128.0.5:8912/key-404.m3u8
+#EXTINF:-1 group-title="Broken",key-wrong tv
+http://44.128.0.5:8912/key-wrong.m3u8
+#EXTINF:-1 group-title="Broken",drm tv
+http://44.128.0.5:8912/drm.m3u8
+#EXTINF:-1 group-title="Broken",drops tv
+http://44.128.0.5:8912/drops.m3u8
+#EXTINF:-1 group-title="Broken",loop1 tv
+http://44.128.0.5:8912/loop1.m3u8
+#EXTINF:-1 group-title="Broken",to-nowhere tv
+http://44.128.0.5:8912/to-nowhere.m3u8
+#EXTINF:-1 group-title="Broken",old-server tv
+http://44.128.0.5:8912/old-server.m3u8

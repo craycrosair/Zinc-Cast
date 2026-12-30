@@ -7,6 +7,16 @@ codes there are unique and strictly increasing, and the build refuses a version 
 MAJOR = first public release (1.0.0) and later breaking data/format changes. One entry per version.
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
+## 0.4.0-alpha.21 (build 40021, 2026-12-30, work branch; personal app file, emulators only)
+Live channels that don't play no longer end the app:
+- A channel that failed while the TV went on with something else had no place on the screen for its message, and the app closed
+  (`reportCastFailure`). It is a short message now, the TV goes on with the channel it had, and the remote, "Last channel" and
+  Next know which one that is (`TvChannels.failed`). A working channel is only ended once the new one is found to work.
+- A Smooth Streaming link (`.ism`, `.isml`) closed the phone player: Media3 knows the kind, the app has no part that reads it.
+  It says so and offers the next channel.
+- The service that keeps a cast alive starts when the cast does, while the app is on screen. Before, a channel that took long to
+  open was only given it afterwards; with the screen off by then, Android 12 and newer refuse that and the app closed.
+
 ## 0.4.0-alpha.20 (build 40020, 2026-12-30, work branch; personal app file, emulators only)
 - Smaller app file with everything in it (`scripts/build-small.sh`; sizes and timings in the size report of 2026-12-29):
   native libraries are packed in the file, for 64-bit phones only unless both are asked for; the ad blocker's list of public

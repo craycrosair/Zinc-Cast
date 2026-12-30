@@ -98,6 +98,39 @@ class TvChannelsTest {
         assertTrue(tv.canStep)
     }
 
+    /** The TV goes on with news; the dead channel is neither "last" nor on the TV, and no wall for Next. */
+    @Test fun aDeadChannelLeavesTheOneOnTheTv() {
+        val tv = TvChannels().apply { watch(kids); watch(news) }
+        tv.next()
+        tv.casting(sport.streamUrl)
+        assertEquals(news, tv.failed(sport.streamUrl))
+        assertEquals(news, tv.onTvNow)
+        assertEquals("on from the dead one", films, tv.next())
+        assertEquals(news, tv.last())
+        assertEquals("and the one before that is still known", kids, tv.last())
+    }
+
+    @Test fun deadChannelsInARowLeaveWhatPlays() {
+        val tv = TvChannels().apply { watch(news) }
+        for (dead in listOf(sport, films, sport)) {
+            tv.watch(dead)
+            assertEquals(news, tv.failed(dead.streamUrl))
+        }
+        // A failure that is no longer the newest cast changes nothing.
+        tv.watch(kids)
+        assertNull(tv.failed(sport.streamUrl))
+        assertEquals(kids, tv.onTvNow)
+        assertEquals(news, tv.lastChannel)
+    }
+
+    @Test fun aDeadChannelAsTheFirstLeavesNone() {
+        val tv = TvChannels().apply { watch(sport) }
+        assertNull(tv.failed(sport.streamUrl))
+        assertNull(tv.onTvNow)
+        assertEquals("tried again or gone on from", sport, tv.current)
+        assertEquals(films, tv.next())
+    }
+
     @Test fun ofTenQuickPressesOnlyTheLastIsCast() = runTest {
         val tv = TvChannels().apply { watch(news) }
         val cast = ArrayList<LiveChannel>()

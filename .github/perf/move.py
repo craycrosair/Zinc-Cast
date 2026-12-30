@@ -2,6 +2,7 @@
 install, restore. Then the playlist, the place in a video and the settings must be there again.
 
 Usage: move.py <adb> <old apk, another key> <new apk>
+       move.py <adb> <old apk> <new apk, same key> update    installs the new one over the old one instead
 """
 import base64
 import re
@@ -13,6 +14,7 @@ import time
 from phone import adb, find, go_to, maybe_tap, screen, sh, small_screen, start, swipe, tap
 
 OLD, NEW = sys.argv[2:4]
+UPDATE = sys.argv[4:] == ["update"]
 PKG = "com.zinccast.app.debug"
 LIST = "https://iptv-org.github.io/iptv/languages/mal.m3u"
 
@@ -67,7 +69,8 @@ sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--
 
 print("old app:", install(OLD))
 begin()
-print("over the old app, with another key:", install(NEW))  # Android has to refuse this
+if not UPDATE:
+    print("over the old app, with another key:", install(NEW))  # Android has to refuse this
 go_to("Live TV")
 tap("Add playlist link")
 x, y = find("^https://", 10)
@@ -100,6 +103,36 @@ maybe_tap("^Theme|^Appearance", 1)
 tap("^Light$", 10)
 time.sleep(4)
 sh("am", "force-stop", PKG)
+if UPDATE:
+    def version():
+        return re.findall(r"version(?:Code|Name)=(\S+)", sh("dumpsys", "package", PKG))[:2]
+
+    def night():
+        """How dark the app's own first screen is: 0 black, 255 white."""
+        png = adb("exec-out", "screencap", "-p", binary=True)
+        return subprocess.run(["ffmpeg", "-v", "error", "-i", "-", "-vf", "scale=1:1,format=gray", "-f", "rawvideo", "-"],
+                              input=png, capture_output=True, check=True).stdout[0]
+
+    begin()
+    was, light = version(), night()
+    sh("am", "force-stop", PKG)
+    out = install(NEW)
+    now = version()
+    check(f"it installs over the old one: {out}; {was} -> {now}", "Success" in out and int(now[0]) > int(was[0]))
+    sh("logcat", "-c")
+    begin()
+    check(f"the light look stays: {light} -> {night()}", light > 150 and abs(night() - light) < 25)
+    go_to("Live TV")
+    time.sleep(8)
+    seen = labels()
+    print("Live TV after it:", seen[:40])
+    check("the playlist is still there", any("channels" in x or "iptv-org" in x for x in seen))
+    go_to("Videos")
+    tap("^Holiday")
+    check("a tap on the video asks where to go on", bool(find("^Resume", 15)))
+    print("the question:", labels()[:20])
+    check("no crash", PKG not in sh("logcat", "-d", "-b", "crash"))
+    raise SystemExit
 begin()
 settings("^Save a backup")
 tap("^Save a backup")

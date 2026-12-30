@@ -98,7 +98,7 @@ jobs:
           {"name": "browser", "class": "com.zinccast.app.BrowserBackTest"},
           {"name": "ads", "class": "com.zinccast.app.BrowserAdsTest"},
           {"name": "formats", "class": "com.zinccast.app.FormatsTest"},
-          {"name": "player", "class": "com.zinccast.app.PlayerUxTest"},
+          {"name": "player", "class": "com.zinccast.app.PlayerUxTest,com.zinccast.app.DeadChannelTest"},
           {"name": "screens", "class": "com.zinccast.app.ScreensTest,com.zinccast.app.SeekPreviewTest,com.zinccast.app.MusicBarTest,com.zinccast.app.LocalCastServiceTest,com.zinccast.app.GlassTest"},
           {"name": "resume", "class": "com.zinccast.app.ResumeTest"},
           {"name": "remote", "class": "com.zinccast.app.TvRemoteTest"},

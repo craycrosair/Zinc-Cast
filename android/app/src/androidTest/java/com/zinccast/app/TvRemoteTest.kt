@@ -225,6 +225,24 @@ class TvRemoteTest {
         waitFor("the TV to stop") { "Stop" in tv.actions }
     }
 
+    /** Before 2026-12-30 this closed the app: the failure had no place on the screen while the TV plays. */
+    @Test fun deadChannelsPickedWhileTheTvPlaysAreSaidAndTheAppStaysOpen() {
+        cast()
+        val dead = (1..3).map { com.zinccast.app.core.LiveChannel("Dead $it", "http://no-such-host-$it.invalid/live.m3u8", null, null, false) }
+        for (c in dead) {
+            main { a ->
+                MainActivity::class.java.getDeclaredMethod("channelToTv", c.javaClass, List::class.java, Boolean::class.javaPrimitiveType)
+                    .apply { isAccessible = true }.invoke(a, c, dead, true)
+                Unit
+            }
+            // Any of the app's own words for it; each goes away again before the next.
+            waitFor("the message for ${c.name}") { text("right now") || text("didn't answer") }
+            waitFor("the message to go") { !text("right now") && !text("didn't answer") }
+        }
+        assertEquals("nothing dead was sent to the TV", 1, tv.loads.size)
+        assertTrue("the app is still there", main { it.hasWindowFocus() })
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** "Cast" on a video in a list. */

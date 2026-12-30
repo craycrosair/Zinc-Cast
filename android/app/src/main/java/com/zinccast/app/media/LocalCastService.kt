@@ -172,11 +172,26 @@ class LocalCastService : Service() {
                 .putExtra(EXTRA_CHROMECAST, chromecast)
             if (servedUrl != null) intent.putExtra(EXTRA_SERVED_URL, servedUrl)
             if (playingUrl != null) intent.putExtra(EXTRA_PLAYING_URL, playingUrl)
-            // Android refuses a new foreground service from the background, but not a word to the one
-            // that is there already.
-            if (running != null) context.startService(intent)
-            else { ContextCompat.startForegroundService(context, intent); coming = true }
-            unwanted = false
+            try {
+                // Android refuses a new foreground service from the background, but not a word to the one
+                // that is there already.
+                if (running != null) context.startService(intent)
+                else { ContextCompat.startForegroundService(context, intent); coming = true }
+                unwanted = false
+            } catch (e: IllegalStateException) {
+                // Android's refusal. The cast itself goes on for as long as Android leaves the app alone.
+                Log.w(TAG, "Android didn't let the service start: ${e.javaClass.simpleName}")
+            }
+        }
+
+        /**
+         * A cast begins that may need the service: it starts now, while the app is on the screen. A
+         * channel can take many seconds to open, and if the screen is off by then, Android no longer
+         * lets it start (from Android 12 on). The cast says what it serves with [start], or ends it
+         * with [stop].
+         */
+        fun expect(context: Context) {
+            if (running == null && (!coming || unwanted)) start(context, servedUrl = null)
         }
 
         fun stop(context: Context) {

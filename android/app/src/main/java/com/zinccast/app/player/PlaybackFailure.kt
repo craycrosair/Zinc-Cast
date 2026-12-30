@@ -118,6 +118,10 @@ object PlaybackFailure {
         }
     }
 
+    /** Media3 has no part for this kind of stream in this app ([ZincPlayers.canRead]). */
+    val UNKNOWN_KIND = Failure(Category.CONTAINER_UNSUPPORTED,
+        "This link is a kind of stream that the built-in player doesn't read. Try “Open in another app”.", "stream kind without a reader")
+
     private const val PROTECTED = "This video is copy-protected (DRM). Only its own app or website can play it."
 
     private fun httpFailure(code: Int, name: String): Failure = when (code) {
