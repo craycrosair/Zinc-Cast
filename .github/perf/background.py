@@ -15,6 +15,7 @@ from phone import ADB, adb, find, go_to, maybe_tap, screen, sh, small_screen, st
 APK, TV = sys.argv[2:4]
 ONLY = sys.argv[4] if len(sys.argv) > 4 else ""
 PKG = "com.zinccast.app.debug"
+DETAIL = ONLY.startswith("gone") or ONLY.startswith("whole")
 LENGTH = 60 if ONLY.startswith("gone") else 690
 SECOND = 40 if ONLY.startswith("gone") else 120
 results = []
@@ -268,7 +269,7 @@ try:
     sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/x-mpegURL", "-d",
        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "-n", f"{PKG}/com.zinccast.app.OpenVideoActivity")
     time.sleep(12)
-    if ONLY.startswith("gone"):
+    if DETAIL:
         import base64
         # Cast is touched where it is: 32 dp from the edge, the player lies on its side.
         for _ in range(8):
@@ -331,7 +332,7 @@ except LookupError as e:
 print("--- the TV's own notes")
 notes = [x for x in sh("cat", "/data/local/tmp/tv.log").splitlines() if not x.startswith("status")]
 print("\n".join(x for x, before in zip(notes, [""] + notes) if x != before))
-if ONLY.startswith("gone"):
+if DETAIL:
     time.sleep(60)
     pid = sh("pidof", PKG).strip()
     print("--- everything the app logged")
