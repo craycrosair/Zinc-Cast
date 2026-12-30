@@ -538,6 +538,7 @@ def channels_page():
                 time.sleep(3)
         except LookupError as e:
             print("the list isn't there:", str(e)[:300])
+            maybe_tap("^Close$", 1)  # the remote, or the list of TVs
             start(PKG)
             time.sleep(3)
 
@@ -632,7 +633,23 @@ def on_tv(part):
     if public:
         return public_on_tv()
     channels_page()
-    if part == "long":
+    if part == "quick":  # a dead one while another plays: the TV still has some seconds of that
+        for name in ("status-404", "to-nowhere", "page", "status-503", "variants-404", "status-404"):
+            channels_page()
+            channel("good")
+            watch("a channel that plays", 14)
+            channels_page()
+            channel(name)
+            for _ in range(8):
+                said = [t for t in texts() if re.search(r"play|answer|offline|kind of|went wrong|available", t)][:2]
+                if said or not pid():
+                    break
+            watch(f"{name} while another plays; it says {said}", 8)
+            print("   and shows:", [t for t in texts() if re.search(r"TV|channel", t)][:6], flush=True)
+        channels_page()
+        channel("good")
+        watch("and a good one after them", 14)
+    elif part == "long":
         channel("good")
         watch("a channel, the app in front", 25)
         screen_off(False)

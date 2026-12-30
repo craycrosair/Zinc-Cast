@@ -104,9 +104,9 @@ jobs:
           persist-credentials: false
       # The file they have now, for the one that is installed over it.
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: matrix.job == 'update'
+        if: matrix.job == 'update' || matrix.apk == 'delivered'
         with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-small-${{ fromJson(needs.plan.outputs.plan).delivered }}" }
-      - if: matrix.job == 'update'
+      - if: matrix.job == 'update' || matrix.apk == 'delivered'
         run: mv "$RUNNER_TEMP/apk" "$RUNNER_TEMP/delivered"
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-small-${{ needs.plan.outputs.tree }}" }
@@ -156,7 +156,8 @@ jobs:
               ! grep '^!!' "$RUNNER_TEMP/out.log" ;;
             film) python3 -u $s/background.py "$adb" "$a/${{ matrix.apk || 'small' }}.apk" "$RUNNER_TEMP/pretend_tv" "${{ matrix.only }}" ;;
             sounds) python3 -u $s/sounds.py "$adb" "$a/small.apk" android/app/src/androidTest/assets/formats ;;
-            live) python3 -u $s/live.py "$adb" "$a/small.apk" "$a/mapping.txt" "${{ matrix.only }}" "$RUNNER_TEMP/pretend_tv" ;;
+            live) [ "${{ matrix.apk }}" != delivered ] || a="$RUNNER_TEMP/delivered"
+              python3 -u $s/live.py "$adb" "$a/small.apk" "$a/mapping.txt" "${{ matrix.only }}" "$RUNNER_TEMP/pretend_tv" ;;
             # "again" is the version before once more: what differs between those two is chance.
             measure) cp "$a/before.apk" "$a/again.apk"; ROUNDS=1 SCROLLS=8 python3 -u $s/measure.py "$adb" "$a" "$p" ;;
           esac
