@@ -68,7 +68,9 @@ struct Glass<S: InsettableShape>: ViewModifier {
     let shape: S
     var interactive = true
     var tint: Color?
-    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.accessibilityReduceTransparency) private var solidSystem
+    @Environment(\.solidGlass) private var solidChosen
+    private var solid: Bool { solidSystem || solidChosen }
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
@@ -99,7 +101,9 @@ extension View {
 
 private struct SheetLook: ViewModifier {
     let detents: Set<PresentationDetent>
-    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.accessibilityReduceTransparency) private var solidSystem
+    @Environment(\.solidGlass) private var solidChosen
+    private var solid: Bool { solidSystem || solidChosen }
     func body(content: Content) -> some View {
         let c = content.presentationDetents(detents).presentationDragIndicator(.visible).preferredSheetScheme()
         if solid { c.presentationBackground(Color.zOver) }

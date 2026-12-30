@@ -35,15 +35,16 @@ jobs:
         if: steps.core.outputs.cache-hit != 'true'
         run: ios/scripts/build-core.sh && ls -lR ios/Build | head -30
       - name: Build for the simulator
+        id: sim
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild build-for-testing -project ZincCast.xcodeproj -scheme ZincCast -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|warning: |BUILD|\*\*" | sort -u | head -80
-      - name: Proof
-        run: ios/tests/proof.sh
+          xcodebuild build-for-testing -IDEBuildingContinueBuildingAfterErrors=YES -project ZincCast.xcodeproj -scheme ZincCast -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|BUILD|\*\*" | sort -u | head -150
+      - name: Walk through the app
+        run: ios/tests/walk.sh
       - name: Build for an iPhone, unsigned
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
         working-directory: ios
         run: |
           set -o pipefail

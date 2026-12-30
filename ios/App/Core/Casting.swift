@@ -171,6 +171,9 @@ struct Playable: Hashable, Identifiable {
     func send(_ new: Playable, at: Int64, change: String? = nil) {
         guard let engine, let tv else { return }
         job?.cancel()
+        if new.kind != .song { Music.shared.tvLeft() }
+        if new.kind != .photo { Album.shared.tvLeft() }
+        if new.kind == .video, change == nil, Player.shared.item != nil { Player.shared.close() }
         connecting = change == nil ? tvName : nil
         changing = change
         note = nil; stalled = false; lost = false; lostSince = nil; played = false
@@ -237,6 +240,19 @@ struct Playable: Hashable, Identifiable {
                 rest()
             }
         }
+    }
+
+    /// One photo on the TV; the next one replaces it.
+    func show(photo id: String) async {
+        guard let engine, tv != nil else { return }
+        job?.cancel(); channels.clear(); film = nil; choices = nil; note = nil; lost = false; stalled = false
+        item = Playable(id: "photo://" + id, title: "Photo", kind: .photo)
+        Awake.shared.hold("tv")
+        do {
+            let h = try FileHandle(forReadingFrom: Album.place(id))
+            let url = try await engine.shareFile(file: OwnedFile.adopt(fd: dup(h.fileDescriptor)), mime: "image/jpeg", fileName: "Photo.jpg")
+            try await engine.cast(url: url, title: "Photo")
+        } catch { say(words(error, .cast, tv?.name)); Album.shared.tvLeft() }
     }
 
     /// After the TV has begun: to the place where it was left, unless it is there already.

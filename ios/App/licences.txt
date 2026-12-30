@@ -1,0 +1,11 @@
+adblock 0.14.0
+Ad blocking uses Brave's adblock-rust, licensed under the Mozilla Public License 2.0, unchanged.
+Source: github.com/brave/adblock-rust. Licence: mozilla.org/MPL/2.0
+
+EasyList and EasyPrivacy
+The lists of what to block are by the EasyList authors (easylist.to). They are downloaded to this iPhone and used unchanged, under the Creative Commons Attribution-ShareAlike 3.0 licence or later, or the GNU General Public License 3 or later.
+Licences: creativecommons.org/licenses/by-sa/3.0 and gnu.org/licenses/gpl-3.0.html
+
+Inter
+The typeface is Inter by The Inter Project Authors, under the SIL Open Font License 1.1.
+Licence: openfontlicense.org

@@ -88,13 +88,13 @@ struct ChannelList: Codable, Identifiable, Hashable {
             return (false, gained.count)
         }
         lists.append(l)
-        if let c { channels[l.id] = c; save(l.id) } else if l.url != nil { refresh(l.id) }
+        if let c { channels[l.id] = c.enumerated().map { var x = $1; x.id = "\(l.id)#\($0)"; return x }; save(l.id) } else if l.url != nil { refresh(l.id) }
         return (true, l.favourites.count)
     }
 
     private func take(_ p: Playlist, _ id: String) {
         let list = p.channels.enumerated().map { n, c in
-            LiveChannel(id: "\(n)", name: c.name, streamURL: c.streamUrl, group: c.group, logoURL: c.logoUrl, tvgID: c.tvgId, needsHeaders: c.needsHeaders,
+            LiveChannel(id: "\(id)#\(n)", name: c.name, streamURL: c.streamUrl, group: c.group, logoURL: c.logoUrl, tvgID: c.tvgId, needsHeaders: c.needsHeaders,
                         requestHeaders: c.requestHeaders.map { StreamHeaderSet(userAgent: $0.userAgent, referer: $0.referer, origin: $0.origin) })
         }
         channels[id] = list

@@ -25,7 +25,9 @@ struct Dial: View {
     @State private var again: Task<Void, Never>?
     @State private var out = false
     @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.accessibilityReduceTransparency) private var solidSystem
+    @Environment(\.solidGlass) private var solidChosen
+    private var solid: Bool { solidSystem || solidChosen }
 
     var body: some View {
         GeometryReader { g in
