@@ -553,6 +553,49 @@ def channel(name):
     raise LookupError(f"no channel {name}: {texts()[:40]}")
 
 
+def public_on_tv():
+    """One public channel after the other, by a tap in the list, each fifth one with the screen going off."""
+    def page():
+        go_to("Live TV")
+        time.sleep(2)
+        if not any(t.endswith(" to favourites") for t in texts()):
+            maybe_tap(r"^iptv-org\.github\.io$", 5)
+            time.sleep(3)
+
+    page()
+    done, end, tries = set(), time.time() + 45 * 60, 0
+    while time.time() < end and tries < 6:
+        rows = [(m[1], at) for label, at in screen() if (m := re.match(r"Add (.*) to favourites$", label)) and m[1] not in done and 260 < at[1] < 880]
+        if not rows:
+            sh("input", "swipe", "270", "850", "270", "450", "400")
+            time.sleep(1)
+            tries += 1
+            continue
+        tries = 0
+        name, (_, y) = rows[0]
+        done.add(name)
+        before = tv_says()
+        sh("input", "tap", "200", str(y))
+        off = len(done) % 5 == 0
+        if off:
+            time.sleep(len(done) % 4)
+            screen_off()
+            time.sleep(25)
+        else:
+            time.sleep(11)
+        now = tv_says()
+        dead = crashed(f"public channel on the TV: {name}{', screen off' if off else ''}")
+        if off:
+            wake()
+            dead = crashed(f"unlocked after {name}") or dead
+        print(f"{len(done):3} {'CRASH' if dead else 'open' if pid() else 'gone':5} {name[:44]:44} {'off' if off else ''} TV {now.get('state')} films {before.get('film')} -> {now.get('film')} loaded {now.get('ready')} "
+              f"{'' if off else [t for t in texts() if re.search(r'play|answer|offline|kind of|went wrong|available', t)][:2]}", flush=True)
+        if dead or not pid():
+            print("Android's record:", why_ended(), flush=True)
+            back_in_app()
+            page()
+
+
 def on_tv(part):
     subprocess.run(["sudo", "ip", "addr", "add", f"{HOST}/32", "dev", "lo"], check=True)
     rate = int(sum(p.stat().st_size for p in SETS["good"]) / 20)
@@ -562,7 +605,9 @@ def on_tv(part):
     subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 86400 {rate} > /data/local/tmp/tv.log 2>&1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("the pieces reach the phone:", sh(f"curl -s -o /dev/null -w '%{{http_code}}' http://{HOST}:{PORT}/good.m3u8"))
     sha = os.environ["GITHUB_SHA"]
-    add_playlist(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/.github/perf/broken-tv.m3u")
+    public = part.startswith("public-")
+    add_playlist(f"https://iptv-org.github.io/iptv/{part[7:]}.m3u" if public else
+                 f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/.github/perf/broken-tv.m3u")
     time.sleep(8)
     print(texts()[:30])
     go_to("Home")
@@ -584,6 +629,8 @@ def on_tv(part):
         print("the TV isn't there yet:", seen_[:30])
     start(PKG)
     time.sleep(2)
+    if public:
+        return public_on_tv()
     channels_page()
     if part == "long":
         channel("good")
