@@ -543,7 +543,7 @@ def channels_page():
             time.sleep(3)
 
 
-def channel(name):
+def channel(name, again=True):
     for n in range(14):
         if maybe_tap(f"^{re.escape(name)} tv$", 0):
             return
@@ -551,6 +551,12 @@ def channel(name):
         a, b = ("750", "450") if up else ("450", "750")
         sh("input", "swipe", "270", a, "270", b, "300")
         time.sleep(0.7)
+    # The remote's turning wheel keeps Android from reading the screen: out of it, and once more.
+    if again:
+        print(f"no channel {name}; from the start again: {texts()[:12]}", flush=True)
+        sh("input", "keyevent", "BACK")
+        channels_page()
+        return channel(name, again=False)
     raise LookupError(f"no channel {name}: {texts()[:40]}")
 
 
