@@ -272,8 +272,9 @@ try:
     if DETAIL:
         import base64
         # Cast is touched where it is: 32 dp from the edge, the player lies on its side.
-        for _ in range(8):
-            sh("input tap 600 250; sleep 0.7; input tap 1158 69")
+        # Android 11's three buttons take 64 of the width.
+        for n in range(12):
+            sh(f"input tap 568 250; sleep {(0.7, 1.1, 0.5)[n % 3]}; input tap {1158 if sdk >= 33 else 1094} {(69, 46)[n // 6]}")
             time.sleep(1.5)
             if "PlayerActivity" not in "".join(x for x in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x):
                 break
