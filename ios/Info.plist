@@ -18,8 +18,14 @@
 	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<key>UIAppFonts</key>
+	<array><string>inter_regular.ttf</string><string>inter_medium.ttf</string><string>inter_semibold.ttf</string><string>inter_bold.ttf</string></array>
 	<key>UIBackgroundModes</key><array><string>audio</string></array>
 	<key>NSLocalNetworkUsageDescription</key><string>Zinc Cast finds your TV on your Wi-Fi and sends it what you choose to play.</string>
+	<key>NSPhotoLibraryUsageDescription</key><string>Zinc Cast lists the videos on this iPhone so that you can play them here or on your TV.</string>
+	<key>NSAppleMusicUsageDescription</key><string>Zinc Cast lists the music on this iPhone so that you can play it here or on your TV.</string>
+	<key>UIFileSharingEnabled</key><true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>NSBonjourServices</key><array><string>_airplay._tcp</string><string>_googlecast._tcp</string></array>
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsArbitraryLoadsForMedia</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>

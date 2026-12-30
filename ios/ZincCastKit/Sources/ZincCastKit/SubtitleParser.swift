@@ -17,6 +17,7 @@ public struct SubtitleCue: Equatable, Sendable {
 public enum SubtitleFormat: String, Sendable {
     case srt
     case webVTT
+    case ass
 }
 
 public enum SubtitleParseError: Error, Equatable, Sendable {
@@ -49,6 +50,7 @@ public enum SubtitleParser {
         guard text.utf8.count <= maxInputBytes else { throw .tooLarge }
         var body = Substring(text)
         if body.first == "\u{FEFF}" { body = body.dropFirst() }
+        if body.prefix(4_000).contains("[Script Info]") || body.prefix(4_000).contains("[V4") { return (.ass, try ass(body)) }
         let format: SubtitleFormat = body.hasPrefix("WEBVTT") ? .webVTT : .srt
         var cues: [SubtitleCue] = []
         forEachBlock(in: body, while: { cues.count < maxCues }) { block in
@@ -57,6 +59,31 @@ public enum SubtitleParser {
         guard !cues.isEmpty else { throw .noCues }
         cues.sort { ($0.startMs, $0.endMs) < ($1.startMs, $1.endMs) }
         return (format, cues)
+    }
+
+    /// The words of an ASS or SSA file, without their styles and places.
+    private static func ass(_ body: Substring) throws(SubtitleParseError) -> [SubtitleCue] {
+        func time(_ s: Substring) -> Int64? {
+            let p = s.trimmingCharacters(in: .whitespaces).split(separator: ":")
+            guard p.count == 3, let h = Int64(p[0]), let m = Int64(p[1]), let sec = Double(p[2]), h >= 0, h < 1_000, m >= 0, sec >= 0 else { return nil }
+            return (h * 3600 + m * 60) * 1000 + Int64((sec * 1000).rounded())
+        }
+        var cues: [SubtitleCue] = []
+        for line in body.split(whereSeparator: \.isNewline) where line.hasPrefix("Dialogue:") && cues.count < maxCues {
+            // Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            let f = line.dropFirst(9).split(separator: ",", maxSplits: 9, omittingEmptySubsequences: false)
+            guard f.count == 10, let a = time(f[1]), let b = time(f[2]), b > a else { continue }
+            let words = Film.words(Array(("0,0,,,0,0,0,," + f[9]).utf8), .ass)
+            if !words.isEmpty { cues.append(SubtitleCue(startMs: a, endMs: b, text: words)) }
+        }
+        guard !cues.isEmpty else { throw .noCues }
+        return cues.sorted { ($0.startMs, $0.endMs) < ($1.startMs, $1.endMs) }
+    }
+
+    /// Any subtitles as an SRT file, the one kind that every TV with subtitles reads.
+    public static func srt(_ cues: [SubtitleCue]) -> Data {
+        func time(_ ms: Int64) -> String { String(format: "%02d:%02d:%02d,%03d", Int(ms / 3_600_000), Int(ms / 60_000 % 60), Int(ms / 1000 % 60), Int(ms % 1000)) }
+        return Data(cues.enumerated().map { "\($0.offset + 1)\n\(time($0.element.startMs)) --> \(time($0.element.endMs))\n\($0.element.text)\n" }.joined(separator: "\n").utf8)
     }
 
     // MARK: Decoding

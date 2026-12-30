@@ -259,7 +259,7 @@ public struct Film: Sendable {
     }
 
     private static let marks = Pattern("<[^>]{0,200}>|\\{\\\\[^}]*\\}", ignoreCase: false)
-    private static func words(_ data: [UInt8], _ codec: Codec?) -> String {
+    static func words(_ data: [UInt8], _ codec: Codec?) -> String {
         var s = String(decoding: data, as: UTF8.self)
         if codec == .ass {
             // ReadOrder, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text

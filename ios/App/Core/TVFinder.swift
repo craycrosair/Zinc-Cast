@@ -20,6 +20,9 @@ nonisolated final class TVFinder: Sendable {
         }
     }
 
+    /// Asks one address that the person typed.
+    static func ask(one address: String, found: @escaping @Sendable (String) async -> Void) async { for l in await ask([address]) { await found(l) } }
+
     /// Sends the question to each address, twice, and collects the answers that arrive meanwhile.
     private static func ask(_ addresses: [String]) async -> [String] {
         await withCheckedContinuation { done in
