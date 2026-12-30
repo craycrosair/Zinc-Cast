@@ -14,6 +14,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "ZincCastKit"),
-        .testTarget(name: "ZincCastKitTests", dependencies: ["ZincCastKit"]),
+        .testTarget(name: "ZincCastKitTests", dependencies: ["ZincCastKit"], resources: [.copy("Films")]),
     ]
 )
