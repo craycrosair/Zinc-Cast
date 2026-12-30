@@ -7,7 +7,7 @@ codes there are unique and strictly increasing, and the build refuses a version 
 MAJOR = first public release (1.0.0) and later breaking data/format changes. One entry per version.
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
-## Unreleased (work branch, 2026-12-22; no version or build number assigned)
+## 0.4.0-alpha.20 (build 40020, 2026-12-30, work branch; personal app file, emulators only)
 - Smaller app file with everything in it (`scripts/build-small.sh`; sizes and timings in the size report of 2026-12-29):
   native libraries are packed in the file, for 64-bit phones only unless both are asked for; the ad blocker's list of public
   suffixes is text instead of code, with the same answers; Rust is built small except where it works through a lot of data,

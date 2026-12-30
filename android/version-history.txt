@@ -30,3 +30,4 @@
 40017 0.4.0-alpha.17 2026-12-05 ux2-b40017 debug APK sha256 a2c0bb50…d881c, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX: band reserve margins resolved on change)
 40018 0.4.0-alpha.18 2026-12-05 ux2-b40018 debug APK sha256 e523fe0d…8b714, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Batch 2 UX final (video sheet footer removed))
 40019 0.4.0-alpha.19 2026-12-05 ux2-b40019 debug APK sha256 199f31bb…bd450, cert 0dd844b0…3cd467, LDPlayer 192.168.1.34 (Browser: page runs to the bottom edge (no trigger gap))
+40020 0.4.0-alpha.20 2026-12-30 final-b40020 personal APK arm64-v8a sha256 b25adece…d163b, cert b72333ac…890d0d, emulators only (new look, speed, remote and items 1 to 4 joined; smallest file)
