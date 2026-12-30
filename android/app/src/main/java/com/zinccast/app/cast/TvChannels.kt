@@ -21,9 +21,14 @@ class TvChannels {
     private var chosen: Place? = null
     private var onTv: Place? = null
     private var before: Place? = null
+    /** [onTv] and [before] as they were until the newest cast: a channel that can't play changes neither. */
+    private var untilNow: Pair<Place?, Place?> = null to null
 
     /** The channel on the TV, or the one about to go there; null if no channel is. */
     val current: LiveChannel? get() = chosen?.channel
+
+    /** The channel that was cast last and didn't fail. */
+    val onTvNow: LiveChannel? get() = onTv?.channel
 
     /** The list [current] is in: what a channel list on the remote shows. */
     val list: List<LiveChannel> get() = chosen?.list.orEmpty()
@@ -73,11 +78,22 @@ class TvChannels {
     fun casting(url: String) {
         val now = chosen
         if (now?.channel?.streamUrl != url) return clear()
+        untilNow = onTv to before
         if (!same(onTv, now)) before = onTv
         onTv = now
     }
 
-    fun clear() { chosen = null; onTv = null; before = null }
+    /**
+     * The cast of [url] failed and the TV goes on with what it had; returns the channel that is, if
+     * one is. Next and Previous still go on from the one that failed, or a dead channel would be a wall.
+     */
+    fun failed(url: String): LiveChannel? {
+        if (onTv?.channel?.streamUrl != url) return null
+        onTv = untilNow.first; before = untilNow.second
+        return onTv?.channel
+    }
+
+    fun clear() { chosen = null; onTv = null; before = null; untilNow = null to null }
 
     private fun same(a: Place?, b: Place?) = a?.channel?.streamUrl == b?.channel?.streamUrl
 }

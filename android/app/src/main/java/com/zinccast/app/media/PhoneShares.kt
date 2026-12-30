@@ -115,6 +115,9 @@ class PhoneShares(private val backend: Backend) {
         deferred.clear()
     }
 
+    /** The newest cast took the place of whatever was shared before: what was still to be ended is gone. */
+    fun replaced() { deferred.clear() }
+
     private companion object {
         const val RELAY = "\u0000relay"
         /** Served URLs remembered after their share ends (status, Undo and history lag behind). */

@@ -2589,13 +2589,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Engine-reported cast failure: the Dock shows it with Try again; elsewhere a snackbar. */
+    /**
+     * Engine-reported cast failure: the Dock shows it with Try again; elsewhere a snackbar. The Dock
+     * has no room for it either while the TV goes on with what it had, as after a dead channel.
+     */
     private fun reportCastFailure(message: String) {
-        castFailure = (selectedName() ?: "the TV") to message
-        render()
-        if (stack.visibility != View.VISIBLE) snack(message)
-        else root.announceForAccessibility("Couldn't play on ${castFailure!!.first}. $message")
+        val tv = selectedName() ?: "the TV"
+        castFailure = tv to message
+        render() // takes the failure away again if something plays
+        if (castFailure == null || stack.visibility != View.VISIBLE) snack(message)
+        else root.announceForAccessibility("Couldn't play on $tv. $message")
     }
+
+    /** The cast of [url] failed, but what the TV had goes on: the app shows that again, not the dead channel. */
+    private fun backToWhatPlays(url: String) {
+        val channel = app.tvChannels.failed(url)
+        val st = castStatus()
+        if (!isCasting() || stableUrl(st.mediaUrl) == url) return
+        castGoesOn = url
+        if (channel != null && channel.streamUrl == stableUrl(st.mediaUrl)) {
+            val plan = ChannelHandoff.plan(channel)
+            liveChannelUrl = plan.url; liveChannelHeaders = plan.headers
+        }
+    }
+    /** The link of the newest cast, if that failed while something else went on playing. */
+    private var castGoesOn: String? = null
 
     private fun executeCast(
         url: String,
@@ -2618,6 +2636,7 @@ class MainActivity : AppCompatActivity() {
         }
         noteQueue(url)
         tvPress.busy()
+        castGoesOn = null
         app.tvChannels.casting(url)
         app.tvChannels.current?.let(::noteChannel)
         val plain = withoutSubtitles == url
@@ -2742,8 +2761,9 @@ class MainActivity : AppCompatActivity() {
                         val patches = if (phoneVideo) phoneFilms.patches(url, sent = subs?.file != null) else emptyList()
                         sender.share(url, title, audio, patches = patches).first
                     } else {
-                        // The service stays: this cast may need it again in a moment.
-                        if (engine.isSharing()) shares.stopAll()
+                        // The service stays: this cast may need it again in a moment. A channel that plays
+                        // goes on until the new one is found to work; the engine then puts that in its place.
+                        if (shares.current != null) shares.stopAll()
                         url
                     }
                     lastAppCastAtMs = android.os.SystemClock.elapsedRealtime()
@@ -2776,6 +2796,7 @@ class MainActivity : AppCompatActivity() {
                             subtitleNote = if (!sent) CastSubtitles.NOT_SENT else CastSubtitles.MAY_BE_IGNORED.takeIf { app.prefs.firstSubtitlesFor(r.id) }
                         }
                         cast = true
+                        shares.replaced()
                     } finally {
                         // Failed or cancelled: the TV never got this file, so end its share.
                         if (phoneFile && !cast) revokeShare(target, castToken)
@@ -2833,6 +2854,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: ZincException) {
                 connectingTv = null
                 Log.w(TAG, "cast failed: ${errorCode(e)}: ${UrlRedaction.scrub(e.message)}")
+                backToWhatPlays(url)
                 reportCastFailure(describeCastError(errorCode(e), r.name, UrlRedaction.scrub(e.message), audio))
                 castResult?.complete(false)
             }
@@ -4436,8 +4458,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** The channel on the TV, or about to go there. */
-    private fun channelOnTv(st: com.zinccast.core.PlaybackStatus): LiveChannel? = app.tvChannels.current?.takeIf {
-        it === steppedTo || it.streamUrl == lastCastRequest?.first || it.streamUrl == stableUrl(st.mediaUrl)
+    private fun channelOnTv(st: com.zinccast.core.PlaybackStatus): LiveChannel? {
+        val playing = stableUrl(st.mediaUrl)
+        return app.tvChannels.current?.takeIf {
+            it === steppedTo || it.streamUrl == playing || (it.streamUrl == lastCastRequest?.first && it.streamUrl != castGoesOn)
+        } ?: app.tvChannels.onTvNow?.takeIf { it.streamUrl == playing }
     }
 
     /** Channel → the existing cast flow (TV) or the phone's player. The stream URL is passed unchanged. */
