@@ -203,6 +203,12 @@ class PlaybackController(
             val item = ZincPlayers.prepareItem(context, req)
             if (mySession != session || released) return@launch
             stats?.let { it.protocol = protocolOf(req.url, item.localConfiguration?.mimeType) }
+            if (!ZincPlayers.canRead(item)) {
+                // The item before must go: "Try again" would play it, and its place would be saved for this one.
+                player.clearMediaItems()
+                fail(PlaybackFailure.UNKNOWN_KIND)
+                return@launch
+            }
             headers.headers = req.headers
             player.setMediaItem(item, if (startAtMs != C.TIME_UNSET && startAtMs > 0) startAtMs else C.TIME_UNSET)
             player.playWhenReady = playWhenReady

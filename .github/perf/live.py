@@ -121,6 +121,12 @@ class Web(BaseHTTPRequestHandler):
         self.close_connection = True
         self.connection.close()
 
+    def handle(self):
+        try:
+            super().handle()
+        except OSError:  # a phone that hangs up, or doesn't like the certificate
+            pass
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -137,7 +143,7 @@ class Web(BaseHTTPRequestHandler):
             return self.send(SETS[kind][int(name[:-3])].read_bytes(), "video/mp2t")
         name = path.strip("/").removesuffix(".m3u8").removesuffix(".mpd").removesuffix(".ts")
         if name.startswith("status-"):
-            return self.send(HTML, "text/html", int(name[7:]))
+            return self.send(HTML, "text/html", int(name[7:10]))
         if name in SETS:
             return self.send(window(name))
         if name.startswith("loop"):
@@ -360,6 +366,7 @@ def outcome(limit):
 
 def back_in_app():
     global alive
+    maybe_tap("^Close app$", 0)
     start(PKG)
     find("Search or type URL", 90)
     time.sleep(4)
@@ -627,11 +634,13 @@ small_screen()
 serve()
 print(adb("install", "-g", APK, timeout=300).strip().splitlines()[-1])
 sh("logcat", "-b", "all", "-G", "8M")
+sh("settings", "put", "global", "hide_error_dialogs", "1")
 back_in_app()
 made = [(n, u, None) for n, u in names()]
 
 if WHAT == "made":
     by_link(made, 32, True)
+elif WHAT == "zap":
     home_and_back(made[::6])
     for gap in (0.3, 1.0, 2.5):
         quickly(made, gap)

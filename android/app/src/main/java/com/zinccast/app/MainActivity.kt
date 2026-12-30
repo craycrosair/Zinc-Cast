@@ -2652,6 +2652,8 @@ class MainActivity : AppCompatActivity() {
         sawPlayingSinceAppCast = false
         // While this cast runs, no timer or older cast may end the share it is creating (DL-31).
         val castToken = shares.beginCast()
+        // Not later, when the screen may be off already (LocalCastService.expect).
+        if (!isPhoto && (!r.chromecast || url.startsWith("content://", ignoreCase = true) || isCastCopyUrl(url))) LocalCastService.expect(this)
         val job = lifecycleScope.launch {
             // Said once the video plays: why the chosen subtitle file isn't there.
             var subtitleNote: String? = null
@@ -2740,7 +2742,8 @@ class MainActivity : AppCompatActivity() {
                         val patches = if (phoneVideo) phoneFilms.patches(url, sent = subs?.file != null) else emptyList()
                         sender.share(url, title, audio, patches = patches).first
                     } else {
-                        if (engine.isSharing()) { shares.stopAll(); LocalCastService.stop(this@MainActivity) }
+                        // The service stays: this cast may need it again in a moment.
+                        if (engine.isSharing()) shares.stopAll()
                         url
                     }
                     lastAppCastAtMs = android.os.SystemClock.elapsedRealtime()
@@ -2836,7 +2839,10 @@ class MainActivity : AppCompatActivity() {
         }
         job.invokeOnCompletion {
             // A revoke deferred while this cast ran may end a share now: release the service too.
-            if (shares.endCast(castToken)) LocalCastService.stop(this)
+            val ended = shares.endCast(castToken)
+            // Nothing for the service to do: the cast failed, or the TV fetches the video itself.
+            val idle = !shares.castInFlight && shares.current == null && !engine.isSharing() && tvQueue.item == null
+            if (ended || idle) LocalCastService.stop(this)
             castResult?.complete(false)
         }
         castJob = job

@@ -371,6 +371,19 @@ object ZincPlayers {
         return builder.build()
     }
 
+    /**
+     * Whether this player has a part that reads [item]'s kind of stream. Media3 knows more kinds than
+     * the app carries: a Smooth Streaming address (`….isml/manifest`) makes [ExoPlayer.setMediaItem]
+     * throw, which is no playback error and closed the app (2026-12-30).
+     */
+    fun canRead(item: MediaItem): Boolean {
+        val cfg = item.localConfiguration ?: return false
+        return when (androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(cfg.uri, cfg.mimeType)) {
+            C.CONTENT_TYPE_HLS, C.CONTENT_TYPE_DASH, C.CONTENT_TYPE_OTHER -> true
+            else -> false
+        }
+    }
+
     const val EXTRA_CHAPTER_TIMES = "zinc.chapterTimesMs"
     const val EXTRA_CHAPTER_TITLES = "zinc.chapterTitles"
 
