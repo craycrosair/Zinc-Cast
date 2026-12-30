@@ -527,7 +527,7 @@ def channels_page():
             go_to("Live TV")
             time.sleep(2)
             if "good tv" not in texts():
-                maybe_tap("^broken-tv|broken-tv", 4)
+                maybe_tap(r"^raw\.githubusercontent\.com$", 4)
                 time.sleep(3)
         except LookupError as e:
             print("the list isn't there:", str(e)[:300])
@@ -641,7 +641,7 @@ elif WHAT.startswith("list"):
     add_playlist(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/.github/perf/broken.m3u")
     time.sleep(8)
     print(texts())
-    tap("^page", 20)
+    tap("^status-400 0$", 20)
     with_next(len(made), 12)
 elif WHAT.startswith("real"):
     part, of = map(int, WHAT[5:].split("/"))
