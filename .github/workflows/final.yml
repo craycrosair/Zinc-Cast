@@ -102,6 +102,12 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
+      # The file they have now, for the one that is installed over it.
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: matrix.job == 'update'
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-small-${{ fromJson(needs.plan.outputs.plan).delivered }}" }
+      - if: matrix.job == 'update'
+        run: mv "$RUNNER_TEMP/apk" "$RUNNER_TEMP/delivered"
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-small-${{ needs.plan.outputs.tree }}" }
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -135,6 +141,14 @@ jobs:
           adb="$ANDROID_HOME/platform-tools/adb"; a="$RUNNER_TEMP/apk"; p="$RUNNER_TEMP/pictures"; s=.github/perf
           case ${{ matrix.job }} in
             move) python3 -u $s/move.py "$adb" "$a/old.apk" "$a/small.apk" ;;
+            # Both with one key, made here and gone with this machine.
+            update) "$JAVA_HOME_21_X64/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/k.jks" -storepass throwaway -keypass throwaway \
+                -alias k -dname "CN=update" -keyalg EC -groupname secp256r1 -validity 30 2>/dev/null
+              for f in "$RUNNER_TEMP/delivered/small.apk" "$a/small.apk"; do
+                "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass pass:throwaway \
+                  --v1-signing-enabled false --v3-signing-enabled false "$f"
+              done
+              python3 -u $s/move.py "$adb" "$RUNNER_TEMP/delivered/small.apk" "$a/small.apk" update ;;
             screens) python3 -u $s/shots.py "$adb" "$a/small.apk" "$p" | tee "$RUNNER_TEMP/out.log"
               for f in "$p"/*; do echo "=== $(basename "$f")"; base64 -w 0 "$f"; echo; done
               "$adb" logcat -d | grep -iE "zinc" | grep -E "ClassNotFound|NoSuchMethod|NoSuchField|NoClassDef|UnsatisfiedLink|Resources.NotFound" && exit 1
