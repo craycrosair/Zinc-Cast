@@ -9,18 +9,12 @@
    "job": "live",
    "api": "35",
    "only": "tv:quick",
-   "nth": "-tv-quick"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:quick",
    "nth": "-tv-quick-old",
    "apk": "delivered"
   },
   {
    "job": "live",
-   "api": "30",
+   "api": "35",
    "only": "tv:quick",
    "nth": "-tv-quick"
   },
@@ -32,32 +26,17 @@
    "apk": "delivered"
   },
   {
-   "job": "update",
-   "api": "35",
-   "nth": ""
-  },
-  {
-   "job": "update",
+   "job": "live",
    "api": "30",
-   "nth": ""
+   "only": "tv:quick",
+   "nth": "-tv-quick"
   },
   {
    "job": "live",
    "api": "35",
-   "only": "made",
-   "nth": "-made"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "list",
-   "nth": "-list"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:broken",
-   "nth": "-tv-broken"
+   "only": "tv:early",
+   "nth": "-tv-early-old",
+   "apk": "delivered"
   },
   {
    "job": "live",
@@ -67,33 +46,10 @@
   },
   {
    "job": "live",
-   "api": "35",
-   "only": "tv:dying",
-   "nth": "-tv-dying"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:long",
-   "nth": "-tv-long"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:public-index",
-   "nth": "-tv-public-index"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:public-languages/mal",
-   "nth": "-tv-public-languages-mal"
-  },
-  {
-   "job": "live",
    "api": "30",
-   "only": "tv:broken",
-   "nth": "-tv-broken"
+   "only": "tv:early",
+   "nth": "-tv-early-old",
+   "apk": "delivered"
   },
   {
    "job": "live",
@@ -103,51 +59,27 @@
   },
   {
    "job": "live",
-   "api": "30",
-   "only": "list",
-   "nth": "-list"
+   "api": "35",
+   "only": "tv:broken",
+   "nth": "-tv-broken"
   },
   {
    "job": "live",
    "api": "30",
-   "only": "tv:long",
-   "nth": "-tv-long"
+   "only": "tv:broken",
+   "nth": "-tv-broken"
   },
   {
    "job": "live",
-   "api": "30",
+   "api": "35",
    "only": "tv:dying",
    "nth": "-tv-dying"
   },
   {
    "job": "live",
    "api": "30",
-   "only": "made",
-   "nth": "-made"
-  },
-  {
-   "job": "live",
-   "api": "30",
-   "only": "tv:public-countries/in",
-   "nth": "-tv-public-countries-in"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "zap",
-   "nth": "-zap"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:public-languages/hin",
-   "nth": "-tv-public-languages-hin"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "tv:public-languages/eng",
-   "nth": "-tv-public-languages-eng"
+   "only": "tv:dying",
+   "nth": "-tv-dying"
   }
  ],
  "delivered": "cdfb2ea157c873d6a7d5"
