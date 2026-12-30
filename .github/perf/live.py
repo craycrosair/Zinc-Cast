@@ -27,7 +27,8 @@ from phone import ADB, adb, find, go_to, maybe_tap, sh, small_screen, start, tap
 APK, MAPPING, WHAT = sys.argv[2:5]
 PKG = "com.zinccast.app.debug"
 PLAYER = f"{PKG}/com.zinccast.app.player.PlayerActivity"
-HOST, PORT, TLS = "10.0.2.2", 8912, 8913
+# For a TV the phone passes a channel on only from a public address: this one is given to the test machine itself.
+HOST, PORT, TLS = "44.128.0.5" if WHAT.startswith("tv") else "10.0.2.2", 8912, 8913
 WORK = pathlib.Path(tempfile.mkdtemp())
 crashes = []
 
@@ -177,6 +178,7 @@ class Web(BaseHTTPRequestHandler):
             "becomes-noise": lambda: self.send(window("good" if time.time() - first < 10 else "noise")),
             "hang": lambda: time.sleep(60),
             "drops": lambda: self.drop(),
+            "slow": lambda: (time.sleep(9), self.send(window("good"))),
             "to-nowhere": lambda: self.send("", code=302, Location="http://no-such-host.invalid/x.m3u8"),
             "to-secure": lambda: self.send("", code=302, Location=f"https://{HOST}:{TLS}/good.m3u8"),
             "to-phone": lambda: self.send("", code=302, Location="http://127.0.0.1:8080/x.m3u8"),
@@ -445,6 +447,162 @@ def with_next(count, seconds):
     return count
 
 
+# ------------------------------------------------------------------ on a TV
+
+TV_LIST = "good slow hang stops-404 stops-drop stops-page stops-ended stuck becomes-mpeg2 becomes-noise jumps-back mpeg2 hevc ac3 noise torn-good " \
+          "status-403 status-404 status-503 page empty head-only variants-404 variants-one pieces-404 pieces-page key-404 key-wrong drm drops loop1 to-nowhere old-server".split()
+
+
+def tv_says():
+    lines = [x for x in sh("tail", "-n", "40", "/data/local/tmp/tv.log").splitlines() if x.startswith("status ")]
+    return dict(x.split("=") for x in lines[-1].split()[1:]) if lines else {}
+
+
+def why_ended():
+    """Android's own record of why the app last ended."""
+    said = sh("dumpsys", "activity", "exit-info", PKG)
+    return re.findall(r"timestamp=(\S+ \S+).*?reason=(.*?) subreason=(.*?) status=(\S+).*?importance=(\d+).*?description=(.*?) state", said, re.S)[:4]
+
+
+def service():
+    said = sh("dumpsys", "activity", "services", PKG)
+    return [x.strip()[:110] for x in said.splitlines() if re.search(r"ServiceRecord|isForeground=", x)]
+
+
+def watch(what, seconds):
+    a = tv_says()
+    time.sleep(seconds)
+    b = tv_says()
+    dead = crashed(what)
+    print(f"| {what} | {seconds} s | {'CRASH' if dead else 'open' if pid() else 'gone'} | TV {b.get('state')} | film {b.get('film')} moved {float(b.get('at', 0)) - float(a.get('at', 0)):.0f} s "
+          f"stops {int(b.get('stalls', 0)) - int(a.get('stalls', 0))} | {service()} |", flush=True)
+    if dead or not pid():
+        print("Android's record:", why_ended(), flush=True)
+        if not dead:
+            crashes.append((what, f"the app is gone: {why_ended()[:1]}"))
+        wake()
+        back_in_app()
+        channels_page()
+    return b
+
+
+def wake():
+    sh("dumpsys", "deviceidle", "unforce")
+    sh("dumpsys", "battery", "reset")
+    sh("input", "keyevent", "KEYCODE_WAKEUP")
+    sh("wm", "dismiss-keyguard")
+    time.sleep(2)
+
+
+def screen_off(battery=True):
+    sh("input", "keyevent", "KEYCODE_SLEEP")
+    if battery:
+        sh("dumpsys", "battery", "unplug")
+        sh("dumpsys", "deviceidle", "enable")
+        sh("dumpsys", "deviceidle", "force-idle", "deep")
+
+
+def channels_page():
+    """The list of the made channels, from wherever the app is."""
+    for _ in range(3):
+        if "good tv" in texts():
+            return
+        try:
+            go_to("Live TV")
+            time.sleep(2)
+            if "good tv" not in texts():
+                maybe_tap("^broken-tv|broken-tv", 4)
+                time.sleep(3)
+        except LookupError as e:
+            print("the list isn't there:", str(e)[:300])
+            start(PKG)
+            time.sleep(3)
+
+
+def channel(name):
+    for n in range(14):
+        if maybe_tap(f"^{re.escape(name)} tv$", 0):
+            return
+        up = n < 7
+        a, b = ("750", "450") if up else ("450", "750")
+        sh("input", "swipe", "270", a, "270", b, "300")
+        time.sleep(0.7)
+    raise LookupError(f"no channel {name}: {texts()[:40]}")
+
+
+def on_tv(part):
+    subprocess.run(["sudo", "ip", "addr", "add", f"{HOST}/32", "dev", "lo"], check=True)
+    rate = int(sum(p.stat().st_size for p in SETS["good"]) / 20)
+    adb("push", sys.argv[5], "/data/local/tmp/pretend_tv")
+    sh("chmod", "755", "/data/local/tmp/pretend_tv")
+    ip = re.search(r"inet (10\.[\d.]+)", sh("ip", "-4", "addr", "show", "wlan0"))[1]
+    subprocess.Popen([ADB, "shell", f"/data/local/tmp/pretend_tv 0.0.0.0 7000 86400 {rate} > /data/local/tmp/tv.log 2>&1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("the pieces reach the phone:", sh(f"curl -s -o /dev/null -w '%{{http_code}}' http://{HOST}:{PORT}/good.m3u8"))
+    sha = os.environ["GITHUB_SHA"]
+    add_playlist(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/.github/perf/broken-tv.m3u")
+    time.sleep(8)
+    print(texts()[:30])
+    go_to("Home")
+    for _ in range(4):
+        tap("^Cast. |^Choose a TV|^Cast to")
+        if not maybe_tap("^Pretend TV", 2):
+            tap("TV not listed|Add it by address")
+            tap("^(http://)?192")
+            sh("input", "text", f"http://{ip}:7000/desc.xml")
+            time.sleep(1)
+            maybe_tap("^Add$", 5) or maybe_tap("^ADD$", 1)
+            time.sleep(5)
+            maybe_tap("^Pretend TV.*Connect$", 5)
+        time.sleep(4)
+        seen_ = texts()
+        sh("input", "keyevent", "BACK") if "Cast to a TV" in seen_ else None
+        if any(x.startswith("Pretend TV") for x in seen_):
+            break
+        print("the TV isn't there yet:", seen_[:30])
+    start(PKG)
+    time.sleep(2)
+    channels_page()
+    if part == "screen":
+        channel("good")
+        watch("a channel, the app in front", 25)
+        screen_off(False)
+        watch("screen off, charging", 60)
+        screen_off()
+        watch("screen off, on battery, asleep", 600)
+        wake()
+        watch("unlocked again", 20)
+        for name in ("stops-404", "stops-drop", "stops-page", "stops-ended", "stuck", "becomes-mpeg2", "becomes-noise", "jumps-back"):
+            seen.clear()
+            channels_page()
+            channel(name)
+            time.sleep(6)
+            screen_off()
+            watch(f"{name}, screen off", 100)
+            wake()
+            watch(f"{name}, unlocked", 8)
+        for name in ("good", "slow", "hang", "status-404", "status-503", "drops", "good"):
+            for wait in (0.1, 6):
+                channels_page()
+                channel(name)
+                time.sleep(wait)
+                screen_off()
+                watch(f"{name}, screen off after {wait} s", 45)
+                wake()
+                watch(f"{name}, unlocked", 5)
+    else:
+        for name in TV_LIST:
+            channels_page()
+            channel(name)
+            watch(name, 22)
+            print("   says:", [t for t in texts() if re.search(r"play|TV|channel|server|stream", t)][:6], flush=True)
+        for _ in range(3):  # quickly from one to the next
+            channels_page()
+            for name in ("status-404", "page", "hang", "good", "drops", "key-404"):
+                channel(name)
+                time.sleep(0.6)
+            watch("quickly from one to the next", 25)
+
+
 adb("root")
 time.sleep(3)
 adb("wait-for-device")
@@ -488,8 +646,8 @@ elif WHAT.startswith("real"):
     mine = (odd[:120] + found[:520])[part::of]
     by_link(mine, 14, False)
     quickly(mine[:60], 1.5)
-elif WHAT == "tv":
-    pass
+elif WHAT.startswith("tv"):
+    on_tv(WHAT[3:])
 
 print("\n======", len(crashes), "faults")
 for c in crashes:

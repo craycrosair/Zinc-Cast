@@ -8,44 +8,26 @@
   {
    "job": "live",
    "api": "35",
-   "only": "made",
-   "nth": "-made"
+   "only": "tv:screen",
+   "nth": "-tv-screen"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:broken",
+   "nth": "-tv-broken"
   },
   {
    "job": "live",
    "api": "30",
-   "only": "made",
-   "nth": "-made"
+   "only": "tv:screen",
+   "nth": "-tv-screen"
   },
   {
    "job": "live",
-   "api": "35",
-   "only": "list",
-   "nth": "-list"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "real:0/4",
-   "nth": "-real-0"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "real:1/4",
-   "nth": "-real-1"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "real:2/4",
-   "nth": "-real-2"
-  },
-  {
-   "job": "live",
-   "api": "35",
-   "only": "real:3/4",
-   "nth": "-real-3"
+   "api": "30",
+   "only": "tv:broken",
+   "nth": "-tv-broken"
   }
  ]
 }
