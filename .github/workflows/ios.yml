@@ -1,0 +1,52 @@
+# The iPhone app: the Rust core for iPhone and simulator, the app, and a run in the simulator with the made-up TV.
+# Standard macOS runners, free for public repositories. No signing material, nothing published.
+name: ios
+
+on:
+  push:
+    branches: ["claude/iphone*"]
+    paths: ["ios/**", "rust/**", ".github/workflows/ios.yml", ".github/perf/pretend_tv.rs"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Machine
+        run: sw_vers; ls /Applications | grep -i xcode; xcodebuild -version; xcrun simctl list runtimes; xcrun simctl list devices available | head -40; sysctl -n hw.ncpu hw.memsize; which ffmpeg || true
+      - name: Kept core
+        id: core
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ios/Build/ZincCoreFFI.xcframework
+          key: ios-core-${{ hashFiles('rust/**', 'ios/scripts/build-core.sh') }}
+      - name: Rust core for iPhone and simulator
+        if: steps.core.outputs.cache-hit != 'true'
+        run: ios/scripts/build-core.sh && ls -lR ios/Build | head -30
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ZincCast.xcodeproj -scheme ZincCast -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|warning: |BUILD|\*\*" | sort -u | head -80
+      - name: Proof
+        run: ios/tests/proof.sh
+      - name: Build for an iPhone, unsigned
+        if: ${{ !cancelled() }}
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project ZincCast.xcodeproj -scheme ZincCast -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|BUILD|\*\*" | sort -u | head -40
+          du -sh "DerivedData/Build/Products/Release-iphoneos/Zinc Cast.app"
