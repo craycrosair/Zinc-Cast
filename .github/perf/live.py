@@ -432,8 +432,7 @@ def add_playlist(url):
         if url in texts():
             break
         print("typed:", [t for t in texts() if t.startswith("https://")])
-    buttons = [at for label, at in screen() if label == "Add playlist"]
-    sh("input", "tap", *map(str, buttons[-1]))
+    sh("input", "keyevent", "ENTER")
     for _ in range(20):
         time.sleep(3)
         said = texts()
@@ -441,6 +440,9 @@ def add_playlist(url):
             break
         if any("unavailable" in t for t in said):
             raise SystemExit(f"the playlist wasn't added: {said}")
+        buttons = [at for label, at in screen() if label == "Add playlist"]
+        if len(buttons) > 1:  # the title and the button have the same words: the button is the last one
+            sh("input", "tap", *map(str, max(buttons, key=lambda at: at[1])))
 
 
 def with_next(count, seconds):
