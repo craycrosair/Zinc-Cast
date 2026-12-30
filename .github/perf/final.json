@@ -1,20 +1,51 @@
 {
  "old": "e28d75afa36a48d829da8cc11e6acc1bc6ae7e7a",
  "before": "afb897df79936b71ef2a1ba2a1beda7e1f7bb59f",
+ "builds": [
+  "small"
+ ],
  "jobs": [
   {
-   "job": "film",
-   "api": "30",
-   "apk": "small",
-   "only": "website",
-   "nth": "-website-3"
+   "job": "live",
+   "api": "35",
+   "only": "made",
+   "nth": "-made"
   },
   {
-   "job": "film",
+   "job": "live",
    "api": "30",
-   "apk": "small",
-   "only": "website",
-   "nth": "-website-4"
+   "only": "made",
+   "nth": "-made"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "list",
+   "nth": "-list"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "real:0/4",
+   "nth": "-real-0"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "real:1/4",
+   "nth": "-real-1"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "real:2/4",
+   "nth": "-real-2"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "real:3/4",
+   "nth": "-real-3"
   }
  ]
 }

@@ -30,7 +30,7 @@ jobs:
     needs: plan
     strategy:
       matrix:
-        what: [small, old, before]
+        what: ${{ fromJson(needs.plan.outputs.plan).builds }}
     name: build-${{ matrix.what }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/apk
-          key: final-apk-1-${{ matrix.what }}-${{ matrix.what == 'small' && needs.plan.outputs.tree || env.REF }}
+          key: final-apk-2-${{ matrix.what }}-${{ matrix.what == 'small' && needs.plan.outputs.tree || env.REF }}
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         if: steps.apk.outputs.cache-hit != 'true'
         with:
@@ -65,7 +65,9 @@ jobs:
           case ${{ matrix.what }} in
             small)
               python3 -m pip install -q --break-system-packages zopfli
-              scripts/build-small.sh "$RUNNER_TEMP/u.apk" x86_64 > "$RUNNER_TEMP/b.log" 2>&1 || { tail -80 "$RUNNER_TEMP/b.log"; exit 1; } ;;
+              scripts/build-small.sh "$RUNNER_TEMP/u.apk" x86_64 > "$RUNNER_TEMP/b.log" 2>&1 || { tail -80 "$RUNNER_TEMP/b.log"; exit 1; }
+              # Names for the stack traces, which the app itself no longer has.
+              mkdir -p "$RUNNER_TEMP/apk"; cp android/app/build/outputs/mapping/personal/mapping.txt "$RUNNER_TEMP/apk/" ;;
             old)
               scripts/build-native.sh x86_64
               .github/scripts/gradle_ci.sh assembleDebug
@@ -101,13 +103,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-1-small-${{ needs.plan.outputs.tree }}" }
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-small-${{ needs.plan.outputs.tree }}" }
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         if: matrix.job == 'move'
-        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-1-old-${{ fromJson(needs.plan.outputs.plan).old }}" }
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-old-${{ fromJson(needs.plan.outputs.plan).old }}" }
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         if: matrix.job == 'measure' || matrix.apk == 'before'
-        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-1-before-${{ fromJson(needs.plan.outputs.plan).before }}" }
+        with: { path: "${{ runner.temp }}/apk", fail-on-cache-miss: true, key: "final-apk-2-before-${{ fromJson(needs.plan.outputs.plan).before }}" }
       - name: Emulator
         run: |
           ls -l "$RUNNER_TEMP/apk"
@@ -140,6 +142,7 @@ jobs:
               ! grep '^!!' "$RUNNER_TEMP/out.log" ;;
             film) python3 -u $s/background.py "$adb" "$a/${{ matrix.apk || 'small' }}.apk" "$RUNNER_TEMP/pretend_tv" "${{ matrix.only }}" ;;
             sounds) python3 -u $s/sounds.py "$adb" "$a/small.apk" android/app/src/androidTest/assets/formats ;;
+            live) python3 -u $s/live.py "$adb" "$a/small.apk" "$a/mapping.txt" "${{ matrix.only }}" "$RUNNER_TEMP/pretend_tv" ;;
             # "again" is the version before once more: what differs between those two is chance.
             measure) cp "$a/before.apk" "$a/again.apk"; ROUNDS=1 SCROLLS=8 python3 -u $s/measure.py "$adb" "$a" "$p" ;;
           esac
