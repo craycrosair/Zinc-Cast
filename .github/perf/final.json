@@ -6,11 +6,14 @@
  ],
  "jobs": [
   {
-   "job": "live",
+   "job": "update",
    "api": "35",
-   "only": "tv:early",
-   "nth": "-tv-early-old",
-   "apk": "delivered"
+   "nth": ""
+  },
+  {
+   "job": "update",
+   "api": "30",
+   "nth": ""
   }
  ],
  "delivered": "cdfb2ea157c873d6a7d5"

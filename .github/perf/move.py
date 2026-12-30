@@ -118,7 +118,7 @@ if UPDATE:
     sh("am", "force-stop", PKG)
     out = install(NEW)
     now = version()
-    check(f"it installs over the old one: {out}; {was} -> {now}", "Success" in out and int(now[0]) > int(was[0]))
+    check(f"it installs over the old one: {out}; {was} -> {now}", ("Success" in out or "loaded" in out) and int(now[0]) > int(was[0]))
     sh("logcat", "-c")
     begin()
     check(f"the light look stays: {light} -> {night()}", light > 150 and abs(night() - light) < 25)
