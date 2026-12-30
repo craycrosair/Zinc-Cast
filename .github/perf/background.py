@@ -305,7 +305,8 @@ try:
             sh(f"input tap {x} {y}; sleep {gap}; input tap {x} {y}")
             time.sleep(2)
     maybe_tap("^Start over$", 3)
-    maybe_tap("^Replace$", 1)
+    # "Replace what plays?" stays for six seconds only.
+    maybe_tap("^Cast$", 1)
     if wait_for("the website's video to begin", 60, lambda s: int(s["film"]) > given and s["state"] == "PLAYING"):
         phase("a website's stream, the app in front", 20)
         sh("am", "start", "-W", "-a", "android.settings.SETTINGS")
@@ -318,13 +319,20 @@ try:
         sh("wm", "dismiss-keyguard")
         sh("cmd", "statusbar", "expand-notifications")
         time.sleep(3)
-        if sdk < 33 and not maybe_tap("^Stop$", 5):
-            maybe_tap("^Expand", 1)
+        if sdk < 33:
+            import base64
+            def look(name):
+                print(f"picture {name}: " + base64.b64encode(adb("exec-out", "screencap", "-p", binary=True)).decode())
+            time.sleep(5)  # the shade opens the first notification by itself, a moment later
+            if not any(label == "Stop" for label, _ in screen()):
+                maybe_tap("^Expand", 1)
+                time.sleep(3)
+            look("stop-before")
+            print("Stop is at", [at for label, at in screen() if label == "Stop"])
             maybe_tap("^Stop$", 5) or print("in the notifications:", [x for x, _ in screen()][:40])
-        if sdk < 33 and not wait_for("a stop after the first touch", 8, lambda s: s["state"] == "STOPPED"):
-            print("after the touch:", [f"{label} {at}" for label, at in screen()][:60])
-            tap("^Stop$", 5) if any(label == "Stop" for label, _ in screen()) else None
-        if sdk < 33: print("Stop in the notification:", "works" if wait_for("a stop", 8, lambda s: s["state"] == "STOPPED") else "doesn't work")
+            time.sleep(1)
+            look("stop-after")
+            print("Stop in the notification:", "works" if wait_for("a stop", 8, lambda s: s["state"] == "STOPPED") else "doesn't work")
     else:
         print([x for x, _ in screen()])
 except LookupError as e:

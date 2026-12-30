@@ -4,17 +4,10 @@
  "jobs": [
   {
    "job": "film",
-   "api": "35",
+   "api": "30",
    "apk": "small",
-   "only": "whole-1",
-   "nth": "-whole-1"
-  },
-  {
-   "job": "film",
-   "api": "35",
-   "apk": "small",
-   "only": "whole-2",
-   "nth": "-whole-2"
+   "only": "website",
+   "nth": "-website"
   }
  ]
 }
