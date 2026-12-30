@@ -28,6 +28,12 @@
    "api": "30",
    "only": "tv:broken",
    "nth": "-tv-broken"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "list",
+   "nth": "-list"
   }
  ]
 }

@@ -22,7 +22,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from phone import ADB, adb, find, go_to, maybe_tap, sh, small_screen, start, tap
+from phone import ADB, adb, find, go_to, maybe_tap, screen, sh, small_screen, start, tap
 
 APK, MAPPING, WHAT = sys.argv[2:5]
 PKG = "com.zinccast.app.debug"
@@ -422,11 +422,25 @@ def home_and_back(channels):
 def add_playlist(url):
     go_to("Live TV")
     tap("Add playlist link")
-    tap("^https://", 10)
-    sh("input", "text", url)
-    sh("input", "keyevent", "ENTER")
-    time.sleep(2)
-    maybe_tap("^Add playlist$|^Add$", 4)
+    for _ in range(4):
+        tap("^https://", 10)
+        sh("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * 160)
+        for i in range(0, len(url), 10):  # a busy emulator loses letters of a long text
+            sh("input", "text", url[i:i + 10])
+            time.sleep(0.3)
+        time.sleep(1)
+        if url in texts():
+            break
+        print("typed:", [t for t in texts() if t.startswith("https://")])
+    buttons = [at for label, at in screen() if label == "Add playlist"]
+    sh("input", "tap", *map(str, buttons[-1]))
+    for _ in range(20):
+        time.sleep(3)
+        said = texts()
+        if "PLAYLIST LINK (M3U)" not in said:
+            break
+        if any("unavailable" in t for t in said):
+            raise SystemExit(f"the playlist wasn't added: {said}")
 
 
 def with_next(count, seconds):
