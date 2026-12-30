@@ -7,7 +7,14 @@
    "api": "30",
    "apk": "small",
    "only": "website",
-   "nth": "-website"
+   "nth": "-website-1"
+  },
+  {
+   "job": "film",
+   "api": "30",
+   "apk": "small",
+   "only": "website",
+   "nth": "-website-2"
   }
  ]
 }

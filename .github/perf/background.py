@@ -15,7 +15,7 @@ from phone import ADB, adb, find, go_to, maybe_tap, screen, sh, small_screen, st
 APK, TV = sys.argv[2:4]
 ONLY = sys.argv[4] if len(sys.argv) > 4 else ""
 PKG = "com.zinccast.app.debug"
-DETAIL = ONLY.startswith("gone") or ONLY.startswith("whole")
+DETAIL = ONLY != ""
 LENGTH = 60 if ONLY.startswith("gone") else 690
 SECOND = 40 if ONLY.startswith("gone") else 120
 results = []
