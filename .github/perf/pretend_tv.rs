@@ -137,6 +137,8 @@ fn fetch(tv: &Shared, url: &str, turn: u64, from: f64, rate: f64) -> std::io::Re
     let mut got = 0u64;
     let talks = tv.lock().unwrap().talks;
     let mut total = SUM;
+    // What arrived, to look at afterwards.
+    let mut kept = (talks && first == 0).then(|| std::fs::File::create(format!("/data/local/tmp/got_{}.mp4", tv.lock().unwrap().films)).ok()).flatten();
     if talks {
         println!("asks for bytes from {first}: status {status}, size {size:?}");
     }
@@ -155,6 +157,9 @@ fn fetch(tv: &Shared, url: &str, turn: u64, from: f64, rate: f64) -> std::io::Re
         let n = r.read(&mut buf)?;
         if talks {
             total = sum(total, &buf[..n]);
+            if let Some(f) = &mut kept {
+                f.write_all(&buf[..n])?;
+            }
         }
         let mut t = tv.lock().unwrap();
         if t.turn != turn {

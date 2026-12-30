@@ -17,7 +17,8 @@ LOG = "/data/local/tmp/tv.log"
 AVC = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
 HEVC = ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1"]
 # As phones write them: some pictures a third of a millisecond early or late.
-UNSTEADY = ["-vf", "settb=1/90000,setpts=PTS+0.0003*sin(N/3)/TB", "-fps_mode", "passthrough", "-enc_time_base", "1/90000", "-video_track_timescale", "90000"]
+UNSTEADY = ["-vf", "settb=1/90000,setpts=PTS+0.0003*sin(N/3)/TB", "-fps_mode", "passthrough", "-enc_time_base", "1/90000", "-video_track_timescale", "90000",
+            "-color_primaries", "bt470bg", "-color_trc", "bt709", "-colorspace", "smpte170m"]
 # What it is, size, pictures per second, seconds, turned by its rotation mark, format.
 CLIPS = [
     ("wide", "1920x1080", 30, 15, 0, AVC),
@@ -44,8 +45,30 @@ def make(n, clip):
                     "-f", "lavfi", "-i", f"sine=f=330:r=48000:d={seconds}", *codec, "-b:v", "6000k", "-c:a", "aac", "-shortest", flat], check=True)
     if turned:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", str(turned), "-i", flat, "-c", "copy", out], check=True)
+    files[n] = out
     adb("push", out, f"/sdcard/Movies/Series/Zinc test - {n}.mp4", timeout=300)
     return fnv(out)
+
+
+def about(path):
+    """The different lengths of its pictures but the last one's, its mark, colour note, and a sum of the pictures as they are stored."""
+    def probe(*a):
+        return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", *a, "-of", "csv=p=0", path], capture_output=True, text=True, check=True).stdout.split()
+    pictures = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-map", "0:v", "-c", "copy", "-f", "md5", "-"], capture_output=True, text=True, check=True).stdout.strip()
+    sound = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-map", "0:a", "-c", "copy", "-f", "md5", "-"], capture_output=True, text=True, check=True).stdout.strip()
+    data = open(path, "rb").read()
+    note = data[data.index(b"colrnclx") + 8:][:6].hex() if b"colrnclx" in data else None
+    return {"lengths": len(set(probe("-show_entries", "packet=duration")[:-1])), "mark": probe("-show_entries", "stream_side_data=rotation"),
+            "size": len(data), "colour": note, "pictures": pictures, "sound": sound}
+
+
+def steadied(n):
+    """An upright film with wavering times: everything as in the file but even times and the colour note."""
+    got = f"{tempfile.mkdtemp()}/got.mp4"
+    adb("pull", f"/data/local/tmp/got_{n}.mp4", got, timeout=300)
+    before, after = about(files[n]), about(got)
+    print("in the file:", before, "\nat the TV: ", after)
+    return before["lengths"] > 5 and after == {**before, "lengths": 1, "colour": "000500010005"}
 
 
 def log():
@@ -58,6 +81,7 @@ adb("wait-for-device")
 print("Android", sh("getprop", "ro.build.version.release").strip())
 small_screen()
 sh("mkdir", "-p", "/sdcard/Movies/Series")
+files = {}
 sums = [make(n, c) for n, c in enumerate(CLIPS, 1)]
 sh("content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", timeout=300)
 adb("push", TV, "/data/local/tmp/pretend_tv")
@@ -135,14 +159,15 @@ for n, clip in enumerate(CLIPS):
     p = parts[n]
     told = re.findall(r"^told (\w+)", p, re.M)
     got = re.search(r"sum of video \d+ is (\w+)", p)
-    same = "the file itself" if got and got[1] == sums[n] else "OTHER BYTES" if got else "not all loaded"
+    good = bool(got) and (steadied(n + 1) if "unsteady" in clip[0] else got[1] == sums[n])
+    same = "the same pictures and sound, even times" if good and "unsteady" in clip[0] else "the file itself" if got and got[1] == sums[n] else "OTHER BYTES" if got else "not all loaded"
     asked = []
     for name in sorted(set(re.findall(r"^asked (\w+)", questions[n], re.M))):
         at = [float(x) for x in re.findall(rf"^asked {name} on ([\d.]+)", questions[n], re.M)]
         gaps = sorted(b - a for a, b in zip(at, at[1:]))
         asked.append(f"{name} {len(at)} times" + (f", {gaps[0]:.2f} to {gaps[-1]:.2f}, mostly {gaps[len(gaps) // 2]:.2f}" if gaps else ""))
     print(f"| {clip[0]} | {', '.join(told)} | {'; '.join(asked)} | {p.count('asks for bytes')} | {p.count('nothing to play')} | {same} |")
-    if told != ["SetAVTransportURI", "Play"] or not got or got[1] != sums[n]:
+    if told != ["SetAVTransportURI", "Play"] or not good:
         wrong.append(clip[0])
 if len(parts) > len(CLIPS):
     wrong.append(f"{len(parts) - len(CLIPS)} videos too many")

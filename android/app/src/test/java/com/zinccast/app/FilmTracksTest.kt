@@ -2,6 +2,7 @@ package com.zinccast.app
 
 import com.zinccast.app.cast.FilmTracks
 import com.zinccast.app.cast.FilmTracks.Kind
+import com.zinccast.app.cast.SteadyPictures
 import com.zinccast.app.cast.TvTracks
 import com.zinccast.app.player.ItemMemory
 import com.zinccast.app.player.MatroskaIndex
@@ -121,6 +122,104 @@ class FilmTracksTest {
                 repeat(20) { bad[if (round % 2 == 0) random.nextInt(4_000) else b.size - 1 - random.nextInt(6_000)] = random.nextInt(256).toByte() }
                 read(bad)?.let { f -> f.subtitles.forEach { FilmTracks.subtitleFile(Bytes(bad), f, it) } }
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ upright phone films
+
+    /** The film's table of picture lengths, one number a picture. */
+    private fun lengths(b: ByteArray): List<Long> {
+        val at = (0..b.size - 4).first { String(b, it, 4, Charsets.ISO_8859_1) == "stts" } + 4
+        return lengths(b, at)
+    }
+
+    private fun lengths(b: ByteArray, at: Int): List<Long> = (0 until MatroskaIndex.uint(b, at + 4, at + 8)!!.toInt()).flatMap { i ->
+        val e = at + 8 + i * 8
+        List(MatroskaIndex.uint(b, e, e + 4)!!.toInt()) { MatroskaIndex.uint(b, e + 4, e + 8)!! }
+    }
+
+    private fun table(lengths: List<Long>, each: Int = 1): ByteArray = ByteArrayOutputStream().also { o ->
+        fun put(v: Long) = (3 downTo 0).forEach { o.write((v shr (it * 8)).toInt()) }
+        put(0); put(lengths.size / each.toLong())
+        lengths.chunked(each).forEach { put(each.toLong()); put(it[0]) }
+    }.toByteArray()
+
+    /** How far the pictures of [b] are from their times in [a], at most. */
+    private fun furthest(a: List<Long>, b: List<Long>): Long {
+        assertEquals(a.size, b.size)
+        return a.runningReduce(Long::plus).zip(b.runningReduce(Long::plus)) { x, y -> Math.abs(x - y) }.max()
+    }
+
+    /** With the times of a real phone's camera: 60 pictures a second, each up to 0.3 ms early or late. */
+    @Test fun anUprightPhoneFilmGetsEvenTimesAndNothingElseChanges() {
+        val before = file("upright_wavering.mp4")
+        val film = read(before)!!
+        assertEquals(listOf(Kind.PICTURE, Kind.SOUND), film.tracks.map { it.kind })
+        assertTrue(lengths(before).toSet().size > 10)
+        val after = before.copyOf().also { FilmTracks.apply(film.steady, 0, it, it.size) }
+        assertEquals(setOf(1503L), lengths(after).toSet())
+        assertTrue("in time with the sound", furthest(lengths(before), lengths(after)) < 90 * 5)
+        val changed = before.indices.filter { before[it] != after[it] }
+        val stts = film.steady.maxBy { it.bytes.size }
+        val colour = film.steady.minBy { it.bytes.size }
+        assertEquals(2, film.steady.size)
+        assertArrayEquals(byteArrayOf(0, 5), colour.bytes)
+        assertEquals("nclx", String(before, colour.at.toInt() - 8, 4))
+        assertTrue(changed.all { it in stts.at until stts.at + stts.bytes.size || it in colour.at until colour.at + 2 })
+        assertEquals("once is enough", 0, read(after)!!.steady.size)
+        // A TV reads it in pieces of any size.
+        for (piece in listOf(1, 7, 1000, 65_536)) {
+            val pieces = ByteArrayOutputStream()
+            for (at in before.indices step piece) {
+                val part = before.copyOfRange(at, minOf(at + piece, before.size))
+                FilmTracks.apply(film.steady, at.toLong(), part, part.size)
+                pieces.write(part)
+            }
+            assertArrayEquals("$piece", after, pieces.toByteArray())
+        }
+    }
+
+    @Test fun aWideFilmStaysAsItIs() {
+        val b = file("upright_wavering.mp4")
+        val mark = (0..b.size - 4).first { String(b, it, 4, Charsets.ISO_8859_1) == "tkhd" } + 4 + 40
+        val wide = byteArrayOf(0, 1, 0, 0) + ByteArray(12) + byteArrayOf(0, 1, 0, 0) + ByteArray(12) + byteArrayOf(0x40, 0, 0, 0)
+        wide.copyInto(b, mark)
+        assertEquals(0, read(b)!!.steady.size)
+        for (name in films) assertEquals(name, 0, read(file(name))!!.steady.size)
+    }
+
+    @Test fun lipsAndVoiceStayTogether() {
+        val scale = 90_000L
+        val random = java.util.Random(3)
+        val hour = List(216_000) { 1500L + it % 3 + random.nextInt(21) - 10 }
+        // A picture is missing now and then.
+        val dropped = hour.mapIndexed { i, l -> if (i % 7_000 == 6_999) l * 2 else l }
+        // The camera went from 60 to 30 pictures a second in the dark.
+        val darker = hour.take(3_000) + hour.take(2_000).map { it * 2 }
+        for (real in listOf(hour, dropped, darker)) {
+            val t = table(real)
+            val even = SteadyPictures.even(t, scale)!!
+            assertEquals(t.size, even.size)
+            val shown = lengths(even, 0)
+            assertTrue(furthest(real, shown) <= scale * 40 / 1000)
+            val changes = shown.zipWithNext().count { (a, b) -> a != b }
+            assertTrue("$changes changes", changes <= real.sum() / scale / 5)
+        }
+        assertEquals("the same for runs of pictures", 1, lengths(SteadyPictures.even(table(List(600) { if (it / 4 % 2 == 0) 1499L else 1501L }, 4), scale)!!, 0).toSet().size)
+    }
+
+    @Test fun timesThatReallyChangeOrMakeNoSenseAreLeftAlone() {
+        assertNull("even already", SteadyPictures.even(table(List(600) { 1500L }, 600), 90_000))
+        val random = java.util.Random(5)
+        assertNull("a recording of the screen", SteadyPictures.even(table(List(3_000) { 1500L * (1 + random.nextInt(30)) }), 90_000))
+        assertNull(SteadyPictures.even(ByteArray(0), 90_000))
+        assertNull(SteadyPictures.even(table(listOf(1500, 1501, 1500)), 0))
+        assertNull("longer than it is", SteadyPictures.even(table(listOf(1500, 1501, 1500)).copyOf(20), 90_000))
+        val b = file("upright_wavering.mp4")
+        for (round in 0 until 500) {
+            val bad = b.copyOf()
+            repeat(10) { bad[bad.size - 1 - random.nextInt(9_000)] = random.nextInt(256).toByte() }
+            read(bad)?.steady?.forEach { assertTrue(it.at >= 0 && it.at + it.bytes.size <= bad.size) }
         }
     }
 

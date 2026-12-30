@@ -68,7 +68,12 @@ object FilmTracks {
         ).joinToString(" · ")
     }
 
-    class Film internal constructor(val tracks: List<Track>, internal val matroska: Matroska?) {
+    class Film internal constructor(
+        val tracks: List<Track>,
+        internal val matroska: Matroska?,
+        /** What to change so that a TV shows an upright phone film steadily ([SteadyPictures]). */
+        val steady: List<Patch> = emptyList(),
+    ) {
         val sounds = tracks.filter { it.kind == Kind.SOUND }
         val subtitles = tracks.filter { it.kind == Kind.SUBTITLE }
     }
@@ -282,9 +287,39 @@ object FilmTracks {
     private fun readMp4(r: Reader): Film? {
         if (r.length < 0) return null
         val moov = boxes(r, 0, r.length).of("moov") ?: return null
-        val tracks = boxes(r, moov.from, moov.to).filter { it.type == "trak" }.take(MOST_TRACKS).mapNotNull { mp4Track(r, it) }.toList()
-        return Film(tracks, null)
+        val traks = boxes(r, moov.from, moov.to).filter { it.type == "trak" }.take(MOST_TRACKS).toList()
+        val steady = try { traks.flatMap { steady(r, it) } } catch (_: IOException) { emptyList() } // the film is still a film
+        return Film(traks.mapNotNull { mp4Track(r, it) }, null, steady)
     }
+
+    /** For a picture track with a mark to turn it by a quarter; nothing for any other. */
+    private fun steady(r: Reader, trak: Box): List<Patch> {
+        val tkhd = boxes(r, trak.from, trak.to).of("tkhd") ?: return emptyList()
+        val mark = tkhd.from + if (r.bytes(tkhd.from, 1)[0].toInt() == 1) 52 else 40
+        val turned = r.bytes(mark, 20).let { m -> uint(m, 0, 4) == 0L && uint(m, 4, 8) != 0L && uint(m, 12, 16) != 0L && uint(m, 16, 20) == 0L }
+        if (!turned) return emptyList()
+        val media = boxes(r, trak.from, trak.to).of("mdia")?.let { boxes(r, it.from, it.to).toList() } ?: return emptyList()
+        if (media.firstOrNull { it.type == "hdlr" }?.let { text(r.bytes(it.from, 12), 8) } != "vide") return emptyList()
+        val mdhd = media.firstOrNull { it.type == "mdhd" } ?: return emptyList()
+        val scale = r.bytes(mdhd.from, 24).let { if (it[0].toInt() == 1) uint(it, 20, 24) else uint(it, 12, 16) } ?: return emptyList()
+        val minf = media.firstOrNull { it.type == "minf" } ?: return emptyList()
+        val stbl = boxes(r, minf.from, minf.to).of("stbl")?.let { boxes(r, it.from, it.to).toList() } ?: return emptyList()
+        return buildList {
+            val stsd = stbl.firstOrNull { it.type == "stsd" }
+            val entry = stsd?.let { boxes(r, it.from + 8, it.to).firstOrNull() }
+            entry?.let { boxes(r, it.from + PICTURE_ENTRY, it.to).of("colr") }?.takeIf { it.to - it.from >= 10 }?.let { colr ->
+                SteadyPictures.colour(r.bytes(colr.from, 10))?.let { add(Patch(colr.from + SteadyPictures.COLOUR_AT, it)) }
+            }
+            // With pictures out of order ("ctts") the times are the sum of two tables; phones' cameras don't write it.
+            val stts = stbl.firstOrNull { it.type == "stts" }?.takeIf { it.to - it.from <= MOST_HEADER }
+            if (stts != null && stbl.none { it.type == "ctts" }) {
+                SteadyPictures.even(r.bytes(stts.from, (stts.to - stts.from).toInt()), scale)?.let { add(Patch(stts.from, it)) }
+            }
+        }
+    }
+
+    /** What stands before the boxes in a picture track's entry. */
+    private const val PICTURE_ENTRY = 78
 
     private fun mp4Track(r: Reader, trak: Box): Track? {
         val inside = boxes(r, trak.from, trak.to).toList()
@@ -362,9 +397,10 @@ object FilmTracks {
 
     /** Puts the part of [patches] that falls into the [count] bytes of [data] read [at] into them. */
     fun apply(patches: List<Patch>, at: Long, data: ByteArray, count: Int) {
-        for (p in patches) for (i in p.bytes.indices) {
-            val to = p.at + i - at
-            if (to in 0 until count) data[to.toInt()] = p.bytes[i]
+        for (p in patches) {
+            val from = maxOf(p.at, at)
+            val to = minOf(p.at + p.bytes.size, at + count)
+            if (from < to) p.bytes.copyInto(data, (from - at).toInt(), (from - p.at).toInt(), (to - p.at).toInt())
         }
     }
 

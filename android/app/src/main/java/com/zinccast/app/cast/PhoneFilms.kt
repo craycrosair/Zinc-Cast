@@ -79,7 +79,8 @@ class PhoneFilms(private val context: Context, private val memory: PlaybackMemor
         val off = item(url)?.subtitle.let { it == SubtitleChoice.Off || it is SubtitleChoice.Imported }
         // The file's own ones stay as a second way, unless they'd be at the wrong time. A Chromecast never shows them.
         val keep = chosen?.takeIf { !sent || offsetMs(url) == 0L }
-        return FilmTracks.patches(film, sound(url), subtitles = !chromecast && (off || chosen != null), keep = keep)
+        val tracks = FilmTracks.patches(film, sound(url), subtitles = !chromecast && (off || chosen != null), keep = keep)
+        return if (chromecast) tracks else tracks + film.steady
     }
 
     /** The words of the chosen subtitles inside the film. Null if none are chosen, or they are pictures. */

@@ -7,6 +7,11 @@ codes there are unique and strictly increasing, and the build refuses a version 
 MAJOR = first public release (1.0.0) and later breaking data/format changes. One entry per version.
 Status words follow AGENTS.md: nothing here is device-verified unless it says so.
 
+## Next (work branch, no app file yet)
+- Upright films of the phone's camera on a DLNA TV (DL-42): the TV gets them with even picture times, never more than 40 ms from the
+  real ones, and with one colour note instead of two that differ. An LG went black again and again without this. The file on the
+  phone, its pictures and its sound stay as they are; wide films and Chromecasts get the file itself.
+
 ## 0.4.0-alpha.21 (build 40021, 2026-12-30, work branch; personal app file, emulators only)
 Live channels that don't play no longer end the app:
 - A channel that failed while the TV went on with something else had no place on the screen for its message, and the app closed
