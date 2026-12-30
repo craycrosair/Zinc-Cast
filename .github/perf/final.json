@@ -6,14 +6,80 @@
  ],
  "jobs": [
   {
-   "job": "update",
+   "job": "live",
    "api": "35",
-   "nth": ""
+   "only": "tv:quick",
+   "nth": "-tv-quick-old",
+   "apk": "delivered"
   },
   {
-   "job": "update",
+   "job": "live",
+   "api": "35",
+   "only": "tv:quick",
+   "nth": "-tv-quick"
+  },
+  {
+   "job": "live",
    "api": "30",
-   "nth": ""
+   "only": "tv:quick",
+   "nth": "-tv-quick-old",
+   "apk": "delivered"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:quick",
+   "nth": "-tv-quick"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:early",
+   "nth": "-tv-early-old",
+   "apk": "delivered"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:early",
+   "nth": "-tv-early"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:early",
+   "nth": "-tv-early-old",
+   "apk": "delivered"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:early",
+   "nth": "-tv-early"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:broken",
+   "nth": "-tv-broken"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:broken",
+   "nth": "-tv-broken"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:dying",
+   "nth": "-tv-dying"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:dying",
+   "nth": "-tv-dying"
   }
  ],
  "delivered": "cdfb2ea157c873d6a7d5"

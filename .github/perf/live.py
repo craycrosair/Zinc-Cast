@@ -496,8 +496,9 @@ def watch(what, seconds):
     a = tv_says()
     time.sleep(seconds)
     b = tv_says()
+    asked = re.findall(r'cast requested: .*"(.*)"', sh("logcat", "-d", "-s", "ZincMain:I"))[-1:]
     dead = crashed(what)
-    print(f"| {what} | {seconds} s | {'CRASH' if dead else 'open' if pid() else 'gone'} | TV {b.get('state')} | film {b.get('film')} moved {float(b.get('at', 0)) - float(a.get('at', 0)):.0f} s "
+    print(f"| {what} | {asked} | {seconds} s | {'CRASH' if dead else 'open' if pid() else 'gone'} | TV {b.get('state')} | film {b.get('film')} moved {float(b.get('at', 0)) - float(a.get('at', 0)):.0f} s "
           f"stops {int(b.get('stalls', 0)) - int(a.get('stalls', 0))} | {service()} |", flush=True)
     if dead or not pid():
         print("Android's record:", why_ended(), flush=True)
@@ -544,9 +545,16 @@ def channels_page():
 
 
 def channel(name, again=True):
+    row = rf"^{re.escape(name)} tv$"
     for n in range(14):
-        if maybe_tap(f"^{re.escape(name)} tv$", 0):
-            return
+        # The channels watched last stand on top and move when a cast begins: only a row at rest is tapped.
+        for _ in range(4):
+            at = next((a for label, a in screen() if re.search(row, label)), None)
+            if at is None:
+                break
+            if at == next((a for label, a in screen() if re.search(row, label)), None):
+                sh("input", "tap", str(at[0]), str(at[1]))
+                return
         up = n < 7
         a, b = ("750", "450") if up else ("450", "750")
         sh("input", "swipe", "270", a, "270", b, "300")
