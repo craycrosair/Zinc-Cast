@@ -8,33 +8,62 @@
   {
    "job": "live",
    "api": "35",
-   "only": "tv:screen",
-   "nth": "-tv-screen"
+   "only": "made",
+   "nth": "-made"
   },
   {
    "job": "live",
    "api": "35",
-   "only": "tv:broken",
-   "nth": "-tv-broken"
-  },
-  {
-   "job": "live",
-   "api": "30",
-   "only": "tv:screen",
-   "nth": "-tv-screen"
-  },
-  {
-   "job": "live",
-   "api": "30",
-   "only": "tv:broken",
-   "nth": "-tv-broken"
+   "only": "zap",
+   "nth": "-zap"
   },
   {
    "job": "live",
    "api": "35",
-   "only": "list",
-   "nth": "-list"
+   "only": "tv:early",
+   "nth": "-tv-early"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:dying",
+   "nth": "-tv-dying"
+  },
+  {
+   "job": "live",
+   "api": "35",
+   "only": "tv:long",
+   "nth": "-tv-long"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "made",
+   "nth": "-made"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "zap",
+   "nth": "-zap"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:early",
+   "nth": "-tv-early"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:dying",
+   "nth": "-tv-dying"
+  },
+  {
+   "job": "live",
+   "api": "30",
+   "only": "tv:long",
+   "nth": "-tv-long"
   }
  ]
 }
-

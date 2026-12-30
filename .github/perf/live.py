@@ -585,7 +585,7 @@ def on_tv(part):
     start(PKG)
     time.sleep(2)
     channels_page()
-    if part == "screen":
+    if part == "long":
         channel("good")
         watch("a channel, the app in front", 25)
         screen_off(False)
@@ -594,6 +594,7 @@ def on_tv(part):
         watch("screen off, on battery, asleep", 600)
         wake()
         watch("unlocked again", 20)
+    elif part == "dying":
         for name in ("stops-404", "stops-drop", "stops-page", "stops-ended", "stuck", "becomes-mpeg2", "becomes-noise", "jumps-back"):
             seen.clear()
             channels_page()
@@ -603,6 +604,7 @@ def on_tv(part):
             watch(f"{name}, screen off", 100)
             wake()
             watch(f"{name}, unlocked", 8)
+    elif part == "early":
         for name in ("good", "slow", "hang", "status-404", "status-503", "drops", "good"):
             for wait in (0.1, 6):
                 channels_page()
