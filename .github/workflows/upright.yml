@@ -1,0 +1,67 @@
+# Upright phone videos on a pretend TV, beside a wide one (upright.py): what the TV is told and given.
+# Runs only when .github/perf/upright.py changes.
+name: upright
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/perf/upright.py"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upright-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  videos:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["35", "30"]
+    name: upright-api-${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-${{ matrix.image }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-device-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'rust/Cargo.lock') }}
+          restore-keys: gradle-
+      - name: Emulator, native library, the app and the TV
+        run: |
+          sudo chmod 666 /dev/kvm
+          ndk="$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/sdk.log" 2>&1 ||
+            { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          scripts/build-native.sh x86_64
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          .github/scripts/gradle_ci.sh assembleDebug
+          rustup target add x86_64-unknown-linux-musl
+          rustc -O --edition 2021 --target x86_64-unknown-linux-musl -o "$RUNNER_TEMP/pretend_tv" .github/perf/pretend_tv.rs
+          rustc -O --edition 2021 -o "$RUNNER_TEMP/pretend_tv-sum" .github/perf/file_sum.rs
+      - name: The videos
+        shell: bash
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n ci -d pixel_6 -k "$IMAGE" >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -gpu swangle_indirect -memory 4096 -partition-size 8192 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 60 "$adb" wait-for-device
+          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20
+          python3 -u .github/perf/upright.py "$adb" android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pretend_tv" | tee "$RUNNER_TEMP/videos.log"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: grep '^|' "$RUNNER_TEMP/videos.log" >> "$GITHUB_STEP_SUMMARY" || true

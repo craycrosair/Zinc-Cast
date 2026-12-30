@@ -3,7 +3,9 @@
 //! `rustc -O --target x86_64-unknown-linux-musl pretend_tv.rs`
 //!
 //! `pretend_tv IP PORT SECONDS,SECONDS... BYTES_PER_SECOND`: the lengths of the videos it will be given,
-//! where they aren't told with them, and the rate of a relayed stream, which has no size.
+//! where they aren't told with them, and the rate of a relayed stream, which has no size. With a fifth
+//! word it also writes down every command but the questions, every request for the video, and a sum over
+//! the bytes of a video that was loaded in one go.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -35,6 +37,14 @@ struct Tv {
     broken: u32,
     films: u32,
     volume: u8,
+    /// Writes down what it is told and what it asks for.
+    talks: bool,
+}
+
+/// FNV-1a: tells whether a file arrived as it is.
+const SUM: u64 = 0xcbf2_9ce4_8422_2325;
+fn sum(so_far: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(so_far, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
 fn between<'a>(s: &'a str, a: &str, b: &str) -> Option<&'a str> {
@@ -125,6 +135,11 @@ fn fetch(tv: &Shared, url: &str, turn: u64, from: f64, rate: f64) -> std::io::Re
     let per_second = size.map_or(rate, |s| s as f64 / length);
     let mut buf = vec![0; 64 * 1024];
     let mut got = 0u64;
+    let talks = tv.lock().unwrap().talks;
+    let mut total = SUM;
+    if talks {
+        println!("asks for bytes from {first}: status {status}, size {size:?}");
+    }
     loop {
         {
             let t = tv.lock().unwrap();
@@ -138,6 +153,9 @@ fn fetch(tv: &Shared, url: &str, turn: u64, from: f64, rate: f64) -> std::io::Re
             }
         }
         let n = r.read(&mut buf)?;
+        if talks {
+            total = sum(total, &buf[..n]);
+        }
         let mut t = tv.lock().unwrap();
         if t.turn != turn {
             return Ok(());
@@ -148,6 +166,9 @@ fn fetch(tv: &Shared, url: &str, turn: u64, from: f64, rate: f64) -> std::io::Re
             }
             t.all = true;
             println!("loaded to the end, {:.1} s", t.loaded);
+            if talks && first == 0 {
+                println!("sum of video {} is {total:016x}", t.films);
+            }
             return Ok(());
         }
         got += n as u64;
@@ -225,6 +246,12 @@ fn answer(mut s: TcpStream, tv: &Shared, lengths: &[f64]) -> std::io::Result<()>
     }
     sleep(Duration::from_millis(20));
     let mut t = tv.lock().unwrap();
+    if t.talks && !action.starts_with("Get") {
+        println!("told {action} at {:.1} s of video {}, {}", t.at, t.films, t.state);
+        if action == "SetAVTransportURI" {
+            println!("details {}", text(between(&body, "<CurrentURIMetaData>", "</CurrentURIMetaData>").unwrap_or("")));
+        }
+    }
     let inner = match action.as_str() {
         "SetAVTransportURI" => {
             let meta = text(between(&body, "<CurrentURIMetaData>", "</CurrentURIMetaData>").unwrap_or(""));
@@ -267,7 +294,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let lengths: Vec<f64> = a[3].split(',').map(|x| x.parse().unwrap()).collect();
     let rate: f64 = a[4].parse().unwrap();
-    let tv: Shared = Arc::new(Mutex::new(Tv { state: "STOPPED", volume: 20, length: 1.0, ..Tv::default() }));
+    let tv: Shared = Arc::new(Mutex::new(Tv { state: "STOPPED", volume: 20, length: 1.0, talks: a.len() > 5, ..Tv::default() }));
     let listener = TcpListener::bind(format!("{}:{}", a[1], a[2])).expect("address");
     println!("ready");
     let t = tv.clone();
